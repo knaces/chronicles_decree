@@ -94,6 +94,7 @@ type Space struct {
 	browserSessions map[string]time.Time
 	presence        *cachekeep.PresenceCoordinator
 	keeper          *cacheKeeper
+	expiry          *detailExpiry
 
 	closeOnce sync.Once
 	closeErr  error
@@ -189,6 +190,7 @@ func (s *Space) Close() error {
 		if s.keeper != nil {
 			s.keeper.Close()
 		}
+		s.expiry.close()
 		if s.Providers != nil && s.Providers.ChatGPT != nil {
 			s.Providers.ChatGPT.Close()
 		}

@@ -221,6 +221,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/quick-replies/{id}` | session | Delete a quick reply with revision CAS |
 | PUT | `/quick-replies/{id}` | session | Update a quick reply with revision CAS |
 | POST | `/quick-replies/{id}/duplicate` | session | Duplicate a quick reply (without its shortcut) |
+| POST | `/report` | session | Write a problem report from recorded calls and settings, without private data; nothing is stored or sent |
 | POST | `/scroll/shares` | session | Calculate stateless scroll budget shares for a context window |
 | GET | `/search` | session | Search the profile's chats; empty q browses newest first (?q, ?limit, ?cursor) |
 | GET | `/secrets` | session | List stored secret metadata |

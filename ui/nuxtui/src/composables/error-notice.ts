@@ -8,10 +8,18 @@ import { icons } from '@/design/icons';
 
 type Toasts = ReturnType<typeof useToast>;
 
+/** Something to do about an error, offered while it is the only one. */
+export interface ErrorAction {
+  label: string;
+  icon?: string;
+  run: () => void;
+}
+
 interface ReportedError {
   title: string;
   detail: string;
   count: number;
+  action?: ErrorAction;
 }
 
 /** Newest first. */
@@ -70,7 +78,9 @@ function show(toast: Toasts): void {
             },
           },
         ]
-      : [],
+      : newest.action
+        ? [{ label: newest.action.label, icon: newest.action.icon, color: 'neutral', variant: 'outline', onClick: newest.action.run }]
+        : [],
     'onUpdate:open': (open: boolean) => {
       if (!open && id === noticeId) forget();
     },
@@ -78,9 +88,9 @@ function show(toast: Toasts): void {
 }
 
 /** Adds an error to the notice. The result takes it out again. */
-export function reportError(toast: Toasts, title: string, detail = ''): () => void {
+export function reportError(toast: Toasts, title: string, detail = '', action?: ErrorAction): () => void {
   const known = errors.value.find((error) => error.title === title && error.detail === detail);
-  const entry: ReportedError = { title, detail, count: (known?.count ?? 0) + 1 };
+  const entry: ReportedError = { title, detail, count: (known?.count ?? 0) + 1, action };
   errors.value = [entry, ...errors.value.filter((error) => error !== known)];
   show(toast);
   return () => {

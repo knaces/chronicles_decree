@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "24",
+  "version": "25",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -136,6 +136,14 @@
           "older_turns": { "type": "integer", "minimum": 1 },
           "main_images": { "type": "integer", "minimum": 1 },
           "older_images": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "usage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Days that the sent requests and error texts of model calls are kept (usage.md).
+          "details_days": { "type": "integer", "minimum": 1, "maximum": 3650 }
         }
       },
       "guided": {
@@ -530,6 +538,11 @@
       "older_turns": 100,
       "main_images": 50,
       "older_images": 50
+    },
+    "usage": {
+      // Two weeks: long enough to report a problem noticed later, short enough
+      // that old requests, which hold chat text, do not pile up.
+      "details_days": 14
     },
     "guided": {
       "connection_id": "",

@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import ReportButton from '@/components/overlays/ReportButton.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
@@ -231,6 +232,10 @@ onBeforeUnmount(() => {
           :loading="chat.resyncing"
           @click="refresh"
         />
+        <ReportButton
+          v-if="jobError.jobId"
+          :target="{ chat_id: chat.activeChatId ?? undefined, job_id: jobError.jobId, problem: jobError.message }"
+        />
         <UButton
           label="Dismiss"
           aria-label="Dismiss generation error"
@@ -353,6 +358,13 @@ onBeforeUnmount(() => {
           variant="outline"
           :disabled="failedBusySeq !== null"
           @click="discardFailed(row.seq)"
+        />
+        <ReportButton
+          :target="{
+            chat_id: chat.activeChatId ?? undefined,
+            job_id: row.jobId,
+            problem: row.error?.message ?? failedRowFallback(row),
+          }"
         />
       </template>
     </UAlert>

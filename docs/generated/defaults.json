@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "e623ee1239b8fadd319ec6fe4a3a69859ce0aa13f0b25af65325c2491d6b0f5d",
+  "catalog_hash": "743807325ef241d7976a42412aee8c07c37b647646e517a7573be770e9249325",
   "catalogs": [
     {
       "id": "app",
@@ -429,7 +429,7 @@
     },
     {
       "id": "profile",
-      "version": "24",
+      "version": "25",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -1328,6 +1328,17 @@
             },
             "type": "object"
           },
+          "usage": {
+            "additionalProperties": false,
+            "properties": {
+              "details_days": {
+                "maximum": 3650,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "vectors": {
             "additionalProperties": false,
             "properties": {
@@ -1720,6 +1731,9 @@
           "connection_id": "",
           "narrator_voice": "",
           "read": "all"
+        },
+        "usage": {
+          "details_days": 14
         },
         "vectors": {
           "connection_id": ""
@@ -3940,6 +3954,17 @@
         },
         "type": "object"
       },
+      "usage": {
+        "additionalProperties": false,
+        "properties": {
+          "details_days": {
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "vectors": {
         "additionalProperties": false,
         "properties": {
@@ -4368,6 +4393,9 @@
       "narrator_voice": "",
       "read": "all"
     },
+    "usage": {
+      "details_days": 14
+    },
     "vectors": {
       "connection_id": ""
     }
@@ -4375,7 +4403,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "24",
+      "version": "25",
       "values": {
         "connection_id": "",
         "internet_pictures": "ask",
@@ -4409,7 +4437,7 @@
     },
     {
       "id": "compression",
-      "version": "24",
+      "version": "25",
       "values": {
         "engines": [
           {
@@ -4521,7 +4549,7 @@
     },
     {
       "id": "expressions",
-      "version": "24",
+      "version": "25",
       "values": {
         "keywords": [
           {
@@ -4724,7 +4752,7 @@
     },
     {
       "id": "generation",
-      "version": "24",
+      "version": "25",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4803,7 +4831,7 @@
     },
     {
       "id": "guided",
-      "version": "24",
+      "version": "25",
       "values": {
         "character": {
           "schema": "",
@@ -4931,7 +4959,7 @@
     },
     {
       "id": "history",
-      "version": "24",
+      "version": "25",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4963,7 +4991,7 @@
     },
     {
       "id": "image",
-      "version": "24",
+      "version": "25",
       "values": {
         "auto_every": 0,
         "auto_max": 0,
@@ -5041,7 +5069,7 @@
     },
     {
       "id": "party",
-      "version": "24",
+      "version": "25",
       "values": {
         "chat": {
           "world": false,
@@ -5105,7 +5133,7 @@
     },
     {
       "id": "prompting",
-      "version": "24",
+      "version": "25",
       "values": {
         "advance": {
           "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
@@ -5660,7 +5688,7 @@
     },
     {
       "id": "speech",
-      "version": "24",
+      "version": "25",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5687,8 +5715,26 @@
       }
     },
     {
+      "id": "usage",
+      "version": "25",
+      "values": {
+        "details_days": 14
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "details_days": {
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "id": "vectors",
-      "version": "24",
+      "version": "25",
       "values": {
         "connection_id": ""
       },

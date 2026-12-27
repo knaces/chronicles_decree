@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Root self-dialog host: mounts the store-bound dialog surfaces (media
-// lightbox, media inspector, guided generation) and the openers-bound command
+// lightbox, media inspector, guided generation, problem report) and the openers-bound command
 // palette once at app root beside OverlayHost. The lightbox renders before the
 // inspector so the inspector is topmost in the Nuxt UI/Reka overlay stack (Esc
 // closes only the topmost dialog); the palette mounts last while its ephemeral
@@ -10,10 +10,13 @@ import { computed } from 'vue';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { commandPaletteOpen } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
+import ProblemReportDialog from '@/components/overlays/ProblemReportDialog.vue';
 import { useGuidedStore, useMediaStore } from '@/stores';
+import { useProblemReportStore } from '@/stores/problemReport';
 
 const media = useMediaStore();
 const guided = useGuidedStore();
+const report = useProblemReportStore();
 
 const lightboxContext = computed<SurfaceContext | null>(() => {
   const target = media.lightbox;
@@ -68,5 +71,6 @@ const paletteContext = computed<SurfaceContext | null>(() => {
       surface-id="app.command-palette"
       :context="paletteContext"
     />
+    <ProblemReportDialog v-if="report.target" />
   </span>
 </template>

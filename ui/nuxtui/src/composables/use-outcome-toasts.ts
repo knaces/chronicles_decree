@@ -5,7 +5,7 @@
 import { watch } from 'vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { icons } from '@/design/icons';
-import { reportError } from './error-notice';
+import { reportError, type ErrorAction } from './error-notice';
 
 export interface OutcomeToastSources {
   /** Text of the last success; each change from empty to a text is one toast. */
@@ -17,7 +17,7 @@ export interface OutcomeToastSources {
 export interface OutcomeToasts {
   done(title: string): void;
   /** The result takes the error out of the notice again. */
-  failed(title: string, detail?: string): () => void;
+  failed(title: string, detail?: string, action?: ErrorAction): () => void;
   /** A worded result that is an error or something milder. */
   notice(notice: OutcomeNotice): void;
 }
@@ -34,8 +34,8 @@ export function useOutcomeToasts(sources: OutcomeToastSources = {}): OutcomeToas
   function done(title: string): void {
     toast.add({ title, color: 'success', icon: icons.check });
   }
-  function failed(title: string, detail?: string): () => void {
-    return reportError(toast, title, detail);
+  function failed(title: string, detail?: string, action?: ErrorAction): () => void {
+    return reportError(toast, title, detail, action);
   }
   function notice(result: OutcomeNotice): void {
     if (result.color === 'error') failed(result.title, result.description);

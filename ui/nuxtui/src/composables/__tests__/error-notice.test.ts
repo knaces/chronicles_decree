@@ -61,6 +61,18 @@ describe('the error notice', () => {
     expect(await shown()).toHaveLength(1);
   });
 
+  it('offers what can be done about an error while it is the only one', async () => {
+    const { failed } = useOutcomeToasts();
+    let ran = 0;
+    failed('Test failed', undefined, { label: 'Report', run: () => (ran += 1) });
+    const [action] = (await shown())[0]!.actions!;
+    expect(action!.label).toBe('Report');
+    (action!.onClick as () => void)();
+    expect(ran).toBe(1);
+    failed('Other');
+    expect((await shown())[0]!.actions!.map((entry) => entry.label)).toEqual(['Show all']);
+  });
+
   it('leaves successes and warnings alone', async () => {
     const { done, notice } = useOutcomeToasts();
     done('Saved');

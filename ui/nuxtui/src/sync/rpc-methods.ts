@@ -890,6 +890,9 @@ const rpcMethodHandlers = {
       'compression.preview': async (p, ctx) => {
         return requestRoute('compression.preview', { body: reqBody(p) });
       },
+      'report.write': async (p, ctx) => {
+        return requestRoute('report.write', { body: reqBody(p) });
+      },
       'compression.release': async (p, ctx) => {
         return requestRoute('compression.release', { body: reqBody(p) });
       },

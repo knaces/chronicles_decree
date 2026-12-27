@@ -10,6 +10,7 @@ func DefaultRouteModules() []RouteModule {
 		RegisterSillyTavernRoutes,
 		RegisterPromptRoutes,
 		RegisterUsageRoutes,
+		RegisterReportRoutes,
 		RegisterChatRoutes,
 		RegisterPartyRoutes,
 		RegisterActionRoutes,

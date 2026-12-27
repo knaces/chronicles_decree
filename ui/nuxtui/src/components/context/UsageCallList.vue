@@ -6,6 +6,7 @@ import { ref } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
+import ReportButton from '@/components/overlays/ReportButton.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import { useUsageStore } from '@/stores/usage';
@@ -94,9 +95,14 @@ async function copyRequest(id: string): Promise<void> {
                 </div>
               </template>
               <p v-else class="m-0 text-meta text-muted">
-                The request body is kept for recent calls only.
+                {{
+                  usage.details[call.id]?.call.details_expired
+                    ? 'The request and the error text are old and were deleted. Settings > Debug says how long they are kept.'
+                    : 'The request is kept for recent calls only.'
+                }}
               </p>
             </template>
+            <ReportButton :target="{ chat_id: chatId ?? undefined, call_id: call.id }" variant="outline" class="self-start" />
           </div>
         </template>
       </UCollapsible>

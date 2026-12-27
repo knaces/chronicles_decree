@@ -906,6 +906,7 @@ No test functions.
 - TestPictureOfABundledCharacter
 - TestPicturePromptOfAnUnsavedCard
 - TestPicturePromptStaysSeparateWhenSharingCostsMoreOrIsUnknown
+- TestProblemReportLeavesOutWhatIsStored
 - TestProfileCompressionOwnershipBoundary
 - TestProfileConfigDefaultsAndSeedsFlow
 - TestProfileFileRoutes
@@ -1373,6 +1374,15 @@ No test functions.
 - TestValidationCategories
 - TestWholeMatchReferences
 
+## internal/report
+
+- TestChatTextIsReplacedByItsSize
+- TestFencesInTextsStayInside
+- TestIdentityNeverStaysInAReport
+- TestKnownServicesKeepTheirAddress
+- TestPublicLabelsAreNoNames
+- TestReportSaysWhatIsMissing
+
 ## internal/safefs
 
 No test functions.
@@ -1811,6 +1821,7 @@ No test functions.
 
 ## internal/usage
 
+- TestDetailsExpireAndCountsStay
 - TestSummarizeBuilds
 - TestSummarizeBuildsWithoutTrackedTurns
 

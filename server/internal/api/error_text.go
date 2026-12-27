@@ -26,6 +26,7 @@ var (
 	errTextNamed = regexp.MustCompile(`(?i)\b(authorization|cookie|[a-z\-]*api[\-_ ]?key|[a-z]+[\-_ ]token|secret|password|token)\b(["']?\s*[:=]\s*["']?)(?:(?:bearer|basic)\s+)?[^\s"',;&}]+`)
 	errTextAuth  = regexp.MustCompile(`(?i)\b(bearer|basic)\s+([A-Za-z0-9._~+/=*\-]{8,})`)
 	errTextKey   = regexp.MustCompile(`\b(?:(?:sk|pk|rk|gsk|xai|hf|nvapi|pplx)[\-_][A-Za-z0-9_*.\-]{6,}|AIza[A-Za-z0-9_\-]{10,})`)
+	errTextJWT   = regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{8,}(?:\.[A-Za-z0-9_\-]*)*`)
 	errTextMask  = regexp.MustCompile(`[A-Za-z0-9_\-]*\*{3,}[A-Za-z0-9_\-]*`)
 	errTextLong  = regexp.MustCompile(`[A-Za-z0-9]{24,}`)
 )
@@ -68,6 +69,13 @@ func (e *UpstreamError) ProviderText(secrets ...string) string {
 		return r
 	}, text)
 	text = errTextURL.ReplaceAllStringFunc(text, cleanErrorURL)
+	text = RedactLongTokens(RedactCredentials(text))
+	return sanitizeText(text, providerTextRunes)
+}
+
+// RedactCredentials removes everything written like a credential: named values,
+// auth headers, provider keys, signed tokens and masked keys.
+func RedactCredentials(text string) string {
 	text = errTextNamed.ReplaceAllString(text, "${1}${2}"+redactedText)
 	text = errTextAuth.ReplaceAllStringFunc(text, func(match string) string {
 		scheme, value, _ := strings.Cut(match, " ")
@@ -76,15 +84,21 @@ func (e *UpstreamError) ProviderText(secrets ...string) string {
 		}
 		return scheme + " " + redactedText
 	})
+	text = errTextJWT.ReplaceAllString(text, redactedText)
 	text = errTextKey.ReplaceAllString(text, redactedText)
 	text = errTextMask.ReplaceAllString(text, redactedText)
-	text = errTextLong.ReplaceAllStringFunc(text, func(match string) string {
+	return text
+}
+
+// RedactLongTokens removes long runs of mixed letters and digits, which can be a
+// key of an unknown shape. It also takes hashes and some file names.
+func RedactLongTokens(text string) string {
+	return errTextLong.ReplaceAllStringFunc(text, func(match string) string {
 		if strings.ContainsAny(match, "0123456789") && strings.IndexFunc(match, unicode.IsLetter) >= 0 {
 			return redactedText
 		}
 		return match
 	})
-	return sanitizeText(text, providerTextRunes)
 }
 
 // cleanErrorURL keeps scheme, host, and path; everything that can carry a

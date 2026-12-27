@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   health: null as any,
   session: null as any,
   push: null as any,
+  settings: null as any,
 }));
 
 vi.mock('vue-router', () => {
@@ -46,7 +48,13 @@ vi.mock('@/stores', async () => {
   mocks.ui = ui;
   mocks.health = health;
   mocks.session = session;
+  mocks.settings = reactive({
+    effectiveValues: { usage: { details_days: 14 } },
+    ensureLoaded: async () => undefined,
+    setDetailsDays: vi.fn(),
+  });
   return {
+    useSettingsStore: () => mocks.settings,
     useUiStateStore: () => ui,
     useHealthStore: () => health,
     useSessionStore: () => session,
@@ -143,6 +151,20 @@ describe('SettingsDebugTab toggles', () => {
     await settle();
     expect(wrapper.find('[data-debug-error]').exists()).toBe(false);
     expect(mocks.ui.prefs.rebuildHint).toBe(false);
+  });
+});
+
+describe('SettingsDebugTab details of model calls', () => {
+  it('saves another number of days at once', async () => {
+    mocks.settings.setDetailsDays.mockResolvedValue({ ok: false, error: { message: 'Offline', code: 'offline' } });
+    const wrapper = mountTab();
+    await settle();
+    const select = wrapper.findAllComponents(USelect)[0] as any;
+    expect(select.props('modelValue')).toBe(14);
+    await select.vm.$emit('update:modelValue', 30);
+    await settle();
+    expect(mocks.settings.setDetailsDays).toHaveBeenCalledWith(30);
+    expect(wrapper.find('[data-debug-error]').text()).toContain('Offline');
   });
 });
 

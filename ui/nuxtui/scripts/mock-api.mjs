@@ -8935,6 +8935,14 @@ handlers['usage.other.call'] = () => {
   throw notFound('call not found');
 };
 
+handlers['report.write'] = (ctx) => {
+  const b = ctx.body;
+  const lines = ['# Problem report', '', 'Keys, addresses, account names and file paths are always left out.', '', '## App', '', '- Version: mock', ''];
+  if (b.problem) lines.push('## Message shown', '', String(b.problem), '');
+  lines.push('## Model call', '', b.include_texts ? 'user: "Hello there"' : 'user: "[text, 11 characters]"', '');
+  return ok({ text: lines.join('\n') });
+};
+
 handlers['chats.payload.preview'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const b = ctx.body;

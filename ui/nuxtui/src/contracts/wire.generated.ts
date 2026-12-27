@@ -2812,6 +2812,33 @@ export const PictureAvatarsResponseSchema = z.looseObject({
 });
 export type PictureAvatarsResponse = z.infer<typeof PictureAvatarsResponseSchema>;
 
+export const ProblemReportRequestSchema = z.looseObject({
+  api_id: z.string().optional(),
+  call_id: z.string().optional(),
+  chat_id: z.string().optional(),
+  connection_id: z.string().optional(),
+  include_texts: z.boolean().optional(),
+  job_id: z.string().optional(),
+  problem: z.string().optional(),
+});
+export type ProblemReportRequest = z.infer<typeof ProblemReportRequestSchema>;
+
+export const ProblemReportRequestStrictSchema = z.strictObject({
+  api_id: z.string().optional(),
+  call_id: z.string().optional(),
+  chat_id: z.string().optional(),
+  connection_id: z.string().optional(),
+  include_texts: z.boolean().optional(),
+  job_id: z.string().optional(),
+  problem: z.string().optional(),
+});
+export type ProblemReportRequestStrict = z.infer<typeof ProblemReportRequestStrictSchema>;
+
+export const ProblemReportResponseSchema = z.looseObject({
+  text: z.string(),
+});
+export type ProblemReportResponse = z.infer<typeof ProblemReportResponseSchema>;
+
 export const ProfileConfigPatchRequestSchema = z.looseObject({
   clear: z.array(z.string()).optional(),
   expected_revision: z.number().int(),
@@ -3894,6 +3921,7 @@ export const UsageCallSchema = z.looseObject({
   connection_id: z.string(),
   cost_usd: z.number().nullable().optional(),
   created_at: z.number().int(),
+  details_expired: z.boolean().optional(),
   duration_ms: z.number().int(),
   error: z.string().optional(),
   est_completion_tokens: z.number().int(),

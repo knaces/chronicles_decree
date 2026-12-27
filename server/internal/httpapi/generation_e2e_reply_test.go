@@ -1642,6 +1642,15 @@ func e2eAssertUsage(t *testing.T, f *e2eFixture, chatID, jobID string) {
 	if !strings.Contains(string(detail.Request), `"messages"`) {
 		t.Fatalf("usage detail = %+v", detail)
 	}
+	for _, body := range []map[string]any{{"chat_id": chatID, "call_id": call.ID}, {"chat_id": chatID, "job_id": jobID}} {
+		var made httpapi.ProblemReportResponse
+		resp := f.h.jsonReq(t, f.client, http.MethodPost, "/report", body)
+		resp.expect(t, http.StatusOK)
+		resp.decode(t, &made)
+		if !strings.Contains(made.Text, `"role":"user"`) || !strings.Contains(made.Text, "characters]") || !strings.Contains(made.Text, "Protocol: openai") {
+			t.Fatalf("report = %s", made.Text)
+		}
+	}
 	var summary httpapi.UsageSummaryResponse
 	summaryResp := f.h.jsonReq(t, f.client, http.MethodGet, "/usage", nil)
 	summaryResp.expect(t, http.StatusOK)

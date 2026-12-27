@@ -69,6 +69,8 @@ import type {
   HomeaccessStatus,
   CompressionClaimRequestStrict,
   CompressionPreviewRequestStrict,
+  ProblemReportRequestStrict,
+  ProblemReportResponse,
   CompressionPreviewResponse,
   CompressionClaimResult,
   CompressionReleaseRequestStrict,
@@ -1904,6 +1906,9 @@ export const sync = {
   profile: profileApi,
   defaults: defaultsApi,
   compression: compressionApi,
+  /** Writes a problem report for the user to read; nothing is stored or sent on. */
+  problemReport: (body: ProblemReportRequestStrict): Promise<ProblemReportResponse> =>
+    rpc('report.write', { body }),
   prompting: {
     tokens: promptedTokensApi,
     display: (chatId: string, body: PromptDisplayRequestStrict): Promise<PromptDisplayResponse> =>

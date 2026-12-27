@@ -21,6 +21,7 @@ export type { VoiceOwner } from './browserVoices';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { newNote, useChatLoreStore } from './chatLore';
 export type { ChatNote } from './chatLore';
+export { useProblemReportStore } from './problemReport';
 export { useMediaStore } from './media';
 export type { MediaDialogTarget } from './media';
 export { useChatRowUiStore, COPY_FEEDBACK_MS } from './chatRowUi';

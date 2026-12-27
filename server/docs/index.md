@@ -13,6 +13,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [chatgpt-plan.md](chatgpt-plan.md) | Chats paid by a ChatGPT plan: sign-in, tokens, what the plan takes |
 | [picture-programs.md](picture-programs.md) | Pictures from programs the user runs: Automatic1111 family, ComfyUI and its workflows, SwarmUI, KoboldCpp |
 | [usage.md](usage.md) | Per-call usage ledger, timing, cost, sent requests |
+| [problem-report.md](problem-report.md) | Report of a failure to share: what it holds, what is always left out |
 | [prompting.md](prompting.md) | Prompt building in plain words: layout top to bottom, first build, normal turn, rebuild; start here |
 | [prompting-blocks.md](prompting-blocks.md) | Prompt pipeline, contributors, scopes, profiles, macros/regex, main slot |
 | [prompting-cache.md](prompting-cache.md) | Scroll engine entries, profiles, scope IDs, prefix/prompt-cache keys, response chains |

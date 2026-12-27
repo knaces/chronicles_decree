@@ -475,6 +475,16 @@ export const useSettingsStore = defineStore('settings', () => {
     });
   }
 
+  /** Days that sent requests and error texts of model calls are kept. */
+  async function setDetailsDays(days: number): Promise<StoreResult<ProfileConfigResponse>> {
+    const current = await mutate(() => sync.profile.config.get(), configDoc);
+    if (!current.ok) return current;
+    return patchProfileConfig({
+      expected_revision: current.value.revision,
+      patch: { usage: { details_days: days } },
+    });
+  }
+
   // --- Profile regex -----------------------------------------------------------
 
   /**
@@ -581,6 +591,7 @@ export const useSettingsStore = defineStore('settings', () => {
     testConnection,
     patchProfileConfig,
     setDefaultChatConnection,
+    setDetailsDays,
     listApiModels,
     catalogContextWindow,
     listApiProviders,

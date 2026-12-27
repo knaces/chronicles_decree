@@ -3659,6 +3659,23 @@
     },
     {
       "method": "POST",
+      "path": "/report",
+      "access": "session",
+      "summary": "Write a problem report from recorded calls and settings, without private data; nothing is stored or sent",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ProblemReportRequest",
+        "shape": "ProblemReportRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ProblemReportResponse",
+        "shape": "ProblemReportResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/scroll/shares",
       "access": "session",
       "summary": "Calculate stateless scroll budget shares for a context window",
@@ -10366,6 +10383,74 @@
           "nested": [
             "images.AvatarReference"
           ]
+        }
+      ]
+    },
+    "ProblemReportRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "api_id",
+          "go": "APIID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "call_id",
+          "go": "CallID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "connection_id",
+          "go": "ConnectionID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "include_texts",
+          "go": "IncludeTexts",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "job_id",
+          "go": "JobID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "problem",
+          "go": "Problem",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "ProblemReportResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -17714,6 +17799,13 @@
           "go": "CreatedAt",
           "type": "int64",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "details_expired",
+          "go": "DetailsExpired",
+          "type": "bool",
+          "required": false,
           "nested": []
         },
         {

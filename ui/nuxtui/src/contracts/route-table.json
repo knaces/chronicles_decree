@@ -84,6 +84,7 @@
   { "id": "chats.context.get", "method": "GET", "path": "/chats/{id}/context", "response": "PromptContextResponseSchema" },
   { "id": "chats.usage.get", "method": "GET", "path": "/chats/{id}/usage", "response": "UsageOverviewSchema" },
   { "id": "chats.usage.call", "method": "GET", "path": "/chats/{id}/usage/{call}", "response": "UsageDetailSchema" },
+  { "id": "report.write", "method": "POST", "path": "/report", "request": "ProblemReportRequestStrictSchema", "response": "ProblemReportResponseSchema" },
   { "id": "usage.summary", "method": "GET", "path": "/usage", "response": "UsageSummaryResponseSchema" },
   { "id": "usage.other", "method": "GET", "path": "/usage/other", "response": "UsageOverviewSchema" },
   { "id": "usage.other.call", "method": "GET", "path": "/usage/other/{call}", "response": "UsageDetailSchema" },

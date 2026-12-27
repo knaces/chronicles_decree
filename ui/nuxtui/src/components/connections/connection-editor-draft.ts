@@ -13,6 +13,8 @@ import type {
   SecretDTO,
   TestConnectionResponse,
 } from '@/contracts/wire.generated';
+import { icons } from '@/design/icons';
+import { useProblemReportStore } from '@/stores/problemReport';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { ConfigControlController, ConfigFieldController } from '@/components/config-form/types';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
@@ -745,6 +747,16 @@ export function useConnectionTestAction(
   const disabled = computed<boolean>(() => reason.value.length > 0 || testing.value);
 
   const toasts = useOutcomeToasts();
+  const report = useProblemReportStore();
+
+  function failed(id: string, problem: string): void {
+    const target = options.kind === 'api' ? { api_id: id } : { connection_id: id };
+    toasts.failed(problem, undefined, {
+      label: 'Report',
+      icon: icons.bug,
+      run: () => report.open({ ...target, problem }),
+    });
+  }
 
   async function runTest(): Promise<void> {
     if (disabled.value) return;
@@ -753,9 +765,9 @@ export function useConnectionTestAction(
     testing.value = true;
     try {
       const outcome = await options.test(id);
-      if (!outcome.ok) toasts.failed(outcome.error.message || 'Connection test failed');
+      if (!outcome.ok) failed(id, outcome.error.message || 'Connection test failed');
       else if (outcome.value.ok) toasts.done(describeConnectionTest(outcome.value));
-      else toasts.failed(describeConnectionTest(outcome.value));
+      else failed(id, describeConnectionTest(outcome.value));
     } finally {
       testing.value = false;
     }

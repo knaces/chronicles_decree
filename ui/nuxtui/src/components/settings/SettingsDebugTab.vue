@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Settings > Debug: the rebuild hint (ui.prefs.rebuildHint),
+// Settings > Debug: the rebuild hint (ui.prefs.rebuildHint), how long details of
+// model calls are kept (profile `usage.details_days`) and where reports are made,
 // sync/health summary, capabilities feature list, and capability-gated
 // diagnostics links to existing surfaces. No state-dump or stored-request
 // capture/replay routes exist on the server, so no speculative controls render.
@@ -8,13 +9,15 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useRouter } from 'vue-router';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
-import { useHealthStore, useSessionStore, useUiStateStore } from '@/stores';
+import { useHealthStore, useSessionStore, useSettingsStore, useUiStateStore } from '@/stores';
 import { derivedAuthSummary } from '@/stores/auth-modes';
+import { getByPath } from '@/stores/helpers';
 import type { UiError } from '@/stores';
 
 type DiagnosticsAction = 'connections' | 'admin';
@@ -29,7 +32,10 @@ interface DiagnosticsLink {
 const uiState = useUiStateStore();
 const health = useHealthStore();
 const session = useSessionStore();
+const settings = useSettingsStore();
 const router = useRouter();
+
+void settings.ensureLoaded();
 
 const saveError = ref<UiError | null>(null);
 useOutcomeToasts({ failed: () => saveError.value?.message });
@@ -107,6 +113,26 @@ async function setRebuildHint(value: boolean): Promise<void> {
   };
 }
 
+const detailsDays = computed(() => {
+  const days = getByPath(settings.effectiveValues, 'usage.details_days');
+  return typeof days === 'number' ? days : undefined;
+});
+const daysOptions = computed(() =>
+  [...new Set([3, 7, 14, 30, 90, ...(detailsDays.value ? [detailsDays.value] : [])])]
+    .sort((a, b) => a - b)
+    .map((days) => ({ value: days, label: days === 1 ? '1 day' : `${days} days` })),
+);
+const savingDays = ref(false);
+
+async function setDetailsDays(days: number): Promise<void> {
+  if (days === detailsDays.value) return;
+  saveError.value = null;
+  savingDays.value = true;
+  const result = await settings.setDetailsDays(days);
+  savingDays.value = false;
+  if (!result.ok) saveError.value = result.error;
+}
+
 function openDiagnosticsAction(action: DiagnosticsAction): void {
   if (action === 'connections') {
     void router.push('/connections');
@@ -148,8 +174,31 @@ function actionLabel(action: DiagnosticsAction): string {
           />
         </FormField>
 
+        <FormField
+          label="Keep details of model calls for"
+          name="debug-details-days"
+          help="The request that was sent and the error text of each call. Older ones are deleted by themselves, and only the newest 100 requests of a chat are kept. Chats, pictures, and the counts and costs of calls always stay."
+        >
+          <USelect
+            data-debug-details-days
+            :model-value="detailsDays"
+            :items="daysOptions"
+            :loading="savingDays"
+            :disabled="savingDays || detailsDays === undefined"
+            class="w-full max-w-48"
+            aria-label="Keep details of model calls for"
+            @update:model-value="setDetailsDays"
+          />
+        </FormField>
+
+        <p data-debug-report-where class="m-0 text-xs text-muted">
+          To share a problem, use Report: on a failed reply, on a failed connection test or guided
+          request, or on any call in the Context panel under Usage. It leaves out keys, addresses,
+          names and chat texts, and nothing is sent.
+        </p>
+
         <p class="m-0 text-xs text-muted">
-          Kept for this account. It changes what you see, never the chats.
+          Kept for this account. These settings never change a chat.
         </p>
       </div>
     </FormSection>

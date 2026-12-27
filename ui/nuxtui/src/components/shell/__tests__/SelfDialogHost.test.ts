@@ -47,6 +47,7 @@ enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setActivePinia(createPinia());
   closeCommandPalette();
   mocks.media.lightbox = null;
   mocks.media.inspector = null;

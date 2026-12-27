@@ -5095,6 +5095,35 @@ Type: `QuickReplyResponse`
 |---|---|---|---|---|
 | `entry` | Entry | `quickreply.QuickReply` | yes | nested shape: quickreply.QuickReply |
 
+## POST /report
+
+- Access: `session`
+- Summary: Write a problem report from recorded calls and settings, without private data; nothing is stored or sent
+- Request type: `ProblemReportRequest`
+- Response type: `ProblemReportResponse`
+
+### Request
+
+Type: `ProblemReportRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `api_id` | APIID | `string` | no | - |
+| `call_id` | CallID | `string` | no | - |
+| `chat_id` | ChatID | `string` | no | - |
+| `connection_id` | ConnectionID | `string` | no | - |
+| `include_texts` | IncludeTexts | `bool` | no | - |
+| `job_id` | JobID | `string` | no | - |
+| `problem` | Problem | `string` | no | - |
+
+### Response
+
+Type: `ProblemReportResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `text` | Text | `string` | yes | - |
+
 ## POST /scroll/shares
 
 - Access: `session`
@@ -7513,6 +7542,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `connection_id` | ConnectionID | `string` | yes | - |
 | `cost_usd` | CostUSD | `*float64` | no | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
+| `details_expired` | DetailsExpired | `bool` | no | - |
 | `duration_ms` | DurationMs | `int64` | yes | - |
 | `error` | Error | `string` | no | - |
 | `est_completion_tokens` | EstCompletionTokens | `int` | yes | - |

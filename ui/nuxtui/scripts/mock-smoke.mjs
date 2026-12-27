@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '24' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '25' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 8 &&
@@ -601,6 +601,9 @@ async function main() {
       defaults.body.skipped === false,
   );
   assertSchema('DefaultsResponseSchema', defaults.body);
+  const report = await request('POST', '/report', { body: { chat_id: 'c1', problem: 'It failed' } });
+  check('POST /report writes a report without texts', report.status === 200 && report.body.text.includes('It failed'));
+  assertSchema('ProblemReportResponseSchema', report.body);
   const effective = await request('GET', '/profile/effective');
   check(
     'GET /profile/effective merges overrides over generated defaults',

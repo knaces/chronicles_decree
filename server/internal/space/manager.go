@@ -359,6 +359,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Clock:   m.clock,
 	})
 	ledger := usage.New(db, chats, m.clock)
+	ledger.KeepDays = func(ctx context.Context) (int, error) { return detailsDays(ctx, profile, m.defs) }
 	prov.SetCallRecorder(ledger.Record)
 	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks, profile, m.defs)
 	var partyMgr *party.Manager
@@ -642,6 +643,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		presence: cachekeep.NewPresenceCoordinator(cachekeep.DefaultActivityWindowSecs, m.clock),
 	}
 	sp.compression = startCompressionWorker(sp, m.opts)
+	sp.expiry = startDetailExpiry(sp)
 	if catalog, ok := m.defs.CacheCatalog(); ok {
 		sp.keeper = startCacheKeeper(sp, catalog, m.modelInfo)
 	}

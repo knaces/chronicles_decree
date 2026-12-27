@@ -42,6 +42,9 @@ against the provider's own records.
 - The request body (no headers, so no credentials) is kept for the newest 100
   calls of each database that have one; speech calls keep none, as their text is the
   chat row's.
+- Requests and error texts are deleted after `usage.details_days` (profile, 14 by default), at
+  reads, at new records, and twice a day in all chats. The call stays with its counts, cost and
+  timing, marked `details_expired`. Chats, messages and pictures are never touched.
 
 ## Rebuilds and appends
 

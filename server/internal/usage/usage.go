@@ -27,6 +27,9 @@ const keepRequests = 100
 // listLimit bounds the calls returned with one chat overview.
 const listLimit = 500
 
+// defaultKeepDays applies when the profile's own limit cannot be read.
+const defaultKeepDays = 14
+
 const writeTimeout = 5 * time.Second
 
 // Call is one recorded provider call. Token counts are provider-reported
@@ -77,6 +80,10 @@ type UsageCall struct {
 
 	// RawUsage is the provider's usage object as received.
 	RawUsage json.RawMessage `json:"raw_usage,omitempty"`
+
+	// DetailsExpired says that the request and the error text were deleted for
+	// their age. The counts, times and costs stay.
+	DetailsExpired bool `json:"details_expired,omitempty"`
 }
 
 // Totals sums a set of calls. Provider token sums cover only the calls that
@@ -141,6 +148,8 @@ type Ledger struct {
 	profile *storage.DB
 	store   *chat.Store
 	clock   func() time.Time
+	// KeepDays reads how many days requests and error texts are kept.
+	KeepDays func(ctx context.Context) (int, error)
 }
 
 // New builds a ledger over the space's profile database and chat store.
@@ -161,6 +170,50 @@ func (l *Ledger) open(ctx context.Context, chatID string) (db *storage.DB, relea
 		return nil, nil, err
 	}
 	return sess.DB, func() { sess.Release() }, nil
+}
+
+// cutoff is the time before which details are deleted. A limit that cannot be
+// read falls back to the shipped one, so details never stay for that reason.
+func (l *Ledger) cutoff(ctx context.Context) int64 {
+	days := defaultKeepDays
+	if l.KeepDays != nil {
+		if n, err := l.KeepDays(ctx); err != nil {
+			slog.Warn("usage: limit for request details not read", "error", err)
+		} else if n > 0 {
+			days = n
+		}
+	}
+	return l.clock().UTC().AddDate(0, 0, -days).UnixMilli()
+}
+
+func expireTx(ctx context.Context, tx storage.Tx, cutoff int64) error {
+	_, err := tx.Exec(ctx,
+		`UPDATE llm_call SET request_json = '',
+		 record_json = json_set(json_remove(record_json, '$.error'), '$.details_expired', json('true'))
+		 WHERE created_at < ? AND json_extract(record_json, '$.details_expired') IS NULL`, cutoff)
+	return err
+}
+
+// Expire deletes the requests and error texts of one chat's calls that are past
+// the limit. It never touches counts, times, costs or anything outside the ledger.
+func (l *Ledger) Expire(ctx context.Context, chatID string) error {
+	cutoff := l.cutoff(ctx)
+	db, release, err := l.open(ctx, chatID)
+	if err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return nil
+		}
+		return err
+	}
+	defer release()
+	var due bool
+	if err := db.Read(ctx, func(tx storage.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM llm_call
+			WHERE created_at < ? AND json_extract(record_json, '$.details_expired') IS NULL)`, cutoff).Scan(&due)
+	}); err != nil || !due {
+		return err
+	}
+	return db.Write(ctx, func(tx storage.Tx) error { return expireTx(ctx, tx, cutoff) })
 }
 
 // Record stores one provider call report. A chat that no longer exists is
@@ -184,6 +237,7 @@ func (l *Ledger) record(ctx context.Context, report provider.CallReport) error {
 	if err != nil {
 		return err
 	}
+	cutoff := l.cutoff(ctx)
 	db, release, err := l.open(ctx, report.Tag.ChatID)
 	if err != nil {
 		if apperr.Is(err, apperr.CodeNotFound) {
@@ -199,6 +253,9 @@ func (l *Ledger) record(ctx context.Context, report provider.CallReport) error {
 			call.ID, call.CreatedAt, call.JobID, call.Stage, call.Purpose,
 			string(data), string(report.Request),
 		); err != nil {
+			return err
+		}
+		if err := expireTx(ctx, tx, cutoff); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx,
@@ -327,8 +384,44 @@ func (l *Ledger) query(ctx context.Context, chatID, query string, args ...any) (
 	return out, err
 }
 
+// JobDetails returns the newest calls of one job, with their requests, newest
+// first.
+func (l *Ledger) JobDetails(ctx context.Context, chatID, jobID string, limit int) ([]UsageDetail, error) {
+	calls, err := l.query(ctx, chatID,
+		`SELECT record_json FROM llm_call WHERE job_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`, jobID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return l.withRequests(ctx, chatID, calls)
+}
+
+// LastFailure returns the chat's newest call if it failed. A reply that failed
+// before it began leaves no job to look for.
+func (l *Ledger) LastFailure(ctx context.Context, chatID string) ([]UsageDetail, error) {
+	calls, err := l.query(ctx, chatID, `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC LIMIT 1`)
+	if err != nil || len(calls) == 0 || calls[0].Status != provider.CallError {
+		return nil, err
+	}
+	return l.withRequests(ctx, chatID, calls)
+}
+
+func (l *Ledger) withRequests(ctx context.Context, chatID string, calls []UsageCall) ([]UsageDetail, error) {
+	out := make([]UsageDetail, 0, len(calls))
+	for _, call := range calls {
+		detail, err := l.Detail(ctx, chatID, call.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, detail)
+	}
+	return out, nil
+}
+
 // Overview summarizes one chat's calls.
 func (l *Ledger) Overview(ctx context.Context, chatID string) (UsageOverview, error) {
+	if err := l.Expire(ctx, chatID); err != nil {
+		return UsageOverview{}, err
+	}
 	calls, err := l.calls(ctx, chatID)
 	if err != nil {
 		return UsageOverview{}, err
@@ -374,6 +467,9 @@ func (l *Ledger) Totals(ctx context.Context, chatID string) (UsageTotals, error)
 
 // Detail returns one call with its stored request body.
 func (l *Ledger) Detail(ctx context.Context, chatID, callID string) (UsageDetail, error) {
+	if err := l.Expire(ctx, chatID); err != nil {
+		return UsageDetail{}, err
+	}
 	db, release, err := l.open(ctx, chatID)
 	if err != nil {
 		return UsageDetail{}, err

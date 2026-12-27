@@ -13,6 +13,7 @@ import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import FormField from '@/components/container/FormField.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import ReportButton from '@/components/overlays/ReportButton.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import GuidedArtifactReview from './GuidedArtifactReview.vue';
@@ -419,6 +420,11 @@ onBeforeUnmount(() => {
           variant="ghost"
           class="touch-target"
           @click="copyRequestId"
+        />
+        <ReportButton
+          v-if="props.request.jobId"
+          :target="{ job_id: props.request.jobId, problem: cardErrorMeta.message }"
+          class="touch-target"
         />
       </div>
     </div>

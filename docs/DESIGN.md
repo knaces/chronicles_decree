@@ -84,7 +84,6 @@ Rule, then reason. The linked page owns how it works.
 - A display may bring its own layout: plain HTML tags and the existing `{{= }}` expressions, no second template language, no scripts, and model text only as text ([card-layout](../server/docs/card-layout.md)).
 - A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
 - Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).
-
 - An avatar is the first gallery picture, not a field of its own, and shows at a size where a face can be recognised (40px): in a chat with several speakers a face is found faster than a name ([images-media](../server/docs/images-media.md)).
 
 **Settings**
@@ -117,6 +116,7 @@ Rule, then reason. The linked page owns how it works.
 - A document is not attached to a chat and searched there. It is one more source of a guided lorebook and becomes entries the user reviews ([guided](../server/docs/guided.md#documents-lorebook)), so it uses the same matching as any lore (2026-12-26). Pages without text go to the model as PDF where the connection takes files, since it can read what the app cannot; text stays the default, as it is cheaper and every model takes it (2026-12-26).
 - Pictures from the internet in messages ask first by default, set on the profile and held by each chat ([security](../server/docs/security.md#pictures-in-message-text)).
 - Errors stay until they are closed and share one notice, so that a row of them does not pile up ([spec](../ui/nuxtui/docs/functional-spec.md)).
+- A problem report is made by hand and shown first; the app has no telemetry and never sends anything by itself. Keys, addresses and names always stay out, chat texts unless the user includes them ([problem-report](../server/docs/problem-report.md)). Requests and error texts of model calls are kept for a limited time, since old ones become useless; counts and costs stay ([usage](../server/docs/usage.md)).
 - An API on the user's own computer starts with one request at once; hosted ones start without a limit ([reason](../server/docs/picture-programs.md)).
 
 ## Documentation
