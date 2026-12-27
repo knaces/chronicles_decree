@@ -57,7 +57,7 @@ func TestGuidedLorebookWithSearchAndSources(t *testing.T) {
 	var catalog httpapi.GuidedCatalogResponse
 	f.h.jsonReq(t, f.client, http.MethodGet, "/guided", nil, nil).decode(t, &catalog)
 	for _, scope := range catalog.Scopes {
-		if scope.Research != strings.HasPrefix(scope.Kind, "lore") {
+		if scope.Research != (strings.HasPrefix(scope.Kind, "lore") || scope.Kind == "document") {
 			t.Errorf("%s: research = %v", scope.Kind, scope.Research)
 		}
 	}

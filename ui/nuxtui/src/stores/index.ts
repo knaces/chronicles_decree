@@ -256,6 +256,7 @@ export { useJobsStore } from './jobs';
 export type { CancelableJob } from './jobs';
 export { useGuidedStore } from './guided';
 export type { GuidedRequest, GuidedRequestResult } from './guided';
+export { useDocumentLoreStore } from './documentLore';
 export {
   GUIDED_CONNECTION_ROLE,
   GUIDED_GREETING_KIND,

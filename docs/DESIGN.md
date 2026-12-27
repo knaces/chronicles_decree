@@ -99,6 +99,7 @@ Rule, then reason. The linked page owns how it works.
 - The optional methods are chosen per entry, off by default, because not every entry is always relevant and some entries hold a lot of text. What they find only takes the room the other entries left.
 - The first is BM25, which needs no model. The second is vectors, joined to BM25 by Reciprocal Rank Fusion; its model is the companion's small one or an embedding connection ([lore](../server/docs/prompting-lore.md#matching-by-meaning)). Any matching that needs a model also has an admin setting for whether the server allows it at all; without it, or when the model fails, matching goes on with keywords and BM25.
 - Keywords match whole words with their plurals, close spellings one or two letters off, and messages of the AI as well as the user's (2026-12-26). Before, "ring" was found in "during" and a name only the AI wrote did not count.
+- A document is not attached to a chat and searched there. It is one more source of a guided lorebook and becomes entries the user reviews ([guided](../server/docs/guided.md#documents-lorebook)), so it uses the same matching as any lore (2026-12-26).
 
 ## Documentation
 

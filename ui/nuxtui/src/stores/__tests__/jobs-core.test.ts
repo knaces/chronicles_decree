@@ -523,6 +523,10 @@ describe('terminal toast visibility gate', () => {
     expect(shouldToastTerminal(doneReply, terminalCtx())).toBe(true);
     expect(shouldToastTerminal(cancelledReply, terminalCtx())).toBe(true);
     expect(shouldToastTerminal(guidedJob, terminalCtx())).toBe(true);
+    // A part of a document is quiet unless it failed.
+    const part = { ...guidedJob, state: 'done' as const, about: { document: true } };
+    expect(shouldToastTerminal(part, terminalCtx())).toBe(false);
+    expect(shouldToastTerminal({ ...part, state: 'error' as const }, terminalCtx())).toBe(true);
 
     expect(shouldToastTerminal(doneReply, terminalCtx({ acknowledged: true }))).toBe(false);
   });

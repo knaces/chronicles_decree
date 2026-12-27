@@ -5,7 +5,7 @@
 // on with the level below. Finishing fills the open record's editor, or creates
 // the record and opens its editor; every way out asks when drafts exist.
 import TokenCount from '@/components/tokens/TokenCount.vue';
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -21,9 +21,10 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import GuidedRequestCard from './GuidedRequestCard.vue';
 import GuidedSources from './GuidedSources.vue';
+import GuidedDocument from './GuidedDocument.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
-import { useGuidedStore } from '@/stores';
+import { useDocumentLoreStore, useGuidedStore } from '@/stores';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatUiErrorMeta } from '@/stores/helpers';
 import type { GuidedRequest } from '@/stores/guided';
@@ -31,6 +32,16 @@ import type { GuidedRequest } from '@/stores/guided';
 defineProps<{ context?: SurfaceContext }>();
 
 const guided = useGuidedStore();
+const reader = useDocumentLoreStore();
+/** With a document attached, the lorebook step is written part by part. */
+const documentMode = computed(() => guided.activeKind === 'lorebook' && reader.run !== null);
+watch(
+  () => [guided.open, guided.boundHost?.hostKind, guided.boundHost?.hostId],
+  () => {
+    if (guided.open) void reader.load();
+  },
+  { immediate: true },
+);
 const router = useRouter();
 const uid = useId();
 
@@ -261,7 +272,8 @@ const deletion = useConfirmDelete<ConfirmRequest>({
       return true;
     }
     if (request.kind === 'finish') return true;
-    if (guided.hasLiveRequest) {
+    // Reading a document goes on with the window closed.
+    if (guided.hasLiveRequest && !reader.active) {
       const result = await guided.cancelLive();
       if (!result.ok) {
         return {
@@ -302,6 +314,7 @@ const confirmTitle = computed(() => {
 
 const confirmMessage = computed(() => {
   if (confirmKind.value === 'cancel-session') {
+    if (reader.active) return 'The document goes on being read while the app stays open.';
     return guided.hasLiveRequest
       ? 'The draft being written stops. Finished drafts are kept until you reload the page.'
       : 'Nothing is added yet. The drafts are kept until you reload the page.';
@@ -313,6 +326,12 @@ const confirmMessage = computed(() => {
       : `${count} drafts are not added. Finishing discards them.`;
   }
   if (confirmKind.value === 'dismiss') {
+    const request = guided.drafts.find(
+      (entry) => confirmRequest.value?.kind === 'dismiss' && entry.id === confirmRequest.value.requestId,
+    );
+    if (request?.assembled) {
+      return 'It was put together from your documents. To get it again they have to be read again.';
+    }
     return 'You kept this draft. Discarding it leaves it out when you finish.';
   }
   return '';
@@ -320,7 +339,7 @@ const confirmMessage = computed(() => {
 
 const confirmLabel = computed(() => {
   if (confirmKind.value === 'cancel-session') {
-    return guided.hasLiveRequest ? 'Stop and close' : 'Close';
+    return guided.hasLiveRequest && !reader.active ? 'Stop and close' : 'Close';
   }
   if (confirmKind.value === 'dismiss') return 'Discard';
   if (confirmKind.value === 'finish') return 'Finish';
@@ -338,7 +357,7 @@ const confirmLabel = computed(() => {
 function requestCloseSession(): void {
   if (confirmBusy.value || confirmOpen.value) return;
   clearSessionError();
-  if (guided.requests.length === 0) {
+  if (guided.drafts.length === 0) {
     guided.close();
     return;
   }
@@ -347,9 +366,9 @@ function requestCloseSession(): void {
 
 function onDismiss(requestId: string): void {
   clearSessionError();
-  const request = guided.requests.find((entry) => entry.id === requestId);
+  const request = guided.drafts.find((entry) => entry.id === requestId);
   if (!request) return;
-  if (request.accepted) {
+  if (request.accepted || request.assembled) {
     requestConfirm({ kind: 'dismiss', requestId });
     return;
   }
@@ -575,7 +594,7 @@ async function finish(): Promise<void> {
 
           <GuidedSources v-if="guided.researchStep" />
 
-          <UCollapsible :unmount-on-hide="false" class="flex min-w-0 flex-col gap-2">
+          <UCollapsible v-if="!documentMode" :unmount-on-hide="false" class="flex min-w-0 flex-col gap-2">
             <template v-slot:default="{ open }">
               <UButton
                 data-guided-overrides-toggle
@@ -656,6 +675,7 @@ async function finish(): Promise<void> {
             />
 
           <section
+            v-if="!documentMode"
             data-guided-preview
             aria-label="Prompt preview and fit"
             class="flex min-w-0 flex-col gap-2"
@@ -816,7 +836,8 @@ async function finish(): Promise<void> {
             </p>
           </section>
 
-          <div class="flex min-w-0 flex-col gap-1">
+          <GuidedDocument v-if="documentMode" />
+          <div v-else class="flex min-w-0 flex-col gap-1">
             <UButton
               data-guided-generate
               :icon="icons.play"
@@ -849,7 +870,7 @@ async function finish(): Promise<void> {
             <h3 class="m-0 text-sm font-semibold text-highlighted">Drafts</h3>
             <UBadge
               data-guided-requests-count
-              :label="String(guided.requests.length)"
+              :label="String(guided.drafts.length)"
               color="neutral"
               variant="subtle"
               size="sm"
@@ -857,7 +878,7 @@ async function finish(): Promise<void> {
           </div>
 
           <p
-            v-if="guided.requests.length === 0"
+            v-if="guided.drafts.length === 0"
             data-guided-requests-empty
             class="m-0 text-meta text-muted"
           >
@@ -865,7 +886,7 @@ async function finish(): Promise<void> {
           </p>
 
           <ul v-else class="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
-            <li v-for="request in guided.requests" :key="request.id" class="min-w-0">
+            <li v-for="request in guided.drafts" :key="request.id" class="min-w-0">
               <GuidedRequestCard
                 :request="request"
                 :now-ms="nowMs"

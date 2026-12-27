@@ -5,16 +5,24 @@
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { icons } from '@/design/icons';
-import { useGuidedStore } from '@/stores';
+import { useDocumentLoreStore, useGuidedStore } from '@/stores';
+import { DOCUMENT_TYPES } from '@/documents/document-text';
 import { formatUiErrorMeta } from '@/stores/helpers';
 
 const guided = useGuidedStore();
+const reader = useDocumentLoreStore();
+const documents = computed(() => (guided.activeKind === 'lorebook' ? (reader.run?.files ?? []) : []));
+
+async function onDocument(value: unknown): Promise<void> {
+  if (value instanceof File) await reader.open(value);
+}
 const pageUrl = ref('');
 /** Pasted text starts open, a page that was read starts closed. */
 const toggled = ref<Record<string, boolean>>({});
@@ -31,8 +39,66 @@ async function onReadPage(): Promise<void> {
 </script>
 
 <template>
-  <section data-guided-sources aria-label="Web sources" class="flex min-w-0 flex-col gap-2">
-    <h3 class="m-0 text-sm font-semibold text-highlighted">Web sources</h3>
+  <section data-guided-sources aria-label="Sources" class="flex min-w-0 flex-col gap-2">
+    <h3 class="m-0 text-sm font-semibold text-highlighted">Sources</h3>
+    <div v-if="guided.activeKind === 'lorebook'" class="flex min-w-0 flex-wrap items-center gap-2">
+      <UFileUpload
+        data-guided-add-document
+        :model-value="null"
+        :accept="DOCUMENT_TYPES"
+        :multiple="false"
+        :preview="false"
+        variant="button"
+        :disabled="reader.reading || reader.started"
+        @update:model-value="onDocument"
+      >
+        <template #default="{ open }">
+          <UButton
+            label="Add document"
+            icon="i-lucide-file-up"
+            color="neutral"
+            variant="outline"
+            :loading="reader.reading"
+            :disabled="reader.reading || reader.started"
+            @click="open()"
+          />
+        </template>
+      </UFileUpload>
+      <span class="text-meta text-muted">PDF, Word, Markdown or text.</span>
+    </div>
+    <ul v-if="documents.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-1 p-0">
+      <li
+        v-for="(file, index) in documents"
+        :key="index"
+        data-guided-document-item
+        class="flex min-w-0 items-center gap-2 rounded-md border border-default px-2 py-1"
+      >
+        <span class="min-w-0 flex-1 text-meta wrap-anywhere text-highlighted">{{ file.name }}</span>
+        <span class="text-meta text-muted">
+          {{ file.tokens.toLocaleString('en-US') }} tokens<template v-if="file.pages">, {{ file.pages }} pages</template>
+        </span>
+        <UButton
+          data-guided-document-item-remove
+          :icon="icons.trash"
+          :aria-label="`Remove ${file.name}`"
+          :title="reader.started ? 'Reading has started' : `Remove ${file.name}`"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          class="touch-target"
+          :disabled="reader.started"
+          @click="reader.removeFile(index)"
+        />
+      </li>
+    </ul>
+    <UAlert
+      v-if="reader.readError"
+      data-guided-document-error
+      color="error"
+      variant="subtle"
+      :title="reader.readError"
+      role="alert"
+    />
     <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
       <FormField
         label="Search the web" help="Looks up pages to base the draft on."

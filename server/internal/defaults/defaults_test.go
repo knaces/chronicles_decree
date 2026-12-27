@@ -384,7 +384,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, profile.Values, "party.role.response_connection_id", "")
 	assertPathValue(t, profile.Values, "party.role.generation_connection_id", "")
 	assertPathValue(t, profile.Values, "guided.connection_id", "")
-	for _, kind := range []string{"universe", "scenario", "greeting", "character", "lorebook", "lore_entry"} {
+	for _, kind := range []string{"universe", "scenario", "greeting", "character", "lorebook", "lore_entry", "document"} {
 		assertPathValue(t, profile.Values, "guided."+kind+".template", "")
 		assertPathValue(t, profile.Values, "guided."+kind+".schema", "")
 	}
@@ -537,8 +537,8 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if got := m.CatalogHash(); len(got) != 64 {
 		t.Errorf("CatalogHash = %q, want 64 hex chars", got)
 	}
-	if defs := m.Defines(); len(defs) != 7 {
-		t.Errorf("Defines = %d, want 7", len(defs))
+	if defs := m.Defines(); len(defs) != 8 {
+		t.Errorf("Defines = %d, want 8", len(defs))
 	}
 	if got := m.PromptbookVersion(); got != "1" {
 		t.Errorf("PromptbookVersion = %q, want 1", got)
@@ -1205,7 +1205,7 @@ func TestShippedGuidedDefines(t *testing.T) {
 		t.Fatalf("Load shipped defaults: %v", err)
 	}
 	defs := m.GuidedDefines()
-	wantKinds := []string{"character", "greeting", "lore_entry", "lorebook", "scenario", "universe"}
+	wantKinds := []string{"character", "document", "greeting", "lore_entry", "lorebook", "scenario", "universe"}
 	gotKinds := make([]string, len(defs))
 	for i, def := range defs {
 		gotKinds[i] = def.Kind

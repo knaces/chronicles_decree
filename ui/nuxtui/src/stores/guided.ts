@@ -134,11 +134,17 @@ interface GuidedCard {
   submitError?: UiError;
   /** Cancelled here; the job's own end still counts. */
   cancelled?: boolean;
+  /** One part of a document run: not listed with the drafts. */
+  hidden?: boolean;
+  /** A draft put together here, with no job of its own. */
+  local?: Record<string, unknown>;
   recovered: boolean;
   createdAt: number;
 }
 
 export interface GuidedRequest extends GuidedCard {
+  /** Put together here from parts; it has no request of its own to show. */
+  assembled: boolean;
   artifactKind: string | null;
   state: GuidedRequestState;
   phase: string | null;
@@ -154,6 +160,17 @@ export interface GuidedRequest extends GuidedCard {
   finishReason: string | null;
   diagnostics: GuidedInvalidDetails | null;
   error: UiError | null;
+}
+
+/** How one hidden request ended. */
+export interface GuidedHiddenOutcome {
+  state: 'done' | 'cancelled' | 'error';
+  artifact: Record<string, unknown> | null;
+  message: string;
+  /** The model answered, but not with a usable result. */
+  badResult: boolean;
+  /** The answer hit the connection's output limit. */
+  truncated: boolean;
 }
 
 export interface GuidedRequestResult {
@@ -615,9 +632,11 @@ export const useGuidedStore = defineStore('guided', () => {
     actionId = job?.action_id || actionId;
     const live = jobId ? liveDocs.value[jobId] : undefined;
 
-    const { state, error } = requestOutcome(card, row, result, job, live);
+    const { state, error } = card.local
+      ? { state: 'done' as const, error: null }
+      : requestOutcome(card, row, result, job, live);
     const found = guidedArtifactRowOf(job?.artifacts) ?? guidedArtifactRowOf(live?.artifacts);
-    const artifact = isRecord(found?.artifact) ? found.artifact : null;
+    const artifact = card.local ?? (isRecord(found?.artifact) ? found.artifact : null);
     const rawJson = artifact ? JSON.stringify(artifact, null, 2) : null;
     const diagnostics = parseGuidedInvalidDetails(error?.details);
     const outcome = job?.outcome ?? (isRecord(result.outcome) ? result.outcome : null);
@@ -639,8 +658,9 @@ export const useGuidedStore = defineStore('guided', () => {
       diagnostics,
       artifact,
       sources: guidedResultSources(found?.sources),
-      artifactKind: artifact ? found?.kind || null : null,
+      artifactKind: card.local ? card.kind : artifact ? found?.kind || null : null,
       rawJson,
+      assembled: card.local !== undefined,
       draftJson: card.editedJson ?? rawJson ?? '',
       phase: textOf(job?.phase),
       retryAttempt: waiting.attempt ?? null,
@@ -664,6 +684,8 @@ export const useGuidedStore = defineStore('guided', () => {
       ) ?? null,
   );
   const hasLiveRequest = computed<boolean>(() => liveRequest.value !== null);
+  /** The requests listed as drafts. */
+  const drafted = computed<GuidedRequest[]>(() => requests.value.filter((request) => !request.hidden));
 
   // --- Preview fit block -----------------------------------------------------
   const previewFitBlockMessage = computed<string | null>(() => {
@@ -707,7 +729,7 @@ export const useGuidedStore = defineStore('guided', () => {
   );
 
   const hostDrafts = computed(() =>
-    requests.value.filter(
+    drafted.value.filter(
       (request) =>
         request.state === 'done' &&
         request.artifact !== null &&
@@ -1047,7 +1069,7 @@ export const useGuidedStore = defineStore('guided', () => {
   async function submitCard(
     input: Pick<
       GuidedCard,
-      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario' | 'rewrites'
+      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario' | 'rewrites' | 'hidden'
     >,
     payload: GuidedRequestPayload,
   ): Promise<GuidedRequestResult> {
@@ -1076,6 +1098,7 @@ export const useGuidedStore = defineStore('guided', () => {
       host: input.host,
       scenario: input.greetingTargetScenario,
       rewrites: input.rewrites,
+      ...(input.hidden ? { document: true as const } : {}),
     };
     const result = await runStoreMutation(() =>
       sync.guided.card(payload, idempotencyKey, about ? guidedAboutRecord(about) : undefined),
@@ -1090,6 +1113,70 @@ export const useGuidedStore = defineStore('guided', () => {
       outboxMessageKey: result.value.messageKey || idempotencyKey,
     });
     return { ok: true, requestId: id };
+  }
+
+  /** Queue one part of a document run and wait for its end. */
+  async function runHidden(
+    host: GuidedHostBinding,
+    payload: GuidedRequestPayload,
+  ): Promise<GuidedHiddenOutcome> {
+    const submitted = await submitCard(
+      { kind: payload.kind, stepIndex: 0, host, greetingTargetScenario: null, rewrites: null, hidden: true },
+      payload,
+    );
+    const id = submitted.requestId ?? '';
+    const current = computed(() => requests.value.find((request) => request.id === id));
+    const ended = (request: GuidedRequest | undefined): boolean =>
+      !request ||
+      request.state === 'error' ||
+      request.state === 'cancelled' ||
+      (request.state === 'done' && request.artifact !== null);
+    await until(current).toMatch(ended);
+    const request = current.value;
+    cards.value = cards.value.filter((card) => card.id !== id);
+    if (!request) {
+      return { state: 'cancelled', artifact: null, message: '', badResult: false, truncated: false };
+    }
+    const diagnostics = request.diagnostics;
+    return {
+      state: request.state === 'done' ? 'done' : request.state === 'cancelled' ? 'cancelled' : 'error',
+      artifact: request.artifact,
+      message: diagnostics?.message ?? request.error?.message ?? '',
+      badResult: diagnostics !== null,
+      truncated: diagnostics?.truncated === true,
+    };
+  }
+
+  /** The instructions a kind is written with now. */
+  function catalogTemplate(kind: string): string {
+    return catalog.value?.templates[kind] ?? '';
+  }
+
+  /** A lorebook draft the app put together, listed and kept like any other. */
+  function addLocalDraft(host: GuidedHostBinding, artifact: Record<string, unknown>): string {
+    const id = prefixedId('guided-req');
+    cards.value = [
+      ...cards.value,
+      {
+        id,
+        kind: GUIDED_LOREBOOK_KIND,
+        stepIndex: Math.max(0, path.value.indexOf(GUIDED_LOREBOOK_KIND)),
+        brief: '',
+        frozenBody: null,
+        idempotencyKey: '',
+        actionId: null,
+        jobId: null,
+        host: { ...host },
+        greetingTargetScenario: null,
+        rewrites: null,
+        draftError: null,
+        accepted: false,
+        recovered: false,
+        local: artifact,
+        createdAt: Date.now(),
+      },
+    ];
+    return id;
   }
 
   async function generateCard(): Promise<GuidedRequestResult> {
@@ -1602,6 +1689,13 @@ export const useGuidedStore = defineStore('guided', () => {
     }
     await Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]);
     const { action_id: jobActionId } = job;
+    const about = guidedAboutOf(job);
+    // A part of a document belongs to its run, which the dialog shows.
+    if (about?.document) {
+      await recordReady(about.host);
+      await openGuidedForHost(about.host, { kind: GUIDED_LOREBOOK_KIND });
+      return { ok: true };
+    }
     let request: GuidedCard | undefined = requests.value.find(
       (entry) =>
         entry.jobId === jobId || (entry.actionId !== null && entry.actionId === jobActionId),
@@ -1723,6 +1817,10 @@ export const useGuidedStore = defineStore('guided', () => {
     path,
     activeIndex,
     requests,
+    drafts: drafted,
+    runHidden,
+    catalogTemplate,
+    addLocalDraft,
     acceptedArtifacts,
     previewResult,
     previewError,

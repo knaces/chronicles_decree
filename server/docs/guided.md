@@ -4,7 +4,7 @@
 
 ## Core concepts
 
-- **Scope kind:** registry-backed set (`universe | scenario | greeting | character | lorebook | lore_entry` shipped; new kinds register via `Registry().Register` with `KindSpec{Kind, Template, Schema, AllowedInputs, Validate}`). Each kind maps to an effective template, a JSON schema, and a parser/validator; generation holds no guided kind allowlist. Profile overrides validate through the same registry (all registered kinds, each with its allowed inputs).
+- **Scope kind:** registry-backed set (`universe | scenario | greeting | character | lorebook | lore_entry | document` shipped; new kinds register via `Registry().Register` with `KindSpec{Kind, Template, Schema, AllowedInputs, Validate}`). Each kind maps to an effective template, a JSON schema, and a parser/validator; generation holds no guided kind allowlist. Profile overrides validate through the same registry (all registered kinds, each with its allowed inputs).
 - **Template:** shipped define `defaults/defines/guided_<kind>.jsonc` (`{kind, version, template, schema}`, strict shape) -> profile override `guided.<kind>.template`/`.schema` (empty = shipped; validated through the registry-backed override validator on profile patch) -> per-request override (never persists). Template grammar: single-pass `{{NAME}}` substitution over the context map (`{{SCHEMA}}` canonical effective schema JSON, `{{CONTEXT}}` optional reference context; introduced values not re-expanded), at most one conditional `{{IF NAME}}...{{END}}`, exactly one `{{BRIEF}}` split marker; unresolved/unknown braces fail typed; runtime macros (`{{user}}`, `{{universe}}`, `{{self}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`) pass through literally. Render splits at `{{BRIEF}}`: system = prefix, user = brief + suffix.
 - **Schema:** non-empty JSON schema for the artifact. Prompt fit (the prompt within the connection's usable context; the output limit has no part, and one too large for the model's window is lowered per request) is checked with the same builder/tokenizer before any provider call; preview renders the same prompt without calling a provider.
 - **Connection:** request `connection_id` -> profile `guided.connection_id` (validated on profile patch, scanned by connection delete guard) -> typed `not_configured` 400 when empty; non-chat connection -> 400 validation. Provider calls use the exported provider streaming seam (`OpenChat`/`ChatStream`).
@@ -17,6 +17,17 @@
 - **Provider search:** `web_search` sets the provider's own search field (`api.WebSearchProtocol`: OpenRouter server tool `openrouter:web_search`, NanoGPT `web_search`); a field already set in the connection's `extra_params` stays. Allowed only for `web_search_protocols` of the catalog. The provider runs and bills the searches; found text adds input tokens that the fit check cannot see.
 - **Untrusted text:** sources are quoted in `<source>` marks ahead of the brief in the user message, never in the system message; marks inside the text are escaped. They are not template variables, so an override cannot drop them. The web search instruction is the app's own and goes at the end of the system message, because a provider may build its search query from the user message.
 - **Pages used:** the artifact row carries `sources` `[{url, title?}]`: the picked pages, then the `url_citation` annotations the provider returned (http/https only). A provider that reports none leaves its search invisible here.
+
+## Documents (lorebook)
+
+A document is one more source of the guided lorebook step, beside read pages, pasted text and web search. Reading and joining are the client's; the server only sees ordinary guided requests.
+
+- **Reading:** PDF with a text layer, Word (`.docx`), Markdown and plain text are read in the browser; the file is never uploaded. A PDF of scanned pictures is refused by name, and one that is partly scanned says how many pages had no text. There is no OCR.
+- **Parts:** with a document attached, all the step's text is cut into parts (6,000 tokens by default). Each part is one request of the `document` kind, run one after another in the app's queue. Web search adds a last part, a `lorebook` request with `web_search`. The brief is optional and says what to take. A part gets the names found before it, so later parts use the same names.
+- **Joining:** one entry per subject: the same name, or two entries that each list the other's name as a keyword. A text is appended when it says something new.
+- **Draft:** the result is an ordinary lorebook draft, reviewed and saved like any other; nothing is saved before that.
+- **Stop and resume:** the run is kept in the browser until its draft is added or discarded. A stop, a failure or a reload keeps every finished part; the part that was in flight is read again. A part whose answer hit the output limit is cut in two on retry. Closing the dialog does not stop the run; the app must stay open.
+- **Cost:** an estimate from the token count and, when the connection's price is known, the price, shown before the start.
 
 ## Flow
 

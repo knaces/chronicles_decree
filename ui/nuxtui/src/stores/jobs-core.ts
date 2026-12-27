@@ -463,6 +463,8 @@ export function shouldToastTerminal(
   ctx: TerminalToastContext,
 ): boolean {
   if (!isTerminalJob(job)) return false;
+  // One part of a document read: the run reports the whole. A failed part still says so.
+  if (job.state !== 'error' && (job as { about?: { document?: boolean } }).about?.document) return false;
   // Its result or failure shows where it was asked for.
   if (isSideJobKind(job.kind)) return false;
   if (ctx.acknowledged) return false;

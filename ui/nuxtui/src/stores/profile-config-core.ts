@@ -279,7 +279,7 @@ const ROLE_FIELD_DEFS: ProfileFieldDef[] = ROLE_DEFAULT_DEFS.map((def) => ({
   ...(def.pairGroup === 'party' ? { pair: true } : {}),
 }));
 
-export const GUIDED_OVERRIDE_KINDS = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry'] as const;
+export const GUIDED_OVERRIDE_KINDS = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry', 'document'] as const;
 export const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[number], string> = {
   universe: 'Universe',
   scenario: 'Scenario',
@@ -287,6 +287,7 @@ export const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[numbe
   character: 'Character',
   lorebook: 'Lorebook',
   lore_entry: 'Lore entry',
+  document: 'Lorebook from a document',
 };
 const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap((kind) => [
   {

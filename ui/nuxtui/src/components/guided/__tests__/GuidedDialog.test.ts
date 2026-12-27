@@ -54,6 +54,9 @@ vi.mock('@/stores', async () => {
     activeSchemaError: null as string | null,
     hasLiveRequest: false,
     requests: [] as GuidedRequest[],
+    get drafts() {
+      return this.requests;
+    },
     submitting: false,
     activeKind: 'universe',
     activeIndex: 0,
@@ -102,7 +105,8 @@ vi.mock('@/stores', async () => {
     finishGuided: vi.fn(() => ({ ok: true })),
   });
   mocks.guided = state;
-  return { useGuidedStore: () => state };
+  const reader = reactive({ run: null, parts: [], active: null, reading: false, readError: null, load: vi.fn() });
+  return { useGuidedStore: () => state, useDocumentLoreStore: () => reader };
 });
 
 import GuidedDialog from '../GuidedDialog.vue';

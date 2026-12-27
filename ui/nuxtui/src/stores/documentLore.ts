@@ -1,0 +1,491 @@
+import { defineStore } from 'pinia';
+import { computed, ref, shallowReactive, watch } from 'vue';
+import { sync } from '@/sync';
+import { readDocument, DocumentError } from '@/documents/document-text';
+import {
+  documentArtifact,
+  documentEntries,
+  knownNames,
+  mergeEntries,
+  splitDocument,
+  type DocumentEntry,
+} from '@/shared/document-lore';
+import { useGuidedStore } from './guided';
+import {
+  GUIDED_LOREBOOK_KIND,
+  type GuidedHostBinding,
+  type GuidedRequestPayload,
+} from './guided-helpers';
+import { useSettingsStore } from './settings';
+import { useTokenCountsStore } from './tokenCounts';
+
+// Documents as material for a guided lorebook. With one attached, the step's
+// documents, read pages and pasted text are cut into parts, each part is one
+// guided request in the app's queue, and what they give is joined into one
+// lorebook draft; web search adds a last part of its own. The run is kept in
+// this browser until that draft is added or discarded, so a stop or a reload
+// loses no finished part.
+
+export const DOCUMENT_KIND = 'document';
+export const DEFAULT_PART_TOKENS = 6000;
+export const PART_TOKEN_PICKS = [3000, 6000, 12000];
+/** A rough share of a document that comes back as entries, for the estimate. */
+const OUTPUT_SHARE = 0.3;
+
+export interface DocumentFile {
+  name: string;
+  text: string;
+  tokens: number;
+  pages?: number;
+  emptyPages?: number;
+}
+
+export interface DocumentPart {
+  /** What the text is from, as the model and the progress line name it. */
+  title: string;
+  text: string;
+  /** Looks the subject up on the web; it has no text of its own. */
+  search?: boolean;
+  state: 'todo' | 'done' | 'failed';
+  entries?: DocumentEntry[];
+  error?: string;
+  /** Its answer hit the output limit: retrying it cuts it in two. */
+  truncated?: boolean;
+}
+
+export interface DocumentRun {
+  host: GuidedHostBinding;
+  name: string;
+  files: DocumentFile[];
+  partTokens: number;
+  connectionId: string;
+  /** Made when reading starts, from the files and the step's other sources. */
+  parts: DocumentPart[];
+  /** The brief as it was when reading started. */
+  instruction: string;
+  /** Why the run stopped before its end. */
+  stopped?: string;
+  /** The finished draft as last edited, once there is one. */
+  draftJson?: string;
+}
+
+export interface DocumentEstimate {
+  inputTokens: number;
+  outputTokens: number;
+  /** US dollars; null when the model's price is not known. */
+  cost: number | null;
+  included: boolean;
+}
+
+export function documentKey(host: GuidedHostBinding): string {
+  return `${host.hostKind}:${host.hostId}`;
+}
+
+export const useDocumentLoreStore = defineStore('documentLore', () => {
+  const guided = useGuidedStore();
+  const settings = useSettingsStore();
+  const tokenCounts = useTokenCountsStore();
+
+  const runs = ref<Record<string, DocumentRun>>({});
+  /** The run being worked through here, and where it is. */
+  const active = ref<{ key: string; label: string; stopping: boolean } | null>(null);
+  const reading = ref(false);
+  const readError = ref<string | null>(null);
+  const loaded = new Set<string>();
+  /** The draft card of each run that has one in this window. */
+  const draftIds = shallowReactive(new Map<string, string>());
+
+  const key = computed(() => (guided.boundHost ? documentKey(guided.boundHost) : ''));
+  const run = computed<DocumentRun | null>(() => runs.value[key.value] ?? null);
+  const running = computed(() => active.value !== null && active.value.key === key.value);
+
+  function save(at: string): void {
+    const current = runs.value[at];
+    if (!current) return;
+    // Plain JSON: a reactive object cannot be stored.
+    void sync.putDocumentRun(at, JSON.parse(JSON.stringify(current)));
+  }
+
+  function set(at: string, next: DocumentRun): void {
+    runs.value = { ...runs.value, [at]: next };
+    save(at);
+  }
+
+  function remove(at: string): void {
+    const next = { ...runs.value };
+    delete next[at];
+    runs.value = next;
+    draftIds.delete(at);
+    void sync.deleteDocumentRun(at);
+  }
+
+  /** Bring back a run of this record from an earlier visit. */
+  async function load(): Promise<void> {
+    const at = key.value;
+    if (!at || loaded.has(at)) {
+      showDraft(at);
+      return;
+    }
+    loaded.add(at);
+    const stored = (await sync.getDocumentRun(at)) as DocumentRun | null;
+    if (stored && !runs.value[at]) runs.value = { ...runs.value, [at]: stored };
+    showDraft(at);
+  }
+
+  function showDraft(at: string): void {
+    const current = runs.value[at];
+    if (!current?.draftJson || draftIds.has(at)) return;
+    const artifact = JSON.parse(current.draftJson) as Record<string, unknown>;
+    draftIds.set(at, guided.addLocalDraft(current.host, artifact));
+  }
+
+  // Edits of the draft are kept with the run, and a draft that was added or
+  // discarded takes its run with it.
+  watch(
+    () => guided.drafts,
+    (drafts) => {
+      for (const [at, id] of draftIds) {
+        const draft = drafts.find((request) => request.id === id);
+        const current = runs.value[at];
+        if (!draft) remove(at);
+        else if (current && !draft.draftError && draft.draftJson !== current.draftJson) {
+          current.draftJson = draft.draftJson;
+          save(at);
+        }
+      }
+    },
+  );
+
+  /** Characters one part may have, from the material's own characters per token. */
+  function partLength(files: readonly DocumentFile[], partTokens: number): number {
+    const tokens = files.reduce((sum, file) => sum + file.tokens, 0);
+    const length = files.reduce((sum, file) => sum + file.text.length, 0);
+    return tokens > 0 ? (length / tokens) * partTokens : partTokens * 4;
+  }
+
+  /** The parts the run would be read in, with what the step holds now. */
+  function plan(current: DocumentRun): DocumentPart[] {
+    const size = partLength(current.files, current.partTokens);
+    const texts = [
+      ...current.files.map((file) => ({ name: file.name, text: file.text })),
+      ...guided.activeInput.sources
+        .filter((source) => source.text.trim().length > 0)
+        .map((source) => ({ name: source.title || source.url || 'Pasted text', text: source.text })),
+    ];
+    const parts: DocumentPart[] = texts.flatMap(({ name, text }) => {
+      const pieces = splitDocument(text, size);
+      return pieces.map((piece, index) => ({
+        title: pieces.length > 1 ? `${name}, part ${index + 1}` : name,
+        text: piece,
+        state: 'todo' as const,
+      }));
+    });
+    if (guided.webSearchActive) {
+      parts.push({ title: 'Web search', text: '', search: true, state: 'todo' });
+    }
+    return parts;
+  }
+
+  async function open(file: File): Promise<void> {
+    const host = guided.boundHost;
+    if (!host || reading.value) return;
+    reading.value = true;
+    readError.value = null;
+    try {
+      const read = await readDocument(file);
+      const connectionId = guided.activeConnectionId;
+      const { count } = await tokenCounts.count(read.text, connectionId || null);
+      const at = documentKey(host);
+      const before = runs.value[at];
+      if (before && before.parts.length > 0) {
+        readError.value = 'Reading has started. Remove the documents and their draft to begin again.';
+        return;
+      }
+      const added: DocumentFile = { name: file.name, text: read.text, tokens: count };
+      if (read.pages !== undefined) {
+        added.pages = read.pages;
+        added.emptyPages = read.emptyPages ?? 0;
+      }
+      loaded.add(at);
+      set(at, {
+        host: { ...host },
+        name: before?.name ?? file.name.replace(/\.[^.]+$/, ''),
+        files: [...(before?.files ?? []), added],
+        partTokens: before?.partTokens ?? DEFAULT_PART_TOKENS,
+        connectionId,
+        parts: [],
+        instruction: '',
+      });
+    } catch (err) {
+      readError.value =
+        err instanceof DocumentError ? err.message : 'This document could not be read.';
+    } finally {
+      reading.value = false;
+    }
+  }
+
+  const started = computed(() => (run.value?.parts.length ?? 0) > 0);
+  /** The parts of the run: made already, or as they would be. */
+  const parts = computed<DocumentPart[]>(() => {
+    const current = run.value;
+    if (!current) return [];
+    return current.parts.length > 0 ? current.parts : plan(current);
+  });
+
+  /** Take one document out; only before reading started. */
+  function removeFile(index: number): void {
+    const current = run.value;
+    if (!current || started.value) return;
+    const files = current.files.filter((_, at) => at !== index);
+    if (files.length === 0) remove(key.value);
+    else set(key.value, { ...current, files });
+  }
+
+  /** Change the part size; only before reading started. */
+  function setPartTokens(value: number): void {
+    const current = run.value;
+    if (!current || started.value || !(value >= 500)) return;
+    set(key.value, { ...current, partTokens: Math.floor(value) });
+  }
+
+  function discard(): void {
+    if (!key.value || running.value) return;
+    const id = draftIds.get(key.value);
+    draftIds.delete(key.value);
+    if (id) guided.dismissRequest(id);
+    remove(key.value);
+  }
+
+  // --- Estimate ----------------------------------------------------------------
+  const price = ref<{ input: number; output: number; included: boolean } | null>(null);
+  watch(
+    () => guided.activeConnectionId,
+    async (connectionId) => {
+      price.value = null;
+      const connection = settings.chatConnections.find((entry) => entry.id === connectionId);
+      if (!connection) return;
+      try {
+        const { models } = await sync.providers.apis.models(connection.api_id, 'chat');
+        const model = models.find((entry) => entry.id === connection.model);
+        if (guided.activeConnectionId !== connectionId || !model) return;
+        const { input_cost_per_million: input, output_cost_per_million: output } = model;
+        if (input !== undefined || output !== undefined || model.subscription_included) {
+          price.value = {
+            input: input ?? 0,
+            output: output ?? 0,
+            included: model.subscription_included === true,
+          };
+        }
+      } catch {
+        // No price: the estimate shows tokens only.
+      }
+    },
+    { immediate: true },
+  );
+
+  const estimate = computed<DocumentEstimate | null>(() => {
+    const current = run.value;
+    if (!current) return null;
+    const left = parts.value.filter((part) => part.state !== 'done');
+    const length = current.files.reduce((sum, file) => sum + file.text.length, 0);
+    const share = length > 0 ? current.files.reduce((sum, file) => sum + file.tokens, 0) / length : 0.25;
+    const template = guided.catalogTemplate(DOCUMENT_KIND);
+    const overhead = Math.ceil((template.length + 1200) / 4);
+    const textTokens = left.reduce((sum, part) => sum + Math.ceil(part.text.length * share), 0);
+    const inputTokens = textTokens + left.length * overhead;
+    const outputTokens = Math.ceil(textTokens * OUTPUT_SHARE);
+    const known = price.value;
+    return {
+      inputTokens,
+      outputTokens,
+      cost: known
+        ? (inputTokens * known.input + outputTokens * known.output) / 1_000_000
+        : null,
+      included: known?.included === true,
+    };
+  });
+
+  // --- Running -----------------------------------------------------------------
+  function entriesOf(current: DocumentRun): DocumentEntry[] {
+    return current.parts.flatMap((part) => part.entries ?? []);
+  }
+
+  function payload(
+    current: DocumentRun,
+    brief: string,
+    sources: GuidedRequestPayload['sources'],
+    search = false,
+  ): GuidedRequestPayload {
+    const extra = current.instruction.trim();
+    return {
+      // Only the lorebook instructions may add what the sources do not say.
+      kind: search ? GUIDED_LOREBOOK_KIND : DOCUMENT_KIND,
+      brief: extra ? `${brief}\n\nWhat the user asks for: ${extra}` : brief,
+      connection_id: current.connectionId,
+      sources: sources ?? [],
+      ...(search ? { web_search: true } : {}),
+    };
+  }
+
+  /** Only one window works on a run at a time. */
+  async function alone(at: string, work: () => Promise<void>): Promise<void> {
+    const locks = globalThis.navigator?.locks;
+    if (!locks) return work();
+    await locks.request(`chronicles-document:${at}`, { ifAvailable: true }, async (lock) => {
+      if (lock) return work();
+      const current = runs.value[at];
+      if (current) current.stopped = 'Another window is reading this document.';
+    });
+  }
+
+  async function start(): Promise<void> {
+    const at = key.value;
+    const current = run.value;
+    if (!current || active.value) return;
+    current.connectionId = guided.activeConnectionId || current.connectionId;
+    if (current.parts.length === 0) {
+      current.parts = plan(current);
+      current.instruction = guided.activeInput.brief;
+    }
+    delete current.stopped;
+    active.value = { key: at, label: '', stopping: false };
+    try {
+      await alone(at, () => work(at));
+    } finally {
+      active.value = null;
+      save(at);
+    }
+  }
+
+  async function work(at: string): Promise<void> {
+    const current = runs.value[at];
+    if (!current) return;
+    const state = active.value;
+    if (!state) return;
+    for (let index = 0; index < current.parts.length; index += 1) {
+      const part = current.parts[index];
+      if (part.state === 'done') continue;
+      if (state.stopping) break;
+      if (part.truncated && part.text.length > 400) {
+        const halves = splitDocument(part.text, Math.ceil(part.text.length / 2) + 100).map(
+          (text, half) => ({ title: `${part.title} (${half + 1})`, text, state: 'todo' as const }),
+        );
+        current.parts.splice(index, 1, ...halves);
+        index -= 1;
+        continue;
+      }
+      state.label = `Part ${index + 1} of ${current.parts.length}`;
+      const names = knownNames(mergeEntries(entriesOf(current)));
+      const sources = [
+        ...(part.search ? [] : [{ title: part.title, text: part.text }]),
+        ...(names ? [{ title: 'Entries made from earlier parts', text: names }] : []),
+      ];
+      const brief = part.search
+        ? `Search the web about "${current.name}" and the entries listed in the sources. Give entries for what they do not cover yet, and add to one by using exactly its title.`
+        : `Make the entries for part ${index + 1} of ${current.parts.length} of the material for the lorebook "${current.name}".`;
+      const outcome = await guided.runHidden(
+        current.host,
+        payload(current, brief, sources, part.search === true),
+      );
+      if (outcome.state === 'done') {
+        part.state = 'done';
+        part.entries = documentEntries(outcome.artifact);
+        delete part.error;
+        delete part.truncated;
+      } else if (outcome.state === 'cancelled') {
+        state.stopping = true;
+      } else {
+        part.state = 'failed';
+        part.error = outcome.truncated
+          ? 'The answer hit the output limit. Retrying cuts this part in two.'
+          : outcome.message || 'This part could not be read.';
+        if (outcome.truncated) part.truncated = true;
+        // A provider that refuses or cannot be reached would refuse the rest too.
+        if (!outcome.badResult) {
+          current.stopped = part.error;
+          return save(at);
+        }
+      }
+      save(at);
+    }
+    if (state.stopping) {
+      current.stopped = 'Stopped. Finished parts are kept.';
+    } else if (current.parts.every((part) => part.state === 'done')) {
+      await finish(at, true);
+    }
+  }
+
+  /** Join the finished parts into the draft; entries from several parts are shortened. */
+  async function finish(at: string, shorten: boolean): Promise<void> {
+    const current = runs.value[at];
+    if (!current) return;
+    const merged = mergeEntries(entriesOf(current));
+    if (merged.length === 0) {
+      current.stopped = 'Nothing in this material made an entry.';
+      return save(at);
+    }
+    const long = shorten ? merged.filter((entry) => entry.pieces > 1) : [];
+    const size = partLength(current.files, current.partTokens);
+    while (long.length > 0 && !active.value?.stopping) {
+      let batch = 0;
+      let length = 0;
+      while (batch < long.length && (batch === 0 || length + long[batch].description.length < size)) {
+        length += long[batch].description.length;
+        batch += 1;
+      }
+      const chosen = long.splice(0, batch);
+      if (active.value) active.value.label = 'Shortening entries found in several parts';
+      const text = chosen
+        .map((entry) => `## ${entry.key}\nKeywords: ${entry.keywords.join(', ')}\n${entry.description}`)
+        .join('\n\n');
+      const brief =
+        'The source holds entries that were put together from several parts of the material. Rewrite each as one short entry under exactly the same key, with its keywords. Drop repetition and add nothing.';
+      const outcome = await guided.runHidden(
+        current.host,
+        payload(current, brief, [{ title: 'Entries to shorten', text }]),
+      );
+      // A failed rewrite keeps the joined text.
+      if (outcome.state !== 'done') break;
+      for (const short of documentEntries(outcome.artifact)) {
+        const entry = chosen.find((item) => item.key.toLowerCase() === short.key.toLowerCase());
+        if (entry) entry.description = short.description;
+      }
+    }
+    delete current.stopped;
+    current.draftJson = JSON.stringify(documentArtifact(current.name, merged), null, 2);
+    save(at);
+    showDraft(at);
+  }
+
+  /** Stop after what is written so far; the part in flight is cancelled. */
+  async function stop(): Promise<void> {
+    if (!active.value) return;
+    active.value.stopping = true;
+    await guided.cancelLive();
+  }
+
+  /** Make the draft from the parts that are done, leaving the rest out. */
+  async function useDone(): Promise<void> {
+    if (running.value || !run.value) return;
+    await finish(key.value, false);
+  }
+
+  return {
+    run,
+    active,
+    running,
+    started,
+    parts,
+    removeFile,
+    reading,
+    readError,
+    estimate,
+    load,
+    open,
+    setPartTokens,
+    start,
+    stop,
+    useDone,
+    discard,
+  };
+});

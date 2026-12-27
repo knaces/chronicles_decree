@@ -81,6 +81,8 @@ const DEFAULT_PATHS = [
   'guided.lorebook.schema',
   'guided.lore_entry.template',
   'guided.lore_entry.schema',
+  'guided.document.template',
+  'guided.document.schema',
   'party.user_character_id',
   'prompting.scene.action_writer_enabled',
   'prompting.scene.action_writer',
@@ -211,7 +213,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(61);
+    expect(defaults).toHaveLength(63);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(26);
@@ -220,7 +222,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(61 + 12 + 17 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(63 + 12 + 17 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

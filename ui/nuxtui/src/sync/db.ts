@@ -134,6 +134,13 @@ export interface DraftDoc {
   unsent?: true;
 }
 
+/** A document being turned into lorebook entries; this browser only. */
+export interface DocumentRunDoc {
+  key: string;
+  data: JsonValue;
+  updatedAt: number;
+}
+
 export interface UiStateDoc {
   /** Local owner id (injected because wire rows omit `ui`). */
   ui: string;
@@ -177,6 +184,7 @@ export class ChroniclesDb extends Dexie {
   jobs!: Table<JobDoc, string>;
   live!: Table<LiveDoc, string>;
   drafts!: Table<DraftDoc, string>;
+  documentRuns!: Table<DocumentRunDoc, string>;
   uiState!: Table<UiStateDoc, [string, string, string, string]>;
   outbox!: Table<OutboxRow, number>;
   records!: Table<RecordDoc, [string, string]>;
@@ -198,6 +206,7 @@ export class ChroniclesDb extends Dexie {
       records: '[kind+id], kind',
       extensions: '[chatId+extUid+namespace+entry]',
     });
+    this.version(4).stores({ documentRuns: 'key' });
   }
 }
 
@@ -277,6 +286,7 @@ export function mirrorTables(): Table[] {
     db.jobs,
     db.live,
     db.drafts,
+    db.documentRuns,
     db.uiState,
     db.outbox,
     db.records,
@@ -300,7 +310,12 @@ export async function clearServerCopy(): Promise<void> {
 
 /** Clear every mirror data table inside an open rw transaction (never `meta`). */
 export async function clearMirrorDataTables(): Promise<void> {
-  await Promise.all([clearServerCopy(), db.drafts.clear(), db.outbox.clear()]);
+  await Promise.all([
+    clearServerCopy(),
+    db.drafts.clear(),
+    db.documentRuns.clear(),
+    db.outbox.clear(),
+  ]);
 }
 
 /** Clear every table and meta row (tests; profile reset uses `resetLocalMirror`). */

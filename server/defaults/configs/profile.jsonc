@@ -170,6 +170,14 @@
               "template": { "type": "string" },
               "schema": { "type": "string" }
             }
+          },
+          "document": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
           }
         }
       },
@@ -482,7 +490,8 @@
       "greeting": { "template": "", "schema": "" },
       "character": { "template": "", "schema": "" },
       "lorebook": { "template": "", "schema": "" },
-      "lore_entry": { "template": "", "schema": "" }
+      "lore_entry": { "template": "", "schema": "" },
+      "document": { "template": "", "schema": "" }
     },
     "vectors": {
       "connection_id": ""

@@ -179,6 +179,9 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | guided.character.schema | string | yes | - |
 | guided.character.template | string | yes | - |
 | guided.connection_id | string | yes | - |
+| guided.document | object | yes | additionalProperties: false |
+| guided.document.schema | string | yes | - |
+| guided.document.template | string | yes | - |
 | guided.greeting | object | yes | additionalProperties: false |
 | guided.greeting.schema | string | yes | - |
 | guided.greeting.template | string | yes | - |
@@ -363,6 +366,8 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | guided.character.schema | "" |
 | guided.character.template | "" |
 | guided.connection_id | "" |
+| guided.document.schema | "" |
+| guided.document.template | "" |
 | guided.greeting.schema | "" |
 | guided.greeting.template | "" |
 | guided.lore_entry.schema | "" |
@@ -598,7 +603,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | compression | 21 | compression.engines, compression.keep_turns, compression.llm.connection_id, compression.llm.context_rows, compression.llm.min_chars, compression.llm.mode, compression.llm.summary_prompt, compression.llm.trim_prompt, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
 | expressions | 21 | expressions.keywords, expressions.mode |
 | generation | 21 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 21 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| guided | 21 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
 | history | 21 | history.main_images, history.main_turns, history.older_images, history.older_turns |
 | image | 21 | image.auto_every, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
 | party | 21 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
@@ -612,6 +617,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | Path | Format |
 |---|---|
 | guided_character.jsonc | jsonc |
+| guided_document.jsonc | jsonc |
 | guided_greeting.jsonc | jsonc |
 | guided_lore_entry.jsonc | jsonc |
 | guided_lorebook.jsonc | jsonc |
