@@ -54,6 +54,12 @@ func (d Definition) pictureEntry(entry string) string {
 	return entry
 }
 
+// galleriesFor puts the gallery of the character a definition belongs to first:
+// the ids it names mean its own pictures, which came in the same file.
+func (d Definition) galleriesFor(galleries []pictures.Gallery) []pictures.Gallery {
+	return ownGalleryFirst(galleries, d.Owner.CharacterID)
+}
+
 // ownFirst orders the definitions for a text of character: its own, the
 // universe's, then those of the others in party order.
 func ownFirst(defs []Definition, character string) []Definition {

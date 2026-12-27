@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/pictures"
 )
 
 type storeCall struct {
@@ -27,7 +28,7 @@ func (f *fakeStoreExecutor) ResolveDeclared(_ context.Context, _, _, name string
 	return binding, ok, nil
 }
 
-func (f *fakeStoreExecutor) FindPictures(context.Context, string, string, string) ([]string, error) {
+func (f *fakeStoreExecutor) Galleries(context.Context, string, string) ([]pictures.Gallery, error) {
 	return nil, nil
 }
 

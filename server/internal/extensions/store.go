@@ -168,16 +168,17 @@ func (m *Manager) StoreValues(ctx context.Context, chatID, character string) (ma
 	return out, err
 }
 
-// FindPictures implements commands.StoreExecutor.
-func (m *Manager) FindPictures(ctx context.Context, chatID, character, search string) ([]string, error) {
+// Galleries lists the galleries a chat can use, for the text of a character its
+// own first. It implements commands.StoreExecutor.
+func (m *Manager) Galleries(ctx context.Context, chatID, character string) ([]pictures.Gallery, error) {
 	hooks := m.storeHooks()
 	if hooks.ReadChat == nil || hooks.Galleries == nil {
 		return nil, nil
 	}
-	var out []string
+	var out []pictures.Gallery
 	err := hooks.ReadChat(ctx, chatID, func(tx storage.Tx) error {
 		galleries, err := hooks.Galleries(ctx, tx)
-		out = pictures.Search(ownGalleryFirst(galleries, character), search)
+		out = ownGalleryFirst(galleries, character)
 		return err
 	})
 	return out, err

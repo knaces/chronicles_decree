@@ -10,6 +10,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/pictures"
 )
 
 // StoreAction is the /store command verb.
@@ -60,8 +61,8 @@ type StoreExecutor interface {
 	// namespace -> entry -> value for the namespaces of the cards, and
 	// "store" -> ext_uid -> namespace -> entry -> value for every record.
 	StoreValues(ctx context.Context, chatID, character string) (map[string]any, error)
-	// FindPictures lists the ids of the gallery pictures that fit a search.
-	FindPictures(ctx context.Context, chatID, character, search string) ([]string, error)
+	// Galleries lists the galleries that expressions search for pictures.
+	Galleries(ctx context.Context, chatID, character string) ([]pictures.Gallery, error)
 }
 
 func (r *Registry) executeStore(ctx context.Context, argText string, inv Invocation) (Result, error) {

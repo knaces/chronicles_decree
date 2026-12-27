@@ -7,7 +7,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | Package | Internal imports |
 |---|---|
 | `cmd/chronicles` | internal/auth, internal/backup, internal/companion, internal/compressor, internal/config, internal/defaults, internal/homeaccess, internal/httpapi, internal/modelinfo, internal/publiclink, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/tokenizer, internal/vectors |
-| `cmd/docsgen` | internal/character, internal/defaults, internal/guided, internal/httpapi, internal/identity, internal/library, internal/storage, internal/universe, internal/values |
+| `cmd/docsgen` | internal/bundle, internal/character, internal/defaults, internal/guided, internal/httpapi, internal/identity, internal/library, internal/storage, internal/universe, internal/values |
 | `internal/api` | internal/apperr |
 | `internal/apperr` | - |
 | `internal/auth` | internal/apperr, internal/storage |
@@ -17,9 +17,9 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/cardparts` | internal/apperr |
 | `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/media, internal/promptbook, internal/provider, internal/quickreply, internal/sillytavern, internal/storage, internal/universe, internal/webfetch |
 | `internal/character` | internal/apperr, internal/cardparts, internal/identity, internal/library, internal/lore, internal/storage |
-| `internal/chat` | internal/apperr, internal/commands, internal/compress, internal/library, internal/lore, internal/macros, internal/notify, internal/promptscope, internal/regex, internal/scroll, internal/storage, internal/values |
+| `internal/chat` | internal/apperr, internal/commands, internal/compress, internal/library, internal/lore, internal/macros, internal/notify, internal/pictures, internal/promptscope, internal/regex, internal/scroll, internal/storage, internal/values |
 | `internal/chatgpt` | internal/apperr, internal/secrets |
-| `internal/commands` | internal/apperr, internal/library, internal/regex, internal/script |
+| `internal/commands` | internal/apperr, internal/library, internal/pictures, internal/regex, internal/script |
 | `internal/companion` | internal/apperr, internal/values |
 | `internal/compress` | internal/apperr, internal/scroll, internal/storage |
 | `internal/compressor` | internal/apperr, internal/companion, internal/lore, internal/scroll, internal/values |
@@ -43,7 +43,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/modelinfo` | - |
 | `internal/notify` | - |
 | `internal/party` | internal/apperr, internal/chat, internal/lore, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
-| `internal/pictures` | internal/lore, internal/media |
+| `internal/pictures` | internal/lore, internal/media, internal/script |
 | `internal/profilefile` | internal/apperr, internal/bundle, internal/catalog, internal/character, internal/chat, internal/chatgpt, internal/config, internal/library, internal/lorebook, internal/promptbook, internal/provider, internal/quickreply, internal/secrets, internal/uistate, internal/universe |
 | `internal/promptbook` | internal/apperr, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/promptscope` | internal/apperr |
@@ -53,7 +53,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/regex` | internal/macros, internal/script |
 | `internal/safefs` | - |
 | `internal/script` | internal/apperr |
-| `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/promptscope, internal/regex, internal/script, internal/values |
+| `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/pictures, internal/promptscope, internal/regex, internal/script, internal/values |
 | `internal/secrets` | internal/apperr, internal/storage |
 | `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/storage, internal/values |
 | `internal/sharing` | internal/apperr, internal/safefs |

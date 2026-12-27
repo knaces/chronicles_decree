@@ -134,6 +134,9 @@ func promptSourceDeps(
 		deps.PartyRoster = partyMgr.PromptRoster
 		deps.TurnOrder = party.TurnOrder
 	}
+	if extMgr != nil {
+		deps.Galleries = extMgr.Galleries
+	}
 	deps.ExtensionSnapshot = func(ctx context.Context, tx storage.Tx, _ map[string]any) (*scroll.ExtensionSnapshot, error) {
 		if extMgr == nil {
 			return nil, nil

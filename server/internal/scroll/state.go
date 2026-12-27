@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/script"
 )
 
@@ -15,6 +16,8 @@ type promptState struct {
 	records  func(character string) (map[string]any, error)
 	values   map[string]map[string]any // by character
 	reply    map[string]any
+	pictures func(character string) ([]pictures.Gallery, error)
+	shown    map[string][]pictures.Gallery // by character
 	warnings []string
 }
 
@@ -25,7 +28,7 @@ const cachedPlaceholderWarning = script.Open + " " + script.Close + " works only
 func newPromptState(ext *ExtensionSnapshot, history []Row) *promptState {
 	s := &promptState{reply: map[string]any{"choices": offeredChoices(history)}}
 	if ext != nil {
-		s.records = ext.Values
+		s.records, s.pictures = ext.Values, ext.Galleries
 	}
 	return s
 }
@@ -70,6 +73,23 @@ func (s *promptState) lookup(character, name string) (any, bool, error) {
 	return nil, false, nil
 }
 
+// galleries reads the galleries once for a prompt.
+func (s *promptState) galleries(character string) ([]pictures.Gallery, error) {
+	held, ok := s.shown[character]
+	if ok || s.pictures == nil {
+		return held, nil
+	}
+	held, err := s.pictures(character)
+	if err != nil {
+		return nil, err
+	}
+	if s.shown == nil {
+		s.shown = map[string][]pictures.Gallery{}
+	}
+	s.shown[character] = held
+	return held, nil
+}
+
 // fill replaces the expressions in text. One that fails is left out with a
 // warning: a mistake in a card must not stop the reply. Results are not read
 // again, and there is no chance here, so equal state gives equal text.
@@ -80,7 +100,8 @@ func (s *promptState) fillFor(character, text string) string {
 	if s == nil || !strings.Contains(text, script.Open) {
 		return text
 	}
-	env := script.Env{Lookup: func(name string) (any, bool, error) { return s.lookup(character, name) }}
+	env := pictures.InScript(script.Env{Lookup: func(name string) (any, bool, error) { return s.lookup(character, name) }},
+		func() ([]pictures.Gallery, error) { return s.galleries(character) })
 	var b strings.Builder
 	for {
 		before, rest, found := strings.Cut(text, script.Open)

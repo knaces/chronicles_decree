@@ -13,6 +13,7 @@ import (
 
 	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/regex"
 )
@@ -367,6 +368,9 @@ type ExtensionSnapshot struct {
 	// Values returns the records by the names expressions use. In the text of a
 	// character (its id, "" for none) that character's own come first.
 	Values func(character string) (map[string]any, error) `json:"-"`
+	// Galleries returns the galleries that expressions can search, read when the
+	// first one asks. In the text of a character its own come first.
+	Galleries func(character string) ([]pictures.Gallery, error) `json:"-"`
 }
 
 // LoreSettings is the profile-level lore budget configuration. Configured is

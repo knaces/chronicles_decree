@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/script"
 )
 
@@ -13,15 +14,8 @@ import (
 // records, loaded when the first name is looked up.
 func (r *Registry) scriptEnv(ctx context.Context, meta RequestMeta) script.Env {
 	var values map[string]any
-	return script.Env{
+	return pictures.InScript(script.Env{
 		Rand: rand.IntN,
-		Pictures: func(search string) ([]string, error) {
-			executor := r.storeExecutor()
-			if executor == nil || strings.TrimSpace(meta.ChatID) == "" {
-				return nil, nil
-			}
-			return executor.FindPictures(ctx, meta.ChatID, meta.Character, search)
-		},
 		Lookup: func(name string) (any, bool, error) {
 			if values == nil {
 				values = map[string]any{}
@@ -35,7 +29,13 @@ func (r *Registry) scriptEnv(ctx context.Context, meta RequestMeta) script.Env {
 			value, ok := values[name]
 			return value, ok, nil
 		},
-	}
+	}, func() ([]pictures.Gallery, error) {
+		executor := r.storeExecutor()
+		if executor == nil || strings.TrimSpace(meta.ChatID) == "" {
+			return nil, nil
+		}
+		return executor.Galleries(ctx, meta.ChatID, meta.Character)
+	})
 }
 
 // expandArgs replaces {{= expression }} in the arguments. The command name is

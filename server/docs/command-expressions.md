@@ -34,9 +34,9 @@
 | Comparison | `== != < <= > >=`; a text that reads as a number equals that number |
 | Logic | `&& \|\| !`, `condition ? a : b`; null, false, 0, and empty count as false |
 | Numbers | `abs floor ceil round(n, digits) min max clamp(n, low, high) number` |
-| Texts and lists | `len lower upper trim contains(where, what)` (ignores case in texts) |
+| Texts and lists | `len lower upper trim contains(where, what)` (ignores case in texts), `join(list)` with `, ` or `join(list, "; ")` between the items |
 | Values | `default(value, fallback)`, `with(object, name, value, ...)` (a changed copy), `json(value)` |
-| Pictures | `picture(tags)`, `picture(tags, "random")`, `picture(tags, 2)`, `pictures(tags)`: see below; in commands only |
+| Pictures | `picture(tags)`, `picture(tags, "random")`, `picture(tags, 2)`, `pictures(tags)`, `tags(search, kind)`: see below |
 | Chance | `random(from, to)`, `roll("2d6+1")` |
 
 A text result goes into the command as it is; use `json()` where the command expects JSON.
@@ -48,7 +48,15 @@ A text result goes into the command as it is; use `json()` where the command exp
 - Where: the galleries of the universe card, the characters in the party, the card's other characters, and the pictures made in this chat, in that order. The word `chat` looks only at the last.
 - Which: the first in gallery order, `"random"`, or a position counted from 0. `pictures(...)` is the list of all.
 - The result is the text to store: the picture's id, with the name before it for a character's picture (`Mara, angry-2`) and `chat` before one made in the chat (`chat, tavern-1`). A random pick is made once, when the command runs, so it goes back with the reply like any value.
+- `tags("mara")` is the list of tags those pictures have, each once, without the words searched for; `tags()` lists all. A kind keeps only the tags with that mark: `tags("mara", "expression")` are Mara's feelings. The marker `generated` is left out.
 - `/if picture("tavern") :: ...` asks whether there is one, and `default(picture("tavern, night"), picture("tavern"))` tries a second search.
+
+**Telling the model.** Models get no tags by themselves. A card that wants a choice from what is really there puts a list in a post instruction, which is filled in for every reply and stands after the cached part of the prompt:
+
+    Mara is one of: {{= default(join(tags("Mara")), "calm, angry, afraid") }}.
+    Her pictures: {{= join(pictures("Mara"), "; ") }}.
+
+An instruction of a character itself can write `tags("{{self}}")`. An instruction before the story cannot hold expressions, since it is cached.
 
 ## Example
 
@@ -67,6 +75,7 @@ With `"min": 0` on the field, `/store demo.stats stats hero add {"hp": -$1}` doe
 | Language, limits, command template syntax | `internal/script` |
 | `/if`, `/calc`, when arguments are evaluated | `internal/commands` (`script.go`) |
 | Record values | `internal/extensions` (`StoreValues`, `ReadSnapshot`) |
+| Pictures and their tags | `internal/pictures` (`script.go`) |
 | Expressions in instructions | `internal/scroll` (`state.go`) |
 | Captures as values | `internal/regex` (`commandText`) |
 

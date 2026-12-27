@@ -114,7 +114,7 @@ func Layouts(defs []Definition, records []Record, galleries []pictures.Gallery) 
 				}
 			}
 			layout := Layout{ExtUID: def.ExtUID, Display: display.Name}
-			entries, err := fillLayout(display.Layout, def, display.Data, records, values, galleries)
+			entries, err := fillLayout(display.Layout, def, display.Data, records, values, def.galleriesFor(galleries))
 			if err != nil {
 				layout.Error = layoutErrorText(err)
 			} else {

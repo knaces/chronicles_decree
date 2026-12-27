@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/pictures"
 )
 
 func stateSnapshot(hp int) Snapshot {
@@ -74,5 +77,44 @@ func TestPlaceholderLimits(t *testing.T) {
 	}
 	if !slices.Contains(p.Warnings, cachedPlaceholderWarning) || len(p.Warnings) < 3 {
 		t.Errorf("warnings = %q", p.Warnings)
+	}
+}
+
+// A card can list what its pictures are called. The gallery may change without
+// a new prefix.
+func TestInstructionsListPictureTags(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	src, reads := &memSource{}, 0
+	pull := func(moods ...string) (Payload, string) {
+		t.Helper()
+		snap := richSnapshot()
+		snap.Card.PostInstructions[0].Text = `Moods: {{= join(tags("Mara", "expression")) }}. Ids: {{= pictures("Mara") }}.`
+		snap.Extensions.Galleries = func(string) ([]pictures.Gallery, error) {
+			reads++
+			gallery := pictures.Gallery{Name: "Mara", Character: true}
+			for _, mood := range moods {
+				gallery.Assets = append(gallery.Assets, media.Asset{ID: mood, ShortID: mood + "-1", Tags: []string{"expression:" + mood}})
+			}
+			return []pictures.Gallery{gallery}, nil
+		}
+		src.snap = snap
+		p, err := eng.Pull(context.Background(), src, PullRequest{
+			Window: Window{ChatID: "chat1", Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: "new"}}, Connection: testConn(8192),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p, strings.Join(blockSummaries(p.Blocks), "\n")
+	}
+	first, text := pull("calm")
+	if !strings.Contains(text, `Moods: calm. Ids: ["Mara, calm-1"].`) {
+		t.Errorf("prompt = %s", text)
+	}
+	if reads != 1 {
+		t.Errorf("the galleries were read %d times", reads)
+	}
+	second, text := pull("calm", "angry")
+	if !strings.Contains(text, "Moods: calm, angry.") || second.Rebuilt || second.PrefixHash != first.PrefixHash {
+		t.Errorf("a new picture: rebuilt=%v, same prefix=%v\n%s", second.Rebuilt, second.PrefixHash == first.PrefixHash, text)
 	}
 }

@@ -32,6 +32,8 @@ type Env struct {
 	// Pictures lists the ids of the gallery pictures that fit a search. Nil
 	// where a picture cannot be searched for.
 	Pictures func(search string) ([]string, error)
+	// Tags lists the tags of those pictures, of one kind when it is given.
+	Tags func(search, kind string) ([]string, error)
 }
 
 // Eval evaluates all of src.

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -51,6 +52,9 @@ func run(args []string) error {
 	}
 	sort.Strings(names)
 	for _, name := range names {
+		if path.Ext(name) == ".zip" {
+			continue
+		}
 		if err := checkASCII(name, files[name]); err != nil {
 			return err
 		}
@@ -120,13 +124,18 @@ func generateAll(root string) (map[string][]byte, error) {
 	for name, data := range cards {
 		out[name] = data
 	}
+	name, archive, err := packCardExample(root)
+	if err != nil {
+		return nil, err
+	}
+	out[name] = archive
 	return out, nil
 }
 
 func checkFiles(dir string, names []string, files map[string][]byte) error {
 	var problems []string
 	for _, name := range names {
-		rel := generatedDirRel + "/" + name
+		rel := path.Join(generatedDirRel, name)
 		disk, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
@@ -151,7 +160,7 @@ func writeFiles(dir string, names []string, files map[string][]byte) error {
 	}
 	changed := 0
 	for _, name := range names {
-		rel := generatedDirRel + "/" + name
+		rel := path.Join(generatedDirRel, name)
 		path := filepath.Join(dir, name)
 		if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, files[name]) {
 			continue

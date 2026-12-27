@@ -1229,6 +1229,7 @@ No test functions.
 - TestFindPlace
 - TestSamePlace
 - TestStoredIDs
+- TestTags
 
 ## internal/profilefile
 
@@ -1419,6 +1420,7 @@ No test functions.
 - TestHistoryReport
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
+- TestInstructionsListPictureTags
 - TestLargeLoreTrimFits
 - TestLateCompressedTextWaitsForNextRebuild
 - TestLoreAppendCapDeferredUntilRebuild
@@ -1567,6 +1569,7 @@ No test functions.
 - TestCacheMessagesKeepPrefixRole
 - TestCacheMessagesRendersBlocks
 - TestCardReferences
+- TestCardStartsWithValuesAndPictures
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
 - TestChatHoldsTheDefaultsItWasMadeWith

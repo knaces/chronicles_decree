@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "assets": [
+    // The first picture is the avatar of the card. Those not listed follow by name.
+    { "file": "harbor, night.png", "short_id": "harbor-night", "tags": ["harbor", "night"], "note": "Where the ferry lands." }
+  ]
+}

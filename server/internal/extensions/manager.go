@@ -443,7 +443,7 @@ func (m *Manager) InitTx(ctx context.Context, tx storage.Tx, defs []Definition) 
 				if err := validateValue(ns.schema, decoded, "invalid extension definition", "extension.init."+nsName+"."+entryKey); err != nil {
 					return err
 				}
-				canonicalBytes, err := json.Marshal(decoded)
+				canonicalBytes, err := json.Marshal(ns.withDefaults(decoded))
 				if err != nil {
 					return apperr.Internal(fmt.Errorf("extensions: canonicalize init value: %w", err))
 				}

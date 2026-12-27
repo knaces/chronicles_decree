@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +19,7 @@ import (
 	"chronicles-decree/server/internal/extensions"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
@@ -340,7 +342,11 @@ func TestCustomLayoutExample(t *testing.T) {
 func TestPicturesExample(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
-	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-pictures"), library.ModeSkip, catalog.Source{})
+	raw, err := os.ReadFile(filepath.Join("..", "..", "defaults", "universe-pictures.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := sp.Catalog.ImportArchive(ctx, raw, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Tally.Added != 1 {
 		t.Fatalf("import = %+v, %v", res, err)
 	}
@@ -349,17 +355,21 @@ func TestPicturesExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := map[string]string{}
-	for tags, owner := range map[string]string{
-		"harbor,night": card.ID, "harbor,day": card.ID, "brass key": card.ID,
-		"calm": universe.CharacterMediaID(card.ID, "mara"), "angry": universe.CharacterMediaID(card.ID, "mara"),
-	} {
-		asset, err := sp.Media.Add(ctx, "universe", owner, uniTestPNG, strings.Split(tags, ","), "")
+	for owner, name := range map[string]string{card.ID: "", universe.CharacterMediaID(card.ID, "mara"): "Mara, "} {
+		assets, err := sp.Media.List(ctx, "universe", owner)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ids[tags] = asset.ShortID; owner != card.ID {
-			ids[tags] = "Mara, " + asset.ShortID
+		for i, asset := range assets {
+			tags := strings.Join(asset.Tags, ",")
+			ids[tags] = name + asset.ShortID
+			if i == 0 && tags != "harbor,night" && tags != "calm" {
+				t.Errorf("the avatar is %q", tags)
+			}
 		}
+	}
+	if len(ids) != 8 {
+		t.Fatalf("pictures = %v", ids)
 	}
 	created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Harbor", UniverseID: card.ID, Scenario: "the first echo"}, nil)
 	if err != nil {
@@ -410,16 +420,31 @@ func TestPicturesExample(t *testing.T) {
 			}
 		}
 	}
+	drawn := func(step string, want int) {
+		t.Helper()
+		raw, _ := json.Marshal(drawLayouts(t, sp, created.ID))
+		if strings.Contains(string(raw), `"error"`) || strings.Count(string(raw), `"media_id"`) != want {
+			t.Errorf("%s: %s", step, raw)
+		}
+	}
+	drawn("start", 1)
+	snap, err := sp.PromptSource().Snapshot(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if galleries, err := snap.Extensions.Galleries(""); err != nil || !slices.Equal(pictures.Tags(galleries, "Mara", ""), []string{"calm", "afraid", "angry"}) {
+		t.Errorf("tags of Mara = %v, %v", pictures.Tags(galleries, "Mara", ""), err)
+	}
 	key := `{"brass key":{"look":"` + ids["brass key"] + `","qty":1},"rope":{"qty":2}}`
 	row := play("scene | harbor, day\nMara | angry\n+ brass key\n+ rope x2\n- lantern")
-	want("first", `{"now":{"look":"`+ids["harbor,day"]+`","place":"harbor, day","seen":["`+ids["harbor,day"]+`"]}}`,
+	want("first", `{"now":{"look":"`+ids["harbor,day"]+`","place":"harbor, day","seen":["harbor-night","`+ids["harbor,day"]+`"]}}`,
 		`{"Mara":{"look":"`+ids["angry"]+`","mood":"angry"}}`, key)
 	if row.Meta.Expression != ids["angry"] {
 		t.Errorf("beside the reply: %q", row.Meta.Expression)
 	}
 	play("scene | cellar\nMara | afraid\nTom | angry")
-	want("no such pictures", `{"now":{"look":"`+ids["harbor,day"]+`","place":"cellar","seen":["`+ids["harbor,day"]+`"]}}`,
-		`{"Mara":{"look":"`+ids["angry"]+`","mood":"afraid"},"Tom":{"mood":"angry"}}`, key)
+	want("no such pictures", `{"now":{"look":"`+ids["harbor,day"]+`","place":"cellar","seen":["harbor-night","`+ids["harbor,day"]+`"]}}`,
+		`{"Mara":{"look":"`+ids["afraid"]+`","mood":"afraid"},"Tom":{"mood":"angry"}}`, key)
 	play("scene | harbor, night")
 	for _, layout := range drawLayouts(t, sp, created.ID) {
 		raw, _ := json.Marshal(layout)

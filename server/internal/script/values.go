@@ -232,6 +232,8 @@ func init() {
 		"roll":     {1, 1, roll},
 		"pictures": {1, 1, pictures},
 		"picture":  {1, 2, picture},
+		"tags":     {0, 2, tags},
+		"join":     {1, 2, join},
 	}
 }
 
@@ -332,31 +334,77 @@ func random(env Env, name string, args []any) (any, error) {
 // them, or a list of tags. Nothing to look for finds nothing.
 func pictures(env Env, name string, args []any) (any, error) {
 	if env.Pictures == nil {
-		return nil, fail("%s() works only in commands", name)
+		return nil, fail("%s() does not work here", name)
 	}
-	words, ok := args[0].([]any)
-	if !ok {
-		words = args[:1]
-	}
-	texts := make([]string, len(words))
-	for i, word := range words {
-		if word == nil {
-			continue
-		}
-		var err error
-		if texts[i], err = Text(word); err != nil {
-			return nil, err
-		}
-	}
-	ids, err := env.Pictures(strings.Join(texts, ","))
+	search, err := joined(args[0], ",")
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, len(ids))
-	for i, id := range ids {
-		out[i] = id
+	return listed(env.Pictures(search))
+}
+
+// tags lists the tags of the pictures that fit, or of all of them.
+func tags(env Env, name string, args []any) (any, error) {
+	if env.Tags == nil {
+		return nil, fail("%s() does not work here", name)
+	}
+	var texts [2]string
+	for i, arg := range args {
+		var err error
+		if texts[i], err = joined(arg, ","); err != nil {
+			return nil, err
+		}
+	}
+	return listed(env.Tags(texts[0], texts[1]))
+}
+
+func listed(texts []string, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, len(texts))
+	for i, text := range texts {
+		out[i] = text
 	}
 	return out, nil
+}
+
+// join writes a list as one text, with ", " or another text between the items.
+func join(_ Env, _ string, args []any) (any, error) {
+	between := ", "
+	if len(args) == 2 {
+		var err error
+		if between, err = Text(args[1]); err != nil {
+			return nil, err
+		}
+	}
+	text, err := joined(args[0], between)
+	if err != nil {
+		return nil, err
+	}
+	return limited(text)
+}
+
+func joined(value any, between string) (string, error) {
+	items, ok := value.([]any)
+	if !ok {
+		items = []any{value}
+	}
+	texts := make([]string, len(items))
+	size := 0
+	for i, item := range items {
+		if item == nil {
+			continue
+		}
+		var err error
+		if texts[i], err = Text(item); err != nil {
+			return "", err
+		}
+		if size += len(texts[i]) + len(between); size > 2*maxText {
+			return "", fail("a text is longer than %d bytes", maxText)
+		}
+	}
+	return strings.Join(texts, between), nil
 }
 
 // picture is one of the pictures that fit: the first, a random one, or the one

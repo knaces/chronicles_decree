@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/macros"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
@@ -57,6 +58,9 @@ type PromptSourceDeps struct {
 	// need: the card and profile sets, the card name and the roster sheets.
 	ResolveRules      func(ctx context.Context, settings map[string]any, roster scroll.PartyRoster) (PromptProfileData, error)
 	ExtensionSnapshot func(ctx context.Context, tx storage.Tx, settings map[string]any) (*scroll.ExtensionSnapshot, error)
+	// Galleries reads the galleries of a chat in a transaction of its own, after
+	// the snapshot and only when a card asks for them.
+	Galleries func(ctx context.Context, chatID, character string) ([]pictures.Gallery, error)
 	// TurnOrder lists the characters of a party chat by who should speak next.
 	// Without it their rules keep the party order.
 	TurnOrder func(settings map[string]any, rows []Row, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) []string
@@ -146,6 +150,11 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			extensions, err = s.deps.ExtensionSnapshot(ctx, tx, settingsValues)
 			if err != nil {
 				return err
+			}
+			if extensions != nil && s.deps.Galleries != nil {
+				extensions.Galleries = func(character string) ([]pictures.Gallery, error) {
+					return s.deps.Galleries(ctx, chatID, character)
+				}
 			}
 		}
 

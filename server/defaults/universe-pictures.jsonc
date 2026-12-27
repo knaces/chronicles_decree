@@ -1,12 +1,16 @@
 // Harbor of Echoes: a universe card whose stored values hold pictures.
-// Import it in the library as it is. The app does not load it by itself.
+// The app does not load it by itself. universe-pictures.zip beside this file is
+// the card with its pictures: import that one in the library.
 //
-// Pictures are not part of a JSON file. After the import, open the card's
-// Gallery and add some, each with tags. The rules look for these:
+// The .zip is this file and the folder universe-pictures, packed together:
 //
-//   the card's gallery        harbor, night     harbor, day     lighthouse
-//                             brass key         lantern
-//   Mara's gallery            calm   angry   afraid   (Characters > Mara)
+//   media/                    harbor, night.png     harbor, day.png
+//                             lighthouse.png   brass key.png   lantern.png
+//   characters/mara/media/    calm.png   angry.png   afraid.png
+//
+// The file names are the tags. The first picture of a gallery is its avatar;
+// media/manifest.json puts one first and can give ids, more tags, and notes.
+// Swap the files for your own and pack again, or change them in the Gallery.
 //
 // A search needs every tag it names. Without a picture that has them all, the
 // value stays as it was, so the card also works with few pictures or none.
@@ -41,7 +45,10 @@
         "post_instructions": [
           {
             "name": "look",
-            "note": "Asks for the block that the regex rules read. Name the tags of your own pictures here.",
+            // {{= }} is filled in each time, so new pictures of Mara are
+            // listed by themselves. A model needs no such list: a card can just
+            // as well name the words itself, like the scenes here.
+            "note": "Asks for the block that the regex rules read. Name the scenes of your own pictures here.",
             "scope": ["user", "universe"],
             "default_toggle": true,
             "instructions": <<<End every reply with a <look> block. For example:
@@ -51,7 +58,7 @@ Mara | angry
 + brass key
 - lantern
 </look>
-The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of: calm, angry, afraid. "+" is for a thing someone now carries, "-" for one that is gone. Leave out what did not change. The block is hidden from {{user}}, so never mention it.>>>
+The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of: {{= default(join(tags("Mara")), "calm, angry, afraid") }}. "+" is for a thing someone now carries, "-" for one that is gone. Leave out what did not change. The block is hidden from {{user}}, so never mention it.>>>
           }
         ],
 
@@ -194,9 +201,10 @@ The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of:
               { "name": "person", "target": "people", "description": "Someone in the scene." },
               { "name": "thing", "target": "things", "description": "Something carried." }
             ],
-            // A tag can stand here too: it is looked up when the panel shows it.
+            // Pictures to start with, by tag or id: looked up when the panel
+            // shows them.
             "init": {
-              "scene": { "now": { "place": "harbor, night", "look": "harbor, night" } },
+              "scene": { "now": { "place": "harbor, night", "look": "harbor-night", "seen": ["harbor-night"] } },
               "people": { "Mara": { "mood": "calm", "look": "calm" } },
               "things": { "lantern": { "qty": 1, "look": "lantern" } }
             }
