@@ -20,11 +20,13 @@ interface View {
   /** App and chat text at sizes a person with weak eyes picks. */
   largeText?: boolean;
 }
+/** The smallest phone, and a 640px wide window at 200% zoom. */
+const SMALL_PHONE: View = { width: 320 };
 const PHONE: View = { width: 375 };
 const DESK: View = { width: 1440 };
 const WALL: View = { width: 2500 };
 const LARGE_TEXT: View = { width: 1440, largeText: true };
-const VIEWS = [PHONE, DESK, WALL, LARGE_TEXT];
+const VIEWS = [SMALL_PHONE, PHONE, DESK, WALL, LARGE_TEXT];
 const HEIGHT = 900;
 
 /** One record of each kind, to open its editor. */
