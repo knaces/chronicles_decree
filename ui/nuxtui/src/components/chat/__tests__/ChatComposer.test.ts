@@ -140,6 +140,7 @@ vi.mock('@/stores', async () => {
   };
 });
 
+import { toastText } from '@/composables/__tests__/toast-text';
 import ChatComposer from '../ChatComposer.vue';
 import ChatComposerSkeleton from '../ChatComposerSkeleton.vue';
 import { buildSlashItems, type SlashQuickReply } from '../commands';
@@ -1032,7 +1033,8 @@ describe('ChatComposer restore chip + slash submission', () => {
     await settle(4);
     expect(mocks.chat.runCommand).toHaveBeenCalledWith('/scene new');
     expect(mocks.chat.draftText).toBe('half a sentence');
-    expect(query('[data-composer-info]')?.textContent).toContain('being made');
+    expect(toastText()).toContain('being made');
+    expect(query('[data-composer-info]')).toBeNull();
     mocks.uiState.prefs.appearance.backgrounds = false;
   });
 
@@ -1090,7 +1092,7 @@ describe('ChatComposer restore chip + slash submission', () => {
       prompt: 'A castle on a cliff',
     });
     expect(mocks.chat.draftText).toBe('');
-    expect(query('[data-composer-info]')?.textContent).toContain('Image generation queued');
+    expect(toastText()).toContain('Image generation queued');
   });
 });
 

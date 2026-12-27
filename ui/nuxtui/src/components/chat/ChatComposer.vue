@@ -10,6 +10,7 @@ import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
+import { useToast } from '@nuxt/ui/composables/useToast';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatPrompt from '@nuxt/ui/components/ChatPrompt.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
@@ -209,7 +210,14 @@ function applyDraftWithCaret(text: string, caretPosition: number): void {
 const submitting = ref(false);
 const composerError = ref('');
 const composerErrorRequestId = ref<string | null>(null);
+/** About the text in the box, such as a roll that was filled in. */
 const composerInfo = ref('');
+const toast = useToast();
+
+/** What a command did. In a toast, so the chat keeps its place. */
+function announce(title: string): void {
+  toast.add({ title, color: 'info' });
+}
 const hasText = computed(() => chat.draftText.trim().length > 0);
 
 function showComposerError(message: string, requestId?: string | null): void {
@@ -842,7 +850,7 @@ async function runImageJob(
   if (originalDraft !== null && chat.draftText === originalDraft) {
     chat.setDraft('');
   }
-  composerInfo.value = 'Image generation queued';
+  announce('Image generation queued');
   return true;
 }
 
@@ -892,7 +900,7 @@ async function handleSlashSubmission(
       submitting.value = false;
       if (res.ok) {
         clearIfUnchanged(originalDraft);
-        composerInfo.value = 'Party generation queued';
+        announce('Party generation queued');
       } else {
         showComposerError(
           res.reason ?? res.error?.message ?? 'Party generation failed',
@@ -950,10 +958,12 @@ async function handleSlashSubmission(
         return;
       }
       clearIfUnchanged(originalDraft);
-      composerInfo.value =
-        (canonical === 'background' || canonical === 'scene') && !uiState.prefs.appearance.backgrounds
-          ? `${described.text}. Pictures behind the messages are off: turn them on in Settings > Appearance.`
-          : truncateInfo(described.text);
+      if ((canonical === 'background' || canonical === 'scene') && !uiState.prefs.appearance.backgrounds) {
+        announce(`${described.text}. Pictures behind the messages are off: turn them on in Settings > Appearance.`);
+      } else if (res.kind !== 'row_change') {
+        // A changed row shows the change itself.
+        announce(truncateInfo(described.text));
+      }
       return;
     }
   }

@@ -760,6 +760,7 @@ No test functions.
 - TestCrossSiteGetDoesNotAutoEnter
 - TestCutOffThinkingIsNotSilence
 - TestDailyMaximumOfPictures
+- TestDataFromAnotherVersionHasAPlainMessage
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionClearPath
 - TestDefaultPromptDepsDisplayRoute
@@ -846,8 +847,8 @@ No test functions.
 - TestMemberRemovedWhileReplying
 - TestMethodNotAllowedJSONWithAllow
 - TestModelListFollowsTheConnectionType
+- TestNewerProfileHTTPHasAPlainMessage
 - TestNoStaticHostReturnsJSON404
-- TestOldDataHasAPlainMessage
 - TestOriginCheck
 - TestPartyChatGreeting
 - TestPartyChatLongRun
