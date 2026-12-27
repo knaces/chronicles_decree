@@ -28,7 +28,7 @@ func RegisterEntityMediaRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 
 	Register[NoRequest, EntityAvatarsResponse](reg, http.MethodGet, "/media/avatars",
-		"List the first picture of every character and universe gallery", AccessSession, h.entityAvatars)
+		"List the first picture of every character and universe gallery, and the covers of scenarios", AccessSession, h.entityAvatars)
 	Register[CardPicturePromptRequest, images.CardPrompt](reg, http.MethodPost, "/media/picture-prompt",
 		"Build the picture prompt and size for a character or universe that may be unsaved", AccessSession, h.cardPicturePrompt)
 	Register[images.AvatarQuery, PictureAvatarsResponse](reg, http.MethodPost, "/media/picture-avatars",
@@ -131,7 +131,11 @@ func (h *handlers) entityAvatars(c *Call, _ NoRequest) (EntityAvatarsResponse, e
 		return EntityAvatarsResponse{}, err
 	}
 	avatars, err := mgr.Avatars(c.Context)
-	return EntityAvatarsResponse{Avatars: avatars}, err
+	if err != nil {
+		return EntityAvatarsResponse{}, err
+	}
+	covers, err := space.ScenarioCovers(c.Context, c.Space.Universes, mgr)
+	return EntityAvatarsResponse{Avatars: avatars, Covers: covers}, err
 }
 
 func (h *handlers) cardPicturePrompt(c *Call, req CardPicturePromptRequest) (images.CardPrompt, error) {

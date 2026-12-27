@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -64,6 +65,42 @@ func TestPictureOfABundledCharacter(t *testing.T) {
 	}
 	if got := avatar()[0].AssetID; got != second.ID {
 		t.Fatalf("avatar after reorder = %s, want %s", got, second.ID)
+	}
+}
+
+// A scenario's cover names a picture of its card by id or tags; one that names
+// nothing is left out.
+func TestCoversOfScenarios(t *testing.T) {
+	f := newAutoImageFixture(t, nil)
+	card, err := f.sp.Universes.Create(f.ctx, universe.CardInput{Name: "Harbor", Data: universe.CardData{
+		Scenarios: []universe.Scenario{
+			{Name: "storm", Cover: " harbor, night "},
+			{Name: "calm", Cover: "harbor-1"},
+			{Name: "lost", Cover: "no such picture"},
+			{Name: "plain"},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(tags ...string) string {
+		asset, err := f.sp.Media.Add(f.ctx, "universe", card.ID, entityMediaTestPNG(t), tags, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return asset.ID
+	}
+	day, night := add("harbor", "day"), add("harbor", "night")
+	resp := f.h.jsonReq(t, f.client, http.MethodGet, "/media/avatars", nil)
+	resp.expect(t, http.StatusOK)
+	var out httpapi.EntityAvatarsResponse
+	resp.decode(t, &out)
+	want := []space.ScenarioCover{
+		{UniverseID: card.ID, Scenario: "storm", EntityKind: "universe", EntityID: card.ID, AssetID: night},
+		{UniverseID: card.ID, Scenario: "calm", EntityKind: "universe", EntityID: card.ID, AssetID: day},
+	}
+	if !reflect.DeepEqual(out.Covers, want) {
+		t.Fatalf("covers = %+v, want %+v", out.Covers, want)
 	}
 }
 

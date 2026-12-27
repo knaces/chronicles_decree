@@ -65,6 +65,7 @@ The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of:
         "scenarios": [
           {
             "name": "the first echo",
+            "cover": "harbor, night", // shown where the scenario is picked, never sent to the model
             "instruction": "{{user}} has just stepped off the last ferry. It is night, and Mara waits at the pier.",
             "greetings": ["The ferry's lights shrink into the fog. On the pier a woman lifts her lantern. \"You heard it too, didn't you,\" Mara says. \"Out there. Your own name.\""]
           }

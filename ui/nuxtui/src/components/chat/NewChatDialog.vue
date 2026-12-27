@@ -30,6 +30,7 @@ import GreetingPicker from './GreetingPicker.vue';
 import NewChatUniverseParts from './NewChatUniverseParts.vue';
 import PersonaPicker from './PersonaPicker.vue';
 import UniverseBrowser from './UniverseBrowser.vue';
+import ScenarioCover from '@/components/media/ScenarioCover.vue';
 import { icons } from '@/design/icons';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { closeOverlay } from '@/surfaces/overlay';
@@ -573,6 +574,7 @@ onMounted(() => {
           >
             {{ scenarioNote }}
           </p>
+          <ScenarioCover class="mt-2" :universe-id="selectedUniverse.id" :scenario="scenarioId" :label="scenarioId" />
         </FormField>
 
         <FormField label="Your persona" help="The character you play. The AI gets their description, and {{user}} becomes their name." name="persona">

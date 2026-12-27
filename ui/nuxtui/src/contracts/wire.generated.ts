@@ -759,6 +759,7 @@ export const CharacterStrictSchema = z.strictObject({
 export type CharacterStrict = z.infer<typeof CharacterStrictSchema>;
 
 export const ScenarioSchema = z.looseObject({
+  cover: z.string().optional(),
   greetings: z.array(z.string()).optional(),
   image_style: z.string().optional(),
   instruction: z.string().optional(),
@@ -769,6 +770,7 @@ export const ScenarioSchema = z.looseObject({
 export type Scenario = z.infer<typeof ScenarioSchema>;
 
 export const ScenarioStrictSchema = z.strictObject({
+  cover: z.string().optional(),
   greetings: z.array(z.string()).optional(),
   image_style: z.string().optional(),
   instruction: z.string().optional(),
@@ -2062,8 +2064,18 @@ export const DisplayTextStrictSchema = z.strictObject({
 });
 export type DisplayTextStrict = z.infer<typeof DisplayTextStrictSchema>;
 
+export const ScenarioCoverSchema = z.looseObject({
+  asset_id: z.string(),
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  scenario: z.string(),
+  universe_id: z.string(),
+});
+export type ScenarioCover = z.infer<typeof ScenarioCoverSchema>;
+
 export const EntityAvatarsResponseSchema = z.looseObject({
   avatars: z.array(AvatarSchema),
+  covers: z.array(ScenarioCoverSchema),
 });
 export type EntityAvatarsResponse = z.infer<typeof EntityAvatarsResponseSchema>;
 

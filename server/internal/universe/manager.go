@@ -120,6 +120,7 @@ func (m *Manager) validateData(data *CardData) error {
 			return apperr.Validation("duplicate card section name", sc.Name)
 		}
 		seen[sc.Name] = true
+		sc.Cover = strings.TrimSpace(sc.Cover)
 	}
 	if err := m.validateLoreEntries(data.Lorebook, "data.lorebook"); err != nil {
 		return err

@@ -87,6 +87,7 @@ vi.mock('@/stores', async () => {
   return {
     CHAT_CONNECTION_ROLE: 'chat.connection_id',
     useSettingsStore: () => mocks.settings,
+    useAvatarsStore: () => ({ coverFor: (id: string, scenario: string) => (scenario === 'night' ? `cover/${id}/night` : '') }),
     useCollectionsStore: () => mocks.collections,
     useChatsStore: () => mocks.chats,
     useUiStateStore: () => mocks.uiState,
@@ -283,6 +284,7 @@ describe('NewChatDialog', () => {
       await flushPromises();
       expect(state.scenarioValue).toBe('night');
       expect(app.find('[data-new-chat-scenario-note]').text()).toBe('Set after dark.');
+      expect(app.find('[data-scenario-cover] img').attributes('src')).toBe('cover/u1/night');
       expect(app.find('[data-greeting-text] [data-markdown-prose]').text()).toBe(long);
       await app.find('[data-greeting-line="1"]').trigger('click');
       await flushPromises();
@@ -290,6 +292,7 @@ describe('NewChatDialog', () => {
 
       state.pickScenario('__no_scenario__');
       await nextTick();
+      expect(app.find('[data-scenario-cover]').exists()).toBe(false);
       card.data = { scenarios: [...card.data.scenarios, { name: 'day' }] };
       await flushPromises();
       expect(state.scenarioValue).toBe('__no_scenario__');

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ chat: null as any }));
 
 vi.mock('@/stores', () => ({
   useChatStore: () => mocks.chat,
+  useAvatarsStore: () => ({ coverFor: () => '' }),
   useCollectionsStore: () => ({ characters: [] }),
   useSettingsStore: () => ({ effectiveValues: {} }),
 }));

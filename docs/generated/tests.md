@@ -794,6 +794,7 @@ No test functions.
 - TestCompressionRouteRegistration
 - TestConnectionImportKeepsStoredCredentials
 - TestConnectionTestAsksTheModel
+- TestCoversOfScenarios
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestCrossSiteGetDoesNotAutoEnter
 - TestCutOffThinkingIsNotSilence

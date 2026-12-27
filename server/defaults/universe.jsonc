@@ -74,6 +74,7 @@
             "instruction": "The party explores a ruined mill at dusk.", // [optional] [model]
             "post_instruction": "Keep the mood quiet and uneasy.",      // [optional] [model] after the history
             "image_style": "Muted watercolor, evening light.",          // [optional] image prompts only
+            "cover": "mill-1",                                          // [optional] [app] id or tags of a gallery picture, shown where the scenario is picked
             "greetings": ["The mill stands dark against the hill."]     // [optional] [model] first messages to choose from
           }
         ],

@@ -3049,7 +3049,7 @@
       "method": "GET",
       "path": "/media/avatars",
       "access": "session",
-      "summary": "List the first picture of every character and universe gallery",
+      "summary": "List the first picture of every character and universe gallery, and the covers of scenarios",
       "stream": false,
       "request": {
         "kind": "none",
@@ -7922,6 +7922,15 @@
           "required": true,
           "nested": [
             "media.Avatar"
+          ]
+        },
+        {
+          "json": "covers",
+          "go": "Covers",
+          "type": "[]space.ScenarioCover",
+          "required": true,
+          "nested": [
+            "space.ScenarioCover"
           ]
         }
       ]
@@ -17025,6 +17034,47 @@
         }
       ]
     },
+    "space.ScenarioCover": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "asset_id",
+          "go": "AssetID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "scenario",
+          "go": "Scenario",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "universe_id",
+          "go": "UniverseID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "space.VectorStatus": {
       "custom": false,
       "empty": false,
@@ -17550,6 +17600,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "cover",
+          "go": "Cover",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "greetings",
           "go": "Greetings",

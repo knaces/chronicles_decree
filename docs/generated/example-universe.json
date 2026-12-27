@@ -231,6 +231,7 @@
         },
         "scenarios": [
           {
+            "cover": "mill-1",
             "greetings": [
               "The mill stands dark against the hill."
             ],

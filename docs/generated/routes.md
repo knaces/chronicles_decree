@@ -185,7 +185,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/lorebooks/{id}/entries/{entryId}` | session | Delete a lorebook entry with revision CAS |
 | PUT | `/lorebooks/{id}/entries/{entryId}` | session | Update a lorebook entry with revision CAS |
 | PUT | `/lorebooks/{id}/favorite` | session | Mark or unmark a lorebook as a favorite |
-| GET | `/media/avatars` | session | List the first picture of every character and universe gallery |
+| GET | `/media/avatars` | session | List the first picture of every character and universe gallery, and the covers of scenarios |
 | POST | `/media/picture-avatars` | session | List the avatars that would go along with a picture as references |
 | POST | `/media/picture-prompt` | session | Build the picture prompt and size for a character or universe that may be unsaved |
 | POST | `/models/fallback/refresh` | session | Download the models.dev fallback catalog |

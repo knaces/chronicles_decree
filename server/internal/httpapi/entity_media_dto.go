@@ -4,6 +4,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -53,9 +54,10 @@ type EntityMediaUpdateRequest struct {
 
 // EntityAvatarsResponse is GET /media/avatars: the first picture of every
 // gallery that has one. A character bundled with a universe is listed as
-// universe `<universe id>.<key>`.
+// universe `<universe id>.<key>`. Covers are the pictures of scenarios.
 type EntityAvatarsResponse struct {
-	Avatars []media.Avatar `json:"avatars"`
+	Avatars []media.Avatar        `json:"avatars"`
+	Covers  []space.ScenarioCover `json:"covers"`
 }
 
 // CardPicturePromptRequest is POST /media/picture-prompt: one card as it stands

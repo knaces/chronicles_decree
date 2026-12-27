@@ -4295,7 +4295,7 @@ Type: `FavoriteRequest`
 ## GET /media/avatars
 
 - Access: `session`
-- Summary: List the first picture of every character and universe gallery
+- Summary: List the first picture of every character and universe gallery, and the covers of scenarios
 - Request type: `NoRequest`
 - Response type: `EntityAvatarsResponse`
 
@@ -4310,6 +4310,7 @@ Type: `EntityAvatarsResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `avatars` | Avatars | `[]media.Avatar` | yes | nested shape: media.Avatar |
+| `covers` | Covers | `[]space.ScenarioCover` | yes | nested shape: space.ScenarioCover |
 
 ## POST /media/picture-avatars
 
@@ -7402,6 +7403,16 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `text` | Text | `string` | yes | - |
 | `turn_id` | TurnID | `string` | yes | - |
 
+### space.ScenarioCover
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `asset_id` | AssetID | `string` | yes | - |
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `scenario` | Scenario | `string` | yes | - |
+| `universe_id` | UniverseID | `string` | yes | - |
+
 ### syscontrol.CompressionEngineStatus
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7491,6 +7502,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `cover` | Cover | `string` | no | - |
 | `greetings` | Greetings | `[]string` | no | - |
 | `image_style` | ImageStyle | `string` | no | - |
 | `instruction` | Instruction | `string` | no | - |

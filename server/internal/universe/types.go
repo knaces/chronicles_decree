@@ -32,12 +32,15 @@ type (
 // overlays selected in a chat and expose no surface scope; stored legacy scope
 // values are ignored cleanly on decode.
 type Scenario struct {
-	Name            string   `json:"name"`
-	Note            string   `json:"note,omitempty"`
-	Instruction     string   `json:"instruction,omitempty"`
-	PostInstruction string   `json:"post_instruction,omitempty"`
-	ImageStyle      string   `json:"image_style,omitempty"`
-	Greetings       []string `json:"greetings,omitempty"`
+	Name            string `json:"name"`
+	Note            string `json:"note,omitempty"`
+	Instruction     string `json:"instruction,omitempty"`
+	PostInstruction string `json:"post_instruction,omitempty"`
+	ImageStyle      string `json:"image_style,omitempty"`
+	// Cover is the picture people see beside the scenario, by its gallery id or
+	// tags. It is never sent to a model.
+	Cover     string   `json:"cover,omitempty"`
+	Greetings []string `json:"greetings,omitempty"`
 }
 
 // Character is one character bundled with the card: a library character card

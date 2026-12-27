@@ -72,7 +72,9 @@ func TestGuidedSchemasFollowTheCards(t *testing.T) {
 		})},
 		{"universe", "instructions", jsonFields(cardparts.InstructionSet{}), instruction},
 		{"universe", "post_instructions", jsonFields(cardparts.InstructionSet{}), instruction},
-		{"scenario", "", jsonFields(universe.Scenario{}), map[string]string{"greetings": otherStep}},
+		{"scenario", "", jsonFields(universe.Scenario{}), map[string]string{
+			"greetings": otherStep, "cover": "names a picture of the gallery, which the AI does not see",
+		}},
 		{"greeting", "", []string{"greetings"}, nil},
 		{"character", "", jsonFields(character.SheetInput{}, character.SheetData{}), with(map[string]string{
 			"entries": otherStep, "regex": exact, "extensions": exact,

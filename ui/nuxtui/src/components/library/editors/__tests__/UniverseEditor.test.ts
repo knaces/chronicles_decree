@@ -230,6 +230,9 @@ describe('UniverseEditor', () => {
     setInput('[data-universe-scenario-image-style="1"]', 'painterly');
     await settle();
     expect(draftOf()!.value.data.scenarios![1]!.image_style).toBe('painterly');
+    setInput('[data-universe-scenario-cover="1"] input', 'beach-1');
+    await settle();
+    expect(draftOf()!.value.data.scenarios![1]!.cover).toBe('beach-1');
 
     // Characters: a new one has the form and the data of a library character.
     await clickTab('Characters');

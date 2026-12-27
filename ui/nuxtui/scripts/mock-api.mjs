@@ -3438,6 +3438,9 @@ function validateCardData(data) {
       if (sc.image_style !== undefined && typeof sc.image_style !== 'string') {
         throw bad('invalid universe data', `scenarios[${i}].image_style must be a string`);
       }
+      if (sc.cover !== undefined && typeof sc.cover !== 'string') {
+        throw bad('invalid universe data', `scenarios[${i}].cover must be a string`);
+      }
     });
   }
   if (out.lorebook !== undefined) {
@@ -4583,6 +4586,15 @@ handlers['media.avatars'] = () =>
       Object.entries(galleries)
         .filter(([, assets]) => assets.length > 0)
         .map(([entity_id, assets]) => ({ entity_kind, entity_id, asset_id: assets[0].id })),
+    ),
+    // The mock finds a cover by its id only.
+    covers: state.universes.flatMap((card) =>
+      (card.data.scenarios ?? []).flatMap((scenario) => {
+        const found = scenario.cover && state.media.universe[card.id]?.find((asset) => asset.short_id === scenario.cover);
+        return found
+          ? [{ universe_id: card.id, scenario: scenario.name, entity_kind: 'universe', entity_id: card.id, asset_id: found.id }]
+          : [];
+      }),
     ),
   });
 

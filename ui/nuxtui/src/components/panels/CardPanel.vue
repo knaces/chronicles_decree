@@ -9,6 +9,7 @@ import { useOpenInApp } from '@/app/open-in-app';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import ReaderDialog from '@/components/library/ReaderDialog.vue';
 import type { ToRead } from '@/components/library/ReaderDialog.vue';
+import ScenarioCover from '@/components/media/ScenarioCover.vue';
 import ReadingRow from '@/components/library/ReadingRow.vue';
 import { universeCharacterItems } from '@/components/library/universe-character-items';
 import { useChatCard } from '@/composables/chat-card';
@@ -83,6 +84,8 @@ function editCard(): void {
           @click="editCard"
         />
       </div>
+
+      <ScenarioCover :universe-id="universeId" :scenario="scenario" :label="scenarioName" />
 
       <div v-if="texts.length > 0" class="min-w-0">
         <ReadingRow

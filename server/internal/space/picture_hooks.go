@@ -93,6 +93,45 @@ func CardGalleries(ctx context.Context, id string, universes *universe.Manager, 
 	return out, nil
 }
 
+// ScenarioCover is the picture a scenario names as its cover.
+type ScenarioCover struct {
+	UniverseID string `json:"universe_id"`
+	Scenario   string `json:"scenario"`
+	EntityKind string `json:"entity_kind"`
+	EntityID   string `json:"entity_id"`
+	AssetID    string `json:"asset_id"`
+}
+
+// ScenarioCovers finds the covers of all universe cards. A cover that names no
+// picture of its card is left out.
+func ScenarioCovers(ctx context.Context, universes *universe.Manager, mediaMgr *media.Manager) ([]ScenarioCover, error) {
+	cards, err := universes.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []ScenarioCover{}
+	for _, card := range cards {
+		var galleries []pictures.Gallery
+		for _, scenario := range card.Data.Scenarios {
+			if scenario.Cover == "" {
+				continue
+			}
+			if galleries == nil {
+				if galleries, err = CardGalleries(ctx, card.ID, universes, mediaMgr); err != nil {
+					return nil, err
+				}
+			}
+			if found, ok := pictures.Find(galleries, "", scenario.Cover); ok {
+				out = append(out, ScenarioCover{
+					UniverseID: card.ID, Scenario: scenario.Name,
+					EntityKind: found.EntityKind, EntityID: found.EntityID, AssetID: found.MediaID,
+				})
+			}
+		}
+	}
+	return out, nil
+}
+
 // CharacterGallery is the gallery of a library character under the name it has
 // in the party.
 func CharacterGallery(ctx context.Context, id, name string, mediaMgr *media.Manager) (pictures.Gallery, error) {

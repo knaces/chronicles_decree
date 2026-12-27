@@ -26,6 +26,7 @@ import CreatedDateField from './CreatedDateField.vue';
 import EntitySource from './EntitySource.vue';
 import MetadataSection from './MetadataSection.vue';
 import CardRegexSection from './CardRegexSection.vue';
+import PictureInput from '@/components/media/PictureInput.vue';
 import CardStorageSection from './CardStorageSection.vue';
 import InstructionSetsSection from './InstructionSetsSection.vue';
 import { cardRuleSet, regexValidationErrors, validateRegexDraft } from '@/components/settings/regex-core';
@@ -277,6 +278,7 @@ const SCENARIO_OPTIONAL_FIELDS = [
   'post_instruction',
   'note',
   'image_style',
+  'cover',
 ] as const;
 type ScenarioOptionalField = (typeof SCENARIO_OPTIONAL_FIELDS)[number];
 
@@ -677,7 +679,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
           >
             <template #default="{ item: scenario, index }">
             <div class="@container flex min-w-0 flex-col gap-3">
-              <div class="grid min-w-0 grid-cols-1 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-[1fr_2fr_1fr]">
+              <div class="grid min-w-0 grid-cols-1 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-[1fr_2fr_1fr_1fr]">
                 <FormField label="Name" help="Shown when a chat starts and in Change scenario." name="scenario_name" required>
                   <UInput
                     :data-universe-scenario-name="index"
@@ -701,6 +703,15 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
                     :model-value="scenario.image_style ?? ''"
                     class="w-full"
                     @update:model-value="setScenarioField(index, 'image_style', $event)"
+                  />
+                </FormField>
+                <FormField label="Cover" help="A picture from this card's gallery, shown where you pick the scenario and in the Card panel of the chat. The AI never gets it." name="scenario_cover">
+                  <PictureInput
+                    :data-universe-scenario-cover="index"
+                    :model-value="scenario.cover ?? ''"
+                    :card="{ universe_id: entity?.id ?? '' }"
+                    aria-label="Cover"
+                    @update:model-value="setScenarioField(index, 'cover', $event)"
                   />
                 </FormField>
               </div>

@@ -12,7 +12,7 @@ import { useLibraryStore } from './library';
 import { runStoreMutation } from './mutation';
 
 // The picture that stands for a character or universe: the first one of its
-// gallery. One mirrored list serves every window; it is read again whenever a
+// gallery, and the covers of scenarios. One mirrored list serves every window; it is read again whenever a
 // gallery may have changed.
 
 export const useAvatarsStore = defineStore('avatars', () => {
@@ -33,6 +33,12 @@ export const useAvatarsStore = defineStore('avatars', () => {
     return asset ? sync.media.assetBytesUrl(mediaKindForImageKind(kind), id, asset) : '';
   }
 
+  /** Bytes URL of the picture a scenario has as its cover; empty without one. */
+  function coverFor(universeId: string, scenario: string): string {
+    const cover = listed.value?.data.covers.find((one) => one.universe_id === universeId && one.scenario === scenario);
+    return cover ? sync.media.assetBytesUrl(mediaKindForImageKind(cover.entity_kind as EntityImageKind), cover.entity_id, cover.asset_id) : '';
+  }
+
   const cards = (list: readonly { id: string; revision: number }[]): string =>
     list.map((card) => `${card.id}:${card.revision}`).join();
   watchDebounced(
@@ -45,5 +51,5 @@ export const useAvatarsStore = defineStore('avatars', () => {
     { debounce: 100, immediate: true },
   );
 
-  return { urlFor };
+  return { urlFor, coverFor };
 });

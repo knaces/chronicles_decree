@@ -19,6 +19,7 @@ characters/mara/media/angry-2.png
 - The first picture is the avatar. For another order, notes, or tags a file name cannot hold, add `media/manifest.json`; an export has one to copy from: `{"version": 1, "assets": [{"file": "calm.png", "short_id": "calm", "tags": ["calm"], "note": ""}]}`.
 - PNG, JPEG, WebP or GIF, up to 8 MiB each, and 256 MiB for the whole file.
 - A field of type `image` or `images` can start with one of them: put its tag or id in the field's `default` or in `init`. For a character these are its own pictures first.
+- A scenario's `cover` names one of them by id or tags. People see it where they pick the scenario and in the Card panel; the model never gets it.
 - A link in a value is text. It is never opened or loaded, also not in an image field.
 
 ## Worked example: pictures
