@@ -2,6 +2,8 @@ package space
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/url"
 	"strings"
 	"sync"
@@ -42,6 +44,7 @@ type cacheKeeper struct {
 	missAt        map[string]int64
 	callsInHour   map[string]int
 	hourStartedAt map[string]int64
+	probed        map[string]probedStart // by chat and connection
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -66,6 +69,7 @@ func startCacheKeeper(sp *Space, catalog cachekeep.Catalog, modelInfo *modelinfo
 		missAt:         make(map[string]int64),
 		callsInHour:    make(map[string]int),
 		hourStartedAt:  make(map[string]int64),
+		probed:         make(map[string]probedStart),
 		ctx:            ctx,
 		cancel:         cancel,
 	}
@@ -176,7 +180,14 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 	if len(messages) == 0 {
 		return
 	}
-	if provider.CacheBreakpointTTL(resolved.Snapshot, warm.Breakpoints) != "" {
+	startSent := false
+	if decision.Action == cachekeep.ActionProbe {
+		messages = endWithUser(messages)
+		var ask bool
+		if startSent, ask = k.noteProbe(chatID+"|"+bucket, messages, warm.LastCacheActivityAt, now); !ask {
+			return
+		}
+	} else if provider.CacheBreakpointTTL(resolved.Snapshot, warm.Breakpoints) != "" {
 		messages = endWithUser(messages)
 	}
 	one := 1
@@ -189,13 +200,16 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 		Breakpoints:    warm.Breakpoints,
 		MaxTokens:      &one,
 	})
-	usage := cachekeep.Usage{}
+	usage := cachekeep.Usage{PromptTokens: int64(result.Usage.PromptTokens)}
 	if result.Usage.HasCacheReadSignal() {
 		read := int64(result.Usage.CacheReadTokens)
 		usage.CacheReadTokens = &read
 	}
 	interpreted := cachekeep.Interpret(cachekeep.InterpretInput{
 		Err:              err,
+		Action:           decision.Action,
+		StartSent:        startSent,
+		BlockTokens:      policy.BlockTokens,
 		Usage:            usage,
 		HitSignal:        policy.Capabilities.UsageHitSignalEnabled(),
 		MissCooldownSecs: missCooldownSecs(policy.Economics),
@@ -205,6 +219,8 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 		k.scroll.TouchCacheWarm(warm.EntryKey, warm.PrefixHash, now)
 	case cachekeep.LifecycleMarkCold:
 		k.scroll.MarkCacheCold(warm.EntryKey, warm.PrefixHash, now)
+	}
+	if interpreted.Verdict == cachekeep.VerdictMiss {
 		k.noteMiss(bucket, now)
 	}
 }
@@ -218,6 +234,32 @@ func (k *cacheKeeper) Close() {
 		k.cancel()
 		k.wg.Wait()
 	})
+}
+
+// probedStart is the last start of a prompt a chat was probed with.
+type probedStart struct {
+	hash [sha256.Size]byte
+	at   int64
+}
+
+// noteProbe records a probe before it is sent. sent says whether the same start
+// went out before; ask is false when it did so after the last real call: the
+// provider would then only find that probe again.
+func (k *cacheKeeper) noteProbe(key string, messages []api.Message, lastActivityAt, now int64) (sent, ask bool) {
+	hash := sha256.New()
+	for _, msg := range messages {
+		_, _ = fmt.Fprintf(hash, "%q%q", msg.Role, msg.Content)
+	}
+	start := probedStart{hash: [sha256.Size]byte(hash.Sum(nil)), at: now}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	last := k.probed[key]
+	sent = last.hash == start.hash
+	if sent && last.at > lastActivityAt {
+		return true, false
+	}
+	k.probed[key] = start
+	return sent, true
 }
 
 // noteCall records one warm call for the connection bucket.
@@ -385,10 +427,10 @@ func cacheMessages(blocks []scroll.Block, rules scroll.RenderRules) []api.Messag
 	return out
 }
 
-// endWithUser appends a placeholder user message after the last breakpoint
-// when the warmed prefix does not end with one. Models behind explicit
-// breakpoints reject a request without a user message or with a trailing
-// assistant message; text after the breakpoint is not part of the cache entry.
+// endWithUser appends a placeholder user message when a warm call does not end
+// with one. Claude models reject a request without a user message or with a
+// trailing assistant message, and other models may too; the text after the
+// prefix is not part of what is cached.
 func endWithUser(messages []api.Message) []api.Message {
 	if messages[len(messages)-1].Role == "user" {
 		return messages

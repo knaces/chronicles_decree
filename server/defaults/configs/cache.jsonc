@@ -8,7 +8,7 @@
 // pricing/economics shapes via scroll.connection.cache.override.
 {
   "id": "cache",
-  "version": "3",
+  "version": "4",
   "scope": "reference",
   "schema": {
     "type": "object",
@@ -92,8 +92,10 @@
   // cost is a little above the miss it avoids (ratio ~1.11 at a 90% discount).
   // economics.max_probe_tokens caps the refresh PREFIX size (100000 there, so
   // a realistic RP prefix is not silently denied).
-  // No row probes: a short request with the top of the prompt says too little
-  // about the rest (measured 2026-12-27, see cache-keepalive.md).
+  // A probe band stands only where a short request told the truth about the
+  // whole prompt after a pause (measured 2026-12-27, see cache-keepalive.md).
+  // max_probe_cost_ratio 1.0: the short request, paid in full, costs no more
+  // than the cached prompt it may save; after a miss its text is cached again.
   // The breakpoint profiles come first and match the TTL the connection
   // actually sends, so their bands end just inside that TTL. A read renews an
   // entry for its full TTL.
@@ -165,7 +167,7 @@
       },
       // DeepSeek's own API: kept on disk for "a few hours to a few days", in
       // units of 64 tokens, writes at the input price. Behind a router the
-      // upstream decides, so DeepSeek models there use the fallback.
+      // upstream decides: deepseek-routed.
       // api-docs.deepseek.com/guides/kv_cache, 2026-12-27
       {
         "id": "deepseek-disk",
@@ -209,23 +211,110 @@
           "usage_hit_signal": true
         }
       },
+      // DeepSeek V4 and V4.1 behind a router. Measured through NanoGPT on
+      // 2026-12-27: kept after 20 minutes, gone after 40, while others found hosts
+      // that drop it within 2 minutes, so a probe asks. The step is the host's
+      // (64 to 256 tokens). V4 Flash finds only a prompt sent whole before: see
+      // cache-keepalive.md#prompts-that-end-differently-each-turn.
+      {
+        "id": "deepseek-routed",
+        "match": {
+          "model_patterns": ["*deepseek-v4*"]
+        },
+        "mechanism": "auto-prefix",
+        "min_cache_tokens": 1024,
+        "bands": [
+          { "from_secs": 0, "until_secs": 240, "action": "none" },
+          { "from_secs": 240, "until_secs": 1800, "action": "probe" },
+          { "from_secs": 1800, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": true,
+          "refresh": false,
+          "probe_max_tokens": 100000,
+          "usage_hit_signal": true
+        },
+        "economics": {
+          "max_probe_cost_ratio": 1.0,
+          "min_interval_secs": 60,
+          "max_calls_per_hour": 12
+        }
+      },
+      // GLM behind a router or at Z.ai. Measured through NanoGPT on 2026-12-27:
+      // all kept after 225 s, mostly after 330 s, gone after 10 minutes. The
+      // step is the host's (128 or 1,120 tokens).
+      // docs.z.ai/guides/capabilities/cache promises no time.
+      {
+        "id": "glm-memory",
+        "match": {
+          "model_patterns": ["*glm-*"]
+        },
+        "mechanism": "auto-prefix",
+        "min_cache_tokens": 1024,
+        "bands": [
+          { "from_secs": 0, "until_secs": 240, "action": "none" },
+          { "from_secs": 240, "until_secs": 600, "action": "probe" },
+          { "from_secs": 600, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": true,
+          "refresh": false,
+          "probe_max_tokens": 100000,
+          "usage_hit_signal": true
+        },
+        "economics": {
+          "max_probe_cost_ratio": 1.0,
+          "min_interval_secs": 60,
+          "max_calls_per_hour": 12
+        }
+      },
+      // Qwen 3.8: measured through NanoGPT on 2026-12-27, all but the last few
+      // blocks kept after 20 minutes. No probe: a start loses its last blocks
+      // too, and the model ignores the one-token limit and thinks for thousands.
+      {
+        "id": "qwen-memory",
+        "match": {
+          "model_patterns": ["*qwen3.8*"]
+        },
+        "mechanism": "auto-prefix",
+        "block_tokens": 256,
+        "min_cache_tokens": 1024,
+        "bands": [
+          { "from_secs": 0, "until_secs": 1800, "action": "none" },
+          { "from_secs": 1800, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": false,
+          "refresh": false,
+          "usage_hit_signal": true
+        }
+      },
       // Kimi K3: 5 minutes after the last use; the write is part of the input
       // price. platform.kimi.ai/docs/guide/context-caching, 2026-12-27;
-      // measured through NanoGPT: all cached after 225 s, half after 330 s
+      // measured through NanoGPT: all cached after 225 s, half in one test and
+      // none in another after 330 s, none after 10 minutes. Step 256 tokens.
       {
         "id": "kimi-5m",
         "match": {
           "model_patterns": ["*kimi-k3*"]
         },
         "mechanism": "auto-prefix",
+        "block_tokens": 256,
         "bands": [
-          { "from_secs": 0, "until_secs": 300, "action": "none" },
-          { "from_secs": 300, "action": "compact" }
+          { "from_secs": 0, "until_secs": 240, "action": "none" },
+          { "from_secs": 240, "until_secs": 480, "action": "probe" },
+          { "from_secs": 480, "action": "compact" }
         ],
         "capabilities": {
-          "probe": false,
+          "probe": true,
           "refresh": false,
+          "probe_max_tokens": 100000,
           "usage_hit_signal": true
+        },
+        "economics": {
+          "max_probe_cost_ratio": 1.0,
+          "min_interval_secs": 60,
+          "max_calls_per_hour": 12
         }
       },
       // Gemini: minimum 4,096 tokens (1,024 on 2.5 Flash), no promised
@@ -249,16 +338,18 @@
           "usage_hit_signal": true
         }
       },
-      // MiMo: no documented lifetime found; the times are an estimate.
+      // MiMo: no documented lifetime. Measured through NanoGPT on 2026-12-27:
+      // kept after 10 minutes, gone after 20. The step is 256 tokens.
       {
         "id": "mimo-hybrid",
         "match": {
           "model_patterns": ["*mimo*"]
         },
         "mechanism": "auto-prefix",
+        "block_tokens": 256,
         "bands": [
-          { "from_secs": 0, "until_secs": 240, "action": "none" },
-          { "from_secs": 240, "until_secs": 900, "action": "refresh" },
+          { "from_secs": 0, "until_secs": 600, "action": "none" },
+          { "from_secs": 600, "until_secs": 900, "action": "refresh" },
           { "from_secs": 900, "action": "compact" }
         ],
         "capabilities": {
@@ -277,13 +368,12 @@
           "max_calls_per_hour": 12
         }
       },
-      // Everything else: Grok, GLM, Qwen, MiniMax, older GPT, DeepSeek behind a
-      // router. None promises a time for its automatic cache. Under 4 minutes a
-      // prompt counts as kept (the owner's number; measured 2026-12-27 through
-      // NanoGPT: GLM and DeepSeek still cached after 225 s, mixed after 330 s).
-      // Up to 8 minutes it may be, so prompts still append; after that they are
-      // built anew. Grok: docs.x.ai/developers/advanced-api-usage/prompt-caching
-      // GLM: docs.z.ai/guides/capabilities/cache
+      // Everything else: Grok, MiniMax, older GPT and others. None promises a
+      // time for its automatic cache. Under 4 minutes a prompt counts as kept
+      // (the owner's number); up to 8 minutes it may be, so prompts still
+      // append; after that they are built anew. No probe for a model that was
+      // not measured: Grok 4.3 ignores the one-token limit and thinks for
+      // thousands. docs.x.ai/developers/advanced-api-usage/prompt-caching
       {
         "id": "generic-memory",
         "mechanism": "auto-prefix",

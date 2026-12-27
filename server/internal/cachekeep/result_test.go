@@ -15,17 +15,37 @@ func TestInterpret(t *testing.T) {
 	}{
 		{
 			name:        "hit touches warm",
-			in:          InterpretInput{Usage: Usage{CacheReadTokens: &tokens}, HitSignal: true},
+			in:          InterpretInput{Usage: Usage{CacheReadTokens: &tokens, PromptTokens: 2156}, HitSignal: true},
 			wantVerdict: VerdictHit, wantCycle: LifecycleTouchWarm,
 		},
 		{
+			name:        "all whole blocks are a hit",
+			in:          InterpretInput{Usage: Usage{CacheReadTokens: &tokens, PromptTokens: 2300}, HitSignal: true, BlockTokens: 256},
+			wantVerdict: VerdictHit, wantCycle: LifecycleTouchWarm,
+		},
+		{
+			name:        "a start that was never sent proves nothing by a miss",
+			in:          InterpretInput{Usage: Usage{CacheReadTokens: &zero, PromptTokens: 4096}, HitSignal: true},
+			wantVerdict: VerdictInconclusive, wantCycle: LifecycleNone, wantCooldown: LongCooldownSecs,
+		},
+		{
+			name:        "missing blocks prove nothing",
+			in:          InterpretInput{Usage: Usage{CacheReadTokens: &tokens, PromptTokens: 4096}, HitSignal: true, BlockTokens: 256},
+			wantVerdict: VerdictInconclusive, wantCycle: LifecycleNone, wantCooldown: LongCooldownSecs,
+		},
+		{
+			name:        "a refresh that read nothing has stored the prefix again",
+			in:          InterpretInput{Action: ActionRefresh, Usage: Usage{CacheReadTokens: &zero, PromptTokens: 9000}, HitSignal: true, MissCooldownSecs: 120},
+			wantVerdict: VerdictMiss, wantCycle: LifecycleTouchWarm, wantCooldown: 120,
+		},
+		{
 			name:        "zero cache-read is a miss",
-			in:          InterpretInput{Usage: Usage{CacheReadTokens: &zero}, HitSignal: true, MissCooldownSecs: 120},
+			in:          InterpretInput{StartSent: true, Usage: Usage{CacheReadTokens: &zero}, HitSignal: true, MissCooldownSecs: 120},
 			wantVerdict: VerdictMiss, wantCycle: LifecycleMarkCold, wantCooldown: 120,
 		},
 		{
 			name:        "unsupported signal with zero tokens is a miss",
-			in:          InterpretInput{Usage: Usage{CacheReadTokens: &zero}, HitSignal: false},
+			in:          InterpretInput{StartSent: true, Usage: Usage{CacheReadTokens: &zero}, HitSignal: false},
 			wantVerdict: VerdictMiss, wantCycle: LifecycleMarkCold,
 		},
 		{

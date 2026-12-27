@@ -1655,6 +1655,7 @@ No test functions.
 - TestLorebookSwitch
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNoteOrderPastNine
+- TestNoteProbe
 - TestNotesInPrompt
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe

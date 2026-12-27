@@ -592,7 +592,7 @@ async function main() {
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
       defaults.body.configs.find((c) => c.id === 'profile').version === '24' &&
-      defaults.body.configs.find((c) => c.id === 'cache').version === '3' &&
+      defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 8 &&
       Array.isArray(defaults.body.provenance) &&

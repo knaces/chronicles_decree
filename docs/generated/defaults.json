@@ -2110,7 +2110,7 @@
     },
     {
       "id": "cache",
-      "version": "3",
+      "version": "4",
       "scope": "reference",
       "source": "configs/cache.jsonc",
       "schema": {
@@ -2478,17 +2478,130 @@
               {
                 "action": "none",
                 "from_secs": 0,
-                "until_secs": 300
+                "until_secs": 240
+              },
+              {
+                "action": "probe",
+                "from_secs": 240,
+                "until_secs": 1800
               },
               {
                 "action": "compact",
-                "from_secs": 300
+                "from_secs": 1800
               }
             ],
+            "capabilities": {
+              "probe": true,
+              "probe_max_tokens": 100000,
+              "refresh": false,
+              "usage_hit_signal": true
+            },
+            "economics": {
+              "max_calls_per_hour": 12,
+              "max_probe_cost_ratio": 1,
+              "min_interval_secs": 60
+            },
+            "id": "deepseek-routed",
+            "match": {
+              "model_patterns": [
+                "*deepseek-v4*"
+              ]
+            },
+            "mechanism": "auto-prefix",
+            "min_cache_tokens": 1024
+          },
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 240
+              },
+              {
+                "action": "probe",
+                "from_secs": 240,
+                "until_secs": 600
+              },
+              {
+                "action": "compact",
+                "from_secs": 600
+              }
+            ],
+            "capabilities": {
+              "probe": true,
+              "probe_max_tokens": 100000,
+              "refresh": false,
+              "usage_hit_signal": true
+            },
+            "economics": {
+              "max_calls_per_hour": 12,
+              "max_probe_cost_ratio": 1,
+              "min_interval_secs": 60
+            },
+            "id": "glm-memory",
+            "match": {
+              "model_patterns": [
+                "*glm-*"
+              ]
+            },
+            "mechanism": "auto-prefix",
+            "min_cache_tokens": 1024
+          },
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 1800
+              },
+              {
+                "action": "compact",
+                "from_secs": 1800
+              }
+            ],
+            "block_tokens": 256,
             "capabilities": {
               "probe": false,
               "refresh": false,
               "usage_hit_signal": true
+            },
+            "id": "qwen-memory",
+            "match": {
+              "model_patterns": [
+                "*qwen3.8*"
+              ]
+            },
+            "mechanism": "auto-prefix",
+            "min_cache_tokens": 1024
+          },
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 240
+              },
+              {
+                "action": "probe",
+                "from_secs": 240,
+                "until_secs": 480
+              },
+              {
+                "action": "compact",
+                "from_secs": 480
+              }
+            ],
+            "block_tokens": 256,
+            "capabilities": {
+              "probe": true,
+              "probe_max_tokens": 100000,
+              "refresh": false,
+              "usage_hit_signal": true
+            },
+            "economics": {
+              "max_calls_per_hour": 12,
+              "max_probe_cost_ratio": 1,
+              "min_interval_secs": 60
             },
             "id": "kimi-5m",
             "match": {
@@ -2529,11 +2642,11 @@
               {
                 "action": "none",
                 "from_secs": 0,
-                "until_secs": 240
+                "until_secs": 600
               },
               {
                 "action": "refresh",
-                "from_secs": 240,
+                "from_secs": 600,
                 "until_secs": 900
               },
               {
@@ -2541,6 +2654,7 @@
                 "from_secs": 900
               }
             ],
+            "block_tokens": 256,
             "capabilities": {
               "probe": false,
               "refresh": true,

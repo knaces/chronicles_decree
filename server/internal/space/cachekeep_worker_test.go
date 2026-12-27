@@ -221,3 +221,26 @@ func TestLocalModelsHaveNoCachePolicy(t *testing.T) {
 		}
 	}
 }
+
+// A miss counts only once the same start was sent before, and one pause is
+// asked about once: a second probe would only find the first one.
+func TestNoteProbe(t *testing.T) {
+	t.Parallel()
+	k := &cacheKeeper{probed: map[string]probedStart{}}
+	start := []api.Message{{Role: "system", Content: "Card."}, {Role: "user", Content: "."}}
+	for _, step := range []struct {
+		name          string
+		messages      []api.Message
+		activity, now int64
+		sent, ask     bool
+	}{
+		{"first probe stores the start", start, 100, 500, false, true},
+		{"same pause again", start, 100, 900, true, false},
+		{"after the next reply and pause", start, 1000, 1500, true, true},
+		{"another start", start[:1], 2000, 2500, false, true},
+	} {
+		if sent, ask := k.noteProbe("chat|conn", step.messages, step.activity, step.now); sent != step.sent || ask != step.ask {
+			t.Errorf("%s: sent %v ask %v", step.name, sent, ask)
+		}
+	}
+}

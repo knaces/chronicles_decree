@@ -9,7 +9,7 @@
 - **Policy engine** (`cachekeep`): strict catalog parse/validate, profile resolve precedence (connection override -> profile fallback override -> first match -> catalog fallback), and the economics gate (discount, write multiplier, cost ratios). Pure and deterministic; unknown pricing or capabilities fail closed. The same prices decide whether an image prompt reuses the reply's prefix ([images-media.md](images-media.md)).
 - **Connection policy fields** (`scroll.connection.cache`): `billing_mode` (`payg`|`subscription`), `keepalive` (`auto`|`off`), `override` (reference profile id plus partial bands/capabilities/pricing/economics). The scroll layer carries them unchanged; `cachekeep` interprets them.
 - **Presence** (per space, in memory): one record per window per chat, expired lazily. Any visible, recently interacting window qualifies the chat; there is no leader election and no durable state.
-- **Actions** (`none`|`probe`|`refresh`|`compact`): `probe` warms the static prefix, `refresh` re-warms the exact full prefix, `compact` marks the scroll entry cold so the next pull rebuilds it. No provider call, no compressor call.
+- **Actions** (`none`|`probe`|`refresh`|`compact`): `probe` sends the static prefix alone to see whether it is still cached, `refresh` re-warms the exact full prefix, `compact` marks the scroll entry cold so the next pull rebuilds it. No provider call, no compressor call.
 - **Lifecycle** (`scroll`): `WarmSnapshot` reports the entry state and the prefix the next pull would emit; `TouchCacheWarm` refreshes only the cache activity/death clocks; `MarkCacheCold` clears the response chain and marks the entry for the next pull's normal rebuild.
 
 ## Ownership
@@ -29,7 +29,12 @@
 2. An accepted intent with an active peer starts one coalesced evaluation for the chat.
 3. The keeper resolves the scene connection and the scroll entry's warm snapshot, resolves the reference policy (profile match + modelinfo pricing + connection policy fields), and asks the policy engine for one action.
 4. `probe`/`refresh` run one non-stream auxiliary provider call (`max_tokens=1`, prompt cache key from the snapshot, no previous response id); `compact` marks the entry cold; `none` does nothing. The call carries the same breakpoints and block roles as the real request. With breakpoints active, a prefix that does not end in a user message gets a one-character user message after the last marker, because Claude models need one; it is outside the cached prefix.
-5. The result decides the lifecycle: a cache hit touches the warm clocks, a miss marks the entry cold and starts a miss cooldown, an unusable usage signal changes nothing, and an error never retries.
+5. The result decides the lifecycle:
+   - A probe that finds every whole block of its text (`block_tokens`; half of the text where the step is unknown) touches the warm clocks.
+   - A probe that finds nothing marks the entry cold, but only if the same text was sent on its own before: some caches never find a start that was not. The first probe of a start puts it there.
+   - Anything between, and an answer without a cached count, is unknown and changes nothing.
+   - A refresh leaves the prefix cached whatever it found, so it touches the warm clocks; one that found nothing starts the miss cooldown.
+   - An error never retries. One pause is probed once per start.
 
 ## Invariants
 
@@ -45,7 +50,7 @@
 
 - No active peer, hidden window, composer focus without interaction, or expired presence -> zero provider calls and zero compaction.
 - Provider error -> no retry, short cooldown, sanitized diagnostics only.
-- Cache usage reported without a cache-read field -> inconclusive: no lifecycle change, long cooldown.
+- Cache usage reported without a cache-read field -> unknown, never gone: no lifecycle change.
 - Connection or profile change -> the resolved policy changes with it; the reference catalog is data, so corrections need no code change.
 
 ## Updating the reference
@@ -59,34 +64,52 @@
 | Value | Meaning |
 |---|---|
 | `match` | endpoint, model, pinned upstream, or the breakpoint lifetime the connection sends |
-| `bands` | seconds since the last use: `none` while the prompt counts as kept, `refresh` where a renewal is worth its price, an open-ended `compact` from when it is gone |
+| `bands` | seconds since the last use: `none` while the prompt counts as kept, `probe` while it may be, `refresh` where a renewal is worth its price, an open-ended `compact` from when it is gone |
+| `capabilities.probe` | whether a `probe` band may ask; on only for measured models |
+| `block_tokens` | step in which the model caches, where it is the same on every host seen |
 | `min_cache_tokens` | shorter prompts are never cached: no refresh, and no picture prompt built on one |
 | `write_multiplier` | price of a cache write relative to input |
 
 - **Which models get a row:** those roleplay users commonly have (OpenRouter and NanoGPT first, then DeepSeek, Anthropic, xAI, OpenAI directly) whose provider documents something other than the fallback. Good enough is the aim, not completeness.
 - **Fallback:** under 4 minutes a prompt counts as kept (the owner's number); up to 8 minutes it may be, and a prompt still appends; after that it is built anew. Appending in between costs no more than a rebuild if the cache turns out to be gone, apart from the longer history.
-- **Routers:** the upstream behind a router decides how long a prompt is kept, and it can change between calls. A row therefore matches a model on a router only when every upstream keeps it alike (OpenAI, Kimi, Gemini); DeepSeek models there use the fallback.
+- **Routers:** how a prompt is cached follows mostly from the model, so a row stands for a model whatever serves it. The host behind a router decides how long it stays, and can change between calls; that is what the probe asks. A pinned provider (`allow`) makes both steadier, and a row can match it (`match.routing_providers`).
 - **Models on the user's own machine or network** have no row and no policy: they keep a prompt until another one replaces it. A connection's own `override` still applies, and a model with a known price at such an address counts as a proxy to a provider.
 
-### Why no row probes
+### Where a probe tells the truth
 
-A probe sends the first 2,000 tokens and takes a hit as a sign that the rest is still cached. Measured through NanoGPT on 2026-12-27, about 3,000 of 5,500 tokens sent as the probe:
+The provider is asked with the static prefix and one token of output. Measured through NanoGPT on 2026-12-27 with prompts of 8,500 tokens and a start of 4,000, sent once on its own beforehand; after the pause the start, then the full prompt. A full prompt that found only what the probe had just stored counts as gone.
 
-| Model | probe 5 seconds after the full prompt | full prompt right after the probe |
-|---|---|---|
-| `deepseek-v4-flash` | 0 of 4 hit | 4 of 4 cached |
-| `deepseek-v4.1-flash` | 3 of 4 hit | 4 of 4 cached |
-| `glm-5.3-flash` | 0 of 4 hit | 4 of 4 cached |
-| `mimo-v2.6-flash` | 0 of 3 hit | 2 of 2 cached |
-| `kimi-k3.2-flash` | 4 of 4 hit | 4 of 4 cached |
+| Model | 5.5 min | 10 min | 20 min | 40 min | Probe |
+|---|---|---|---|---|---|
+| `deepseek-v4.1-flash` | kept, kept | kept, kept | kept | gone, **probe said kept** | on, 4 to 30 min |
+| `glm-5.3-flash` | kept, kept | gone, gone | gone | gone | on, 4 to 10 min |
+| `kimi-k3.2-flash` | gone, gone | gone, gone | gone | gone | on, 4 to 8 min |
+| `mimo-v2.6-flash` | kept, kept | kept, kept | gone | gone | off: a refresh at 10 to 15 min keeps it |
+| `deepseek-v4-flash` | start kept | start kept | start kept | start gone | on with V4.1; the rest was never found, see below |
+| `qwen3.8-flash` | all but the last blocks | same | same | not measured | off: a start loses its last blocks too, and the model thinks for thousands of tokens |
 
-- **A miss proves nothing.** Some caches only find a prompt from its end or at fixed steps ([DeepSeek](https://api-docs.deepseek.com/guides/kv_cache) documents this), so a miss could throw away a prompt that is still cached.
-- **A hit proves little.** Another chat with the same universe keeps the top cached, and after 330 seconds `deepseek-v4.1-flash` had the top but not the rest, and after 630 seconds the rest but not the top.
-- **The answer changes little.** Where the cache is gone, appending and rebuilding both pay for the whole prompt once; each reply's own cached count tells the same for free.
+- The probe was right in 23 of 24 cases for the first four models.
+- **A start must have been sent before.** Kimi, MiMo at Xiaomi, and V4.1 at most hosts find any start, in whole blocks. GLM and V4 Flash found only starts that had been sent on their own; [DeepSeek](https://api-docs.deepseek.com/guides/kv_cache) documents that it stores whole units at the end of a request. An earlier measurement without that step called kept prompts gone.
+- **What it is worth:** little. The text of a probe is cached afterwards, so the next reply reads it at the cached price; the answer decides between adding to a prompt and building a shorter one. With Kimi K3.2 Flash and a start of 4,000 tokens a probe costs $0.0013 when the prompt is gone.
+- **Not for thinking models that ignore `max_tokens: 1`:** Grok 4.3 wrote 500 to 4,000 tokens, Qwen 3.8 Flash up to 9,100.
+- **Grok 4.3** through NanoGPT cached nothing in 8 calls, with or without a cache key, and nearly everything from the second call on with the provider pinned to `xai` and a key. [xAI](https://docs.x.ai/developers/advanced-api-usage/prompt-caching/maximizing-cache-hits) caches per server and uses the key to find it; the app sends one.
 
-`probe` stays available to a connection's `override`.
+### Prompts that end differently each turn
+
+A story prompt ends in state, transient lore and instructions that change every turn. Measured the same day over 5 to 6 turns of a growing chat with such an ending:
+
+| Model | found from the second turn on |
+|---|---|
+| `deepseek-v4.1-flash`, `glm-5.3-flash` | everything up to the previous turn, in blocks |
+| `deepseek-v4-pro` | from the third turn on |
+| `deepseek-v4-flash` | **nothing**, at 8,000 and at 25,000 tokens, pinned or not |
+
+Without the changing ending V4 Flash found everything up to the previous turn. Sending the unchanging part once on its own made the next three turns find it (6,912 of 7,545 to 8,556 tokens). The order of the prompt stays as it is: the story comes before the cache.
+
+All calls, the scripts and the results of a second project are in `C:\_projects\chronicle\cache` on the owner's computer.
 
 ## Future hooks
 
+- **Storing the unchanging part** for models that find only whole requests (DeepSeek V4 Flash): one extra call every few turns, sent when the user is active. By the figures above it cuts the input price of a reply to about 40 % (three turns, the extra call included). Not built; it needs the owner's yes, since it adds paid calls.
 - Paid refreshes for party members and reactions on separate connections. Their prompts already use the reference to decide when to build anew ([prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls)).
 - Per-turn usage/cost accounting and observed hit-rate calibration of the seeded caps.
