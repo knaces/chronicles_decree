@@ -9,6 +9,7 @@ import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 
+import ULink from '@nuxt/ui/components/Link.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import ConfigField from '@/components/config-form/ConfigField.vue';
@@ -23,6 +24,7 @@ import {
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
+import { COT_RULE_ID } from '@/components/settings/regex-core';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import {
   GUIDED_OVERRIDE_KINDS,
@@ -77,6 +79,8 @@ const speechDefs = profileSectionGroups('defaults', DEFAULTS_SPEECH_SECTIONS).fl
 const expressionDefs = profileSectionGroups('defaults', DEFAULTS_EXPRESSION_SECTIONS).flatMap(
   (group) => group.defs,
 );
+/** The instructions whose answer the regex rule keeps. */
+const COT_PATHS = ['prompting.scene.cot_instruction', 'prompting.universe.party_cot', 'prompting.party.cot'];
 const promptGroups = profileSectionGroups('defaults', DEFAULTS_PROMPT_SECTIONS);
 
 function storedText(path: string): string {
@@ -562,6 +566,15 @@ function retryCharacters(): void {
                 :min="def.min"
                 :max="def.max"
               />
+              <p v-if="COT_PATHS.includes(def.path)" class="m-0 mt-1 text-xs text-muted">
+                Taken out of the reply by the rule
+                <ULink
+                  data-cot-rule-link
+                  :to="`/settings/regex?rule=${COT_RULE_ID}`"
+                  :active="true"
+                  class="underline"
+                >{{ COT_RULE_ID }}</ULink>.
+              </p>
             </ConfigField>
           </GroupedFields>
         </div>

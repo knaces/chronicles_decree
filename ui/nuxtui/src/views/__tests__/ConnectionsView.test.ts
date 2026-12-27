@@ -16,10 +16,11 @@ import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 const mocks = vi.hoisted(() => ({
   route: null as any,
   push: null as any,
+  replace: null as any,
 }));
 
 vi.mock('vue-router', async () => {
-  const { reactive } = await import('vue');
+  const { defineComponent, h: createElement, reactive } = await import('vue');
   const route = reactive({
     name: 'connections',
     path: '/connections',
@@ -29,9 +30,14 @@ vi.mock('vue-router', async () => {
   const push = vi.fn(async () => undefined);
   mocks.route = route;
   mocks.push = push;
+  const replace = vi.fn(async () => undefined);
+  mocks.replace = replace;
   return {
+    RouterLink: defineComponent({
+      setup: (_props, { slots }) => () => createElement('span', slots.default?.({ href: '#' })),
+    }),
     useRoute: () => route,
-    useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace }),
   };
 });
 
@@ -231,5 +237,17 @@ describe('ConnectionsView container', () => {
       unknownWrapper.find('[data-connections-tab-content]').attributes('data-connections-tab'),
     ).toBe('connections');
     expect(unknownWrapper.find('[data-connections-tab-stub="connections"]').exists()).toBe(true);
+  });
+
+  it('opens the section of the field a link names, once', async () => {
+    mocks.route.params = { tab: 'defaults' };
+    mocks.route.query = { field: 'prompting.scene.cot_instruction' };
+    const app = mountView();
+    await settleProfile();
+    const field = app.find('[data-profile-field="prompting.scene.cot_instruction"]');
+    expect(field.element.closest('[data-form-section]')?.getAttribute('data-open')).toBe('true');
+    await vi.waitFor(() => expect(field.element.contains(document.activeElement)).toBe(true));
+    expect(mocks.replace).toHaveBeenCalledWith({ params: { tab: 'defaults' }, query: {} });
+    mocks.route.query = {};
   });
 });

@@ -9,6 +9,7 @@ import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
 import { h, nextTick } from 'vue';
 import type { Component } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { createPinia, setActivePinia } from 'pinia';
 import { of } from 'rxjs';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -273,9 +274,14 @@ export function emitProfileRecords(
 
 export function mountProfileComponent(component: Component, pinia = createPinia()) {
   setActivePinia(pinia);
+  // Links in the tab need a router; every address leads nowhere.
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:any(.*)*', component: { render: () => null } }],
+  });
   const app = mount(UApp, {
     props: { toaster: null },
-    global: { plugins: [pinia] },
+    global: { plugins: [pinia, router] },
     slots: { default: () => h(component) },
     attachTo: document.body,
   });

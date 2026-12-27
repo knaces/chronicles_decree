@@ -75,6 +75,8 @@ const TAB_COMPONENTS: Record<SettingsTab, Component> = {
 
 const route = useRoute();
 const router = useRouter();
+/** A link here may name the rule to open. */
+const wantedRule = computed(() => (typeof route.query.rule === 'string' ? route.query.rule : undefined));
 const session = useSessionStore();
 
 const tabs = computed<SurfaceTab[]>(() =>
@@ -107,7 +109,7 @@ function onTab(id: string): void {
     <UPageHeader title="Settings" :as="{ title: 'h1' }" />
     <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="onTab" />
     <UPageBody :data-settings-tab="activeTab" class="overflow-hidden">
-      <component :is="activeComponent" />
+      <component :is="activeComponent" v-bind="activeTab === 'regex' ? { rule: wantedRule } : {}" />
     </UPageBody>
   </UPage>
 </template>

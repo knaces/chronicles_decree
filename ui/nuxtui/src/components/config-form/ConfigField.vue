@@ -9,10 +9,10 @@
 // as visible text; unset controls show the default as their placeholder.
 // Hooks: data-profile-field on the FormField root plus
 // data-profile-reset/-error.
-import { computed } from 'vue';
+import { computed, onMounted, useTemplateRef, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
-import { useSectionField } from '@/components/container/sections';
+import { useSectionField, wantedField } from '@/components/container/sections';
 import type { ConfigFieldController } from './types';
 
 const props = withDefaults(
@@ -65,7 +65,33 @@ useSectionField(() => ({
   // A list has no short value; its settings show it.
   value: effectiveDisplay.value.startsWith('[') ? '' : effectiveDisplay.value,
   changed: showReset.value,
+  path: props.path,
 }));
+
+const fieldEl = useTemplateRef<{ $el?: unknown }>('fieldEl');
+/** Its section opens first: wait until that is done, or the page is too short to scroll. */
+async function opened(root: HTMLElement): Promise<void> {
+  const nextFrame = (): Promise<number> => new Promise((done) => requestAnimationFrame(done));
+  await nextFrame();
+  for (let frame = 0; root.closest('[hidden]') && frame < 60; frame += 1) await nextFrame();
+  const content = root.closest('[data-form-section]')?.querySelector('[data-slot="content"]');
+  await Promise.allSettled((content?.getAnimations?.() ?? []).map((animation) => animation.finished));
+}
+onMounted(() =>
+  watch(
+    wantedField,
+    async (path) => {
+      if (path !== props.path) return;
+      wantedField.value = '';
+      const root = fieldEl.value?.$el;
+      if (!(root instanceof HTMLElement)) return;
+      await opened(root);
+      root.scrollIntoView?.({ block: 'center' });
+      root.querySelector<HTMLElement>('textarea, input')?.focus({ preventScroll: true });
+    },
+    { immediate: true },
+  ),
+);
 
 function requestReset(): void {
   if (props.form.saving || props.disabled) return;
@@ -82,6 +108,7 @@ const resolvedError = computed(() => {
 
 <template>
   <FormField
+    ref="fieldEl"
     :data-profile-field="props.path"
     :data-profile-disabled="props.disabled ? 'true' : 'false'"
     :data-profile-stored="stored ? 'true' : 'false'"

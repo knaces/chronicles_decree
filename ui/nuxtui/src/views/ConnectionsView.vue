@@ -4,7 +4,7 @@
 // master-detail workspace (provider list stack + connection.editor detail);
 // Defaults/Global Queue/Images render single-footer profile config forms.
 // Tab switches and narrow Back go through the shared drafts leave guard.
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { pageDraftKeys } from '@/app/chat-route';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -12,6 +12,7 @@ import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import ContainerTabs from '@/components/container/ContainerTabs.vue';
+import { wantedField } from '@/components/container/sections';
 import type { SurfaceTab } from '@/components/container/types';
 import { useContainerWidth } from '@/composables/use-container-width';
 import {
@@ -56,6 +57,21 @@ const narrowActive = computed<boolean>(() => props.narrow ?? detectedNarrow.valu
 const activeTab = computed<ConnectionsRouteTab>(
   () => normalizeConnectionsTab(route.params.tab) ?? DEFAULT_CONNECTIONS_TAB,
 );
+
+// A link here may name the field to show; a later reload stays where it is.
+watch(
+  () => route.query.field,
+  (field) => {
+    if (typeof field !== 'string' || !field) return;
+    wantedField.value = field;
+    const { field: _shown, ...query } = route.query;
+    void router.replace({ params: route.params, query });
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  wantedField.value = '';
+});
 
 const hasSelection = computed(() => connections.selection !== null);
 

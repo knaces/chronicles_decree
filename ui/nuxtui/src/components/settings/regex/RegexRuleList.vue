@@ -6,7 +6,7 @@
 // were. Rows are told apart by their id, or by place when a rule has none.
 // `fill` makes the rows the scroll region of a settings tab, and virtualizes
 // them above 50; otherwise they grow with the page around them.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UScrollArea from '@nuxt/ui/components/ScrollArea.vue';
@@ -41,6 +41,8 @@ const props = defineProps<{
   issues: readonly RegexValidationIssue[];
   saving?: boolean;
   fill?: boolean;
+  /** Id of a rule to open and bring into view. */
+  show?: string | undefined;
 }>();
 const emit = defineEmits<{ change: [section: RegexSection, rules: Rule[]] }>();
 
@@ -201,6 +203,24 @@ watch([section, search, sort], () => {
   const element = scrollElement();
   if (element) element.scrollTop = 0;
 });
+
+onMounted(() =>
+  watch(
+    () => props.show,
+    async (id) => {
+      const found = id && REGEX_SECTIONS.find((name) => props.rules[name].some((rule) => rule.id === id));
+      if (!found) return;
+      section.value = found;
+      search.value = '';
+      if (!expanded.value[found].includes(id)) expanded.value[found].push(id);
+      await nextTick();
+      scrollElement()
+        ?.querySelector(`[data-regex-row-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView?.({ block: 'start' });
+    },
+    { immediate: true },
+  ),
+);
 </script>
 
 <template>

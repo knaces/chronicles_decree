@@ -825,4 +825,26 @@ describe('SettingsRegexTab', () => {
     expect(atThreshold.app.findAll('[data-regex-row]')).toHaveLength(50);
     clientHeightSpy.mockRestore();
   });
+
+  it('opens the rule a link names, and leads from a shipped rule to its instruction', async () => {
+    resetRegexHarness(
+      makeResponse({
+        request: [makeRequestRule('r1')],
+        response: [makeResponseRule('image_tag'), makeResponseRule('preplan_summary')],
+      }),
+    );
+    const { app } = mountRegexComponent(SettingsRegexTab, { rule: 'preplan_summary' });
+    await settleRegex();
+    expect(editor(app, 'image_tag').exists()).toBe(false);
+    const source = editor(app, 'preplan_summary').find('[data-regex-row-source]');
+    expect(source.text()).toContain('COT instruction');
+    expect(source.find('a').attributes('href')).toBe(
+      '/connections/defaults?field=prompting.scene.cot_instruction',
+    );
+
+    const image = () => editor(app, 'image_tag').find('[data-regex-row-source]');
+    await row(app, 'image_tag').find('[data-regex-row-toggle]').trigger('click');
+    expect(image().text()).toContain('is not attached to new chats');
+    expect(image().find('a').attributes('href')).toBe('/library/promptbook/image_trigger');
+  });
 });

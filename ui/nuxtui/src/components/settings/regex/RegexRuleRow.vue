@@ -11,6 +11,7 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
+import RegexRuleSource from './RegexRuleSource.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -371,7 +372,7 @@ function onOlderThan(value: unknown): void {
       >
         <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
           <FormField
-            label="Starts at" help="Limits the rule to the text between this pattern and the next. Set both or neither."
+            label="Starts at" help="Only marks where a streaming reply is held back; Find does the exact matching in the held part. Keep it loose, like <plan. Flag i counts here too. Set both or neither."
             name="boundary_begin"
             orientation="horizontal"
             :ui="FIELD_UI"
@@ -387,7 +388,7 @@ function onOlderThan(value: unknown): void {
             />
           </FormField>
           <FormField
-            label="Ends at" help="The pattern that closes the part the rule works on."
+            label="Ends at" help="Only marks where the held part ends, like /plan>. If it never comes, the whole reply is shown once it is finished."
             name="boundary_end"
             orientation="horizontal"
             :ui="FIELD_UI"
@@ -428,6 +429,8 @@ function onOlderThan(value: unknown): void {
           />
         </FormField>
       </div>
+
+      <RegexRuleSource :rule-id="props.rule.id" />
 
       <div v-if="!hasOwnRuleId(props.rule.id)" data-regex-row-no-id class="flex flex-wrap items-center gap-2 text-xs text-muted">
         This rule has no id, so a single chat cannot switch it off.

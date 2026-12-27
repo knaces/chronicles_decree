@@ -27,6 +27,7 @@ import {
 } from './regex-core';
 import type { RegexRuleSet, RegexSection, RegexValidationIssue } from './regex-core';
 
+const props = defineProps<{ /** Id of a rule a link leads to. */ rule?: string | undefined }>();
 const settings = useSettingsStore();
 const drafts = useDraftsStore();
 const key = draftKey(PROFILE_REGEX_DRAFT_KIND, PROFILE_REGEX_DRAFT_ID);
@@ -233,7 +234,14 @@ onBeforeUnmount(() => {
       </UAlert>
     </div>
     <template v-else>
-      <RegexRuleList :rules="value" :issues="validationIssues" :saving="saving" fill @change="onChange" />
+      <RegexRuleList
+        :rules="value"
+        :issues="validationIssues"
+        :saving="saving"
+        :show="props.rule"
+        fill
+        @change="onChange"
+      />
     </template>
 
     <FormFooter

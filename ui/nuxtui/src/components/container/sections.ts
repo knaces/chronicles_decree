@@ -22,7 +22,12 @@ export interface SectionField {
   value?: string | undefined;
   changed?: boolean | undefined;
   error?: boolean | undefined;
+  /** Name a link can ask for (see `wantedField`). */
+  path?: string | undefined;
 }
+
+/** The field a link leads to: its section opens, and the field takes the focus. */
+export const wantedField = ref('');
 
 interface SectionContext {
   fields: Map<symbol, SectionField>;
@@ -91,6 +96,11 @@ export function useSection(options: SectionOptions): {
   const error = computed(() => list.value.some((field) => field.error));
   // An error nobody can see cannot be fixed.
   watch(error, (now) => now && setOpen(true), { immediate: true });
+  watch(
+    () => wantedField.value !== '' && list.value.some((field) => field.path === wantedField.value),
+    (wanted) => wanted && setOpen(true),
+    { immediate: true },
+  );
   if (outer) reportTo(outer, () => ({ error: error.value }));
 
   return {

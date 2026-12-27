@@ -20,6 +20,12 @@ export const PROFILE_REGEX_DRAFT_ID = 'profile';
 
 export const REGEX_SECTIONS: readonly RegexSection[] = ['request', 'response', 'display'];
 
+/** Shipped rules whose match the AI writes because an instruction asks for it. */
+export const COT_RULE_ID = 'preplan_summary';
+export const IMAGE_RULE_ID = 'image_tag';
+/** The shipped promptbook entry that asks for the image tag. */
+export const IMAGE_TRIGGER_ID = 'image_trigger';
+
 /** Request-side message targets (server regex schema). */
 export const REQUEST_TARGET_OPTIONS: readonly string[] = [
   'user_message',

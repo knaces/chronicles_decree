@@ -8,6 +8,7 @@ import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
 import { h, nextTick } from 'vue';
 import type { Component } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { createPinia, setActivePinia } from 'pinia';
 import { of } from 'rxjs';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -73,13 +74,18 @@ export function resetRegexHarness(response?: ProfileRegexResponse): void {
   );
 }
 
-export function mountRegexComponent(component: Component) {
+export function mountRegexComponent(component: Component, props: Record<string, unknown> = {}) {
   const pinia = createPinia();
+  // Links in the tab need a router; every address leads nowhere.
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:any(.*)*', component: { render: () => null } }],
+  });
   setActivePinia(pinia);
   const app = mount(UApp, {
     props: { toaster: null },
-    global: { plugins: [pinia] },
-    slots: { default: () => h(component) },
+    global: { plugins: [pinia, router] },
+    slots: { default: () => h(component, props) },
     attachTo: document.body,
   });
   return { app, pinia };
