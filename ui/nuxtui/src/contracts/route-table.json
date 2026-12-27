@@ -42,6 +42,7 @@
   { "id": "apis.connections.list", "method": "GET", "path": "/apis/{id}/connections", "response": "ConnectionsResponseSchema" },
   { "id": "apis.models.list", "method": "GET", "path": "/apis/{id}/models", "query": ["type"], "response": "ModelsResponseSchema" },
   { "id": "apis.providers.list", "method": "GET", "path": "/apis/{id}/providers", "response": "ProvidersResponseSchema" },
+  { "id": "apis.imageChoices.list", "method": "GET", "path": "/apis/{id}/image-choices", "query": ["model"], "response": "ImageChoicesResponseSchema" },
   { "id": "apis.voices.list", "method": "GET", "path": "/apis/{id}/voices", "query": ["model"], "response": "VoicesResponseSchema" },
   { "id": "apis.test", "method": "POST", "path": "/apis/{id}/test", "request": "EmptyRequestSchema", "response": "TestConnectionResponseSchema" },
   { "id": "auth.login", "method": "POST", "path": "/auth/login", "request": "LoginRequestStrictSchema", "response": "SessionResponseSchema" },

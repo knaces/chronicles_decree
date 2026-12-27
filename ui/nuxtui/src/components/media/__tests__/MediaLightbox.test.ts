@@ -40,7 +40,7 @@ vi.mock('@/stores', async () => {
   });
   mocks.chat = chat;
   mocks.media = media;
-  return { useChatStore: () => chat, useMediaStore: () => media };
+  return { useChatStore: () => chat, useJobsStore: () => ({ jobs: [] }), useMediaStore: () => media };
 });
 
 import MediaLightbox from '../MediaLightbox.vue';

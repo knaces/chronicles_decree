@@ -925,6 +925,28 @@ Type: `ConnectionsResponse`
 |---|---|---|---|---|
 | `connections` | Connections | `[]ConnectionDTO` | yes | nested shape: ConnectionDTO |
 
+## GET /apis/{id}/image-choices
+
+- Access: `session`
+- Summary: List the samplers and schedulers of a picture program, and the size it states for a model (query: model); empty for other services
+- Request type: `NoRequest`
+- Response type: `ImageChoicesResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ImageChoicesResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `height` | Height | `int` | no | - |
+| `samplers` | Samplers | `[]ImageChoiceDTO` | yes | nested shape: ImageChoiceDTO |
+| `schedulers` | Schedulers | `[]ImageChoiceDTO` | yes | nested shape: ImageChoiceDTO |
+| `width` | Width | `int` | no | - |
+
 ## GET /apis/{id}/models
 
 - Access: `session`
@@ -983,6 +1005,7 @@ Type: `TestConnectionResponse`
 |---|---|---|---|---|
 | `error` | Error | `string` | no | - |
 | `latency_ms` | LatencyMS | `int64` | yes | - |
+| `note` | Note | `string` | no | - |
 | `ok` | OK | `bool` | yes | - |
 
 ## GET /apis/{id}/voices
@@ -3275,6 +3298,7 @@ Type: `TestConnectionResponse`
 |---|---|---|---|---|
 | `error` | Error | `string` | no | - |
 | `latency_ms` | LatencyMS | `int64` | yes | - |
+| `note` | Note | `string` | no | - |
 | `ok` | OK | `bool` | yes | - |
 
 ## GET /connections/{id}/uses
@@ -3547,6 +3571,8 @@ Type: `JobResponse`
 | `finished_at` | FinishedAt | `int64` | no | - |
 | `id` | ID | `string` | yes | - |
 | `image_id` | ImageID | `string` | no | - |
+| `image_percent` | ImagePercent | `int` | no | - |
+| `images_ahead` | ImagesAhead | `int` | no | - |
 | `kind` | Kind | `string` | yes | - |
 | `owner` | Owner | `ActionOwner` | yes | nested shape: ActionOwner |
 | `phase` | Phase | `string` | no | - |
@@ -5896,6 +5922,13 @@ Nested struct shapes referenced by route request and response field tables.
 | `title` | Title | `string` | no | - |
 | `url` | URL | `string` | no | - |
 
+### ImageChoiceDTO
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `id` | ID | `string` | yes | - |
+| `name` | Name | `string` | no | - |
+
 ### JobResponse
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -5909,6 +5942,8 @@ Nested struct shapes referenced by route request and response field tables.
 | `finished_at` | FinishedAt | `int64` | no | - |
 | `id` | ID | `string` | yes | - |
 | `image_id` | ImageID | `string` | no | - |
+| `image_percent` | ImagePercent | `int` | no | - |
+| `images_ahead` | ImagesAhead | `int` | no | - |
 | `kind` | Kind | `string` | yes | - |
 | `owner` | Owner | `ActionOwner` | yes | nested shape: ActionOwner |
 | `phase` | Phase | `string` | no | - |

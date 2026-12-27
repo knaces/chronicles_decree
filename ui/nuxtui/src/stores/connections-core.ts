@@ -30,8 +30,15 @@ export function connectionNewEntityId(kind: ConnectionEntityKind): string {
   return CONNECTION_NEW_ENTITY_IDS[kind];
 }
 
-export const API_PROTOCOLS = ['openai', 'openrouter', 'nanogpt', 'koboldcpp'] as const;
+export const API_PROTOCOLS = [
+  'openai', 'openrouter', 'nanogpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui',
+] as const;
 export type ApiProtocol = (typeof API_PROTOCOLS)[number];
+
+/** Programs that make pictures and have no chat. */
+export function onlyPictures(protocol: string | undefined): boolean {
+  return protocol === 'a1111' || protocol === 'comfyui' || protocol === 'swarmui';
+}
 
 export const ENDPOINT_MODES = ['api', 'fixed'] as const;
 export type EndpointMode = (typeof ENDPOINT_MODES)[number];
@@ -714,7 +721,8 @@ export function describeConnectionTest(
 ): string {
   if (!result) return '';
   if (result.ok) {
-    return `Connection succeeded in ${Math.round(result.latency_ms)} ms`;
+    const done = `Connection succeeded in ${Math.round(result.latency_ms)} ms`;
+    return result.note ? `${done}. ${result.note}` : done;
   }
   return result.error || 'Connection test failed';
 }

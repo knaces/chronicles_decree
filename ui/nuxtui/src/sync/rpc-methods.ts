@@ -42,6 +42,7 @@ import type {
   ModelsResponse,
   ProvidersResponse,
   VoicesResponse,
+  ImageChoicesResponse,
   Party,
   PartyPutRequestStrict,
   PartyResponse,
@@ -1259,6 +1260,12 @@ const rpcMethodHandlers = {
       },
       'providers.apis.providers.list': async (p) => {
         return requestRoute<ProvidersResponse>('apis.providers.list', {
+          params: { id: reqString(p, 'apiId') },
+          query: { model: reqString(p, 'model') },
+        });
+      },
+      'providers.apis.imageChoices.list': async (p) => {
+        return requestRoute<ImageChoicesResponse>('apis.imageChoices.list', {
           params: { id: reqString(p, 'apiId') },
           query: { model: reqString(p, 'model') },
         });

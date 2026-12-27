@@ -116,6 +116,7 @@ import type {
   ModelsResponse,
   ProvidersResponse,
   VoicesResponse,
+  ImageChoicesResponse,
   Party,
   PartyPutRequestStrict,
   PendingBackupResponse,
@@ -1096,6 +1097,8 @@ const providersApi = {
       rpc('providers.apis.models.list', { apiId, type }),
     voices: (apiId: string, model: string): Promise<VoicesResponse> =>
       rpc('providers.apis.voices.list', { apiId, model }),
+    imageChoices: (apiId: string, model: string): Promise<ImageChoicesResponse> =>
+      rpc('providers.apis.imageChoices.list', { apiId, model }),
     providers: (apiId: string, model: string): Promise<ProvidersResponse> =>
       rpc('providers.apis.providers.list', { apiId, model }),
   },

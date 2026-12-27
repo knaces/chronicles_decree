@@ -62,6 +62,8 @@ type JobResponse struct {
 	AttemptErrors   []AttemptErrorResponse `json:"attempt_errors,omitempty"`
 	StagesTotal     int                    `json:"stages_total,omitempty"`
 	StagesCommitted int                    `json:"stages_committed,omitempty"`
+	ImagePercent    int                    `json:"image_percent,omitempty"`
+	ImagesAhead     int                    `json:"images_ahead,omitempty"`
 	RetryAttempt    int                    `json:"retry_attempt,omitempty"`
 	RetryAfter      int64                  `json:"retry_after,omitempty"`
 	TargetLock      *JobTargetLockResponse `json:"target_lock,omitempty"`
@@ -178,6 +180,8 @@ func jobDTO(view generation.JobView) JobResponse {
 		AttemptErrors:   attemptErrorDTOs(view.AttemptErrors),
 		StagesTotal:     view.StagesTotal,
 		StagesCommitted: view.StagesCommitted,
+		ImagePercent:    view.ImagePercent,
+		ImagesAhead:     view.ImagesAhead,
 		RetryAttempt:    view.RetryAttempt,
 		RetryAfter:      view.RetryAfter,
 		TargetLock:      jobTargetLockDTO(view.TargetLock),

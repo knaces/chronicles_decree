@@ -18,6 +18,7 @@ import type {
   ModelsResponse,
   ProvidersResponse,
   VoicesResponse,
+  ImageChoicesResponse,
   ProfileConfigResponse,
   ProfileEffectiveResponse,
   ProfileRegexPutRequestStrict,
@@ -352,6 +353,11 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.voices(id, model));
   }
 
+  /** Samplers, schedulers and the stated size of a picture program. */
+  function listApiImageChoices(id: string, model: string): Promise<StoreResult<ImageChoicesResponse>> {
+    return runStoreMutation(() => sync.providers.apis.imageChoices(id, model));
+  }
+
   /** The first chat connection also becomes the default, so chats can start. */
   async function createConnection(
     body: ConnectionInputStrict,
@@ -535,6 +541,7 @@ export const useSettingsStore = defineStore('settings', () => {
     catalogContextWindow,
     listApiProviders,
     listApiVoices,
+    listApiImageChoices,
     putProfileRegex,
   };
 });

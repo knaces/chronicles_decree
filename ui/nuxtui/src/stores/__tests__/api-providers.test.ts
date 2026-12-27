@@ -56,6 +56,14 @@ describe('API providers', () => {
     expect(applyApiProvider(next, apiProvider('other'))).toMatchObject({ name: 'Mistral', base_url: '' });
   });
 
+  it('starts a picture program with one request at once, and takes that back', () => {
+    const comfy = choose('comfyui');
+    expect(comfy).toMatchObject({ base_url: 'http://my-computer:8188', max_concurrency: 1 });
+    expect(applyApiProvider(comfy, apiProvider('swarmui')).max_concurrency).toBe(1);
+    expect(applyApiProvider(comfy, apiProvider('ollama')).max_concurrency).toBeNull();
+    expect(choose('comfyui', { max_concurrency: 3 }).max_concurrency).toBe(3);
+  });
+
   it('reads and sets the port of an address on the user computer', () => {
     const url = apiProviderAddress(apiProvider('lmstudio'));
     expect(clientAddressPort(url)).toBe(1234);

@@ -47,6 +47,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/apis/{id}` | session | Get an API configuration |
 | PATCH | `/apis/{id}` | session | Patch an API configuration with revision CAS |
 | GET | `/apis/{id}/connections` | session | List connections belonging to an API |
+| GET | `/apis/{id}/image-choices` | session | List the samplers and schedulers of a picture program, and the size it states for a model (query: model); empty for other services |
 | GET | `/apis/{id}/models` | session | List provider models enriched with model metadata (query: type chat\|image\|tts) |
 | GET | `/apis/{id}/providers` | session | List the upstream providers a router has for a model (query: model); empty for other APIs |
 | POST | `/apis/{id}/test` | session | Probe a stored API configuration |

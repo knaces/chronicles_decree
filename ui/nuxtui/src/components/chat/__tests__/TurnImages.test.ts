@@ -35,7 +35,7 @@ vi.mock('@/stores', async () => {
   });
   mocks.chat = chat;
   mocks.media = media;
-  return { useChatStore: () => chat, useMediaStore: () => media };
+  return { useJobsStore: () => ({ jobs: [] }), useChatStore: () => chat, useMediaStore: () => media };
 });
 
 import TurnImages from '../TurnImages.vue';

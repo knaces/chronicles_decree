@@ -33,6 +33,7 @@ import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vu
 import ConnectionUsesFields from './ConnectionUsesFields.vue';
 import ModelListControls from './ModelListControls.vue';
 import TestAction from './TestAction.vue';
+import PictureFields from './PictureFields.vue';
 import UpstreamFields from './UpstreamFields.vue';
 import { routerProtocol } from './upstream-helpers';
 import { modelCostText, modelFactsText, pickModels } from './model-list-helpers';
@@ -52,6 +53,7 @@ import {
   connectionScrollCacheValue,
   effectiveConcurrency,
   emptyConnectionDraft,
+  onlyPictures,
   setConnectionScrollCacheValue,
   useConnectionsStore,
   useSettingsStore,
@@ -92,6 +94,9 @@ const props = defineProps<{ context?: SurfaceContext }>();
 const settings = useSettingsStore();
 const connections = useConnectionsStore();
 const sound = useSoundStore();
+
+/** As a model: the one the ComfyUI workflow names. */
+const WORKFLOW_MODEL = 'workflow';
 
 type ConnectionJsonField =
   | 'options'
@@ -302,6 +307,7 @@ function setApiId(next: unknown): void {
   updateDraft((prev) => ({
     ...prev,
     api_id: id,
+    type: onlyPictures(apiProtocol(id)) ? 'image' : prev.type,
     // Upstream names belong to their router.
     ...(apiProtocol(id) === apiProtocol(prev.api_id) ? {} : { provider_config: {} }),
   }));
@@ -320,6 +326,28 @@ function setType(next: unknown): void {
     // Speech has no context window, but every connection stores a size.
     context_size: hasNoContext(type) ? prev.context_size || DEFAULT_CONTEXT_SIZE : prev.context_size,
   }));
+}
+
+/** The program that makes this connection's pictures, when it is one of the user's own. */
+const pictureProgram = computed(() => {
+  const protocol = value.value?.type === 'image' ? apiProtocol(value.value.api_id) : undefined;
+  return protocol && (onlyPictures(protocol) || protocol === 'koboldcpp') ? protocol : null;
+});
+function setOptions(patch: Record<string, unknown>): void {
+  updateDraft((prev) => ({
+    ...prev,
+    options: Object.fromEntries(
+      Object.entries({ ...prev.options, ...patch }).filter(([, next]) => next !== null && next !== ''),
+    ),
+  }));
+}
+/** A workflow names its own models; without one a model has to be chosen. */
+function setWorkflow(workflow: Record<string, unknown> | null): void {
+  setOptions({ workflow });
+  updateDraft((prev) => {
+    if (workflow) return { ...prev, model: prev.model.trim() || WORKFLOW_MODEL };
+    return prev.model === WORKFLOW_MODEL ? { ...prev, model: '' } : prev;
+  });
 }
 
 /** Speech and embedding have no context window. */
@@ -428,8 +456,18 @@ const modelSort = ref<ModelSort>('name');
 const modelsIncluded = ref(false);
 let modelsRequest = 0;
 
-const modelItems = computed(() =>
-  pickModels(models.value, {
+const hasWorkflow = computed(() => Boolean(value.value?.options.workflow));
+// The built-in ComfyUI workflow loads whole checkpoints only.
+const usableModels = computed(() =>
+  pictureProgram.value === 'comfyui' && !hasWorkflow.value
+    ? models.value.filter((model) => model.owned_by !== 'diffusion_model')
+    : models.value,
+);
+const modelItems = computed(() => [
+  ...(pictureProgram.value === 'comfyui' && hasWorkflow.value
+    ? [{ label: 'As in the workflow', value: WORKFLOW_MODEL, description: 'Keeps the models it names', cost: '' }]
+    : []),
+  ...pickModels(usableModels.value, {
     search: modelSearch.value,
     sort: modelSort.value,
     included: modelsIncluded.value,
@@ -439,7 +477,7 @@ const modelItems = computed(() =>
     description: modelFactsText(model),
     cost: modelCostText(model),
   })),
-);
+]);
 function listedModel(id: string): ModelInfoDTO | undefined {
   return models.value.find((model) => model.id === id.trim());
 }
@@ -599,7 +637,7 @@ async function fetchModels(): Promise<void> {
   // An id typed before the list was there is a picked model too.
   const model = value.value?.model ?? '';
   if (creating.value && model && contextSizeFilled === null) fillFromList(model);
-  const count = models.value.length;
+  const count = usableModels.value.length;
   modelsStatus.value = [
     count === 0
       ? 'The API returned no models; type the model id.'
@@ -748,17 +786,22 @@ const apiHelp = computed(() => {
     ? 'An API is the service address and its key. Create one; you come back here with it chosen.'
     : 'No APIs exist yet. Create one in the main window.';
 });
-const typeItems = [
+const TYPE_ITEMS = [
   { label: 'Chat', value: 'chat' },
   { label: 'Image', value: 'image' },
   { label: 'Speech', value: 'tts' },
   { label: 'Embedding', value: 'embedding' },
 ];
+const typeItems = computed(() =>
+  onlyPictures(apiProtocol(value.value?.api_id ?? ''))
+    ? TYPE_ITEMS.filter((item) => item.value === 'image' || item.value === value.value?.type)
+    : TYPE_ITEMS,
+);
 const isSpeech = computed(() => value.value?.type === 'tts');
 const isEmbedding = computed(() => value.value?.type === 'embedding');
-const noContext = computed(() => hasNoContext(value.value?.type));
+const noContext = computed(() => hasNoContext(value.value?.type) || pictureProgram.value !== null);
 const typeLabel = computed(
-  () => typeItems.find((item) => item.value === value.value?.type)?.label ?? 'Chat',
+  () => TYPE_ITEMS.find((item) => item.value === value.value?.type)?.label ?? 'Chat',
 );
 const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 
@@ -766,7 +809,7 @@ const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 const CHAT_OPTION_KEYS =
   'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, pdf_input, extra_params';
 const IMAGE_OPTION_KEYS =
-  'size, width, height, steps, cfg, negative_prompt, seed, n, daily_max, quality, style, response_format, extra_params';
+  'size, width, height, steps, cfg, negative_prompt, seed, n, daily_max, quality, style, response_format, sampler, scheduler, workflow, extra_params';
 const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
 const optionKeys = computed(() => {
   if (isSpeech.value) return SPEECH_OPTION_KEYS;
@@ -1362,6 +1405,35 @@ const deleteMessage = computed(() => {
             </ScrollBudgetFields>
           </FormSection>
 
+          <PictureFields
+            v-if="isImage"
+            :program="pictureProgram"
+            :api-id="value.api_id"
+            :model="value.model"
+            :options="value.options"
+            @set="setOptions"
+            @workflow="setWorkflow"
+          >
+            <FormField
+              label="Automatic pictures: most in a day"
+              name="daily_max"
+              help="Once this many pictures were made today, chats go on without automatic ones. Pictures you ask for yourself always work, and count too. Empty sets no limit."
+            >
+              <UInputNumber
+                data-connection-daily-max
+                :model-value="dailyMax"
+                :min="1"
+                placeholder="No limit"
+                aria-label="Automatic pictures: most in a day"
+                class="w-full max-w-40"
+                @update:model-value="(next) => setOption('daily_max', next ?? null)"
+              />
+              <p v-if="imagesToday !== null" data-connection-images-today class="m-0 mt-1 text-xs text-muted">
+                Made today: {{ imagesToday }}
+              </p>
+            </FormField>
+          </PictureFields>
+
           <FormSection
             v-if="isEmbedding"
             title="Embedding"
@@ -1385,32 +1457,6 @@ const deleteMessage = computed(() => {
                 class="w-full max-w-40"
                 @update:model-value="(next) => setOption('min_similarity', next ?? null)"
               />
-            </FormField>
-          </FormSection>
-
-          <FormSection
-            v-if="isImage"
-            title="Pictures"
-            data-connection-pictures
-            body-class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3"
-          >
-            <FormField
-              label="Automatic pictures: most in a day"
-              name="daily_max"
-              help="Once this many pictures were made today, chats go on without automatic ones. Pictures you ask for yourself always work, and count too. Empty sets no limit."
-            >
-              <UInputNumber
-                data-connection-daily-max
-                :model-value="dailyMax"
-                :min="1"
-                placeholder="No limit"
-                aria-label="Automatic pictures: most in a day"
-                class="w-full max-w-40"
-                @update:model-value="(next) => setOption('daily_max', next ?? null)"
-              />
-              <p v-if="imagesToday !== null" data-connection-images-today class="m-0 mt-1 text-xs text-muted">
-                Made today: {{ imagesToday }}
-              </p>
             </FormField>
           </FormSection>
 

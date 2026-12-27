@@ -118,6 +118,16 @@ export function statusLabel(status: string): string {
   }
 }
 
+/** How far a picture is, where the program that makes it tells; else empty. */
+export function pictureProgress(
+  job: { image_percent?: number; images_ahead?: number } | null | undefined,
+): string {
+  if (job?.image_percent) return `${job.image_percent}% done`;
+  const ahead = job?.images_ahead ?? 0;
+  if (ahead === 0) return '';
+  return ahead === 1 ? 'Waiting for 1 other picture' : `Waiting for ${ahead} other pictures`;
+}
+
 export function isImageActive(image: Pick<ImageRow, 'status'>): boolean {
   return image.status === 'queued' || image.status === 'generating';
 }

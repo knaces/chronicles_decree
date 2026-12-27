@@ -701,6 +701,23 @@
     },
     {
       "method": "GET",
+      "path": "/apis/{id}/image-choices",
+      "access": "session",
+      "summary": "List the samplers and schedulers of a picture program, and the size it states for a model (query: model); empty for other services",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ImageChoicesResponse",
+        "shape": "ImageChoicesResponse"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/apis/{id}/models",
       "access": "session",
       "summary": "List provider models enriched with model metadata (query: type chat|image|tts)",
@@ -8260,6 +8277,64 @@
         }
       ]
     },
+    "ImageChoiceDTO": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "ImageChoicesResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "height",
+          "go": "Height",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "samplers",
+          "go": "Samplers",
+          "type": "[]ImageChoiceDTO",
+          "required": true,
+          "nested": [
+            "ImageChoiceDTO"
+          ]
+        },
+        {
+          "json": "schedulers",
+          "go": "Schedulers",
+          "type": "[]ImageChoiceDTO",
+          "required": true,
+          "nested": [
+            "ImageChoiceDTO"
+          ]
+        },
+        {
+          "json": "width",
+          "go": "Width",
+          "type": "int",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "InvitationResponse": {
       "custom": false,
       "empty": false,
@@ -8373,6 +8448,20 @@
           "json": "image_id",
           "go": "ImageID",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "image_percent",
+          "go": "ImagePercent",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "images_ahead",
+          "go": "ImagesAhead",
+          "type": "int",
           "required": false,
           "nested": []
         },
@@ -11764,6 +11853,13 @@
           "go": "LatencyMS",
           "type": "int64",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {

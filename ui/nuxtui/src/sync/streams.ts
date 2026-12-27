@@ -157,11 +157,15 @@ const SnapshotEventSchema = z.looseObject({
   // Reply-stage counts; an absent field means 0.
   stages_total: z.number().int().optional(),
   stages_committed: z.number().int().optional(),
+  image_percent: z.number().int().optional(),
+  images_ahead: z.number().int().optional(),
 });
 
 const ProgressEventSchema = z.looseObject({
   stages_total: z.number().int().optional(),
   stages_committed: z.number().int().optional(),
+  image_percent: z.number().int().optional(),
+  images_ahead: z.number().int().optional(),
 });
 
 const JobDoneEventSchema = z.looseObject({
@@ -300,11 +304,15 @@ export interface SnapshotPayload {
   rewrite_row_id?: string;
   stages_total?: number;
   stages_committed?: number;
+  image_percent?: number;
+  images_ahead?: number;
 }
 
 export interface ProgressPayload {
   stages_total?: number;
   stages_committed?: number;
+  image_percent?: number;
+  images_ahead?: number;
 }
 
 export interface JobDonePayload {
@@ -1320,6 +1328,8 @@ export class StreamSession {
       if (event.event === 'progress' || event.event === 'snapshot') {
         nextJob.stages_total = event.stages_total ?? 0;
         nextJob.stages_committed = event.stages_committed ?? 0;
+        nextJob.image_percent = event.image_percent ?? 0;
+        nextJob.images_ahead = event.images_ahead ?? 0;
       }
       if (event.event === 'start') {
         nextJob.state = 'running';

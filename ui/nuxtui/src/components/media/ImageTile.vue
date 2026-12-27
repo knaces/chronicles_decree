@@ -10,13 +10,14 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useImageLoadState } from '@/composables/use-image-load-state';
 import { icons } from '@/design/icons';
-import { useChatStore } from '@/stores';
+import { useChatStore, useJobsStore } from '@/stores';
 import type { ImageRow } from '@/stores';
 import {
   aspectRatio,
   imageAriaLabel,
   imageErrorLabel,
   isImageActive,
+  pictureProgress,
   statusLabel,
 } from './media-helpers';
 
@@ -34,6 +35,7 @@ const props = withDefaults(
 const emit = defineEmits<{ open: [image: ImageRow] }>();
 
 const chat = useChatStore();
+const jobs = useJobsStore();
 
 const resolvedChatId = computed<string | null>(() => props.chatId ?? chat.activeChatId ?? null);
 const baseUrl = computed<string | null>(() => chat.imageUrl(props.image, resolvedChatId.value));
@@ -45,6 +47,11 @@ const { src, loaded, failed, onLoad, onError, retry: retryLoad } = useImageLoadS
 });
 
 const active = computed(() => isImageActive(props.image));
+const progress = computed(() =>
+  active.value
+    ? pictureProgress(jobs.jobs.find((job) => job.image_id === props.image.id && job.state === 'running'))
+    : '',
+);
 const ariaLabel = computed(() => imageAriaLabel(props.image));
 const errorLabel = computed(() => imageErrorLabel(props.image));
 const frameStyle = computed<Record<string, string>>(() => ({
@@ -124,6 +131,7 @@ function open(): void {
     >
       <USkeleton class="h-12 w-24" />
       <span class="text-meta text-muted">{{ statusLabel(image.status) }}</span>
+      <span v-if="progress" data-image-progress class="text-meta text-muted tabular-nums">{{ progress }}</span>
     </div>
 
     <div

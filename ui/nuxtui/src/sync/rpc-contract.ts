@@ -171,6 +171,7 @@ export const RPC_METHOD_IDS = [
   'providers.apis.delete',
   'providers.apis.get',
   'providers.apis.list',
+  'providers.apis.imageChoices.list',
   'providers.apis.models.list',
   'providers.apis.test',
   'providers.apis.update',

@@ -32,10 +32,18 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/api
 
+- TestA1111ListsAndCheck
+- TestA1111Picture
+- TestA1111Refusals
 - TestAuthAndHeaders
 - TestBodyMergePrecedence
 - TestCacheBreakpointPlacement
 - TestCacheBreakpointsExactRequestJSON
+- TestComfyCancel
+- TestComfyFailures
+- TestComfyListsAndCheck
+- TestComfyPicture
+- TestComfyProgressAndQueue
 - TestEndpointModes
 - TestGenerateImageNativeChatFramingAndParseShapes
 - TestGenerateImageRequestFramingAndResponse
@@ -70,14 +78,20 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRoutingFieldsInTheBody
 - TestSSEPartialTCPChunksCRLFCommentOnlyAndOversized
 - TestSanitizedUpstreamErrorsDoNotLeakBodyText
+- TestSdapiCancel
 - TestStalledBodyAndStreamTimeouts
 - TestStreamingErrors
 - TestStreamingTolerantSSE
+- TestSwarmUI
 - TestUnexpectedUsageShapeKeepsReply
 - TestUnusableModelListSaysWhy
 - TestUpstreamProviders
 - TestUsageCostShapes
 - TestUsageWireRouterAndDeepSeekShapes
+- TestWorkflowMarks
+- TestWorkflowRefusals
+- TestWorkflowSlots
+- TestWorkflowStaysAsSaved
 
 ## internal/apperr
 

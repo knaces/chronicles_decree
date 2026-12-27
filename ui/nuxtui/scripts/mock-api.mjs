@@ -1040,7 +1040,7 @@ function syscontrolStatusDto() {
 
 // --- Provider helpers ---------------------------------------------------------
 
-const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'koboldcpp']);
+const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui']);
 
 function apiDto(api) {
   return {
@@ -2699,6 +2699,17 @@ handlers['apis.connections.list'] = (ctx) => {
   if (!api) throw notFound('api not found');
   return ok({
     connections: state.connections.filter((c) => c.api_id === api.id).map(connectionDto),
+  });
+};
+
+handlers['apis.imageChoices.list'] = (ctx) => {
+  const api = state.apis.find((a) => a.id === ctx.params.id);
+  if (!api) throw notFound('api not found');
+  if (!['a1111', 'comfyui', 'swarmui', 'koboldcpp'].includes(api.protocol)) return ok({ samplers: [], schedulers: [] });
+  return ok({
+    samplers: [{ id: 'euler', name: 'Euler' }, { id: 'dpmpp_2m', name: 'DPM++ 2M' }],
+    schedulers: [{ id: 'normal', name: 'Normal' }, { id: 'karras', name: 'Karras' }],
+    ...(api.protocol === 'swarmui' && ctx.query.get('model') ? { width: 1024, height: 1024 } : {}),
   });
 };
 

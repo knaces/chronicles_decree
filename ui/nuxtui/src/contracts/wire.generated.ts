@@ -1481,6 +1481,8 @@ export const JobResponseSchema = z.looseObject({
   finished_at: z.number().int().optional(),
   id: z.string(),
   image_id: z.string().optional(),
+  image_percent: z.number().int().optional(),
+  images_ahead: z.number().int().optional(),
   kind: z.string(),
   owner: ActionOwnerSchema,
   phase: z.string().optional(),
@@ -2213,6 +2215,20 @@ export const HomeaccessStatusSchema = z.looseObject({
   url: z.string(),
 });
 export type HomeaccessStatus = z.infer<typeof HomeaccessStatusSchema>;
+
+export const ImageChoiceDTOSchema = z.looseObject({
+  id: z.string(),
+  name: z.string().optional(),
+});
+export type ImageChoiceDTO = z.infer<typeof ImageChoiceDTOSchema>;
+
+export const ImageChoicesResponseSchema = z.looseObject({
+  height: z.number().int().optional(),
+  samplers: z.array(ImageChoiceDTOSchema),
+  schedulers: z.array(ImageChoiceDTOSchema),
+  width: z.number().int().optional(),
+});
+export type ImageChoicesResponse = z.infer<typeof ImageChoicesResponseSchema>;
 
 export const InvitationResponseSchema = z.looseObject({
   expires_at: z.number().int(),
@@ -3458,6 +3474,7 @@ export type TemplatesResponse = z.infer<typeof TemplatesResponseSchema>;
 export const TestConnectionResponseSchema = z.looseObject({
   error: z.string().optional(),
   latency_ms: z.number().int(),
+  note: z.string().optional(),
   ok: z.boolean(),
 });
 export type TestConnectionResponse = z.infer<typeof TestConnectionResponseSchema>;

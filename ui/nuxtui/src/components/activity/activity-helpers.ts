@@ -14,6 +14,7 @@ import type {
 import { guidedAboutOf, guidedOpeningWords, isGuidedNewHost } from '@/stores/guided-helpers';
 import type { GuidedAbout } from '@/stores/guided-helpers';
 import { isGuidedWork, partyWork } from '@/shared/jobs';
+import { pictureProgress } from '@/components/media/media-helpers';
 import { mediaUniverseId } from '@/shared/universe-characters';
 
 /** JobDoc mirror shape exposed through the jobs-core activity item wrapper. */
@@ -534,11 +535,11 @@ function wordCount(text: string): number {
   return text.match(/\S+/g)?.length ?? 0;
 }
 
-/** "1 of 3 replies done" for a job that writes more than one reply (party). */
+/** "1 of 3 replies done" for a job that writes more than one reply (party), or how far a picture is. */
 export function activityStagesLabel(item: ActivityHelperItem): string | null {
   const job = factsFor(item).job;
   const total = job?.stages_total ?? 0;
-  return total > 1 ? `${job?.stages_committed ?? 0} of ${total} replies done` : null;
+  return total > 1 ? `${job?.stages_committed ?? 0} of ${total} replies done` : pictureProgress(job) || null;
 }
 
 export function activityStatusLabel(item: ActivityHelperItem): string {
