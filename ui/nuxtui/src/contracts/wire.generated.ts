@@ -1170,14 +1170,18 @@ export const ChatImageAnchorRequestStrictSchema = z.strictObject({
 export type ChatImageAnchorRequestStrict = z.infer<typeof ChatImageAnchorRequestStrictSchema>;
 
 export const ChatImageGalleryRequestSchema = z.looseObject({
+  avatar: z.boolean().optional(),
   entity_id: z.string(),
   entity_kind: z.string(),
+  tags: z.array(z.string()).nullable().optional(),
 });
 export type ChatImageGalleryRequest = z.infer<typeof ChatImageGalleryRequestSchema>;
 
 export const ChatImageGalleryRequestStrictSchema = z.strictObject({
+  avatar: z.boolean().optional(),
   entity_id: z.string(),
   entity_kind: z.string(),
+  tags: z.array(z.string()).nullable().optional(),
 });
 export type ChatImageGalleryRequestStrict = z.infer<typeof ChatImageGalleryRequestStrictSchema>;
 

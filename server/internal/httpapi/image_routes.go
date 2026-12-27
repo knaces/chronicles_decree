@@ -131,7 +131,7 @@ func (h *handlers) saveChatImage(c *Call, req ChatImageGalleryRequest) (EntityMe
 	if err != nil {
 		return EntityMediaAssetResponse{}, err
 	}
-	asset, err := mgr.SaveToGallery(c.Context, chatID, imageID, req.EntityKind, req.EntityID)
+	asset, err := mgr.SaveToGallery(c.Context, chatID, imageID, req.EntityKind, req.EntityID, req.Tags, req.Avatar)
 	if err != nil {
 		return EntityMediaAssetResponse{}, err
 	}

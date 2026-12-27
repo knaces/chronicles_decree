@@ -439,9 +439,10 @@ func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []
 	return assets[0], nil
 }
 
-// AddGenerated is Add for a generated picture and keeps how it was made.
-func (m *Manager) AddGenerated(ctx context.Context, kind, id string, data []byte, tags []string, note string, made Made) (Asset, error) {
-	assets, err := m.add(ctx, kind, id, [][]byte{data}, tags, note, &made)
+// AddGenerated is Add for a generated picture and keeps how it was made. With
+// first it goes in front of the others, which makes it the avatar.
+func (m *Manager) AddGenerated(ctx context.Context, kind, id string, data []byte, tags []string, note string, made Made, first bool) (Asset, error) {
+	assets, err := m.add(ctx, kind, id, [][]byte{data}, tags, note, &made, first)
 	if err != nil {
 		return Asset{}, err
 	}

@@ -69,10 +69,10 @@ func (m *Manager) Avatars(ctx context.Context) ([]Avatar, error) {
 // AddMany validates every image, then stores them at the end of the gallery in
 // the given order with shared tags and note.
 func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte, tags []string, note string) ([]Asset, error) {
-	return m.add(ctx, kind, id, images, tags, note, nil)
+	return m.add(ctx, kind, id, images, tags, note, nil, false)
 }
 
-func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tags []string, note string, made *Made) ([]Asset, error) {
+func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tags []string, note string, made *Made, first bool) ([]Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
@@ -123,6 +123,13 @@ func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tag
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(position), 0) FROM entity_media WHERE entity_kind = ? AND entity_id = ?`,
 			kind, id).Scan(&position); err != nil {
 			return err
+		}
+		if first {
+			if _, err := tx.Exec(ctx, `UPDATE entity_media SET position = position + ? WHERE entity_kind = ? AND entity_id = ?`,
+				position+int64(len(assets)), kind, id); err != nil {
+				return err
+			}
+			position = 0
 		}
 		taken, err := shortIDsTx(ctx, tx, kind, id)
 		if err != nil {

@@ -10,6 +10,7 @@ import {
   REQUEST_TARGET_OPTIONS,
   RESPONSE_TARGET_OPTIONS,
   createDefaultRule,
+  ruleScopePatch,
   cardRuleSet,
   duplicateRuleAt,
   emptyRuleSet,
@@ -417,6 +418,13 @@ describe('regex-core validation', () => {
     const issues = validateRegexDraft({ request: [requestRule({ find: '', targets: [], enabled: false })] });
     expect(issues).toHaveLength(2);
     expect(regexValidationErrors(issues)).toEqual([]);
+  });
+
+  it('keeps a rule of a character on its own messages unless it is for everyone', () => {
+    expect(createDefaultRule('response', 'r1', true).targets).toEqual(['to_party_response']);
+    expect(ruleScopePatch('response', ['to_user_response'], true)).toEqual({ scope: 'general' });
+    expect(ruleScopePatch('response', ['to_user_response', 'to_party_generation'], false).targets).toEqual(['to_party_generation']);
+    expect(ruleScopePatch('response', ['to_user_response'], false).targets).toEqual(['to_party_response']);
   });
 
   it('keeps unknown flags and invalid regex patterns as non-blocking warnings', () => {

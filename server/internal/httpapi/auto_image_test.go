@@ -229,7 +229,7 @@ func TestSaveChatPictureToGallery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset, err := f.sp.Images.SaveToGallery(f.ctx, chatID, made.ID, "character", sheet.ID)
+	asset, err := f.sp.Images.SaveToGallery(f.ctx, chatID, made.ID, "character", sheet.ID, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,5 +244,13 @@ func TestSaveChatPictureToGallery(t *testing.T) {
 	}
 	if manifest := string(files[len(files)-1].Data); !strings.Contains(manifest, `"seed":7`) {
 		t.Fatalf("manifest = %s", manifest)
+	}
+	// With tags of its own, in front of the others.
+	resp := f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+chatID+"/images/"+made.ID+"/gallery",
+		map[string]any{"entity_kind": "character", "entity_id": sheet.ID, "tags": []string{"expression:joy"}, "avatar": true})
+	resp.expect(t, http.StatusOK)
+	all, err := f.sp.Media.List(f.ctx, "character", sheet.ID)
+	if err != nil || len(all) != 2 || !slices.Equal(all[0].Tags, []string{"expression:joy"}) || all[1].ID != asset.ID {
+		t.Fatalf("gallery = %+v, %v", all, err)
 	}
 }

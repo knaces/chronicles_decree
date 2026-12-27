@@ -169,6 +169,45 @@ function pictureField(field: StateField, many: boolean, pictures: readonly Exten
   return { ...field, cell: { kind: 'pictures', items, many: many || Array.isArray(field.value), text: names.join(', ') } };
 }
 
+/** A place for a picture in what the chat stores. */
+export interface PicturePlace {
+  key: string;
+  label: string;
+  record: ExtensionRecordView;
+  field: string;
+  many: boolean;
+}
+
+/** Every image field of the chat's records, filled or not. */
+export function picturePlaces(
+  records: readonly ExtensionRecordView[] | null | undefined,
+  rawDefinitions: readonly unknown[] | null | undefined,
+  owners: readonly ExtensionOwnerView[] = [],
+): PicturePlace[] {
+  const definitions = parseExtensionDefinitions(rawDefinitions);
+  return (records ?? []).flatMap((record) => {
+    if (!plainObject(record.value)) return [];
+    const namespace = namespaceForDefinition(definitionForExtUid(definitions, record.ext_uid), record.namespace);
+    const owner = owners.find((item) => item.ext_uid === record.ext_uid);
+    return (namespace?.fields ?? [])
+      .filter((field) => field.type === 'image' || field.type === 'images')
+      .map((field) => ({
+        key: JSON.stringify([extensionRecordKey(record), field.name]),
+        label: [owner?.name, record.entry, field.label || humanizeFieldName(field.name)].filter(Boolean).join(': '),
+        record,
+        field: field.name,
+        many: field.type === 'images',
+      }));
+  });
+}
+
+/** The value of a place's record with the picture in it: set, or added to a list. */
+export function withPicture(place: PicturePlace, name: string): unknown {
+  const held = own(plainObject(place.record.value), place.field);
+  const next = place.many ? [...(Array.isArray(held) ? held.filter((item) => item !== name) : []), name] : name;
+  return { ...plainObject(place.record.value), [place.field]: next };
+}
+
 /** The stored value a layout shows at `path`, or null when it is not one to edit. */
 export function layoutField(entry: StateEntry, path: readonly string[]): StateField | null {
   if (!entry.record) return null;

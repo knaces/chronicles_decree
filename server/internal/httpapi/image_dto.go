@@ -70,11 +70,13 @@ type ChatImageUpdateRequest struct {
 }
 
 // ChatImageGalleryRequest is POST /chats/{id}/images/{imageID}/gallery: copies
-// the picture with its tags and how it was made into a gallery. EntityKind is
-// "character" or "universe".
+// the picture and how it was made into a gallery. EntityKind is "character" or
+// "universe". Tags replace those of the picture; Avatar puts it first.
 type ChatImageGalleryRequest struct {
-	EntityKind string `json:"entity_kind"`
-	EntityID   string `json:"entity_id"`
+	EntityKind string    `json:"entity_kind"`
+	EntityID   string    `json:"entity_id"`
+	Tags       *[]string `json:"tags,omitempty"`
+	Avatar     bool      `json:"avatar,omitempty"`
 }
 
 // ChatImageAnchorRequest is PUT /chats/{id}/images/{imageID}/anchor: sets the

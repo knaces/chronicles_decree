@@ -5497,6 +5497,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "avatar",
+          "go": "Avatar",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "entity_id",
           "go": "EntityID",
           "type": "string",
@@ -5508,6 +5515,13 @@
           "go": "EntityKind",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "tags",
+          "go": "Tags",
+          "type": "*[]string",
+          "required": false,
           "nested": []
         }
       ]

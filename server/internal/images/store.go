@@ -411,9 +411,10 @@ func AssetsTx(ctx context.Context, tx storage.Tx) ([]media.Asset, error) {
 	return out, err
 }
 
-// SaveToGallery copies a chat picture, with its tags and how it was made, into
-// the gallery of a character or universe card.
-func (m *Manager) SaveToGallery(ctx context.Context, chatID, imageID, kind, entityID string) (media.Asset, error) {
+// SaveToGallery copies a chat picture and how it was made into the gallery of a
+// character or universe card. A nil tags keeps those of the picture; avatar puts
+// it first.
+func (m *Manager) SaveToGallery(ctx context.Context, chatID, imageID, kind, entityID string, tags *[]string, avatar bool) (media.Asset, error) {
 	if m.deps.Media == nil {
 		return media.Asset{}, apperr.NotConfigured("media manager is not configured")
 	}
@@ -425,8 +426,11 @@ func (m *Manager) SaveToGallery(ctx context.Context, chatID, imageID, kind, enti
 	if err = errors.Join(err, f.Close()); err != nil {
 		return media.Asset{}, err
 	}
-	return m.deps.Media.AddGenerated(ctx, kind, entityID, data, img.Tags, "", media.Made{
+	if tags == nil {
+		tags = &img.Tags
+	}
+	return m.deps.Media.AddGenerated(ctx, kind, entityID, data, *tags, "", media.Made{
 		Prompt: img.Prompt, Negative: img.Negative, Width: img.Width, Height: img.Height, Seed: img.Seed,
 		Steps: img.Steps, Cfg: img.Cfg, Provider: img.Provider, Model: img.Model,
-	})
+	}, avatar)
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtensionRecordView } from '@/contracts/wire.generated';
 import { showsState } from '@/shared/state-displays';
-import { fillActionText, stateSections, withValueAt } from '../state-view';
+import { fillActionText, picturePlaces, stateSections, withPicture, withValueAt } from '../state-view';
 
 const rec = (entry: string, value: unknown, namespace = 'stats'): ExtensionRecordView => ({
   ext_uid: 'demo', namespace, entry, value, revision: 1, created_at: 1, updated_at: 1,
@@ -97,6 +97,17 @@ describe('stateSections', () => {
     });
     expect(withValueAt(4, [], 6)).toBe(6);
     expect(value.gear[1]!.armor).toBe(2);
+  });
+
+  it('names whose values they are, and where a picture can go', () => {
+    const owners = [{ ext_uid: 'demo', character_id: 'c1', name: 'Mira' }];
+    const records = [rec('look', { face: '', seen: ['a-1'] })];
+    const definitions = definition({ fields: [{ name: 'face', type: 'image' }, { name: 'seen', type: 'images' }, { name: 'hp' }] });
+    expect(stateSections(records, definitions, [], [], owners)[0]!.title).toBe('Mira: Stats');
+    const places = picturePlaces(records, definitions, owners);
+    expect(places.map((place) => place.label)).toEqual(['Mira: look: Face', 'Mira: look: Seen']);
+    expect(withPicture(places[0]!, 'b-1')).toEqual({ face: 'b-1', seen: ['a-1'] });
+    expect(withPicture(places[1]!, 'a-1')).toEqual({ face: '', seen: ['a-1'] });
   });
 
   it('takes action values only from the record and bounds the text', () => {

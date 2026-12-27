@@ -1091,7 +1091,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	asset, addErr := m.deps.Media.AddGenerated(ctx, entityKind, entityID, generated.Data, append([]string{"generated"}, payload.Tags...), prompt, media.Made{
 		Prompt: prompt, Negative: negative, Width: width, Height: height, Seed: payload.Seed, Steps: steps, Cfg: cfg,
 		Provider: strings.TrimSpace(snap.Protocol), Model: strings.TrimSpace(snap.Model),
-	})
+	}, false)
 	if addErr != nil {
 		if ctx.Err() != nil || errors.Is(addErr, context.Canceled) {
 			return nil, cancelErr(ctx)

@@ -3,6 +3,7 @@
 // doing now, and holds Reply now and the mute switch, which work at once; its
 // sections hold the settings, which wait for Save. Edits the draft in place.
 import { computed, nextTick, ref } from 'vue';
+import { useToast } from '@nuxt/ui/composables/useToast';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
@@ -21,6 +22,8 @@ import type { Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useCollectionsStore, useSettingsStore } from '@/stores';
 import type { PartyMemberActivity } from '@/stores/chat-core';
+import CardPictureDialog from '@/components/library/CardPictureDialog.vue';
+import { characterDraftValueFromSheet, characterPictureCard } from '@/components/library/editors/editor-helpers';
 import PartyRow from './PartyRow.vue';
 import PartyTriggers from './PartyTriggers.vue';
 import {
@@ -100,6 +103,18 @@ const connectionSummary = computed(() => {
   return [own && connectionName(own), reactions && `reactions: ${connectionName(reactions)}`].filter(Boolean).join('; ');
 });
 
+const toast = useToast();
+const pictureDialog = ref<InstanceType<typeof CardPictureDialog> | null>(null);
+const pictureWanted = ref(false);
+async function openPicture(): Promise<void> {
+  pictureWanted.value = true;
+  await nextTick();
+  pictureDialog.value?.open();
+}
+function onPictureSent(): void {
+  toast.add({ title: `Making a picture of ${props.name}`, description: 'It goes to the gallery of the character.' });
+}
+
 const menu = computed<DropdownMenuItem[][]>(() => [
   [
     ...(props.partyChat
@@ -107,6 +122,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       : [{ label: 'When they reply', icon: icons.clock, onSelect: () => void openSection(whenSection.value) }]),
     { label: 'Connection', icon: icons.plug, onSelect: () => void openSection(connectionSection.value) },
     { label: 'Extra instructions', icon: icons.pencil, onSelect: () => void openSection(instructionSection.value) },
+    ...(props.character ? [{ label: 'Generate picture', icon: icons.image, onSelect: () => void openPicture() }] : []),
   ],
   [{ label: 'Remove', icon: icons.trash, color: 'error', onSelect: () => emit('remove') }],
 ]);
@@ -342,5 +358,13 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         @update:model-value="props.member.overrides.instructionAppend = String($event ?? '')"
       />
     </FormSection>
+    <CardPictureDialog
+      v-if="props.character && pictureWanted"
+      ref="pictureDialog"
+      entity-kind="character"
+      :entity-id="props.character.id"
+      :card="() => characterPictureCard(characterDraftValueFromSheet(props.character!))"
+      @sent="onPictureSent"
+    />
   </PartyRow>
 </template>

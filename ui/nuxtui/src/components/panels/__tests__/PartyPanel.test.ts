@@ -404,7 +404,7 @@ describe('PartyPanel', () => {
       'More for Mira',
     ]);
     expect(menuLabels(wrapper, 0)).toEqual([
-      'When they reply', 'Connection', 'Extra instructions', 'Remove',
+      'When they reply', 'Connection', 'Extra instructions', 'Generate picture', 'Remove',
     ]);
     expect(cards[0]!.findAll('[data-party-trigger][data-on="true"]')).toHaveLength(1);
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(

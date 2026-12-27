@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
         >
           <span data-lightbox-status>{{ statusLabel(image.status) }}{{ pictureOfTurn }}</span>
           <span v-if="image.status === 'ready'" data-lightbox-id title="Its id, and its tags">{{ [image.short_id, ...image.tags].join(', ') }}</span>
-          <SaveToGalleryButton v-if="image.status === 'ready' && resolvedChatId === chat.activeChatId" :chat-id="resolvedChatId" :image-id="image.id" />
+          <SaveToGalleryButton v-if="image.status === 'ready' && resolvedChatId === chat.activeChatId" :chat-id="resolvedChatId" :image-id="image.id" :tags="image.tags" />
           <PublicLinkButton
             v-if="image.status === 'ready'"
             kind="chat"

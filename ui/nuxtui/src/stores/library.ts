@@ -704,11 +704,14 @@ export const useLibraryStore = defineStore('library', () => {
     id: string,
     chatId: string,
     imageId: string,
+    how: { tags?: string[]; avatar?: boolean } = {},
   ): Promise<EntityMediaAssetResponse | null> {
     const asset = await runGalleryMutation(kind, id, 'upload', undefined, () =>
-      sync.media.fromChat(kind, id, chatId, imageId),
+      sync.media.fromChat(kind, id, chatId, imageId, how),
     );
-    if (asset) replaceAsset(kind, id, asset);
+    // Only the server knows the new order.
+    if (asset && how.avatar) await loadEntityMedia(kind, id);
+    else if (asset) replaceAsset(kind, id, asset);
     return asset;
   }
 

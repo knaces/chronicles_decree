@@ -8321,15 +8321,15 @@ handlers['chats.images.update'] = (ctx) => {
 handlers['chats.images.gallery'] = (ctx) => {
   const image = chatImageById(requireChat(ctx.params.id), chatImageParam(ctx));
   if (!image) throw notFound('image not found');
-  const { entity_kind: kind, entity_id: id } = ctx.body;
+  const { entity_kind: kind, entity_id: id, tags = image.tags ?? [], avatar = false } = ctx.body;
   const gallery = (state.media[kind][id] ??= []);
   const now = tick();
   const asset = {
     id: allocId('ga'),
-    short_id: newShortId(gallery, image.tags ?? []),
+    short_id: newShortId(gallery, tags),
     mime: image.mime,
     size_bytes: image._bytes?.length ?? 0,
-    tags: [...(image.tags ?? [])],
+    tags: [...tags],
     note: '',
     made: { prompt: image.prompt, negative: image.negative, width: image.width, height: image.height, seed: image.seed, steps: image.steps, cfg: image.cfg, provider: image.provider, model: image.model },
     created_at: now,
@@ -8337,7 +8337,8 @@ handlers['chats.images.gallery'] = (ctx) => {
     revision: 1,
     _bytes: image._bytes,
   };
-  gallery.push(asset);
+  if (avatar) gallery.unshift(asset);
+  else gallery.push(asset);
   return ok(entityMediaAssetDto(asset));
 };
 

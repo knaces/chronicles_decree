@@ -76,6 +76,19 @@ function ruleCount(regex: unknown): number {
   );
 }
 
+/** Rules and displays, which take no tokens. */
+function behaviorParts(data: Pick<CardData, 'regex' | 'extensions'>): SizePart[] {
+  const displays = (data.extensions ?? []).reduce(
+    (sum, definition) => sum + (displaysOf(definition)?.length ?? 0),
+    0,
+  );
+  const rules = ruleCount(data.regex);
+  return [
+    ...(rules > 0 ? [part('regex', plural(rules, 'regex rule'), 'regex')] : []),
+    ...(displays > 0 ? [part('displays', plural(displays, 'display'), 'storage')] : []),
+  ];
+}
+
 export function cardSizeParts(data: CardData): ContentSizeParts {
   const instructions = startingSets(data.instructions);
   const post = startingSets(data.post_instructions);
@@ -90,11 +103,6 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
   const scenarios = data.scenarios ?? [];
   const greetings = scenarios.reduce((sum, scenario) => sum + (scenario.greetings?.length ?? 0), 0);
   const characters = data.characters ?? [];
-  const displays = (data.extensions ?? []).reduce(
-    (sum, definition) => sum + (displaysOf(definition)?.length ?? 0),
-    0,
-  );
-  const rules = ruleCount(data.regex);
   const chosen: SizePart[] = [];
   const add = (count: number, item: () => SizePart): void => {
     if (count > 0) chosen.push(item());
@@ -113,8 +121,7 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
   add(lore.off, () =>
     part('lore-off', `${plural(lore.off, 'lore entry', 'lore entries')} switched off`, 'lorebook'),
   );
-  add(rules, () => part('regex', plural(rules, 'regex rule'), 'advanced'));
-  add(displays, () => part('displays', plural(displays, 'display'), 'advanced'));
+  chosen.push(...behaviorParts(data));
   return {
     always: [
       part('instructions', 'Instructions', 'instructions', texts(instructions)),
@@ -145,18 +152,22 @@ export function sheetSizeParts(data: SheetData): ContentSizeParts {
   const joining = [data.appearance ?? '', data.personality ?? ''];
   const played = description.off ? [...joining, data.example ?? ''] : [data.example ?? ''];
   const notes = splitEntries([{ key: 'notes', spec: data.notes }]);
+  const sets = [...(data.instructions ?? []), ...(data.post_instructions ?? [])];
+  const off = sets.filter((set) => !set.required && !set.default_toggle);
   const chosen: SizePart[] = [
     part('notes', 'Notes', 'sheet', [...notes.always, ...notes.other]),
     part('description-triggered', DESCRIPTION_PART, 'sheet', description.other.length ? [...description.other, ...joining] : []),
     part('entries', plural(split.other.length, 'entry', 'entries'), 'sheet', split.other),
     part('voice', description.off ? 'Appearance, personality and example' : 'Example dialogue', 'sheet', played),
+    part('instructions-off', `${plural(off.length, 'instruction')} not on by default`, 'instructions', texts(off)),
   ];
   return {
     always: [
       part('description', DESCRIPTION_PART, 'sheet', description.always.length ? [...description.always, ...joining] : []),
       part('entries-always', `Always active entries (${split.always.length})`, 'sheet', split.always),
+      part('instructions', 'Instructions', 'instructions', texts(sets.filter((set) => !off.includes(set)))),
     ].filter((item) => item.texts.length > 0),
     scenarios: [],
-    chosen: chosen.filter((item) => item.texts.length > 0),
+    chosen: [...chosen.filter((item) => item.texts.length > 0), ...behaviorParts(data)],
   };
 }

@@ -13,7 +13,7 @@
 // Delete uses the shared useConfirmDelete controller over the draft baseline
 // revision (conflicted drafts block with a reason; failure keeps confirm open
 // with an inline error); tags edit through the shared TagListInput parser.
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -32,8 +32,7 @@ import DragGrip from '@/components/container/DragGrip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
-import ImageJobDialog from '@/components/chat/ImageJobDialog.vue';
-import type { CardPicture } from '@/components/chat/ImageJobDialog.vue';
+import CardPictureDialog from '@/components/library/CardPictureDialog.vue';
 import GalleryViewer from '@/components/library/GalleryViewer.vue';
 import TagSetPicker from '@/components/library/TagSetPicker.vue';
 import PublicLinkButton from '@/components/media/PublicLinkButton.vue';
@@ -87,7 +86,6 @@ const state = computed(() => library.galleryFor(mediaKind.value, props.entityId)
 const assets = computed(() => state.value.assets);
 const conflict = computed(() => state.value.conflict);
 const stateError = computed(() => state.value.error);
-const imageError = computed(() => state.value.imageError);
 const reloading = ref(false);
 const failedThumbs = ref<Record<string, boolean>>({});
 const thumbRetries = ref<Record<string, number>>({});
@@ -565,70 +563,7 @@ watch(
   { immediate: true },
 );
 
-// --- Picture dialog ----------------------------------------------------------
-
-type PictureRequest = CardPicture & { prompt: string };
-
-const pictureOpen = ref(false);
-const pictureLoading = ref(false);
-const pictureError = ref('');
-const picture = ref<PictureRequest>({ prompt: '', width: 0, height: 0, mood: null });
-/** What was asked for last, to start from when the user tries again. */
-const lastPicture = ref<PictureRequest | null>(null);
-const fromLast = ref(false);
-watch(
-  () => props.entityId,
-  () => {
-    lastPicture.value = null;
-    pictureOpen.value = false;
-  },
-);
-
-async function readCard(): Promise<void> {
-  const id = props.entityId;
-  const card = props.card();
-  fromLast.value = false;
-  pictureError.value = '';
-  pictureLoading.value = true;
-  const result = await library.picturePrompt(card);
-  if (id !== props.entityId) return;
-  pictureLoading.value = false;
-  if ('error' in result) pictureError.value = result.error.message;
-  else picture.value = { ...result.made, mood: card.character ? '' : null };
-}
-
-function openPicture(): void {
-  if (!canGenerate.value) return;
-  library.clearEntityMediaError(mediaKind.value, props.entityId);
-  pictureOpen.value = true;
-  if (!lastPicture.value) {
-    // Nothing of an earlier card stays, also when this one cannot be read.
-    picture.value = { prompt: '', width: 0, height: 0, mood: null };
-    void readCard();
-    return;
-  }
-  picture.value = { ...lastPicture.value };
-  fromLast.value = true;
-}
-
-const pictureOwner = computed(() => ({ entity_kind: props.entityKind, entity_id: props.entityId }));
-async function generateImage({ withoutAvatars, ...request }: PictureRequest & { withoutAvatars: string[] }): Promise<void> {
-  const { prompt, width, height, mood } = request;
-  const tags = withExpressionTag([], mood ?? '');
-  const id = props.entityId;
-  const sent = await library.submitEntityImage(props.entityKind, props.entityId, {
-    mode: 'raw',
-    prompt,
-    width,
-    height,
-    ...(tags.length > 0 ? { tags } : {}),
-    ...(withoutAvatars.length > 0 ? { without_avatars: withoutAvatars } : {}),
-  });
-  // Another card may be open by now; this prompt is not its last one.
-  if (!sent || id !== props.entityId) return;
-  lastPicture.value = request;
-  pictureOpen.value = false;
-}
+const pictureDialog = useTemplateRef<InstanceType<typeof CardPictureDialog>>('pictureDialog');
 
 // --- Conflict / error retry -------------------------------------------------
 
@@ -669,7 +604,7 @@ function dismissError(): void {
         variant="outline"
         :icon="icons.plus"
         :disabled="!canGenerate"
-        @click="openPicture"
+        @click="pictureDialog?.open()"
        class="touch-target touch-square"/>
     </header>
 
@@ -1128,34 +1063,7 @@ function dismissError(): void {
       </UCard>
     </div>
 
-    <ImageJobDialog
-      v-model:open="pictureOpen"
-      :prompt="picture.prompt"
-      :card="picture"
-      :owner="pictureOwner"
-      :loading="pictureLoading"
-      :busy="submittingImage"
-      :error="pictureError || imageError?.message || null"
-      @submit-card="generateImage"
-    >
-      <template #note>
-        <p class="m-0 flex flex-wrap items-center gap-x-2 text-meta text-muted">
-          <template v-if="fromLast">
-            Your last prompt.
-            <UButton
-              data-gallery-prompt-from-card
-              label="Start again from the card"
-              size="xs"
-              color="neutral"
-              variant="link"
-              class="touch-target p-0"
-              @click="readCard"
-            />
-          </template>
-          <template v-else>Made from the card as you see it now, saved or not. Sent exactly as written here.</template>
-        </p>
-      </template>
-    </ImageJobDialog>
+    <CardPictureDialog ref="pictureDialog" :entity-kind="entityKind" :entity-id="entityId" :card="card" />
 
     <GalleryViewer v-model:shown-id="viewedId" :pictures="pictures" />
 

@@ -2164,8 +2164,10 @@ Type: `ChatImageGalleryRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `avatar` | Avatar | `bool` | no | - |
 | `entity_id` | EntityID | `string` | yes | - |
 | `entity_kind` | EntityKind | `string` | yes | - |
+| `tags` | Tags | `*[]string` | no | - |
 
 ### Response
 

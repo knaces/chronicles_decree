@@ -82,6 +82,25 @@ afterEach(() => {
 });
 
 describe('CharacterEditor', () => {
+  it('edits instructions and rules like a universe card, and saves them with the character', async () => {
+    harness.library.characters.list.mockResolvedValueOnce([sheetFixture()]);
+    const { app } = mountEditor(CharacterEditor, context());
+    await settle();
+    clickTab('Instructions');
+    await settle();
+    clickButton('[data-universe-instruction-add="instructions"]');
+    await settle();
+    setInput('[data-universe-instruction-text="instructions:0"]', 'End with a mood line.');
+    clickTab('Regex');
+    await settle();
+    clickButton('[data-character-tab="regex"] [data-regex-add]');
+    await settle();
+    const { data } = draftOf()!.value;
+    expect(data.instructions).toMatchObject([{ instructions: 'End with a mood line.' }]);
+    expect(data.regex).toMatchObject({ request: [{ targets: ['party_generation_request'] }] });
+    app.unmount();
+  });
+
   it('loads the CharacterDraftValue contract and saves the full strict Sheet body across tabs', async () => {
     harness.library.characters.list.mockResolvedValueOnce([sheetFixture()]);
     const { app } = mountEditor(CharacterEditor, context());
