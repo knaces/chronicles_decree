@@ -1507,6 +1507,7 @@ const IMAGE_OPTION_KEYS = new Set([
   'negative_prompt',
   'seed',
   'n',
+  'daily_max',
   'quality',
   'style',
   'response_format',
@@ -1637,6 +1638,10 @@ export function normalizeConnectionOptions(type, raw) {
   if (optionPresent(raw.n)) {
     if (!Number.isInteger(raw.n) || raw.n < 1) return { error: 'n must be >= 1' };
     out.n = raw.n;
+  }
+  if (optionPresent(raw.daily_max)) {
+    if (!Number.isInteger(raw.daily_max) || raw.daily_max < 0) return { error: 'daily_max must be >= 0' };
+    if (raw.daily_max > 0) out.daily_max = raw.daily_max;
   }
   if (optionPresent(raw.speed)) {
     if (typeof raw.speed !== 'number' || raw.speed <= 0) return { error: 'speed must be > 0' };

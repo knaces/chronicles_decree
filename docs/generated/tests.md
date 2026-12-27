@@ -738,6 +738,7 @@ No test functions.
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestCrossSiteGetDoesNotAutoEnter
 - TestCutOffThinkingIsNotSilence
+- TestDailyMaximumOfPictures
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionClearPath
 - TestDefaultPromptDepsDisplayRoute

@@ -1717,6 +1717,11 @@ export const ConnectionDuplicateRequestStrictSchema = z.strictObject({
 });
 export type ConnectionDuplicateRequestStrict = z.infer<typeof ConnectionDuplicateRequestStrictSchema>;
 
+export const ConnectionImagesTodayResponseSchema = z.looseObject({
+  count: z.number().int(),
+});
+export type ConnectionImagesTodayResponse = z.infer<typeof ConnectionImagesTodayResponseSchema>;
+
 export const ConnectionInputSchema = z.looseObject({
   api_id: z.string(),
   context_size: z.number().int(),

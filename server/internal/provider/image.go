@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -147,6 +148,9 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 		call.report.Reported, call.report.ResponseID = result.Usage, result.ResponseID
 	}
 	call.finishImages(len(result.Images), nil)
+	if err := m.countImages(context.WithoutCancel(ctx), conn.ID, len(result.Images)); err != nil {
+		slog.Default().Error("provider: count pictures of the day failed", "connection", conn.ID, "error", err)
+	}
 	out := GenerateImageResult{
 		Images:     make([]GeneratedImage, 0, len(result.Images)),
 		Provider:   snap.Protocol,

@@ -870,6 +870,15 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE entity_media ADD COLUMN made_json TEXT NOT NULL DEFAULT ''`,
 			},
 		},
+		{
+			// v22: how many pictures each connection made today.
+			version: 22,
+			statements: []string{`CREATE TABLE image_day (
+				connection_id TEXT PRIMARY KEY REFERENCES connection(id) ON DELETE CASCADE,
+				day TEXT NOT NULL,
+				count INTEGER NOT NULL
+			)`},
+		},
 	},
 	Chat: {
 		{

@@ -354,6 +354,7 @@ function setOption(
     | 'max_tokens'
     | 'min_similarity'
     | 'pdf_input'
+    | 'daily_max'
     | 'reasoning_effort',
   next: string | number | null,
 ): void {
@@ -363,6 +364,22 @@ function setOption(
     return { ...prev, options: next === null || next === '' ? options : { ...options, [key]: next } };
   });
 }
+const isImage = computed(() => value.value?.type === 'image');
+const dailyMax = computed(() => {
+  const max = value.value?.options.daily_max;
+  return typeof max === 'number' ? max : null;
+});
+const imagesToday = ref<number | null>(null);
+watch(
+  () => (isImage.value ? entityId.value : ''),
+  async (id) => {
+    imagesToday.value = null;
+    if (!id || creating.value) return;
+    const result = await settings.connectionImagesToday(id);
+    if (result.ok && entityId.value === id) imagesToday.value = result.value.count;
+  },
+  { immediate: true },
+);
 const PDF_INPUT_ITEMS = [
   { label: 'Automatic', value: 'auto' },
   { label: 'On', value: 'on' },
@@ -749,7 +766,7 @@ const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 const CHAT_OPTION_KEYS =
   'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, pdf_input, extra_params';
 const IMAGE_OPTION_KEYS =
-  'size, width, height, steps, cfg, negative_prompt, seed, n, quality, style, response_format, extra_params';
+  'size, width, height, steps, cfg, negative_prompt, seed, n, daily_max, quality, style, response_format, extra_params';
 const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
 const optionKeys = computed(() => {
   if (isSpeech.value) return SPEECH_OPTION_KEYS;
@@ -1368,6 +1385,32 @@ const deleteMessage = computed(() => {
                 class="w-full max-w-40"
                 @update:model-value="(next) => setOption('min_similarity', next ?? null)"
               />
+            </FormField>
+          </FormSection>
+
+          <FormSection
+            v-if="isImage"
+            title="Pictures"
+            data-connection-pictures
+            body-class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3"
+          >
+            <FormField
+              label="Automatic pictures: most in a day"
+              name="daily_max"
+              help="Once this many pictures were made today, chats go on without automatic ones. Pictures you ask for yourself always work, and count too. Empty sets no limit."
+            >
+              <UInputNumber
+                data-connection-daily-max
+                :model-value="dailyMax"
+                :min="1"
+                placeholder="No limit"
+                aria-label="Automatic pictures: most in a day"
+                class="w-full max-w-40"
+                @update:model-value="(next) => setOption('daily_max', next ?? null)"
+              />
+              <p v-if="imagesToday !== null" data-connection-images-today class="m-0 mt-1 text-xs text-muted">
+                Made today: {{ imagesToday }}
+              </p>
             </FormField>
           </FormSection>
 

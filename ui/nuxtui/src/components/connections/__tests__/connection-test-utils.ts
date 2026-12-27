@@ -49,6 +49,7 @@ export const connHarness = {
     delete: vi.fn(),
     test: vi.fn(),
     uses: vi.fn(),
+    imagesToday: vi.fn(),
     replace: vi.fn(),
   },
   apis: {
@@ -127,6 +128,7 @@ export function resetConnectionHarness(): void {
   authMock = { stepUp: vi.fn(async () => ({ step_up: true })) };
   connHarness.connections.list.mockResolvedValue([]);
   connHarness.connections.uses.mockResolvedValue({ defaults: [], chats: [] });
+  connHarness.connections.imagesToday.mockResolvedValue({ count: 3 });
   connHarness.apis.list.mockResolvedValue([]);
   connHarness.secrets.list.mockResolvedValue([]);
   connHarness.profile.effectiveGet.mockResolvedValue(effectiveResponse({}));

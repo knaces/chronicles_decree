@@ -269,6 +269,9 @@ func normalizeImageOptions(opts ImageOptions) (map[string]any, error) {
 	if opts.N != nil && *opts.N < 1 {
 		return nil, apperr.Validation("invalid options", "n must be >= 1")
 	}
+	if opts.DailyMax != nil && *opts.DailyMax < 0 {
+		return nil, apperr.Validation("invalid options", "daily_max must be >= 0")
+	}
 	if err := validateExtraParams(opts.ExtraParams); err != nil {
 		return nil, err
 	}
@@ -300,6 +303,9 @@ func normalizeImageOptions(opts ImageOptions) (map[string]any, error) {
 	}
 	if opts.N != nil {
 		out["n"] = *opts.N
+	}
+	if opts.DailyMax != nil && *opts.DailyMax > 0 {
+		out["daily_max"] = *opts.DailyMax
 	}
 	if opts.Quality != nil {
 		if value := strings.TrimSpace(*opts.Quality); value != "" {

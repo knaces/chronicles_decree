@@ -76,18 +76,21 @@ type ChatOptions struct {
 
 // ImageOptions is the strict typed option schema for image connections.
 type ImageOptions struct {
-	Size           *string        `json:"size,omitempty"`
-	Width          *int           `json:"width,omitempty"`
-	Height         *int           `json:"height,omitempty"`
-	Steps          *int           `json:"steps,omitempty"`
-	CFG            *float64       `json:"cfg,omitempty"`
-	NegativePrompt *string        `json:"negative_prompt,omitempty"`
-	Seed           *int64         `json:"seed,omitempty"`
-	N              *int           `json:"n,omitempty"`
-	Quality        *string        `json:"quality,omitempty"`
-	Style          *string        `json:"style,omitempty"`
-	ResponseFormat *string        `json:"response_format,omitempty"`
-	ExtraParams    map[string]any `json:"extra_params,omitempty"`
+	Size           *string  `json:"size,omitempty"`
+	Width          *int     `json:"width,omitempty"`
+	Height         *int     `json:"height,omitempty"`
+	Steps          *int     `json:"steps,omitempty"`
+	CFG            *float64 `json:"cfg,omitempty"`
+	NegativePrompt *string  `json:"negative_prompt,omitempty"`
+	Seed           *int64   `json:"seed,omitempty"`
+	N              *int     `json:"n,omitempty"`
+	Quality        *string  `json:"quality,omitempty"`
+	Style          *string  `json:"style,omitempty"`
+	ResponseFormat *string  `json:"response_format,omitempty"`
+	// DailyMax stops pictures nobody asked for by hand once this many were
+	// made in a day (0 = no limit). It is never sent.
+	DailyMax    *int           `json:"daily_max,omitempty"`
+	ExtraParams map[string]any `json:"extra_params,omitempty"`
 }
 
 // SpeechOptions is the strict typed option schema for tts connections.

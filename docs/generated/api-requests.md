@@ -3213,6 +3213,25 @@ Type: `ConnectionResponse`
 |---|---|---|---|---|
 | `connection` | Connection | `ConnectionDTO` | yes | nested shape: ConnectionDTO |
 
+## GET /connections/{id}/images-today
+
+- Access: `session`
+- Summary: Count the pictures a connection made today
+- Request type: `NoRequest`
+- Response type: `ConnectionImagesTodayResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ConnectionImagesTodayResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `count` | Count | `int` | yes | - |
+
 ## POST /connections/{id}/replace
 
 - Access: `session`

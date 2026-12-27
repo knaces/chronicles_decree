@@ -57,6 +57,8 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"Copy a connection; the copy shares the API and secret reference", AccessSession, h.duplicateConnection)
 	Register[NoRequest, ConnectionUsesResponse](reg, http.MethodGet, "/connections/{id}/uses",
 		"List the defaults and chats that use a connection and so block its deletion", AccessSession, h.connectionUses)
+	Register[NoRequest, ConnectionImagesTodayResponse](reg, http.MethodGet, "/connections/{id}/images-today",
+		"Count the pictures a connection made today", AccessSession, h.connectionImagesToday)
 	Register[ConnectionReplaceRequest, ConnectionUsesResponse](reg, http.MethodPost, "/connections/{id}/replace",
 		"Give everything that uses a connection another one of the same type; returns what was moved", AccessSession, h.replaceConnection)
 	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/connections/{id}/test",
@@ -348,6 +350,14 @@ func (h *handlers) connectionUses(c *Call, _ NoRequest) (ConnectionUsesResponse,
 		return ConnectionUsesResponse{}, err
 	}
 	return connectionUsesFrom(uses), nil
+}
+
+func (h *handlers) connectionImagesToday(c *Call, _ NoRequest) (ConnectionImagesTodayResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionImagesTodayResponse{}, err
+	}
+	count, _, err := c.Space.Providers.ImagesToday(c.Context, c.Params["id"])
+	return ConnectionImagesTodayResponse{Count: count}, err
 }
 
 func (h *handlers) replaceConnection(c *Call, req ConnectionReplaceRequest) (ConnectionUsesResponse, error) {

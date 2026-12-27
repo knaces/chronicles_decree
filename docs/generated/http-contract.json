@@ -2315,6 +2315,23 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/connections/{id}/images-today",
+      "access": "session",
+      "summary": "Count the pictures a connection made today",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ConnectionImagesTodayResponse",
+        "shape": "ConnectionImagesTodayResponse"
+      }
+    },
+    {
       "method": "POST",
       "path": "/connections/{id}/replace",
       "access": "session",
@@ -6891,6 +6908,19 @@
           "go": "Name",
           "type": "string",
           "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "ConnectionImagesTodayResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "count",
+          "go": "Count",
+          "type": "int",
+          "required": true,
           "nested": []
         }
       ]

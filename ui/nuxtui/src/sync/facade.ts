@@ -80,6 +80,7 @@ import type {
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
   ConnectionReplaceRequestStrict,
+  ConnectionImagesTodayResponse,
   ConnectionUsesResponse,
   CreateAccountRequestStrict,
   DefaultsResponse,
@@ -1065,6 +1066,9 @@ const providersApi = {
       queued('providers.connections.delete', { id, body }, saveOf('connection', id)),
     test: (id: string): Promise<TestConnectionResponse> =>
       rpc('providers.connections.test', { id }),
+    /** How many pictures a connection made today. */
+    imagesToday: (id: string): Promise<ConnectionImagesTodayResponse> =>
+      rpc('providers.connections.imagesToday', { id }),
     /** The defaults and chats that name a connection. */
     uses: (id: string): Promise<ConnectionUsesResponse> =>
       rpc('providers.connections.uses', { id }),

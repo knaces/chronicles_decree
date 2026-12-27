@@ -7,6 +7,7 @@ import type { APIDTO, ConnectionDTO } from '@/contracts/wire.generated';
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
 
 import ConnectionEditor from '../ConnectionEditor.vue';
+import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import ConnectionUsesFields from '../ConnectionUsesFields.vue';
 import ScrollBudgetFields from '@/components/settings/ScrollBudgetFields.vue';
 import ConnectionsPane from '../ConnectionsPane.vue';
@@ -641,6 +642,28 @@ describe('ConnectionEditor', () => {
     });
     expect(useDraftsStore().drafts[draftKey('connection', 'conn1')]).toBeUndefined();
     expect(connectionsStore.selection).toBeNull();
+  });
+
+  it('sets the daily maximum of an image connection and shows how many it made today', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      initialConnection({ id: 'pics', name: 'Pictures', type: 'image', options: { steps: 20 } }),
+    ]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('pics') });
+    await settle();
+    expect(connHarness.connections.imagesToday).toHaveBeenCalledWith('pics');
+    expect(query('[data-connection-images-today]').textContent).toContain('Made today: 3');
+    type NumberInput = { props(): { placeholder?: string }; vm: { $emit(event: string, value: unknown): void } };
+    const field = (app.findAllComponents(UInputNumber) as unknown as NumberInput[]).find(
+      (input) => input.props().placeholder === 'No limit',
+    )!;
+    const options = (): unknown =>
+      (useDraftsStore().drafts[draftKey('connection', 'pics')]?.value as { options: unknown }).options;
+    field.vm.$emit('update:modelValue', 20);
+    await settle();
+    expect(options()).toMatchObject({ steps: 20, daily_max: 20 });
+    field.vm.$emit('update:modelValue', null);
+    await settle();
+    expect(options()).not.toHaveProperty('daily_max');
   });
 
   it('names what uses a connection and moves it to another one before deleting', async () => {

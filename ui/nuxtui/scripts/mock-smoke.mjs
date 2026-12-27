@@ -1409,6 +1409,9 @@ async function main() {
   expectError('PATCH /connections/{id} stale -> 409', connPatchStale, 409, 'conflict');
   const connPatch = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 1, context_size: 8192 } });
   check('PATCH /connections/{id} updates revision', connPatch.status === 200 && connPatch.body.connection.revision === 2 && connPatch.body.connection.context_size === 8192);
+  const picturesToday = await request('GET', `/connections/${connId}/images-today`);
+  check('GET /connections/{id}/images-today counts', picturesToday.status === 200 && picturesToday.body.count === 0);
+  assertSchema('ConnectionImagesTodayResponseSchema', picturesToday.body);
   const connUses = await request('GET', `/connections/${connId}/uses`);
   check(
     'GET /connections/{id}/uses is empty for an unused one',

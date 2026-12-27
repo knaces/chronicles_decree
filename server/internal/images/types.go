@@ -133,6 +133,8 @@ type Deps struct {
 	Store *media.Store
 	Media *media.Manager
 
+	// ImagesToday is the count and the daily maximum of an image connection.
+	ImagesToday   func(ctx context.Context, connectionID string) (count, limit int, err error)
 	GenerateImage func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error)
 	GenerateText  func(ctx context.Context, req provider.OpenChatRequest) (provider.ChatResult, error)
 	// ShareReplyPrompt reports whether a prompt built on the last reply's costs

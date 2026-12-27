@@ -1,10 +1,15 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
+
+	"chronicles-decree/server/internal/httpapi"
+	"chronicles-decree/server/internal/provider"
 )
 
 // say sends one message that is answered with text. No picture may be under way.
@@ -113,4 +118,52 @@ func TestPictureLimitInAFreeFormParty(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The daily maximum of a connection stops what nobody asked for by hand, says
+// so on the job, and counts everything.
+func TestDailyMaximumOfPictures(t *testing.T) {
+	f := newPictureFixture(t, nil)
+	conns, err := f.sp.Providers.ListConnections(f.ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(conns, func(c provider.Connection) bool { return c.Name == "pictures" })
+	conn, err := f.sp.Providers.UpdateConnection(f.ctx, conns[i].ID, conns[i].Revision, provider.ConnectionPatch{Options: json.RawMessage(`{"daily_max":2}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := func(want int) {
+		t.Helper()
+		resp := f.h.jsonReq(t, f.client, http.MethodGet, "/connections/"+conn.ID+"/images-today", nil)
+		resp.expect(t, http.StatusOK)
+		var out httpapi.ConnectionImagesTodayResponse
+		resp.decode(t, &out)
+		if out.Count != want {
+			t.Fatalf("today = %d, want %d", out.Count, want)
+		}
+	}
+	today(0)
+	chatID := f.newChat(t, "daily")
+	f.patchSettings(t, chatID, map[string]any{"image.auto_every": 0})
+	f.say(t, chatID, "1", "One. <image>pier</image>")
+	f.prompts(t, chatID, "pier")
+	f.submitAction(t, chatID, "image", map[string]any{"prompt": "by hand"}, "hand")
+	f.prompts(t, chatID, "pier", "by hand")
+	today(2)
+	f.say(t, chatID, "2", "Two. <image>boat</image>")
+	f.prompts(t, chatID, "pier", "by hand")
+	job := f.partyFlowJob(t, chatID, "image", map[string]any{"prompt": "again"}, "again")
+	if job.State != "done" {
+		t.Fatalf("by hand past the maximum: %+v", job)
+	}
+	f.prompts(t, chatID, "pier", "by hand", "again")
+	today(3)
+
+	rows := f.dbRows(t, chatID)
+	job = f.partyFlowJob(t, chatID, "image", map[string]any{"prompt": "auto", "reply_row_id": rows[len(rows)-1].ID}, "auto")
+	if job.State != "done" || len(job.AttemptErrors) != 1 || job.AttemptErrors[0].Code != "daily_maximum" {
+		t.Fatalf("automatic past the maximum: %+v", job)
+	}
+	today(3)
 }

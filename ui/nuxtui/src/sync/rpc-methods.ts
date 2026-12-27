@@ -1205,6 +1205,9 @@ const rpcMethodHandlers = {
           body: optBody(p) ?? {},
         });
       },
+      'providers.connections.imagesToday': async (p, ctx) => {
+        return requestRoute('connections.imagesToday', { params: { id: reqString(p, 'id') } });
+      },
       'providers.connections.uses': async (p, ctx) => {
         return requestRoute('connections.uses', { params: { id: reqString(p, 'id') } });
       },

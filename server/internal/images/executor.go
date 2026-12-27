@@ -98,6 +98,17 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	if err != nil {
 		return nil, err
 	}
+	if payload.ReplyRowID != "" && m.deps.ImagesToday != nil {
+		// Nobody asked for it by hand: the chat goes on without it.
+		made, limit, err := m.deps.ImagesToday(ctx, connID)
+		if err != nil {
+			return nil, err
+		}
+		if limit > 0 && made >= limit {
+			job.AddAttemptError("", "daily_maximum", fmt.Sprintf("No picture: the connection's maximum of %d a day is reached", limit))
+			return nil, nil
+		}
+	}
 
 	// Create the queued row in one chat write transaction. An in-place
 	// regenerate creates none and works on a copy of its source row.

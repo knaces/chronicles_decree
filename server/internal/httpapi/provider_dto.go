@@ -123,6 +123,12 @@ type ConnectionUsesResponse struct {
 	Chats    []ConnectionUseChat `json:"chats"`
 }
 
+// ConnectionImagesTodayResponse is GET /connections/{id}/images-today: the
+// pictures made since midnight where the server runs, by hand or not.
+type ConnectionImagesTodayResponse struct {
+	Count int `json:"count"`
+}
+
 // ConnectionUseChat is one chat that uses a connection.
 type ConnectionUseChat struct {
 	ID   string `json:"id"`

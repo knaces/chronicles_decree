@@ -2883,6 +2883,11 @@ handlers['connections.delete'] = (ctx) => {
   return empty();
 };
 
+handlers['connections.imagesToday'] = (ctx) => {
+  if (!state.connections.some((c) => c.id === ctx.params.id)) throw notFound('connection not found');
+  return ok({ count: 0 });
+};
+
 handlers['connections.uses'] = (ctx) => {
   const conn = state.connections.find((c) => c.id === ctx.params.id);
   if (!conn) throw notFound('connection not found');
