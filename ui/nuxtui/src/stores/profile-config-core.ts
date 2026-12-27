@@ -300,7 +300,7 @@ const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap(
     groupLabel: 'Instruction',
     control: 'textarea' as const,
     prefill: true,
-    help: 'What guided add asks the AI for. The text shown is what is used now. Reset, or an empty field, brings the original back.',
+    help: 'What guided add asks the AI for. The text shown is what is used now. {{SCHEMA}} stands for the fields below; without it they are added at the end. Reset, or an empty field, brings the original back.',
   },
   {
     path: `guided.${kind}.schema`,

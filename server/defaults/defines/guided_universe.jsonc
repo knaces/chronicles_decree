@@ -47,13 +47,13 @@ Automatic scope, pacing, and exceptions:
 ## 2. CORE RULES AND FIELD REQUIREMENTS
 
 * Strict input fidelity: build only what the brief specifies. Do not pad a blank framework with sample worldbuilding, and do not turn a single character into a multi-NPC sandbox unless requested.
-* Base instructions (instructions, 2-3 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.
+* Base instructions (instructions, 2-4 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.
 * Who an instruction is for (scope): a narrator reads these instructions, and so do characters that speak for themselves. Write them so that they suit everyone: the world, its rules, its tone, how people behave. Leave scope out for those. Only a part that makes sense for one role goes into an instruction of its own with a scope: ["narrator"] for telling the story, playing everyone, pacing, status lines, or choices; ["party"] for whoever plays one character. Add "narrative" or "free-form" only if it fits that style of chat alone. When unsure, leave scope out.
-* Post instruction (post_instructions, exactly one required item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions.
+* Post instruction (post_instructions, one item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions. It suits everyone too, so it takes no scope.
 * Macros and agency: use {{user}}, {{self}}, and {{party}} where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for {{user}}.
 * Optional example: populate only if it clarifies the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.
-* Metadata: provide name, a one-line note, created_by, version, and 3-6 lowercase tags.
-* Structure rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character cast. Instruction and post-instruction names are unique lower_snake_case.
+* For the author: a name, a one-line note, and 3-6 lowercase tags about genre and theme.
+* Structure rules: 2-4 instructions, one post instruction, no scenarios, no lorebook, and no character cast. The names of instructions and post instructions are short and unique.
 * Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, no API or runtime details, and no references to these design instructions.
 
 ## 3. TARGET OUTPUT FORMAT
@@ -70,22 +70,18 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
     "additionalProperties": false,
     "properties": {
       "name": { "type": "string" },
-      "note": { "type": "string" },
-      "created_by": { "type": "string" },
-      "version": { "type": "string" },
-      "tags": { "type": "array", "items": { "type": "string" } },
-      "example": { "type": "string" },
+      "note": { "type": "string", "description": "One line that says what this is." },
+      "tags": { "type": "array", "description": "3 to 6, lowercase.", "items": { "type": "string" } },
+      "example": { "type": "string", "description": "A sample of the voice. Leave it out when it adds nothing." },
       "instructions": {
         "type": "array",
         "items": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "name": { "type": "string" },
-            "note": { "type": "string" },
+            "name": { "type": "string", "description": "Short and unique, for the author." },
+            "note": { "type": "string", "description": "One line for the author. The AI never reads it." },
             "instructions": { "type": "string" },
-            "default_toggle": { "type": "boolean" },
-            "required": { "type": "boolean" },
             "scope": {
               "type": "array",
               "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
@@ -101,11 +97,9 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "name": { "type": "string" },
-            "note": { "type": "string" },
+            "name": { "type": "string", "description": "Short and unique, for the author." },
+            "note": { "type": "string", "description": "One line for the author. The AI never reads it." },
             "instructions": { "type": "string" },
-            "default_toggle": { "type": "boolean" },
-            "required": { "type": "boolean" },
             "scope": {
               "type": "array",
               "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
@@ -116,6 +110,6 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
         }
       }
     },
-    "required": ["name", "note", "created_by", "version", "tags", "instructions", "post_instructions"]
+    "required": ["name", "tags", "instructions", "post_instructions"]
   }
 }

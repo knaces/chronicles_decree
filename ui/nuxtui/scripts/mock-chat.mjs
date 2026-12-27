@@ -1012,6 +1012,13 @@ function guidedInvalidError(kind, reason, fields) {
   );
 }
 
+/** Like the server: what the model wrote arrives switched on. */
+function guidedSwitchOn(artifact) {
+  for (const set of [...(artifact.instructions ?? []), ...(artifact.post_instructions ?? [])]) {
+    set.default_toggle ??= true;
+  }
+}
+
 function guidedArtifactFor(kind, brief) {
   const briefText = String(brief ?? '').trim();
   const label = briefText.slice(0, 80) || 'Generated Artifact';
@@ -1019,12 +1026,14 @@ function guidedArtifactFor(kind, brief) {
     return {
       name: label,
       note: 'Generated mock universe',
-      created_by: 'guided-mock',
-      version: '1.0',
       tags: ['generated', 'mock', 'guided'],
       instructions: [
         { name: 'setting', instructions: 'Ground every reply in the setting from the brief.' },
-        { name: 'voice', instructions: 'Keep the prose consistent and present the scene clearly.' },
+        {
+          name: 'voice',
+          instructions: 'Tell the scene clearly and play everyone in it.',
+          scope: ['user', 'universe', 'narrative'],
+        },
       ],
       post_instructions: [
         { name: 'guardrails', instructions: 'Never decide actions, thoughts, or dialogue for the user.' },
@@ -1047,22 +1056,18 @@ function guidedArtifactFor(kind, brief) {
     return {
       name: label,
       note: 'Generated mock character',
-      created_by: 'guided-mock',
-      version: '1.0',
       tags: ['generated', 'mock', 'guided'],
       persona: false,
       appearance: 'Weathered traveler in a patched grey coat.',
       personality: 'Practical and observant.',
       example: '"Let us see what the day brings."',
-      description: { content: 'A reusable character generated from the brief.' },
-      notes: { content: 'Speaks plainly and notices small details.' },
+      description: 'A reusable character generated from the brief.',
+      notes: 'Speaks plainly and notices small details.',
     };
   }
   if (kind === 'lorebook') {
     return {
       name: label,
-      created_by: 'guided-mock',
-      version: '1.0',
       tags: ['generated', 'mock', 'guided'],
       entries: [
         {
@@ -2523,6 +2528,7 @@ function runGuidedJob(job, action, spec) {
           validationErrors,
         });
       }
+      guidedSwitchOn(artifact);
       if (p.style) artifact.tags = [...artifact.tags, guidedStyles(artifactKind)[p.style].tag];
       const sources = (p.sources ?? [])
         .filter((source) => source.url)

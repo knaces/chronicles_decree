@@ -66,7 +66,7 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 		return nil, invalidError(prepared.Kind, "malformed", failure.Message, out.raw,
 			out.finishReason, out.responseID, failure.Truncated, failure.Cause, nil)
 	}
-	settleScopes(artifact)
+	settle(prepared.Schema, artifact)
 	fieldErrors := prepared.Compiled.Validate(artifact)
 	if len(fieldErrors) == 0 {
 		if entry, ok := e.m.registry.get(prepared.Kind); ok && entry.spec.Validate != nil {
@@ -78,6 +78,7 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 			"guided output did not match the kind contract", out.raw,
 			out.finishReason, out.responseID, false, "", fieldErrors)
 	}
+	switchOn(artifact)
 	if entry, ok := e.m.registry.get(prepared.Kind); ok && payload.Style != "" {
 		tagStyle(artifact, entry.spec.Styles, payload.Style)
 	}
@@ -96,38 +97,88 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 	}, nil
 }
 
-// settleScopes drops the scope of an instruction when it is not one, so a model
-// that gets it wrong still delivers: without a scope it is for everyone.
-func settleScopes(artifact map[string]any) {
+// settle puts right what a model often gets wrong and nobody needs a retry for:
+// fields the schema does not have, the spelling and number of tags, and a scope
+// that is none.
+func settle(schema, artifact map[string]any) {
+	dropUnknown(schema, artifact)
+	if tags, ok := artifact["tags"].([]any); ok {
+		for i, tag := range tags {
+			if text, isText := tag.(string); isText {
+				tags[i] = strings.ToLower(strings.TrimSpace(text))
+			}
+		}
+		artifact["tags"] = tags[:min(len(tags), 6)]
+	}
 	for _, field := range []string{"instructions", "post_instructions"} {
 		sets, _ := artifact[field].([]any)
 		for _, item := range sets {
-			set, ok := item.(map[string]any)
-			if !ok {
-				continue
+			if set, ok := item.(map[string]any); ok {
+				settleInstruction(set)
 			}
-			var words []string
-			switch raw := set["scope"].(type) {
-			case string:
-				words = []string{raw}
-			case []any:
-				for _, entry := range raw {
-					word, _ := entry.(string)
-					words = append(words, word)
-				}
-			}
-			_, err := promptscope.NormalizeScope(words)
-			if err != nil || len(words) == 0 || slices.Contains(words, "") {
-				delete(set, "scope")
-				continue
-			}
-			scope := make([]any, len(words))
-			for i, word := range words {
-				scope[i] = strings.ToLower(strings.TrimSpace(word))
-			}
-			set["scope"] = scope
 		}
 	}
+}
+
+// switchOn turns the instructions of a finished artifact on in new chats: a
+// card's instruction is off unless it says otherwise, and the model is not asked.
+func switchOn(artifact map[string]any) {
+	for _, field := range []string{"instructions", "post_instructions"} {
+		sets, _ := artifact[field].([]any)
+		for _, item := range sets {
+			if set, ok := item.(map[string]any); ok {
+				if _, given := set["default_toggle"]; !given {
+					set["default_toggle"] = true
+				}
+			}
+		}
+	}
+}
+
+// dropUnknown removes the fields a closed object of the schema does not name.
+func dropUnknown(schema map[string]any, value any) {
+	switch value := value.(type) {
+	case []any:
+		items, _ := schema["items"].(map[string]any)
+		for _, item := range value {
+			dropUnknown(items, item)
+		}
+	case map[string]any:
+		properties, _ := schema["properties"].(map[string]any)
+		for name, field := range value {
+			property, known := properties[name].(map[string]any)
+			if known {
+				dropUnknown(property, field)
+			} else if schema["additionalProperties"] == false {
+				delete(value, name)
+			}
+		}
+	}
+}
+
+// settleInstruction writes the scope as a card stores it and drops one that is none, which makes it an instruction
+// for everyone.
+func settleInstruction(set map[string]any) {
+	var words []string
+	switch raw := set["scope"].(type) {
+	case string:
+		words = []string{raw}
+	case []any:
+		for _, entry := range raw {
+			word, _ := entry.(string)
+			words = append(words, word)
+		}
+	}
+	canonical, err := promptscope.NormalizeScope(words)
+	if err != nil || len(words) == 0 || slices.Contains(words, "") {
+		delete(set, "scope")
+		return
+	}
+	scope := make([]any, len(canonical))
+	for i, word := range canonical {
+		scope[i] = word
+	}
+	set["scope"] = scope
 }
 
 // tagStyle gives an artifact the tag of the style it was written for, and takes

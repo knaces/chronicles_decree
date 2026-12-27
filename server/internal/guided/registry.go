@@ -212,12 +212,10 @@ func builtinKindSpecs() []KindSpec {
 func validateUniverseArtifact(a map[string]any) []FieldError {
 	var errs []FieldError
 	requireNonBlank(&errs, a, "name")
-	requireNonBlank(&errs, a, "created_by")
-	requireNonBlank(&errs, a, "version")
 	validateTags(&errs, a)
 	seen := map[string]string{}
-	validateInstructionSets(&errs, a, "instructions", 2, 3, seen)
-	validateInstructionSets(&errs, a, "post_instructions", 1, 1, seen)
+	validateInstructionSets(&errs, a, "instructions", 1, 8, seen)
+	validateInstructionSets(&errs, a, "post_instructions", 1, 8, seen)
 	return errs
 }
 
@@ -250,11 +248,9 @@ func validateCharacterArtifact(a map[string]any) []FieldError {
 	var errs []FieldError
 	requireNonBlank(&errs, a, "name")
 	validateTags(&errs, a)
-	desc, ok := a["description"].(map[string]any)
-	if !ok {
-		errs = append(errs, FieldError{Path: "description", Message: "expected object"})
-	} else if content, ok := desc["content"].(string); !ok || strings.TrimSpace(content) == "" {
-		errs = append(errs, FieldError{Path: "description.content", Message: "must not be blank"})
+	requireNonBlank(&errs, a, "description")
+	if _, ok := a["instructions"]; ok {
+		validateInstructionSets(&errs, a, "instructions", 0, 8, map[string]string{})
 	}
 	return errs
 }
@@ -322,9 +318,6 @@ func validateTags(errs *[]FieldError, a map[string]any) {
 		*errs = append(*errs, FieldError{Path: "tags", Message: "expected array"})
 		return
 	}
-	if len(raw) < 3 || len(raw) > 6 {
-		*errs = append(*errs, FieldError{Path: "tags", Message: "must contain 3 to 6 tags"})
-	}
 	for i, item := range raw {
 		tag, ok := item.(string)
 		if !ok || strings.TrimSpace(tag) == "" {
@@ -358,8 +351,6 @@ func validateInstructionSets(errs *[]FieldError, a map[string]any, key string, m
 		switch {
 		case trimmed == "":
 			*errs = append(*errs, FieldError{Path: path + ".name", Message: "must not be blank"})
-		case !isLowerSnake(trimmed):
-			*errs = append(*errs, FieldError{Path: path + ".name", Message: "must be lower_snake_case"})
 		default:
 			if prev, dup := seen[trimmed]; dup {
 				*errs = append(*errs, FieldError{Path: path + ".name", Message: fmt.Sprintf("duplicate name %q (already used by %s)", trimmed, prev)})
@@ -378,22 +369,4 @@ func requireNonBlank(errs *[]FieldError, a map[string]any, key string) {
 	if !ok || strings.TrimSpace(value) == "" {
 		*errs = append(*errs, FieldError{Path: key, Message: "must not be blank"})
 	}
-}
-
-func isLowerSnake(value string) bool {
-	if value == "" {
-		return false
-	}
-	for i, r := range value {
-		switch {
-		case r >= 'a' && r <= 'z':
-		case r >= '0' && r <= '9', r == '_':
-			if i == 0 {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
 }

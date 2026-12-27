@@ -2423,13 +2423,20 @@ export function prepareGuidedPrompt({ payload, profileValues, connections, apis 
   );
   let messages = guidedMessages(rendered);
   let prompt = rendered.prompt;
+  const systemNote = (note) => {
+    messages =
+      messages[0]?.role === 'system'
+        ? [{ ...messages[0], content: `${messages[0].content}\n\n${note}` }, ...messages.slice(1)]
+        : [{ role: 'system', content: note }, ...messages];
+    prompt = messages.map((message) => message.content).join('\n\n');
+  };
+  if (!rendered.prompt.includes(schemaText)) {
+    systemNote(`# TARGET OUTPUT FORMAT\n\nReturn only one JSON object that matches this schema:\n\n${schemaText}`);
+  }
   if (body.style) {
     const style = guidedStyles(kind)[body.style];
     if (!style) throw new HttpError(400, 'validation', 'invalid guided request', { detail: `${kind} has no style "${body.style}"` });
-    messages = messages.map((message, i) =>
-      i === 0 ? { ...message, content: `${message.content}\n\n${style.instruction}` } : message,
-    );
-    prompt = messages.map((message) => message.content).join('\n\n');
+    systemNote(style.instruction);
   }
   const research = guidedResearch(kind, body, connection, apis);
   if (research) {
@@ -2482,13 +2489,9 @@ function guidedKindContractError(kind, artifact) {
     return null;
   };
   if (kind === 'universe') {
-    for (const key of ['name', 'created_by', 'version']) {
-      const err = requireNonBlank(key);
-      if (err) return err;
-    }
-    if (!Array.isArray(artifact.tags) || artifact.tags.length < 3 || artifact.tags.length > 6) {
-      return 'tags must contain 3 to 6 tags';
-    }
+    const nameErr = requireNonBlank('name');
+    if (nameErr) return nameErr;
+    if (!Array.isArray(artifact.tags)) return 'tags: expected array';
     for (const tag of artifact.tags) {
       if (typeof tag !== 'string' || tag.trim() === '') return 'tag must be a non-empty string';
       if (tag !== tag.toLowerCase()) return 'tag must be lowercase';
@@ -2502,7 +2505,6 @@ function guidedKindContractError(kind, artifact) {
         if (!isPlainObject(entry)) return `${key}: entries must be objects`;
         const name = typeof entry.name === 'string' ? entry.name.trim() : '';
         if (!name) return `${key}: name must not be blank`;
-        if (!/^[a-z][a-z0-9_]*$/.test(name)) return `${key}: name must be lower_snake_case`;
         if (seen.has(name)) return `${key}: duplicate name "${name}"`;
         seen.add(name);
         if (typeof entry.instructions !== 'string' || entry.instructions.trim() === '') {
@@ -2511,7 +2513,7 @@ function guidedKindContractError(kind, artifact) {
       }
       return null;
     };
-    return checkSets('instructions', 2, 3) ?? checkSets('post_instructions', 1, 1);
+    return checkSets('instructions', 1, 8) ?? checkSets('post_instructions', 1, 8);
   }
   if (kind === 'scenario') {
     return requireNonBlank('name') ?? requireNonBlank('instruction');
@@ -2529,18 +2531,12 @@ function guidedKindContractError(kind, artifact) {
   if (kind === 'character') {
     const nameErr = requireNonBlank('name');
     if (nameErr) return nameErr;
-    if (!Array.isArray(artifact.tags) || artifact.tags.length < 3 || artifact.tags.length > 6) {
-      return 'tags must contain 3 to 6 tags';
-    }
+    if (!Array.isArray(artifact.tags)) return 'tags: expected array';
     for (const tag of artifact.tags) {
       if (typeof tag !== 'string' || tag.trim() === '') return 'tag must be a non-empty string';
       if (tag !== tag.toLowerCase()) return 'tag must be lowercase';
     }
-    if (!isPlainObject(artifact.description)) return 'description: expected object';
-    if (typeof artifact.description.content !== 'string' || artifact.description.content.trim() === '') {
-      return 'description.content: must not be blank';
-    }
-    return null;
+    return requireNonBlank('description');
   }
   if (kind === 'lorebook') {
     const nameErr = requireNonBlank('name');

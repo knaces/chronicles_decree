@@ -1079,7 +1079,9 @@ async function main() {
     previewProfile.status === 200 &&
       previewProfile.body.template_source === 'profile' &&
       previewProfile.body.schema_source === 'profile' &&
-      previewProfile.body.prompt === 'PROFILE[Tone: airy.\nLine two]Short brief',
+      previewProfile.body.prompt.startsWith('PROFILE[Tone: airy.\nLine two]\n\n# TARGET OUTPUT FORMAT') &&
+      previewProfile.body.prompt.includes('"required"') &&
+      previewProfile.body.prompt.endsWith('\n\nShort brief'),
   );
   const previewRequestWins = await request('POST', '/guided/preview', {
     body: {
@@ -1094,7 +1096,8 @@ async function main() {
     previewRequestWins.status === 200 &&
       previewRequestWins.body.template_source === 'request' &&
       previewRequestWins.body.schema_source === 'request' &&
-      previewRequestWins.body.prompt === 'REQ Short brief',
+      previewRequestWins.body.prompt.startsWith('REQ\n\n# TARGET OUTPUT FORMAT') &&
+      previewRequestWins.body.prompt.endsWith('\n\nShort brief'),
   );
   const profileGuidedClearOverrides = await request('PATCH', '/profile/config', {
     body: {
@@ -1131,34 +1134,34 @@ async function main() {
   );
   const guidedCapConnId = guidedCapConn.body.connection.id;
   const previewCap = await request('POST', '/guided/preview', {
-    body: { kind: 'universe', brief: 'hi', template: '{{BRIEF}}', connection_id: guidedCapConnId },
+    body: { kind: 'universe', brief: 'hi', template: '{{BRIEF}}{{SCHEMA}}', schema: '{"type":"object"}', connection_id: guidedCapConnId },
   });
   check(
     'preview output_cap follows max_tokens and renders single user block',
     previewCap.status === 200 &&
       previewCap.body.output_cap === 100 &&
       previewCap.body.context_size === 200 &&
-      previewCap.body.prompt_tokens === 1 &&
+      previewCap.body.prompt_tokens === previewCap.body.blocks[0].tokens &&
       previewCap.body.fits === true &&
       previewCap.body.blocks.length === 1 &&
       previewCap.body.blocks[0].name === 'user' &&
       previewCap.body.blocks[0].role === 'user' &&
-      previewCap.body.blocks[0].text === 'hi' &&
-      previewCap.body.blocks[0].tokens === 1 &&
+      previewCap.body.blocks[0].text.startsWith('hi') &&
+      previewCap.body.blocks[0].tokens > 1 &&
       !('reason' in previewCap.body),
   );
   assertSchema('GuidedPreviewResponseSchema', previewCap.body, 'output cap');
   const previewOverflow = await request('POST', '/guided/preview', {
-    body: { kind: 'universe', brief: 'x'.repeat(500), template: '{{BRIEF}}', connection_id: guidedCapConnId },
+    body: { kind: 'universe', brief: 'x'.repeat(500), template: '{{BRIEF}}{{SCHEMA}}', schema: '{"type":"object"}', connection_id: guidedCapConnId },
   });
   expectError('POST /guided/preview fit overflow -> 400 validation', previewOverflow, 400, 'validation');
   check(
     'preview fit overflow envelope carries tokens/cap/context + message',
-    previewOverflow.body.prompt_tokens === 125 &&
+    previewOverflow.body.prompt_tokens > 125 &&
       previewOverflow.body.output_cap === 100 &&
       previewOverflow.body.context_size === 200 &&
       previewOverflow.body.error ===
-        'guided prompt does not fit: prompt tokens 125 + output cap 100 exceed context size 200',
+        `guided prompt does not fit: prompt tokens ${previewOverflow.body.prompt_tokens} + output cap 100 exceed context size 200`,
   );
   const guidedCapConnDel = await request('DELETE', `/connections/${guidedCapConnId}`, {
     body: { expected_revision: 1 },

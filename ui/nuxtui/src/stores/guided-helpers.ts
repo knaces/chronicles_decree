@@ -420,10 +420,11 @@ function sectionNames(value: unknown): string[] {
   return names;
 }
 
-function textSummaries(value: unknown, field: string): Array<{ name: string; text: string }> {
+function textSummaries(value: unknown, field: string): Array<{ name: string; text: string; scope?: string[] }> {
   return scenarioList(value).map((entry) => ({
     name: stringValue(entry.name),
     text: stringValue(entry[field]),
+    ...(stringArrayValue(entry.scope).length ? { scope: stringArrayValue(entry.scope) } : {}),
   }));
 }
 
@@ -470,7 +471,7 @@ function entryKeys(value: unknown): string[] {
  * and notes, a greeting only its own scenario in full with the openings it already
  * has (a rewrite gets the one it rewrites as `step.rewrite_greeting` instead).
  * Lore and characters serve every scenario and get all of them; character hosts carry persona/description
- * content/notes content/appearance/personality/example/entry keys. Empty string when no
+ * content/notes content/appearance/personality/example/instructions/entry keys. Empty string when no
  * host value is available (store blocks generation with `context`).
  */
 export function buildGuidedHostContext(
@@ -529,6 +530,7 @@ export function buildGuidedHostContext(
     host.appearance = stringValue(data.appearance);
     host.personality = stringValue(data.personality);
     host.example = stringValue(data.example);
+    host.instructions = textSummaries(data.instructions, 'instructions');
     host.entries = entryKeys(data.entries);
   }
   return JSON.stringify({
@@ -1247,8 +1249,7 @@ function draftScenarioNames(host: UniverseDraftValue): Set<string> {
 
 function guidedCharacterIssue(artifact: Record<string, unknown>): string | null {
   if (stringValue(artifact.name).trim().length === 0) return 'Character result needs a non-empty name.';
-  const description = isRecord(artifact.description) ? artifact.description.content : '';
-  if (stringValue(description).trim().length === 0) return 'Character result needs a description.';
+  if (stringValue(artifact.description).trim().length === 0) return 'Character result needs a description.';
   return null;
 }
 
@@ -1421,7 +1422,7 @@ export function computeGuidedMergeIssues(
 }
 
 /**
- * Universe artifact merge: replaces the shell identity/tags/note/example/
+ * Universe artifact merge: replaces the shell name/tags/note/example/
  * instructions/post_instructions from the artifact and preserves scenarios,
  * lorebook, characters, regex, and extensions. Fields absent from the artifact are
  * left as-is.
@@ -1445,8 +1446,6 @@ export function mergeUniverseShell(
   return {
     ...host,
     name: typeof artifact.name === 'string' ? artifact.name : host.name,
-    created_by: typeof artifact.created_by === 'string' ? artifact.created_by : host.created_by,
-    version: typeof artifact.version === 'string' ? artifact.version : host.version,
     tags: [...tags],
     data: data as unknown as CardData,
   };
@@ -1530,9 +1529,9 @@ export function mergeGreetingsIntoUniverse(
 }
 
 /**
- * Character artifact merge: replaces shell fields (`name`, `created_by`,
- * `version`, `tags`, `persona`, description/notes text, `note`,
- * `appearance`, `personality`, `example`) while preserving existing `data.entries` and the insertion fields
+ * Character artifact merge: replaces shell fields (`name`, `tags`,
+ * `persona`, description/notes text, `note`, `appearance`, `personality`,
+ * `example`, `instructions`) while preserving existing `data.entries` and the insertion fields
  * of the description/notes entries. The artifact name is required (validated
  * by Finish); the host draft name is replaced with the artifact name (the
  * server canonicalizes the code prefix on Save).
@@ -1548,22 +1547,21 @@ export function mergeCharacterIntoSheet(
   if (typeof artifact.appearance === 'string') data.appearance = artifact.appearance;
   if (typeof artifact.personality === 'string') data.personality = artifact.personality;
   if (typeof artifact.example === 'string') data.example = artifact.example;
-  if (isRecord(artifact.description) && typeof artifact.description.content === 'string') {
+  if (typeof artifact.description === 'string') {
     const existing = isRecord(data.description) ? data.description : { description: '' };
-    data.description = { ...existing, description: artifact.description.content };
+    data.description = { ...existing, description: artifact.description };
   }
-  if (isRecord(artifact.notes) && typeof artifact.notes.content === 'string') {
+  if (typeof artifact.notes === 'string') {
     const existing = isRecord(data.notes) ? data.notes : { description: '' };
-    data.notes = { ...existing, description: artifact.notes.content };
+    data.notes = { ...existing, description: artifact.notes };
   }
+  if (Array.isArray(artifact.instructions)) data.instructions = cloneValue(artifact.instructions);
   const tags = Array.isArray(artifact.tags)
     ? artifact.tags.filter((tag): tag is string => typeof tag === 'string')
     : host.tags;
   return {
     ...host,
     name: typeof artifact.name === 'string' ? artifact.name : host.name,
-    created_by: typeof artifact.created_by === 'string' ? artifact.created_by : host.created_by,
-    version: typeof artifact.version === 'string' ? artifact.version : host.version,
     tags: [...tags],
     persona: typeof artifact.persona === 'boolean' ? artifact.persona : host.persona,
     data: data as unknown as SheetData,
@@ -1612,15 +1610,12 @@ export function guidedSheetInput(artifact: Record<string, unknown>): SheetInputS
     data: { description: { description: '' }, notes: { description: '' } },
   };
   const sheet = mergeCharacterIntoSheet(blank, artifact);
-  const body: SheetInputStrict = {
+  return {
     name: sheet.name.trim(),
     persona: sheet.persona,
     tags: sheet.tags,
     data: sheet.data as SheetInputStrict['data'],
   };
-  if (sheet.created_by) body.created_by = sheet.created_by;
-  if (sheet.version) body.version = sheet.version;
-  return body;
 }
 
 /** Lorebook result -> a one-book bundle: the import creates book and entries at once. */
@@ -1632,8 +1627,6 @@ export function guidedLorebookBundle(artifact: Record<string, unknown>): JSONBun
     items: [
       {
         name: stringValue(artifact.name).trim(),
-        created_by: stringValue(artifact.created_by),
-        version: stringValue(artifact.version),
         tags: stringArrayValue(artifact.tags),
         entries: guidedLoreEntries(artifact).map((entry, position) => ({ ...entry, position })),
       },

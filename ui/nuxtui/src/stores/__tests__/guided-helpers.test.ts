@@ -197,8 +197,9 @@ const VALID_CHARACTER_ARTIFACT = {
   appearance: 'new appearance',
   personality: 'new personality',
   example: 'new example',
-  description: { content: 'new description' },
-  notes: { content: 'new notes' },
+  description: 'new description',
+  notes: 'new notes',
+  instructions: [{ name: 'speech', instructions: 'No contractions.', scope: ['party'], default_toggle: true }],
 };
 
 function baseGateInput(): GuidedGenerateGateInput {
@@ -995,7 +996,7 @@ describe('guided merge validation', () => {
     // A character result joins the characters of a universe; a lorebook needs entries.
     expect(
       computeGuidedMergeIssues('universe', host, [
-        accepted({ kind: 'character', artifact: { name: 'Mara', description: { content: 'Keeper.' } } }),
+        accepted({ kind: 'character', artifact: { name: 'Mara', description: 'Keeper.' } }),
       ]),
     ).toEqual([]);
     expect(
@@ -1032,8 +1033,7 @@ describe('guided merges', () => {
     const host = universeDraft();
     const merged = mergeUniverseShell(host, VALID_UNIVERSE_ARTIFACT);
     expect(merged.name).toBe('New Ember');
-    expect(merged.created_by).toBe('guided');
-    expect(merged.version).toBe('1.0');
+    expect([merged.created_by, merged.version]).toEqual(['old-author', '0.5']);
     expect(merged.tags).toEqual(['new', 'world', 'ash']);
     expect(merged.data.note).toBe('new note');
     expect(merged.data.example).toBe('new example');
@@ -1091,8 +1091,7 @@ describe('guided merges', () => {
     const host = characterDraft();
     const merged = mergeCharacterIntoSheet(host, VALID_CHARACTER_ARTIFACT);
     expect(merged.name).toBe('New Mara');
-    expect(merged.created_by).toBe('guided');
-    expect(merged.version).toBe('2.0');
+    expect([merged.created_by, merged.version]).toEqual(['old-author', '0.5']);
     expect(merged.tags).toEqual(['fantasy', 'mentor', 'keeper']);
     expect(merged.persona).toBe(true);
     expect(merged.data.description.description).toBe('new description');

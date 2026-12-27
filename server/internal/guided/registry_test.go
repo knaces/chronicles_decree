@@ -6,11 +6,9 @@ import (
 
 func validUniverseArtifact() map[string]any {
 	return map[string]any{
-		"name":       "Ember",
-		"note":       "A city of ash",
-		"created_by": "guided",
-		"version":    "1",
-		"tags":       []any{"fantasy", "city", "ash"},
+		"name": "Ember",
+		"note": "A city of ash",
+		"tags": []any{"fantasy", "city", "ash"},
 		"instructions": []any{
 			map[string]any{"name": "core_premise", "instructions": "Set the scene."},
 			map[string]any{"name": "pacing_rule", "instructions": "Keep turns short."},
@@ -37,16 +35,12 @@ func validCharacterArtifact() map[string]any {
 	return map[string]any{
 		"name":        "Mara",
 		"note":        "Innkeeper",
-		"created_by":  "guided",
-		"version":     "1",
 		"tags":        []any{"fantasy", "mentor", "innkeeper"},
 		"persona":     false,
 		"appearance":  "Broad woman, grey braid, flour-dusted apron",
 		"personality": "Plain spoken",
 		"example":     "Mara: You look tired.",
-		"description": map[string]any{
-			"content": "A careful innkeeper who notices everything.",
-		},
+		"description": "A careful innkeeper who notices everything.",
 	}
 }
 
@@ -58,7 +52,7 @@ func loreEntry(key, description string, keywords ...any) map[string]any {
 
 func validLorebookArtifact() map[string]any {
 	return map[string]any{
-		"name": "Ember lore", "created_by": "guided", "version": "1",
+		"name":    "Ember lore",
 		"tags":    []any{"fantasy", "city", "ash"},
 		"entries": []any{loreEntry("Harbor Guild", "The Harbor Guild taxes every ship.", "Harbor Guild", "guildmaster"), loreEntry("Ashfall", "Ash falls every night.")},
 	}
@@ -135,9 +129,9 @@ func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 			name: "character missing description content",
 			kind: "character",
 			patch: func(a map[string]any) {
-				a["description"] = map[string]any{"content": "  "}
+				a["description"] = "  "
 			},
-			path: "description.content",
+			path: "description",
 		},
 		{
 			name: "character missing description block",

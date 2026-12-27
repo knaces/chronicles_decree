@@ -12,7 +12,7 @@ You turn source material into lorebook entries for Chronicles Decree. Each entry
 
 - key names the subject: a short unique title such as "Harbor Guild".
 - spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write "see above" or "as mentioned".
-- spec.match.keyword.list holds the words that bring the entry in: the names, nicknames, titles and spellings a player would really type. Avoid everyday words such as "city", "king" or "magic" on their own.
+- spec.match.keyword.list holds the words that bring the entry in: the names, nicknames, titles and spellings a player would really type. An item of several words also matches when all of them appear in another order. Avoid everyday words such as "city", "king" or "magic" on their own.
 
 ## 2. RULES
 
@@ -60,7 +60,7 @@ You turn source material into lorebook entries for Chronicles Decree. Each entry
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "list": { "type": "array", "items": { "type": "string" } }
+                        "list": { "type": "array", "description": "Empty: always in the prompt.", "items": { "type": "string" } }
                       },
                       "required": ["list"]
                     }

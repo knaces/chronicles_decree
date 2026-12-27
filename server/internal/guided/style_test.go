@@ -16,25 +16,40 @@ func TestTagStyleLeavesOnlyTheChosenOne(t *testing.T) {
 	}
 }
 
-func TestSettleScopesFallsBackToEveryone(t *testing.T) {
-	set := func(scope any) map[string]any { return map[string]any{"name": "a", "scope": scope} }
+func TestSettlePutsSmallMistakesRight(t *testing.T) {
+	schema := map[string]any{
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"tags": map[string]any{}, "post_instructions": map[string]any{},
+			"instructions": map[string]any{"items": map[string]any{
+				"additionalProperties": false,
+				"properties":           map[string]any{"scope": map[string]any{}},
+			}},
+		},
+	}
+	set := func(scope any) map[string]any { return map[string]any{"mood": "a", "scope": scope} }
 	artifact := map[string]any{
+		"author": "model",
+		"tags":   []any{" Dark ", "b", "c", "d", "e", "f", "g"},
 		"instructions": []any{
 			set([]any{"Narrator", "narrative"}), set("party"), set([]any{"the storyteller"}),
 			set(nil), set([]any{}), set([]any{"party", 3.0}), set([]any{""}), "not a set",
 		},
-		"post_instructions": []any{set(true)},
+		"post_instructions": []any{map[string]any{"scope": true, "default_toggle": false}},
 	}
-	settleScopes(artifact)
-	var got []any
-	for _, item := range artifact["instructions"].([]any)[:7] {
-		got = append(got, item.(map[string]any)["scope"])
+	settle(schema, artifact)
+	switchOn(artifact)
+	on := map[string]any{"default_toggle": true}
+	want := map[string]any{
+		"tags": []any{"dark", "b", "c", "d", "e", "f"},
+		"instructions": []any{
+			map[string]any{"scope": []any{"user", "universe", "narrative"}, "default_toggle": true},
+			map[string]any{"scope": []any{"party"}, "default_toggle": true},
+			on, on, on, on, on, "not a set",
+		},
+		"post_instructions": []any{map[string]any{"default_toggle": false}},
 	}
-	want := []any{[]any{"narrator", "narrative"}, []any{"party"}, nil, nil, nil, nil, nil}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("scopes = %v, want %v", got, want)
-	}
-	if _, kept := artifact["post_instructions"].([]any)[0].(map[string]any)["scope"]; kept {
-		t.Fatal("a scope that is no list was kept")
+	if !reflect.DeepEqual(artifact, want) {
+		t.Fatalf("artifact = %v\nwant %v", artifact, want)
 	}
 }

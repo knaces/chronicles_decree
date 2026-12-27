@@ -303,6 +303,16 @@ func TestTemplateSchemaOverridePrecedence(t *testing.T) {
 		t.Fatalf("request override not applied: %q", preview.Prompt)
 	}
 
+	// A template without the tag still sends the fields, once and in the system part.
+	preview, err = f.mgr.Preview(ctx, guided.Request{Kind: "universe", Brief: "hello", Template: "MINE {{BRIEF}}"})
+	if err != nil {
+		t.Fatalf("preview without the tag: %v", err)
+	}
+	first := preview.Blocks[0]
+	if first.Role != "system" || !strings.HasPrefix(first.Text, "MINE") || strings.Count(preview.Prompt, `"properties"`) != 1 {
+		t.Fatalf("schema of a template without the tag = %q", preview.Prompt)
+	}
+
 	// Invalid request overrides fail validation.
 	if _, err := f.mgr.Preview(ctx, guided.Request{Kind: "universe", Brief: "x", Template: "{{NOPE}} {{BRIEF}}"}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("unresolved template err = %v", err)

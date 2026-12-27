@@ -22,6 +22,7 @@ Match each greeting's style and length to what makes the most sense for the Univ
 * Rewriting: when the reference context has step.rewrite_greeting, do not invent a new opening. Return that greeting rewritten the way the brief asks, and exactly that one. Keep everything the brief does not ask to change: its situation, characters, facts, and rough length. The rules below about a distinct angle and entry mode then do not apply.
 * Do not repeat an existing opening: the target scenario's current greetings are in the reference context. The new greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.
 * Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.
+* Free-form party: when the Universe or the brief says that everyone speaks for themselves and nobody narrates, only set the scene everyone is in, without giving the characters lines or turning the scene toward {{user}} alone.
 * Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.
 * Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).
 * Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.
@@ -47,6 +48,7 @@ Generate the opening greeting JSON strictly adhering to the schema and context a
     "properties": {
       "greetings": {
         "type": "array",
+        "description": "One opening per item; one item unless the brief asks for more.",
         "items": { "type": "string" }
       }
     },

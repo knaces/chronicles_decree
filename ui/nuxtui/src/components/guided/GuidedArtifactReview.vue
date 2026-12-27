@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Readable view of a guided result, so it can be checked before it is kept. Read-only; the JSON below it stays the editor.
 import { computed } from 'vue';
+import { scopeSummary } from '@/shared/instruction-scope';
 import { guidedLoreEntries, guidedLoreEntry, parseGuidedArtifactDraft } from '@/stores/guided-helpers';
 
 const props = defineProps<{ kind: string; json: string }>();
@@ -23,14 +24,16 @@ function loreNote(keywords: string): string {
   return keywords ? `Keywords: ${keywords}` : 'Always in the prompt';
 }
 
-/** The rules of a universe: named instruction sets, and the late ones. */
+/** The rules of a universe or character: named instruction sets, and the late ones. */
 const rules = computed(() => {
-  if (props.kind !== 'universe' || !artifact.value) return [];
+  if (!['universe', 'character'].includes(props.kind) || !artifact.value) return [];
   return [artifact.value.instructions, artifact.value.post_instructions].flatMap((list, late) =>
     (Array.isArray(list) ? list : []).map((entry) => ({
       key: text(record(entry).name),
       text: text(record(entry).instructions),
-      note: late ? 'Near the end of the prompt' : 'At the start of the prompt',
+      note: [late ? 'Near the end of the prompt' : 'At the start of the prompt', scopeSummary(record(entry).scope as string[])]
+        .filter(Boolean)
+        .join(' - '),
     })),
   );
 });
@@ -79,8 +82,8 @@ const fields = computed(() => {
   return [
     { label: 'Note', text: text(value.note) },
     { label: 'Played by', text: value.persona === true ? 'You (persona)' : 'The model' },
-    { label: 'Description', text: text(record(value.description).content) },
-    { label: 'Notes', text: text(record(value.notes).content) },
+    { label: 'Description', text: text(value.description) },
+    { label: 'Notes', text: text(value.notes) },
     { label: 'Appearance', text: text(value.appearance) },
     { label: 'Personality', text: text(value.personality) },
     { label: 'Example', text: text(value.example) },

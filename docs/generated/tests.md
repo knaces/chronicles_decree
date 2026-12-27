@@ -701,13 +701,14 @@ No test functions.
 - TestExtractObject
 - TestExtractObjectFailures
 - TestFormatContextNormalizesLineEndingsAndTrim
+- TestGuidedSchemasFollowTheCards
 - TestPreflightCard
 - TestPreviewValidationAndConnectionResolution
 - TestRegistryRegisterNewKind
 - TestResearchValidation
 - TestSchemaParseAndValidate
 - TestSchemaParseStrictErrors
-- TestSettleScopesFallsBackToEveryone
+- TestSettlePutsSmallMistakesRight
 - TestShippedCatalogAndPreview
 - TestSourcesAreQuotedBeforeTheBrief
 - TestStyleOfChat

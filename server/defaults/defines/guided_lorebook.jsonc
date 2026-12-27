@@ -11,7 +11,7 @@ You write lore for Chronicles Decree from the brief. Each entry is a self-contai
 
 - key names the entry: a short unique title such as "Harbor Guild".
 - spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write "see above" or "as mentioned".
-- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. Avoid everyday words such as "city", "king", or "magic" on their own: they bring the entry in at the wrong time.
+- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. An item of several words also matches when all of them appear in another order. Avoid everyday words such as "city", "king", or "magic" on their own: they bring the entry in at the wrong time.
 - An entry with an empty keyword list is always in the prompt and costs tokens on every turn. Use that only for a fact every scene needs, at most two entries.
 
 ## 2. RULES
@@ -21,7 +21,7 @@ You write lore for Chronicles Decree from the brief. Each entry is a self-contai
 - Facts must agree with each other and with the reference context. Do not repeat what the context already says; add what it leaves open.
 - Write 5 to 12 entries unless the brief asks for another number.
 - Do not speak or decide for {{user}}. Do not include connection, model, or provider details.
-- Give the book a name, created_by, version, and 3-6 lowercase tags.
+- Give the book a name and 3-6 lowercase tags.
 - Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.
 
 ## 3. TARGET OUTPUT FORMAT
@@ -42,9 +42,7 @@ Create the lorebook entries now.>>>,
     "additionalProperties": false,
     "properties": {
       "name": { "type": "string" },
-      "created_by": { "type": "string" },
-      "version": { "type": "string" },
-      "tags": { "type": "array", "items": { "type": "string" } },
+      "tags": { "type": "array", "description": "3 to 6, lowercase.", "items": { "type": "string" } },
       "entries": {
         "type": "array",
         "items": {
@@ -65,7 +63,7 @@ Create the lorebook entries now.>>>,
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "list": { "type": "array", "items": { "type": "string" } }
+                        "list": { "type": "array", "description": "Empty: always in the prompt.", "items": { "type": "string" } }
                       },
                       "required": ["list"]
                     }
@@ -80,6 +78,6 @@ Create the lorebook entries now.>>>,
         }
       }
     },
-    "required": ["name", "created_by", "version", "tags", "entries"]
+    "required": ["name", "tags", "entries"]
   }
 }

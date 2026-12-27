@@ -1391,8 +1391,6 @@ test('guided lorebook and character join a universe and save to the library', as
     const tags = ['harbor', 'trade', 'fog'];
     const lorebook = {
       name: 'Harbor lore',
-      created_by: 'stub',
-      version: '1.0',
       tags,
       entries: [
         { key: 'Guild', spec: { description: 'The Guild runs the docks.', match: { keyword: { list: ['guild'] } } } },
@@ -1401,14 +1399,12 @@ test('guided lorebook and character join a universe and save to the library', as
     const character = {
       name: 'Mara',
       note: 'harbormaster',
-      created_by: 'stub',
-      version: '1.0',
       tags,
       persona: false,
       appearance: 'Tall, grey coat.',
       personality: 'Dry.',
       example: '"No."',
-      description: { content: 'Keeps the ledger.' },
+      description: 'Keeps the ledger.',
     };
 
     await page.goto(`${origin}/library/universes/${id}`);

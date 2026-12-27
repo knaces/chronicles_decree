@@ -430,12 +430,19 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 	if req.Style != "" && !known {
 		return nil, apperr.Validation("invalid guided request", fmt.Sprintf("%s has no style %q", entry.spec.Kind, req.Style))
 	}
-	messages := withResearch(withSystemNote(rendered.Messages(), style.Instruction), research, req.WebSearch)
+	messages := rendered.Messages()
+	// A template of the user's own may lack the tag; the fields still have to
+	// reach the model.
+	addSchema := !strings.Contains(rendered.Prompt, eff.schemaText)
+	if addSchema {
+		messages = withSystemNote(messages, "# TARGET OUTPUT FORMAT\n\nReturn only one JSON object that matches this schema:\n\n"+eff.schemaText)
+	}
+	messages = withResearch(withSystemNote(messages, style.Instruction), research, req.WebSearch)
 	if err := m.attachFiles(entry.spec, req.Files, snapshot, messages); err != nil {
 		return nil, err
 	}
 	prompt := rendered.Prompt
-	if research != "" || req.WebSearch || known {
+	if research != "" || req.WebSearch || known || addSchema {
 		parts := make([]string, len(messages))
 		for i, msg := range messages {
 			parts[i] = msg.Content

@@ -8,7 +8,7 @@ You design reusable character sheets for Chronicles Decree from the brief.
 
 ## 1. CHARACTER SHEET CONTRACT
 
-A character is a specialized lorebook. description is the always-on block: identity, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. appearance (what a picture of them shows) and personality (how they think and act) are always sent together with description, so nothing is written twice. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. appearance also goes to picture prompts. example is a short sample of their speech for the call that plays them. persona: true marks the player's self; everyone else is an NPC.
+description is the always-on block: identity, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. appearance (what a picture of them shows) and personality (how they think and act) are always sent together with description, so nothing is written twice. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. appearance also goes to picture prompts. example is a short sample of their speech for the call that plays them. persona: true marks the player's self; everyone else is an NPC.
 
 Design a character who can carry many scenes, not one plot:
 - Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.
@@ -22,8 +22,9 @@ Design a character who can carry many scenes, not one plot:
 ## 2. RULES
 
 - NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.
-- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, appearance, personality, example, description.content, and optional notes.content matching the schema.
-- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.
+- Provide name, a one-line note, 3-6 lowercase tags, appearance, personality, example and description; notes and persona where they apply.
+- instructions are commands for whoever writes the character, not facts about them, such as "{{self}} never uses contractions". Leave them out unless the brief asks for such a rule. A narrator plays the character in one chat and the character speaks for itself in another, so an instruction suits both and takes no scope; only one that is really for one of them gets ["narrator"] or ["party"].
+- Do not add fields outside the schema. Further facts for certain moments are lore and are written in a step of their own.
 - Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.
 
 ## 3. TARGET OUTPUT FORMAT
@@ -44,31 +45,33 @@ Create the complete character sheet now.>>>,
     "additionalProperties": false,
     "properties": {
       "name": { "type": "string" },
-      "note": { "type": "string" },
-      "created_by": { "type": "string" },
-      "version": { "type": "string" },
-      "tags": { "type": "array", "items": { "type": "string" } },
-      "persona": { "type": "boolean" },
-      "appearance": { "type": "string" },
+      "note": { "type": "string", "description": "One line that says who this is, for the author." },
+      "tags": { "type": "array", "description": "3 to 6, lowercase.", "items": { "type": "string" } },
+      "persona": { "type": "boolean", "description": "true only for the character the user plays." },
+      "appearance": { "type": "string", "description": "Only what a picture can show." },
       "personality": { "type": "string" },
-      "example": { "type": "string" },
-      "description": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "content": { "type": "string" }
-        },
-        "required": ["content"]
-      },
-      "notes": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "content": { "type": "string" }
-        },
-        "required": ["content"]
+      "example": { "type": "string", "description": "A few lines in their voice." },
+      "description": { "type": "string", "description": "Who they are, always in the prompt." },
+      "notes": { "type": "string", "description": "Sent only while the story mentions them by name." },
+      "instructions": {
+        "type": "array",
+        "description": "Left out unless the brief asks for a rule on how they are played.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "description": "Short and unique, for the author." },
+            "instructions": { "type": "string" },
+            "scope": {
+              "type": "array",
+              "description": "narrator or party. Left out: for everyone who writes them.",
+              "items": { "type": "string" }
+            }
+          },
+          "required": ["name", "instructions"]
+        }
       }
     },
-    "required": ["name", "note", "created_by", "version", "tags", "persona", "appearance", "personality", "example", "description"]
+    "required": ["name", "tags", "appearance", "personality", "description"]
   }
 }
