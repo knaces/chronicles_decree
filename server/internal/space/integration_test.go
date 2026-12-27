@@ -508,7 +508,7 @@ func TestSpaceWiresW3EntityHooks(t *testing.T) {
 
 	badCards := []universe.CardInput{
 		{Name: "Bad Scope", Data: universe.CardData{
-			Instructions: []universe.InstructionSet{{Name: "i", Instructions: "x", Scope: []string{"narrator"}}},
+			Instructions: []universe.InstructionSet{{Name: "i", Instructions: "x", Scope: []string{"storyteller"}}},
 		}},
 		{Name: "Bad Regex", Data: universe.CardData{
 			Regex: json.RawMessage(`{"request":[{"name":"r","find":"a","replace":"b","targets":["bad"]}]}`),
