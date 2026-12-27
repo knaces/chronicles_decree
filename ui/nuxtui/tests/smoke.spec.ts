@@ -1581,6 +1581,13 @@ test('a free-form party talks on its own until it is paused', async ({ page }) =
   await page.locator('[data-universe-card] button').first().click();
   await expect(page.getByRole('radio', { name: /^Narrative/ })).toBeChecked();
   await page.locator('[data-new-chat-type]').getByText('Free-form party', { exact: true }).click();
+  const world = page.locator('[data-new-chat-form] [data-party-world]');
+  await world.getByRole('switch', { name: 'The world takes turns' }).click();
+  await expect(world.locator('[data-section-summary]')).toHaveText('Auto 1x: once per round of the party');
+  await world.locator('[data-section-toggle]').click();
+  await world.locator('[data-party-trigger-every] input').fill('9');
+  await world.locator('[data-party-trigger-every] input').press('Tab');
+  await world.locator('[data-section-toggle]').click();
   await page.locator('[data-new-chat-characters]').click();
   for (const name of ['Mara Vell', 'Dorn the Wanderer']) await page.getByRole('option', { name }).click();
   await page.keyboard.press('Escape');
@@ -1624,6 +1631,7 @@ test('a free-form party talks on its own until it is paused', async ({ page }) =
 
   await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   await expect(page.locator('[data-party-member-when]').filter({ hasText: 'Next: waited' })).toHaveCount(1);
+  await expect(page.locator('[data-party-panel] [data-party-world] [data-section-summary]')).toHaveText('Auto 9x: every 18 messages');
 });
 
 test('side panels: bodies render, move/collapse survival, narrow drawer', async ({ page }) => {

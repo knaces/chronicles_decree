@@ -147,6 +147,9 @@ type ChatCreateRequest struct {
 	// UniverseLorebook switches the universe's own lorebook for this chat.
 	// Absent takes the default of the card.
 	UniverseLorebook *bool `json:"universe_lorebook,omitempty"`
+	// Settings are values for settings a new chat copies from the profile, taken
+	// instead of the profile's. The connection has its own field.
+	Settings map[string]any `json:"settings,omitempty"`
 }
 
 // ChatUpdateRequest is PUT /chats/{id}.

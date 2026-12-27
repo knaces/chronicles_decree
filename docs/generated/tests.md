@@ -893,6 +893,7 @@ No test functions.
 - TestPartyChatLongRunWithWorld
 - TestPartyChatRules
 - TestPartyChatWorld
+- TestPartyChatWorldDefaults
 - TestPartyRouteRegistrationMetadata
 - TestPartyRoutesRoundtripAndEnvelopes
 - TestPartySpeaksBeforeImageInItsPlace

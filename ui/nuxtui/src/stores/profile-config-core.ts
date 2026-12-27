@@ -43,6 +43,7 @@ export type ProfileFieldControl =
   | 'promptbook-refs'
   | 'lorebook-refs'
   | 'keyword-list'
+  | 'world-triggers'
   | 'voice'
   | 'engines';
 
@@ -388,6 +389,20 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     label: 'Pictures from the internet',
     control: 'select',
     options: INTERNET_PICTURE_OPTIONS,
+  },
+  {
+    path: 'party.chat.world',
+    tab: 'defaults',
+    section: 'New chats',
+    label: 'World in a free-form party',
+    control: 'boolean',
+  },
+  {
+    path: 'party.chat.world_triggers',
+    tab: 'defaults',
+    section: 'New chats',
+    label: 'When the world takes a turn',
+    control: 'world-triggers',
   },
   {
     path: 'party.user_character_id',
@@ -1508,6 +1523,7 @@ export function validateLeafValue(def: ProfileFieldDef, value: unknown): string 
       return null;
     case 'promptbook-refs':
     case 'lorebook-refs':
+    case 'world-triggers':
       if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
         return `${def.label} must be a list of strings.`;
       }

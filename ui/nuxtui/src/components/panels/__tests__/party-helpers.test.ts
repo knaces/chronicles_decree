@@ -37,6 +37,8 @@ import {
   partyRevision,
   validatePartyDraft,
   validatePartySettingsDraft,
+  worldSummary,
+  worldTurnsOf,
   validateTriggerToken,
 } from '../party-helpers';
 import { initials } from '@/shared/initials';
@@ -118,7 +120,7 @@ function freshMember(overrides: Partial<PartyDraftMember> = {}): PartyDraftMembe
   };
 }
 
-const noWorld = { worldAdvance: 'none', world: false, worldTriggers: ['turn:any:6'], mentions: 1, variety: 0.5 };
+const noWorld = { worldAdvance: 'none', world: false, worldTriggers: ['turn:party:1'], mentions: 1, variety: 0.5 };
 
 describe('party draft model', () => {
   it('returns empty defaults and new-member defaults from character display_name', () => {
@@ -637,6 +639,22 @@ describe('party settings draft and patch plan', () => {
     expect(buildPartySettingsDraft(makeSettings({ 'party.chat.world': true, 'party.chat.world_triggers': ['keyword:storm'] }))).toEqual(on);
     expect(validatePartySettingsDraft({ ...on, worldTriggers: ['keyword:'] })).toHaveProperty(['members.world.triggers.0']);
     expect(validatePartySettingsDraft({ ...on, worldTriggers: [] })).toHaveProperty(['members.world.triggers']);
+  });
+
+  it('takes the turns of the world from the chat, else the profile, else once per round', () => {
+    const profile: Record<string, unknown> = { 'party.chat.world': true, 'party.chat.world_triggers': ['turn:party:3'] };
+    expect(worldTurnsOf({}, () => undefined)).toEqual({ on: false, triggers: ['turn:party:1'] });
+    expect(worldTurnsOf({}, (path) => profile[path])).toEqual({ on: true, triggers: ['turn:party:3'] });
+    expect(worldTurnsOf({ 'party.chat.world': false }, (path) => profile[path]).on).toBe(false);
+  });
+
+  it('says how often the world comes', () => {
+    expect(worldSummary(['turn:party:1'], 4)).toBe('Auto 1x: every 4 messages');
+    expect(worldSummary(['turn:party:2'], 1)).toBe('Auto 2x: every 4 messages');
+    expect(worldSummary(['turn:party:1'])).toBe('Auto 1x: once per round of the party');
+    expect(worldSummary(['turn:party:3'])).toBe('Auto 3x: every 3 rounds of the party');
+    expect(worldSummary(['turn:any:5', 'keyword:storm, rain', 'probability:0.05'], 4)).toBe('Every 5 messages; storm, rain; 5% chance');
+    expect(worldSummary([])).toBe('Never');
   });
 
   it('takes the default for a connection the chat does not hold yet, and keeps an empty one empty', () => {

@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/provider"
 )
 
@@ -92,4 +93,13 @@ func profileConnectionRefValidator(providers *provider.Manager) config.Validator
 		}
 		return nil
 	}
+}
+
+// profileWorldTriggersValidator refuses triggers a new party chat could not
+// take over, which would keep every chat from being made.
+func profileWorldTriggersValidator(_ context.Context, values map[string]any) error {
+	if err := party.CheckWorldTriggers(stringSlicePath(values, party.SettingChatWorldTriggers)); err != nil {
+		return apperr.Validation("invalid profile config", party.SettingChatWorldTriggers+": "+err.Error())
+	}
+	return nil
 }

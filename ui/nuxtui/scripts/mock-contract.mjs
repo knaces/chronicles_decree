@@ -1779,6 +1779,8 @@ export const CHAT_SETTING_DEFAULTS = new Map([
     'speech.read',
     'speech.narrator_voice',
     'party.world_advance',
+    'party.chat.world',
+    'party.chat.world_triggers',
     'expressions.mode',
     'chat.internet_pictures',
     'scroll.lore.percent',

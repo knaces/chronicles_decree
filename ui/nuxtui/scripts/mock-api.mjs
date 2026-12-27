@@ -1460,6 +1460,20 @@ function chatSettingDefaults() {
   return out;
 }
 
+/** Values chosen for a new chat instead of those it would copy. */
+function createSettings(chosen) {
+  return Object.fromEntries(
+    Object.entries(chosen ?? {}).map(([key, value]) => {
+      if (!CHAT_SETTING_DEFAULTS.has(key) || key === 'connection_id') {
+        throw bad('invalid chat creation', `settings.${key}: not a setting a new chat copies from the profile`);
+      }
+      const parsed = parseChatSettingValue(key, value);
+      if (parsed.error) throw bad('invalid setting', parsed.error);
+      return [key, parsed.value];
+    }),
+  );
+}
+
 // --- Profile / defaults helpers ----------------------------------------------
 
 function effectiveProfileValues() {
@@ -7081,6 +7095,7 @@ handlers['chats.create'] = (ctx) => {
         greeting_index: greetingIndex,
         'toggles.lorebook': { universe: b.universe_lorebook ?? universe?.data?.lorebook_default_off !== true },
         ...(connectionId ? { connection_id: connectionId } : {}),
+        ...createSettings(b.settings),
         ...(b.type === 'party' ? { chat_type: 'party' } : {}),
       },
       revision: 1,
@@ -7972,7 +7987,8 @@ handlers['chats.party.next'] = (ctx) => {
     if (named >= 0) line.unshift({ ...line.splice(named, 1)[0], reason: 'named_by_user' });
   }
   const sinceWorld = waited(rows.findLastIndex((row) => row.origin === 'universe'));
-  const every = Number(/^turn:\w+:(\d+)$/.exec(values['party.chat.world_triggers']?.[0] ?? 'turn:any:6')?.[1]);
+  const [, basis, count] = /^turn:(\w+):(\d+)$/.exec(values['party.chat.world_triggers']?.[0] ?? 'turn:party:1') ?? [];
+  const every = Number(count) * (basis === 'party' ? Math.max(2, members.length) : 1);
   if (values['party.chat.world'] === true && sinceWorld >= every && passed.world !== newest.id) {
     line.unshift({ member_id: 'world', reason: 'triggered', waited: sinceWorld });
   }

@@ -3,7 +3,6 @@ package party
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"hash/fnv"
 	"math"
 	"math/rand"
@@ -36,15 +35,17 @@ const (
 	// SettingChatWorld lets the universe take turns of its own.
 	SettingChatWorld = "party.chat.world"
 	// SettingChatWorldTriggers says when: trigger tokens of a member, of the
-	// kinds keyword, turn (messages since its last turn, whatever the basis),
-	// and probability (rolled once per message). Unset is every six messages.
+	// kinds keyword, turn (every so many messages, or with the basis party so
+	// many rounds of the party) and probability (rolled once per message).
+	// Unset is once per round.
 	SettingChatWorldTriggers = "party.chat.world_triggers"
 )
 
 // WorldID stands for the universe where a party chat names who writes next.
 const WorldID = "world"
 
-const defaultWorldEvery = 6
+// defaultWorldTrigger follows the size of the party.
+const defaultWorldTrigger = "turn:party:1"
 
 // NextSpeaker is who writes next in a party chat. MemberID is empty when
 // nobody has anything to add to the newest message, and WorldID for the
@@ -204,23 +205,24 @@ func lineUp(rows []chat.Row, roster []speaker, passed map[string]string, w order
 }
 
 // worldWish is the universe as a candidate once one of its triggers fired
-// since its last turn, else nil. After a turn the members have room for a round
-// (at least two messages) in which nothing triggers it, so it cannot crowd them
-// out.
+// since its last turn, else nil. A round is as many messages as members can
+// speak, at least two. A keyword or chance waits for a round after its turn, so
+// it cannot crowd them out; a number of messages counts as it was set.
 func worldWish(rows []chat.Row, members int, passed map[string]string, triggers []string) *Candidate {
+	round := max(2, members)
 	from, room := 0, 0
 	for i := len(rows) - 1; i >= 0; i-- {
 		if rows[i].Origin == "universe" || rows[i].ID == passed[WorldID] {
-			from, room = i+1, max(2, members)
+			from, room = i+1, round
 			break
 		}
 	}
 	since := len(rows) - from
-	if since < max(1, room) {
+	if since < 1 {
 		return nil
 	}
 	// The message that ends the room is the first that can trigger.
-	heard := rows[from+max(0, room-1):]
+	heard := rows[min(len(rows), from+max(0, room-1)):]
 	fires := func(token string) bool {
 		parsed, err := parseTriggerToken(token)
 		if err != nil {
@@ -228,6 +230,9 @@ func worldWish(rows []chat.Row, members int, passed map[string]string, triggers 
 		}
 		switch parsed.kind {
 		case triggerTurn:
+			if parsed.basis == basisParty {
+				return since/round >= parsed.every
+			}
 			return since >= parsed.every
 		case triggerKeyword:
 			entry := []lore.Entry{Member{ID: WorldID, Fuzzy: true}.loreEntry(parsed.keywords)}
@@ -255,7 +260,7 @@ func worldTriggers(values map[string]any) []string {
 	if triggers := settingStrings(values[SettingChatWorldTriggers]); triggers != nil {
 		return triggers
 	}
-	return []string{fmt.Sprintf("turn:any:%d", defaultWorldEvery)}
+	return []string{defaultWorldTrigger}
 }
 
 // settingStrings reads a string list as parsed or as decoded from storage.

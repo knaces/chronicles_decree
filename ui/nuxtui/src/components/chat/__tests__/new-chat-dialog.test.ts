@@ -366,6 +366,31 @@ describe('NewChatDialog', () => {
     }
   });
 
+  it('leaves the turns of the world to the profile until they are changed, and only for a free-form party', async () => {
+    mocks.chats.create.mockResolvedValue({ id: 'c1' });
+    mocks.settings.effectiveValues = { party: { chat: { world: true, world_triggers: ['turn:party:2'] } } };
+    try {
+      const sent = async (type: string, change: boolean) => {
+        const { app } = mountDialog();
+        await flushPromises();
+        const state = dialogState(app);
+        state.pickUniverse('u1');
+        state.selectedConnectionId = 'chat-1';
+        state.chatType = type;
+        await flushPromises();
+        expect(app.find('[data-party-world]').exists()).toBe(type === 'party');
+        if (change) await app.find('[data-party-world-on]').trigger('click');
+        await state.submit();
+        return mocks.chats.create.mock.lastCall![0].settings;
+      };
+      expect(await sent('story', false)).toBeUndefined();
+      expect(await sent('party', false)).toBeUndefined();
+      expect(await sent('party', true)).toEqual({ 'party.chat.world': false, 'party.chat.world_triggers': ['turn:party:2'] });
+    } finally {
+      mocks.settings.effectiveValues = {};
+    }
+  });
+
   it('starts with the profile persona, else the last one used, and sends what is shown', async () => {
     mocks.uiState.prefs.lastPersonaId = 'ch1';
     mocks.chats.create.mockResolvedValue({ id: 'c1' });

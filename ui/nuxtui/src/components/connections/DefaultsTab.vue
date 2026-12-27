@@ -5,7 +5,7 @@
 // party persona default, prompt defaults, and Advanced raw JSON. One
 // scrollable body + single sticky footer Save; sparse stored draft owned by
 // useProfileConfigForm.
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 
@@ -25,6 +25,9 @@ import {
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
+import WorldTurns from '@/components/panels/WorldTurns.vue';
+import { worldSummary, worldTriggerErrors, worldTurnsOf } from '@/components/panels/party-helpers';
+import { WORLD_SETTINGS } from '@/shared/party-run';
 import { COT_RULE_ID } from '@/components/settings/regex-core';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import {
@@ -69,6 +72,7 @@ const promptbookDef = profileFieldDef('prompting.promptbook') as ProfileFieldDef
 const lorebookDef = profileFieldDef('prompting.lorebook') as ProfileFieldDef;
 const newTypeDef = profileFieldDef('chat.new_type') as ProfileFieldDef;
 const picturesDef = profileFieldDef('chat.internet_pictures') as ProfileFieldDef;
+const worldDef = profileFieldDef(WORLD_SETTINGS.on) as ProfileFieldDef;
 const partyUserDef = profileFieldDef('party.user_character_id') as ProfileFieldDef;
 
 const guidedDefs = GUIDED_OVERRIDE_KINDS.flatMap((kind) =>
@@ -176,6 +180,13 @@ function retryLorebooks(): void {
 }
 
 // --- New chats --------------------------------------------------------------
+
+const WORLD_PATHS = Object.values(WORLD_SETTINGS);
+const world = computed(() => worldTurnsOf({}, (path) => form.effectiveValue(path)));
+watch(
+  () => Object.values(worldTriggerErrors(world.value.on, world.value.triggers)),
+  (errors) => form.setLocalErrors(WORLD_SETTINGS.triggers, errors),
+);
 
 const characterSelected = computed(() => {
   const leaf = form.leafValue(partyUserDef.path);
@@ -442,6 +453,25 @@ function retryCharacters(): void {
         >
           <ConfigFieldControl :form="form" :def="newTypeDef" />
         </ConfigField>
+        <div class="order-last max-w-2xl min-w-0">
+          <ConfigField
+            :form="form"
+            :path="worldDef.path"
+            :label="worldDef.label"
+            :help="worldDef.help"
+            :resettable="WORLD_PATHS.some((path) => form.canResetField(path))"
+            :effective-summary="world.on ? worldSummary(world.triggers) : 'Off'"
+            @reset="WORLD_PATHS.forEach(resetField)"
+          >
+            <WorldTurns
+              :on="world.on"
+              :triggers="world.triggers"
+              :disabled="form.saving"
+              @update:on="form.setField(WORLD_SETTINGS.on, $event)"
+              @update:triggers="form.setField(WORLD_SETTINGS.triggers, $event)"
+            />
+          </ConfigField>
+        </div>
         <ConfigField
           :form="form"
           :path="picturesDef.path"

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -48,6 +49,8 @@ type CreateInput struct {
 	// UserCharacterID is the user's persona, a library character. Nil takes the
 	// profile persona, empty is no persona.
 	UserCharacterID *string
+	// Settings replace profile values the chat would copy.
+	Settings map[string]any
 }
 
 const chatColumns = `SELECT id, name, created_at, updated_at, revision, active_at, preview_at, preview_json FROM chat`
@@ -163,6 +166,38 @@ func (m *Manager) settingDefaults(ctx context.Context) (map[string]any, error) {
 	return out, nil
 }
 
+// WithSettingDefaults fills the settings a chat does not hold with the profile
+// values it would copy.
+func (m *Manager) WithSettingDefaults(ctx context.Context, values map[string]any) (map[string]any, error) {
+	out, err := m.settingDefaults(ctx)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(out, values)
+	return out, nil
+}
+
+// applyCreateSettings puts the values chosen for a new chat over the defaults it
+// copies. Other settings are refused: they have fields of their own.
+func (m *Manager) applyCreateSettings(ctx context.Context, defaults, chosen map[string]any) error {
+	own := map[string]any{}
+	for key, value := range chosen {
+		if _, copied := defaults[key]; !copied || key == SettingConnectionID {
+			return apperr.Validation("invalid chat creation", "settings."+key+": not a setting a new chat copies from the profile")
+		}
+		parsed, err := m.normalizeSettingValue(key, value)
+		if err != nil {
+			return err
+		}
+		own[key] = parsed
+	}
+	if err := m.validateConnectionRefSettings(ctx, own); err != nil {
+		return err
+	}
+	maps.Copy(defaults, own)
+	return nil
+}
+
 type preparedCreate struct {
 	chatType     string
 	defaults     map[string]any
@@ -210,6 +245,9 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 
 	defaults, err := m.settingDefaults(ctx)
 	if err != nil {
+		return preparedCreate{}, err
+	}
+	if err := m.applyCreateSettings(ctx, defaults, in.Settings); err != nil {
 		return preparedCreate{}, err
 	}
 

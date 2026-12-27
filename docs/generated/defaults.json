@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "22851b3fd3905001e425ac37f7c140725b0d7dbc5ce7ef41df72941f44d7d2b0",
+  "catalog_hash": "e623ee1239b8fadd319ec6fe4a3a69859ce0aa13f0b25af65325c2491d6b0f5d",
   "catalogs": [
     {
       "id": "app",
@@ -429,7 +429,7 @@
     },
     {
       "id": "profile",
-      "version": "23",
+      "version": "24",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -818,6 +818,21 @@
           "party": {
             "additionalProperties": false,
             "properties": {
+              "chat": {
+                "additionalProperties": false,
+                "properties": {
+                  "world": {
+                    "type": "boolean"
+                  },
+                  "world_triggers": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
               "role": {
                 "additionalProperties": false,
                 "properties": {
@@ -1582,6 +1597,12 @@
           "width": 1024
         },
         "party": {
+          "chat": {
+            "world": false,
+            "world_triggers": [
+              "turn:party:1"
+            ]
+          },
           "role": {
             "generation_connection_id": "",
             "response_connection_id": ""
@@ -2955,6 +2976,21 @@
       "party": {
         "additionalProperties": false,
         "properties": {
+          "chat": {
+            "additionalProperties": false,
+            "properties": {
+              "world": {
+                "type": "boolean"
+              },
+              "world_triggers": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "role": {
             "additionalProperties": false,
             "properties": {
@@ -4056,6 +4092,12 @@
       "width": 1024
     },
     "party": {
+      "chat": {
+        "world": false,
+        "world_triggers": [
+          "turn:party:1"
+        ]
+      },
       "role": {
         "generation_connection_id": "",
         "response_connection_id": ""
@@ -4212,7 +4254,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "23",
+      "version": "24",
       "values": {
         "connection_id": "",
         "internet_pictures": "ask",
@@ -4246,7 +4288,7 @@
     },
     {
       "id": "compression",
-      "version": "23",
+      "version": "24",
       "values": {
         "engines": [
           {
@@ -4358,7 +4400,7 @@
     },
     {
       "id": "expressions",
-      "version": "23",
+      "version": "24",
       "values": {
         "keywords": [
           {
@@ -4561,7 +4603,7 @@
     },
     {
       "id": "generation",
-      "version": "23",
+      "version": "24",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4640,7 +4682,7 @@
     },
     {
       "id": "guided",
-      "version": "23",
+      "version": "24",
       "values": {
         "character": {
           "schema": "",
@@ -4768,7 +4810,7 @@
     },
     {
       "id": "history",
-      "version": "23",
+      "version": "24",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4800,7 +4842,7 @@
     },
     {
       "id": "image",
-      "version": "23",
+      "version": "24",
       "values": {
         "auto_every": 0,
         "auto_max": 0,
@@ -4878,8 +4920,14 @@
     },
     {
       "id": "party",
-      "version": "23",
+      "version": "24",
       "values": {
+        "chat": {
+          "world": false,
+          "world_triggers": [
+            "turn:party:1"
+          ]
+        },
         "role": {
           "generation_connection_id": "",
           "response_connection_id": ""
@@ -4890,6 +4938,21 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "chat": {
+            "additionalProperties": false,
+            "properties": {
+              "world": {
+                "type": "boolean"
+              },
+              "world_triggers": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "role": {
             "additionalProperties": false,
             "properties": {
@@ -4921,7 +4984,7 @@
     },
     {
       "id": "prompting",
-      "version": "23",
+      "version": "24",
       "values": {
         "advance": {
           "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
@@ -5472,7 +5535,7 @@
     },
     {
       "id": "speech",
-      "version": "23",
+      "version": "24",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5500,7 +5563,7 @@
     },
     {
       "id": "vectors",
-      "version": "23",
+      "version": "24",
       "values": {
         "connection_id": ""
       },

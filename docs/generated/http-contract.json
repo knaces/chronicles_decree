@@ -5528,6 +5528,13 @@
           "nested": []
         },
         {
+          "json": "settings",
+          "go": "Settings",
+          "type": "map[string]any",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "type",
           "go": "Type",
           "type": "string",

@@ -13,7 +13,7 @@
 import { computed, onMounted, ref, useId, watch } from 'vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import PartyMemberRow from '@/components/panels/PartyMemberRow.vue';
-import PartyTriggers from '@/components/panels/PartyTriggers.vue';
+import WorldTurns from '@/components/panels/WorldTurns.vue';
 import PartyRow from '@/components/panels/PartyRow.vue';
 import PartyUniverseCharacters from '@/components/panels/PartyUniverseCharacters.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -71,7 +71,6 @@ import {
   validatePartyDraft,
   validatePartySettingsDraft,
   worldRepliesToParty,
-  worldTriggerOwner,
 } from './party-helpers';
 import type {
   PartyDraft,
@@ -129,10 +128,7 @@ const partyDraft = useDraftBinding<PartyDraft, Party>({
   },
 });
 const partySettings = (from: ChatSettings | null): PartySettingsDraft =>
-  buildPartySettingsDraft(from, (path) => {
-    const value = getByPath(settings.profileEffective?.values, path);
-    return typeof value === 'string' ? value : '';
-  });
+  buildPartySettingsDraft(from, (path) => getByPath(settings.profileEffective?.values, path));
 const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
   kind: 'party-settings',
   target,
@@ -209,7 +205,8 @@ const settingsSummary = computed(() =>
 );
 /** Where someone stands in the turn order of the newest message, and why. */
 const inLine = (id: string): string => (partyChat.value ? lineText(run.run?.next?.line ?? [], id) : '');
-const worldOwner = computed(() => worldTriggerOwner(draftSettings.value));
+/** Who takes turns: the round the world may count in. */
+const speakers = computed(() => draftParty.value.members.filter((member) => member.enabled).length);
 /** Unsaved changes inside the settings section, which may be closed. */
 const settingsUnsaved = computed(() => {
   const party = partyDraft.baseline.value;
@@ -768,17 +765,14 @@ onMounted(() => {
         </section>
 
         <section aria-label="Party settings" data-party-settings class="flex min-w-0 flex-col gap-3">
-          <div v-if="partyChat" data-party-world class="flex min-w-0 flex-col gap-2">
-            <USwitch
-              data-party-world-on
-              label="The world takes turns"
-              description="Now and then the universe changes the scene: weather, a sound, an arrival. It never speaks for anyone in the party."
-              :model-value="draftSettings.world"
-              @update:model-value="draftSettings.world = $event === true"
-            />
+          <WorldTurns
+            v-if="partyChat"
+            v-model:on="draftSettings.world"
+            v-model:triggers="draftSettings.worldTriggers"
+            :members="speakers"
+          >
             <p v-if="inLine(WORLD_ID)" data-party-world-line class="m-0 text-meta text-muted">{{ inLine(WORLD_ID) }}</p>
-            <PartyTriggers v-if="draftSettings.world" :member="worldOwner" name="the world" :errors="allErrors" world />
-          </div>
+          </WorldTurns>
           <div v-else class="flex flex-col gap-1">
             <USwitch
               data-party-settings-enabled

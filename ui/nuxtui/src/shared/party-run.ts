@@ -78,6 +78,9 @@ export const WORLD_SETTINGS = {
   triggers: 'party.chat.world_triggers',
 } as const;
 
+/** What the server uses for a world whose triggers were never set: once per round of the party. */
+export const WORLD_DEFAULT_TRIGGERS: readonly string[] = ['turn:party:1'];
+
 export const DEFAULT_REPLY_LIMIT = 10;
 
 export const PACE_PICKS = [

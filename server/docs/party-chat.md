@@ -41,7 +41,19 @@ The windows that show the chat run it: the sync worker asks for the next speaker
 
 - It is the setting: instructions, lore and post instructions reach every member. What only a narrator should read has a `scope` without `party` ([card-format.md](card-format.md#narrator-and-party)).
 - **World reacts** asks for one turn of the universe (`party {world: true}`), at any time.
-- With `party.chat.world` on (off by default) it takes turns by itself. It joins the turn order once one of `party.chat.world_triggers` fired since its last turn: `turn:any:<n>` messages (default 6), `keyword:<csv>` or `probability:<0..1>`. After a turn, nothing triggers it for a round of the members, at least two messages. Its waiting weight is capped, so a member the user named goes first.
+- With `party.chat.world` on (off by default) it takes turns by itself. It has triggers like a member, `party.chat.world_triggers`, and joins the turn order once any of them fired since its last turn, whether that came by itself or from **World reacts**:
+
+  | Trigger | Fires |
+  |---|---|
+  | `turn:party:<n>` (default, n = 1; "Auto 1x, 2x, 3x" in the app) | after n rounds of the party |
+  | `turn:any:<n>` | after n messages |
+  | `keyword:<csv>` | at any of the words |
+  | `probability:<0..1>` | by chance, rolled once per message |
+
+- A round here is as many messages as there are members who take turns, at least two; the user's messages count as messages. Muted members and members without a character do not count, since they never speak. The size is read each time, so Auto follows when somebody joins, leaves or is muted.
+- After its turn a keyword or chance waits for a round, so the world cannot crowd the members out. A number of messages counts as it was set. It never takes two turns in a row by itself.
+- A trigger makes it a candidate, and the turn order decides: the trigger weighs 1 and its waiting at most 1.5, so it usually goes next, but a member the user named goes first.
+- Both settings start from the profile (Connections > Defaults > New chats), can be set in the New chat window, and then belong to the chat ([creation defaults](configuration.md#creation-defaults)).
 - Its instruction is the card's `world_turn`, else the profile's `prompting.universe.chat_turn`: short, changes the surroundings, never speaks for a member or the user. The scene limit of a narrative chat does not apply.
 
 ## Ownership

@@ -125,6 +125,8 @@ export interface NewChatPayloadInput {
   /** Keys of bundled universe characters that join the party. */
   universeCharacters?: readonly string[];
   universeLorebook?: boolean;
+  /** Values of the chat's own settings instead of those of the profile. */
+  settings?: Record<string, unknown> | null;
 }
 
 /**
@@ -147,6 +149,7 @@ export function buildNewChatPayload(input: NewChatPayloadInput): ChatCreateReque
     universe_lorebook: input.universeLorebook ?? true,
   };
   if (input.type === 'party') payload.type = 'party';
+  if (input.settings) payload.settings = { ...input.settings };
   if (typeof input.personaId === 'string') payload.user_character_id = input.personaId;
   if (input.characterIds && input.characterIds.length > 0) {
     payload.party_character_ids = [...input.characterIds];

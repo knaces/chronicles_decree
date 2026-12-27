@@ -40,14 +40,14 @@ The tags recommend and bar nothing. A new chat starts with the style tagged firs
 | Mystery | Narrative | the narrator holds the truth and the case notes |
 | TTRPG | Narrative | a game master decides outcomes and keeps stats |
 | Drama | both, Narrative first | how people behave holds for everyone; Robin, Lady Maren and Alex can join as characters, but most scenes are the user and one other person, with the rest of the world told around them |
-| LIES | both, Narrative first | world, voices and conflict rules are for all; plot and pacing are the narrator's. In a free-form party, let the world take turns often (below) |
+| LIES | both, Narrative first | world, voices and conflict rules are for all; plot and pacing are the narrator's. In a free-form party, let the world take turns (below) |
 | Tavern | both, Free-form party first | a room full of people, with or without a narrator |
 | Open Table | Free-form party | four people of different minds talk something over |
 | Long Road | Free-form party | four travelers with their own reasons share a road |
 
 ## A stronger world in a free-form party
 
-Where the world itself carries the story, as in LIES, switch on **The world takes turns** in the Party panel (`party.chat.world`, off by default) and let it come more often than every 6 messages (`party.chat.world_triggers`, for example `turn:any:3`). **World reacts** asks for one turn at any time ([party-chat.md](party-chat.md)).
+Where the world itself carries the story, as in LIES, switch on **The world takes turns** in the Party panel (`party.chat.world`, off by default) or already in the New chat window. **Auto 1x** (`party.chat.world_triggers`: `turn:party:1`) gives it one turn per round of the party: after four messages with four members. 2x and 3x make it rarer; a number of messages below the size of the party, such as `turn:any:3`, makes it come more often. **World reacts** asks for one turn at any time ([party-chat.md](party-chat.md)).
 
 ## Guided add
 

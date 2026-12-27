@@ -1832,6 +1832,7 @@ Type: `ChatCreateRequest`
 | `party_character_ids` | PartyCharacterIDs | `[]string` | no | - |
 | `promptbook_refs` | PromptbookRefs | `[]string` | yes | - |
 | `scenario` | Scenario | `string` | yes | - |
+| `settings` | Settings | `map[string]any` | no | - |
 | `type` | Type | `string` | no | - |
 | `universe_characters` | UniverseCharacters | `[]string` | no | - |
 | `universe_id` | UniverseID | `string` | yes | - |

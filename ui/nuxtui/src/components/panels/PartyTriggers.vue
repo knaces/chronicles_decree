@@ -17,10 +17,10 @@ import { useSectionField } from '@/components/container/sections';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
-import { PARTY_TRIGGER_TURN_BASIS_OPTIONS, parseTriggerToken, triggerText } from './party-helpers';
+import { PARTY_TRIGGER_TURN_BASIS_OPTIONS, parseTriggerToken, triggerText, worldRoundMessages, worldSummary } from './party-helpers';
 import type { PartyDraftMember, PartyDraftToggle } from './party-helpers';
 
-const props = defineProps<{ member: PartyDraftMember; name: string; errors: Record<string, string>; world?: boolean }>();
+const props = defineProps<{ member: PartyDraftMember; name: string; errors: Record<string, string>; world?: boolean; worldMembers?: number }>();
 
 const prefix = computed(() => `members.${props.member.key}`);
 useSectionField(() => ({
@@ -30,7 +30,7 @@ useSectionField(() => ({
 }));
 
 type Kind = 'turn' | 'keyword' | 'probability';
-const STARTERS: Record<Kind, string> = { turn: 'turn:universe:3', keyword: 'keyword:', probability: 'probability:0.3' };
+const STARTERS: Record<Kind, string> = { turn: props.world ? 'turn:party:1' : 'turn:universe:3', keyword: 'keyword:', probability: 'probability:0.3' };
 
 /** The one trigger of a kind that its row edits: a second would say the same. */
 function find(kind: Kind): { index: number; error?: string } {
@@ -62,7 +62,7 @@ const removed = ref<Partial<Record<Kind, string>>>({});
 
 const turnCount = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
 const summaries = computed(() => ({
-  turn: steps.value.turn.index < 0 ? 'Off' : props.world ? `Every ${turn.value.every} messages` : turn.value.every === 1 ? 'Every turn' : `Every ${turn.value.every} turns`,
+  turn: steps.value.turn.index < 0 ? 'Off' : props.world ? worldSummary([props.member.triggers[steps.value.turn.index] ?? ''], props.worldMembers) : turn.value.every === 1 ? 'Every turn' : `Every ${turn.value.every} turns`,
   keyword: steps.value.keyword.index < 0 ? 'Off' : keywords.value.join(', ') || 'No keywords yet',
   probability: steps.value.probability.index < 0 ? 'Off' : `${percent.value}%`,
   cooldown: props.member.cooldown > 0 ? turnCount(props.member.cooldown) : 'Off',
@@ -81,6 +81,17 @@ function set(kind: Kind, token: string): void {
 
 function setTurn(basis: string, every: number | null | undefined): void {
   if (every) set('turn', `turn:${basis}:${Math.max(1, Math.trunc(every))}`);
+}
+
+const WORLD_COUNTS = [
+  { label: 'Auto, by party size', value: 'party' },
+  { label: 'Number of messages', value: 'any' },
+];
+
+/** Another way to count starts from about the same wait. */
+function setWorldCount(basis: string): void {
+  if (basis === turn.value.basis) return;
+  setTurn(basis, basis === 'party' ? 1 : worldRoundMessages(turn.value.every, props.worldMembers ?? 4));
 }
 
 function setChance(value: number | null | undefined): void {
@@ -118,11 +129,20 @@ function removeToggle(toggle: PartyDraftToggle): void {
         :help="props.world ? 'Takes a turn once so many messages came since its last one.' : 'Replies every so many turns, whatever is said.'"
         @update:on="switchTrigger('turn', $event)"
       >
+        <FormField v-if="props.world" label="Counted" :name="`party-member-${props.member.key}-basis`">
+          <USelect
+            data-party-world-count
+            :items="WORLD_COUNTS"
+            :model-value="turn.basis === 'party' ? 'party' : 'any'"
+            class="w-48 max-w-full"
+            @update:model-value="setWorldCount(String($event))"
+          />
+        </FormField>
         <FormField
-          :label="props.world ? 'Every so many messages' : 'Every so many turns'"
+          :label="!props.world ? 'Every so many turns' : turn.basis === 'party' ? 'Multiplier (1x, 2x, 3x)' : 'Every so many messages'"
           :name="`party-member-${props.member.key}-every`"
           :error="steps.turn.error"
-          :help="props.world ? 'It never comes before every member had room to speak.' : '1 is every turn.'"
+          :help="!props.world ? '1 is every turn.' : turn.basis === 'party' ? 'A round is as many messages as members who take turns; muted ones do not count. With four members, 1x is a turn after four messages and 2x after eight.' : 'Counted from its last turn. 1 is after every message.'"
         >
           <UInputNumber
             data-party-trigger-every
@@ -147,7 +167,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
         title="Keywords"
         :on="steps.keyword.index >= 0"
         :summary="summaries.keyword"
-        :help="props.world ? 'Takes a turn when any one of the keywords is in the newest message.' : 'Replies when any one of the keywords comes up in the scanned messages. Words that already made this member reply do not count again.'"
+        :help="props.world ? 'Takes a turn when any one of the keywords is said. After its own turn it does not listen for a round, so everyone has room to speak.' : 'Replies when any one of the keywords comes up in the scanned messages. Words that already made this member reply do not count again.'"
         @update:on="switchTrigger('keyword', $event)"
       >
         <FormField label="Keywords" :name="`party-member-${props.member.key}-keywords`" :error="steps.keyword.error" class="col-span-full">
@@ -196,7 +216,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
         title="Probability"
         :on="steps.probability.index >= 0"
         :summary="summaries.probability"
-        :help="props.world ? 'Takes a turn by chance, rolled once for each message.' : 'Replies by chance, rolled once each turn.'"
+        :help="props.world ? 'Takes a turn by chance, rolled once for each message. After its own turn no chance is rolled for a round.' : 'Replies by chance, rolled once each turn.'"
         @update:on="switchTrigger('probability', $event)"
       >
         <FormField label="Chance, percent" :name="`party-member-${props.member.key}-chance`" :error="steps.probability.error" help="100 always replies, 0 never replies by chance.">

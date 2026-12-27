@@ -23,6 +23,9 @@ import ReaderDialog from '@/components/library/ReaderDialog.vue';
 import type { ToRead } from '@/components/library/ReaderDialog.vue';
 import { LIBRARY_ADAPTERS } from '@/components/library/library-helpers';
 import { bookSizeText } from '@/components/panels/lore-helpers';
+import WorldTurns from '@/components/panels/WorldTurns.vue';
+import { worldTriggerErrors, worldTurnsOf } from '@/components/panels/party-helpers';
+import type { WorldTurnsDraft } from '@/components/panels/party-helpers';
 import GreetingPicker from './GreetingPicker.vue';
 import NewChatUniverseParts from './NewChatUniverseParts.vue';
 import PersonaPicker from './PersonaPicker.vue';
@@ -43,6 +46,7 @@ import type { Card } from '@/contracts/wire.generated';
 import { CHAT_STYLE_TAGS, fixedChatStyle, taggedStyles } from '@/shared/chat-style';
 import type { ChatStyle } from '@/shared/chat-style';
 import { entityDisplayName } from '@/shared/entities';
+import { WORLD_SETTINGS } from '@/shared/party-run';
 import {
   NO_SCENARIO_VALUE,
   buildNewChatPayload,
@@ -74,6 +78,9 @@ const CHAT_TYPES = [
     description: 'No narrator, and everyone is equal. The members answer you and each other, and keep talking until you pause or join in.',
   },
 ];
+/** The world's turns as changed here; null leaves them to the profile. */
+const pickedWorld = ref<WorldTurnsDraft | null>(null);
+const world = computed(() => pickedWorld.value ?? worldTurnsOf({}, (path) => getByPath(settings.effectiveValues, path)));
 const selectedUniverseId = ref('');
 /** The browser is open again to pick another universe. */
 const changingUniverse = ref(false);
@@ -102,6 +109,7 @@ const createErrorRequestId = ref<string | undefined>(undefined);
 const entered = computed(
   () =>
     pickedType.value !== null ||
+    pickedWorld.value !== null ||
     chatName.value.trim() !== '' ||
     pickedPersona.value !== null ||
     selectedPromptbookRefs.value.length > 0 ||
@@ -273,6 +281,7 @@ const canCreate = computed(
     !browsing.value &&
     (scenarioId.value === '' || selectedScenario.value !== null) &&
     selectedConnection.value !== null &&
+    (chatType.value !== 'party' || Object.keys(worldTriggerErrors(world.value.on, world.value.triggers)).length === 0) &&
     !creating.value &&
     !settingsLoading.value,
 );
@@ -436,6 +445,10 @@ async function submit(): Promise<void> {
     characterIds: partyCharacterIds.value,
     universeCharacters: universeCharacters.value,
     universeLorebook: universeLorebook.value,
+    settings:
+      chatType.value === 'party' && pickedWorld.value
+        ? { [WORLD_SETTINGS.on]: pickedWorld.value.on, [WORLD_SETTINGS.triggers]: pickedWorld.value.triggers }
+        : null,
   });
   // Held until the chat is open: a second press would create a second chat.
   try {
@@ -531,6 +544,17 @@ onMounted(() => {
           />
           <p v-if="styleNote" data-new-chat-style-note class="m-0 text-xs" :class="styleNote.tone">{{ styleNote.text }}</p>
         </div>
+
+        <WorldTurns
+          v-if="chatType === 'party'"
+          class="col-span-full"
+          :on="world.on"
+          :triggers="world.triggers"
+          :members="partySize || undefined"
+          :disabled="creating"
+          @update:on="pickedWorld = { ...world, on: $event }"
+          @update:triggers="pickedWorld = { ...world, triggers: $event }"
+        />
 
         <FormField label="Scenario" help="One way to start this card, with its own rules and greetings." name="scenario">
           <USelectMenu

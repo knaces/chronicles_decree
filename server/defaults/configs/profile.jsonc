@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "23",
+  "version": "24",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -55,6 +55,16 @@
           "user_character_id": { "type": "string" },
           // How far a reaction to the party may move the scene, at most.
           "world_advance": { "type": "string", "enum": ["none", "micro_beat", "half_beat", "beat", "full_turn"] },
+          // Whether and when the world takes turns in a new free-form party
+          // (party-chat.md). turn:party:<n> is every n rounds of the party.
+          "chat": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "world": { "type": "boolean" },
+              "world_triggers": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           // Profile role connection defaults (party.md).
           "role": {
             "type": "object",
@@ -449,6 +459,10 @@
     "party": {
       "user_character_id": "",
       "world_advance": "none",
+      "chat": {
+        "world": false,
+        "world_triggers": ["turn:party:1"]
+      },
       "role": {
         "response_connection_id": "",
         "generation_connection_id": ""

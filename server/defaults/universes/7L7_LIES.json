@@ -564,7 +564,7 @@
         }
       }
     ],
-    "note": "Engine designed for long term roleplay with increased ensemble participation. Best with well known universes with lore anchors. Recommend a larger model like GLM 5.3 Thinking. In a free-form party, switch on \"The world takes turns\" and let it come often, since the world carries much of this one.",
+    "note": "Engine designed for long term roleplay with increased ensemble participation. Best with well known universes with lore anchors. Recommend a larger model like GLM 5.3 Thinking. In a free-form party, switch on \"The world takes turns\", since the world carries much of this one: Auto 1x gives it a turn in every round, and a small number of messages makes it come more often.",
     "post_instructions": [
       {
         "default_toggle": true,
@@ -731,5 +731,5 @@
     "Narrative",
     "Free-form party"
   ],
-  "version": "1.2"
+  "version": "1.2.1"
 }

@@ -150,6 +150,12 @@ func TestWorldTakesTurns(t *testing.T) {
 		{"a word in the newest message", talk, nil, []string{"keyword:door"}, true},
 		{"a word nobody said", talk, nil, []string{"keyword:lamp"}, false},
 		{"certain chance", talk, nil, []string{"probability:1"}, true},
+		{"a round of three", talk[:3], nil, []string{"turn:party:1"}, true},
+		{"not a round yet", talk[:2], nil, []string{"turn:party:1"}, false},
+		{"one round, two asked for", talk, nil, []string{"turn:party:2"}, false},
+		{"two rounds since its last turn", withIDs(world("Rain."), says("a", "x"), says("b", "x"), says("a", "x"), says("b", "x"), says("a", "x"), says("b", "x")), nil, []string{"turn:party:2"}, true},
+		{"a set number is not held back by the round", soon, nil, []string{"turn:any:2"}, true},
+		{"never twice in a row", withIDs(says("", "Hello"), world("Rain.")), nil, []string{"turn:any:1", "turn:party:1", "probability:1"}, false},
 		{"no chance", talk, nil, []string{"probability:0"}, false},
 		{"had nothing to add", talk, map[string]string{WorldID: "r3"}, []string{"probability:1"}, false},
 		{"not before a round of the members", soon, nil, []string{"keyword:door", "probability:1"}, false},
@@ -161,6 +167,18 @@ func TestWorldTakesTurns(t *testing.T) {
 				t.Fatalf("wish = %v, want %v", got, tc.want)
 			}
 		})
+	}
+	for members, want := range map[int]int{1: 2, 2: 2, 4: 4, 7: 7} {
+		rows := withIDs(world("Rain."))
+		for worldWish(rows, members, nil, worldTriggers(map[string]any{SettingChatWorld: true})) == nil {
+			rows = withIDs(append(rows, says("a", "x"))...)
+		}
+		if got := len(rows) - 1; got != want {
+			t.Errorf("%d members: the world comes after %d messages, want %d", members, got, want)
+		}
+	}
+	if err := validateMemberTriggers([]string{"turn:party:1"}, nil); err == nil {
+		t.Error("a member took the trigger that counts in rounds of the party")
 	}
 	duo := []speaker{{"a", "Alice"}, {"b", "Bob"}}
 	if got := first(talk, duo, nil, &Candidate{MemberID: WorldID, Waited: 4}); got != "world triggered" {

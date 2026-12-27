@@ -3,7 +3,7 @@
 // grammar parsing/validation (UX-only; the server is authoritative),
 // toggle/override validation, dirty diffs, and select option helpers. No
 // stores/DOM/network access here so the logic is testable in Node.
-import { WORLD_ID, WORLD_SETTINGS } from '@/shared/party-run';
+import { WORLD_DEFAULT_TRIGGERS, WORLD_ID, WORLD_SETTINGS } from '@/shared/party-run';
 import { readWordOrder } from '@/composables/entry-form';
 import type { LoreWordOrder } from '@/composables/entry-form';
 import type { JsonObject } from '@/contracts/common';
@@ -24,7 +24,8 @@ export type PartyOrderMode = 'roster' | 'random';
 export type PartyFallback = 'none' | 'longest_waiting';
 export type PartyResponseMode = 'parallel' | 'sequential' | 'grouped';
 export type PartyUniverseReaction = 'off' | 'user' | 'grouped' | 'individual';
-export type PartyTriggerTurnBasis = 'universe' | 'round' | 'any';
+/** `party` counts in rounds of the party and is for the world alone. */
+export type PartyTriggerTurnBasis = 'universe' | 'round' | 'any' | 'party';
 
 export interface PartySelectOption<Value extends string = string> {
   label: string;
@@ -173,9 +174,6 @@ export const PARTY_SETTING_KEYS = {
   mentions: 'party.chat.mentions',
   variety: 'party.chat.variety',
 } as const;
-
-/** What the server uses for a world whose triggers were never set. */
-const WORLD_DEFAULT_TRIGGERS = ['turn:any:6'];
 
 // --- Draft conversion -------------------------------------------------------
 
@@ -390,12 +388,55 @@ export function partyDraftDirty(draft: PartyDraft, baseline: PartyDraft): boolea
   return !jsonEqual(buildPartyPutBody(draft, 0), buildPartyPutBody(baseline, 0));
 }
 
-/** The world of a party chat as something with triggers, sharing the draft's own list. */
-export function worldTriggerOwner(settings: PartySettingsDraft): PartyDraftMember {
+// --- The world of a free-form party ------------------------------------------
+
+export interface WorldTurnsDraft {
+  on: boolean;
+  triggers: string[];
+}
+
+/** Whether and when the world takes turns: the chat's own values, else the profile's. */
+export function worldTurnsOf(values: Record<string, unknown>, profileDefault: (path: string) => unknown): WorldTurnsDraft {
+  const read = (key: string): unknown => values[key] ?? profileDefault(key);
+  const triggers = read(WORLD_SETTINGS.triggers);
   return {
-    ...createMemberFromCharacter({ id: '', display_name: 'The world' }, WORLD_ID),
-    triggers: settings.worldTriggers,
+    on: read(WORLD_SETTINGS.on) === true,
+    triggers: Array.isArray(triggers) ? triggers.map(stringValue) : [...WORLD_DEFAULT_TRIGGERS],
   };
+}
+
+/** Messages between two turns of the world when it counts in rounds; the server keeps two as the least. */
+export function worldRoundMessages(rounds: number, members: number): number {
+  return rounds * Math.max(2, members);
+}
+
+/** How often the world comes, such as "Auto 1x: every 4 messages; storm, rain". */
+export function worldSummary(triggers: readonly string[], members?: number): string {
+  const parts = triggers.map((token) => {
+    const parsed = parseTriggerToken(token);
+    if (parsed?.kind === 'keyword') return parsed.keywords.join(', ');
+    if (parsed?.kind !== 'turn') return triggerText(token);
+    if (parsed.basis !== 'party') return parsed.every === 1 ? 'Every message' : `Every ${parsed.every} messages`;
+    const often = members
+      ? `every ${worldRoundMessages(parsed.every, members)} messages`
+      : parsed.every === 1 ? 'once per round of the party' : `every ${parsed.every} rounds of the party`;
+    return `Auto ${parsed.every}x: ${often}`;
+  });
+  return parts.join('; ') || 'Never';
+}
+
+/** Why the world cannot be saved like this; keys as for a member. */
+export function worldTriggerErrors(on: boolean, triggers: readonly string[]): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!on) return errors;
+  triggers.forEach((token, index) => {
+    const error = validateTriggerToken(token);
+    if (error) errors[`members.${WORLD_ID}.triggers.${index}`] = error;
+  });
+  if (triggers.length === 0) {
+    errors[`members.${WORLD_ID}.triggers`] = 'Switch on at least one, or the world never takes a turn.';
+  }
+  return errors;
 }
 
 // --- Settings draft / patch / clear ----------------------------------------
@@ -419,11 +460,11 @@ function settingConnectionString(raw: unknown): string {
  */
 export function buildPartySettingsDraft(
   settings: ChatSettings | null | undefined,
-  profileDefault: (path: string) => string = () => '',
+  profileDefault: (path: string) => unknown = () => undefined,
 ): PartySettingsDraft {
   const values = settings && isRecord(settings.values) ? settings.values : {};
   const rawEnabled = values[PARTY_SETTING_KEYS.enabled];
-  const triggers = values[PARTY_SETTING_KEYS.worldTriggers];
+  const world = worldTurnsOf(values, profileDefault);
   const weight = (key: string, fallback: number): number =>
     typeof values[key] === 'number' ? values[key] : fallback;
   return {
@@ -439,8 +480,8 @@ export function buildPartySettingsDraft(
     worldAdvance: normalizeAdvance(
       values[PARTY_SETTING_KEYS.worldAdvance] ?? profileDefault(PARTY_SETTING_KEYS.worldAdvance),
     ),
-    world: values[PARTY_SETTING_KEYS.world] === true,
-    worldTriggers: Array.isArray(triggers) ? triggers.map(stringValue) : [...WORLD_DEFAULT_TRIGGERS],
+    world: world.on,
+    worldTriggers: world.triggers,
     mentions: weight(PARTY_SETTING_KEYS.mentions, ORDER_DEFAULTS.mentions),
     variety: weight(PARTY_SETTING_KEYS.variety, ORDER_DEFAULTS.variety),
   };
@@ -495,7 +536,7 @@ const INTEGER_RE = /^[+-]?\d+$/;
 
 /**
  * Parse one trigger token per the server grammar:
- * `always`, `keyword:<non-empty csv>`, `turn:(universe|round|any):<N>=1>`,
+ * `always`, `keyword:<non-empty csv>`, `turn:(universe|round|any|party):<N>=1>`,
  * `probability:<finite 0..1>`, `toggle:<toggle name>`, or an unprefixed
  * active label. Returns null for malformed/unknown-prefix tokens.
  */
@@ -522,7 +563,7 @@ export function parseTriggerToken(raw: string): ParsedPartyTrigger | null {
       const parts = payload.split(':');
       if (parts.length !== 2) return null;
       const basis = (parts[0] ?? '').trim();
-      if (basis !== 'universe' && basis !== 'round' && basis !== 'any') return null;
+      if (basis !== 'universe' && basis !== 'round' && basis !== 'any' && basis !== 'party') return null;
       const everyRaw = (parts[1] ?? '').trim();
       if (!INTEGER_RE.test(everyRaw)) return null;
       const every = Number(everyRaw);
@@ -732,16 +773,7 @@ export function validatePartySettingsDraft(
       draft.generationConnectionId,
     );
   }
-  if (draft.world) {
-    draft.worldTriggers.forEach((token, index) => {
-      const error = validateTriggerToken(token);
-      if (error) errors[`members.${WORLD_ID}.triggers.${index}`] = error;
-    });
-    if (draft.worldTriggers.length === 0) {
-      errors[`members.${WORLD_ID}.triggers`] = 'Switch on at least one, or the world never takes a turn.';
-    }
-  }
-  return errors;
+  return { ...errors, ...worldTriggerErrors(draft.world, draft.worldTriggers) };
 }
 
 // --- Display / option helpers ----------------------------------------------

@@ -318,3 +318,65 @@ func TestPartyChatGreeting(t *testing.T) {
 		t.Fatalf("the prompt has not the greeting shown:\n%s", prompt)
 	}
 }
+
+// How often the world comes starts from the profile, can be chosen when the
+// chat is made, and then belongs to the chat; Auto follows who takes turns.
+func TestPartyChatWorldDefaults(t *testing.T) {
+	f := newE2EFixture(t)
+	profile := func(patch map[string]any) error {
+		snap, err := f.sp.Profile.Get(f.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.sp.Profile.Patch(f.ctx, snap.Revision, patch, nil)
+		return err
+	}
+	if err := profile(map[string]any{"party.chat.world_triggers": []string{"always"}}); err == nil {
+		t.Error("the profile took a trigger no chat can have")
+	}
+	if err := profile(map[string]any{"party.chat.world": true}); err != nil {
+		t.Fatal(err)
+	}
+	create := func(settings map[string]any) (string, *apiResponse) {
+		resp := f.h.jsonReq(t, f.client, http.MethodPost, "/chats", map[string]any{
+			"name": "World", "type": "party", "universe_id": "", "scenario": "", "connection_id": f.conn.ID, "promptbook_refs": []string{}, "settings": settings,
+		})
+		var out httpapi.ChatResponse
+		if resp.Status == http.StatusOK {
+			resp.decode(t, &out)
+		}
+		return out.Chat.ID, resp
+	}
+	world := func(chatID string) string {
+		own, err := f.sp.Chat.GetSettings(f.ctx, chatID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(own.Values["party.chat.world"], own.Values["party.chat.world_triggers"])
+	}
+	copied, _ := create(nil)
+	chosen, _ := create(map[string]any{"party.chat.world_triggers": []string{"turn:party:3"}})
+	if err := profile(map[string]any{"party.chat.world": false}); err != nil {
+		t.Fatal(err)
+	}
+	if world(copied) != "true [turn:party:1]" || world(chosen) != "true [turn:party:3]" {
+		t.Fatalf("chats hold %q and %q", world(copied), world(chosen))
+	}
+	for _, bad := range []map[string]any{{"party.chat.world_triggers": []string{"always"}}, {"universe_id": "x"}, {"connection_id": "x"}, {"party.response_connection_id": "gone"}} {
+		if _, resp := create(bad); resp.Status != http.StatusBadRequest {
+			t.Errorf("settings %v: status %d", bad, resp.Status)
+		}
+	}
+
+	chatID, _ := f.newPartyChat(t, "Auto", "Dan", "Alice", "Bob", "Cara", "Dan")
+	f.patchSettings(t, chatID, map[string]any{"party.chat.world": true})
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello."}, "one")
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Anyone?"}, "two")
+	if next := f.nextSpeaker(t, chatID, nil); next.MemberID == party.WorldID {
+		t.Fatal("the world came before a round of the three who take turns")
+	}
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Well."}, "three")
+	if next := f.nextSpeaker(t, chatID, nil); next.MemberID != party.WorldID {
+		t.Fatalf("a round is over, next = %+v", next)
+	}
+}

@@ -263,6 +263,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		chat.PublishChange(bus, scroll.Change{ChatID: "", Kind: scroll.ChangeConnection, RefID: connectionID})
 	})
 	profile.AddValidator(profileConnectionRefValidator(prov))
+	profile.AddValidator(profileWorldTriggersValidator)
 
 	extMgr := extensions.NewManager(m.clock)
 	universes := universe.New(db, m.clock, universeHooks(extMgr))

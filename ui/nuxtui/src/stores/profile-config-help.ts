@@ -57,6 +57,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'The last thing the AI reads before it writes a reaction.',
   'prompting.universe.party_final_name':
     'The name the AI sees above it.',
+  'party.chat.world':
+    'New free-form chats start with this. The New chat window and the Party panel change it for one chat.',
   'party.world_advance':
     'New chats start with this limit. The Party panel of a chat changes it for that chat.',
   'prompting.advance.none':

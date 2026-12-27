@@ -21,6 +21,10 @@ const (
 	triggerToggle
 )
 
+// basisParty counts in rounds of the party. Only the world of a party chat
+// takes it.
+const basisParty = "party"
+
 type parsedTrigger struct {
 	kind     triggerKind
 	label    string
@@ -35,7 +39,7 @@ type parsedTrigger struct {
 //
 //	always
 //	keyword:<non-empty csv>
-//	turn:(universe|round|any):<every>=1>
+//	turn:(universe|round|any|party):<every>=1>
 //	probability:<finite 0..1>
 //	toggle:<declared toggle name>
 //	<unprefixed active label>
@@ -80,9 +84,9 @@ func parseTriggerToken(raw string) (parsedTrigger, error) {
 		}
 		basis := strings.TrimSpace(parts[0])
 		switch basis {
-		case "universe", "round", "any":
+		case "universe", "round", "any", basisParty:
 		default:
-			return parsedTrigger{}, errors.New("turn basis must be universe, round, or any")
+			return parsedTrigger{}, errors.New("turn basis must be universe, round, any, or party")
 		}
 		every, err := strconv.Atoi(strings.TrimSpace(parts[1]))
 		if err != nil || every < 1 {
@@ -112,6 +116,9 @@ func validateMemberTriggers(triggers []string, toggles map[string]bool) error {
 		parsed, err := parseTriggerToken(token)
 		if err != nil {
 			return apperr.Validation("invalid party member", "triggers: "+token+": "+err.Error())
+		}
+		if parsed.basis == basisParty {
+			return apperr.Validation("invalid party member", "triggers: "+token+": only the world counts in rounds of the party")
 		}
 		if parsed.kind == triggerToggle {
 			if _, ok := toggles[parsed.toggle]; !ok {

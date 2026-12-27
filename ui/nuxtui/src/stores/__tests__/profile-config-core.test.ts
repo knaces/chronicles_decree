@@ -85,6 +85,8 @@ const DEFAULT_PATHS = [
   'guided.lore_entry.schema',
   'guided.document.template',
   'guided.document.schema',
+  'party.chat.world',
+  'party.chat.world_triggers',
   'party.user_character_id',
   'prompting.scene.action_writer_enabled',
   'prompting.scene.action_writer',
@@ -224,7 +226,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(68);
+    expect(defaults).toHaveLength(70);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(26);
@@ -233,7 +235,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(68 + 12 + 23 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(70 + 12 + 23 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
