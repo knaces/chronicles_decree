@@ -499,14 +499,21 @@ export async function compressText(
 
   const sequences: string[][] = [];
   const seenSequences = new Set<string>();
-  for (const literal of resolved.forceTokens) {
-    const seq = tokenizer.tokenize(literal);
-    if (seq.length === 0) continue;
+  const addSequence = (seq: string[]): void => {
+    if (seq.length === 0) return;
     const key = seq.join('\u0000');
     if (!seenSequences.has(key)) {
       seenSequences.add(key);
       sequences.push(seq);
     }
+  };
+  for (const literal of resolved.forceTokens) {
+    addSequence(tokenizer.tokenize(literal));
+    // XLM-RoBERTa marks a word start only after a space, and cuts a word that
+    // follows a quotation mark differently (a name opening a line of speech).
+    if (tokenizer.kind !== 'xlm-roberta') continue;
+    const [quote, ...rest] = tokenizer.tokenize(`"${literal}`);
+    if (quote === '\u2581"' && rest.length > 1) addSequence(rest);
   }
 
   const spans = chunkTokenSpans(

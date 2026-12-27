@@ -1,6 +1,7 @@
 // Package tokenizer resolves a per-connection token counter: explicit
 // connection tokenizer -> model-name inference -> default cl100k_base BPE ->
-// rune-count fallback. BPE tables load lazily and are cached per encoding.
+// rune-count fallback. BPE tables ship in the binary (tables.go), load lazily
+// and are cached per encoding.
 package tokenizer
 
 import (
@@ -50,8 +51,8 @@ func (c *runeCounter) Count(text string) int { return len([]rune(text)) }
 func (c *runeCounter) Encoding() string      { return RuneEncoding }
 
 // lazyCounter loads its table at the first count, not when it is resolved: a
-// load reads and parses megabytes, or downloads them, and callers that only
-// need the rest of a connection must not wait for that. The first outcome stays,
+// load unpacks and parses megabytes, and callers that only need the rest of a
+// connection must not wait for that. The first outcome stays,
 // so one counter never mixes BPE and rune counts.
 type lazyCounter struct{ resolve func() Counter }
 
@@ -136,8 +137,8 @@ func (f *Factory) bpeCounter(enc string) Counter {
 }
 
 // ReadyDefault returns the default counter if its table is loaded. Otherwise it
-// returns nil at once and loads the table in the background: the first load may
-// download it, which a caller that can do with an estimate must not wait for.
+// returns nil at once and loads the table in the background: a caller that can
+// do with an estimate must not wait for the first load.
 func (f *Factory) ReadyDefault() Counter {
 	// A load in progress holds the lock.
 	if f.mu.TryLock() {

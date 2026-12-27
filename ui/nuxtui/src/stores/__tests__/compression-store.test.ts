@@ -107,6 +107,7 @@ const claim = (overrides: Record<string, unknown> = {}) => ({
   text: 'alpha beta gamma delta',
   lease_token: 'tok-1',
   expires_at: Date.now() + 300_000,
+  keep_words: [] as string[],
   ...overrides,
 });
 
@@ -148,7 +149,7 @@ describe('browser compression engine', () => {
       claimResult({
         claims: [
           claim() as never,
-          claim({ turn_id: 'turn:2', lease_token: 'tok-2', text: 'second text here' }) as never,
+          claim({ turn_id: 'turn:2', lease_token: 'tok-2', text: 'second text here', keep_words: ['Ada'] }) as never,
         ],
       }),
     );
@@ -166,6 +167,7 @@ describe('browser compression engine', () => {
       force_tokens: ['\n', '"'],
       drop_consecutive: true,
     });
+    expect(client.compressCalls[1].options).toHaveProperty('force_tokens', ['\n', '"', 'Ada']);
     expect(sync.write).toHaveBeenCalledTimes(2);
     expect(sync.write).toHaveBeenLastCalledWith({
       chat_id: 'chat:1',

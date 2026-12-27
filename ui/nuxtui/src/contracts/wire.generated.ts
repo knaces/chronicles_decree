@@ -1502,6 +1502,7 @@ export type CompressionBrowserSettings = z.infer<typeof CompressionBrowserSettin
 export const CompressionClaimSchema = z.looseObject({
   chat_id: z.string(),
   expires_at: z.number().int(),
+  keep_words: z.array(z.string()),
   lease_token: z.string(),
   text: z.string(),
   turn_id: z.string(),

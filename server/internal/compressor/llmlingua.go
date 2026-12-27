@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -111,7 +112,7 @@ func (l *LLMLingua) Compress(ctx context.Context, text string, rate float64) (st
 		Rate:            rate,
 		Model:           l.model,
 		Quantize:        l.quantize,
-		ForceTokens:     l.forceTokens,
+		ForceTokens:     append(slices.Clip(l.forceTokens), keepWords(ctx)...),
 		DropConsecutive: l.dropConsecutive,
 	})
 	if err != nil {

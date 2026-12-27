@@ -15121,6 +15121,13 @@
           "nested": []
         },
         {
+          "json": "keep_words",
+          "go": "KeepWords",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "lease_token",
           "go": "LeaseToken",
           "type": "string",

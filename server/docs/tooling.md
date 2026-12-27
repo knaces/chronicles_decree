@@ -4,7 +4,7 @@
 
 ## Scripts and build ownership
 
-- **Root scripts orchestrate/publish:** `build` cross-builds the server (`CGO_ENABLED=0`) into `server/build/<target>/`, builds UI projects (`npm run build` -> `ui/<project>/dist/`), stamps version from `git describe --tags --always --dirty` (or explicit version/flag) into the binary and `VERSION`, and assembles completed packages in `dist/<target>/` with `defaults/` runtime content from `server/defaults/` (folder docs excluded), the primary UI build as `themes/nuxtui/`, companion sources/setup scripts, and platform packaging assets. Root `verify` runs project verify commands plus docsgen/contract checks; `docs` runs docsgen (generate or `-check`); `scripts/rotate-changelogs.ps1` keeps the newest 5 date groups in `docs/changelog/` (same-day index + deep dives move together) and archives older ones.
+- **Root scripts orchestrate/publish:** `build` cross-builds the server (`CGO_ENABLED=0`) into `server/build/<target>/`, builds UI projects (`npm run build` -> `ui/<project>/dist/`), stamps version from `git describe --tags --always --dirty` (or explicit version/flag) into the binary and `VERSION`, and assembles completed packages in `dist/<target>/` with `THIRD_PARTY_NOTICES.txt`, `defaults/` runtime content from `server/defaults/` (folder docs excluded), the primary UI build as `themes/nuxtui/`, companion sources/setup scripts, and platform packaging assets. Root `verify` runs project verify commands plus docsgen/contract checks; `docs` runs docsgen (generate or `-check`); `scripts/rotate-changelogs.ps1` keeps the newest 5 date groups in `docs/changelog/` (same-day index + deep dives move together) and archives older ones.
 - **Projects own internal build/test scripts:** `server/` (Go module + `server/scripts/` when added), `ui/<project>/` (`package.json` scripts + project `scripts/` for its build/test/lint/contract checks), `companion/` (npm build/test). Root scripts call them and never duplicate internal steps.
 - **Root build commands:** `scripts/build.ps1 [-Target <os>-<arch>] [-Version <v>]` / `scripts/build.sh [--target <os>-<arch>] [--version <v>]`; default targets `linux-amd64`, `windows-amd64`; intermediates stay project-local (`server/build/<target>/`, `ui/nuxtui/dist/`); completed bundles `dist/<target>/`; missing required input fails early naming the path (exit 1), bad flag/version exits 2.
 
@@ -17,6 +17,7 @@
 
 - Layout: per-project intermediates (`server/build/<target>/`, `ui/<project>/dist/`), root `dist/` completed bundles/archives, `packaging/` installer/container assets consuming `dist/`.
 - Linux install creates a service user, a private data directory, documented env/flags precedence, and a systemd restart policy; `VERSION` and `-version` must match the build tag.
+- `server/THIRD_PARTY_NOTICES.txt` holds the notices of the token tables and their library; every bundle, install and image carries it.
 - Pre-1.0: version bumps make stale data fail loudly; schema tiers version independently; bundle formats carry their own version.
 - Deployment overrides are validated defaults (see configuration).
 

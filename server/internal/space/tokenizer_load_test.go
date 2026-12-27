@@ -34,7 +34,7 @@ func TestSendIsAcceptedWhileTheTokenizerTableLoads(t *testing.T) {
 	release := sync.OnceFunc(func() { close(held.release) })
 	t.Cleanup(func() {
 		release()
-		tiktoken.SetBpeLoader(tiktoken.NewDefaultBpeLoader())
+		tokenizer.UseShippedTables()
 	})
 
 	conn, err := sp.Providers.CreateConnection(ctx, provider.ConnectionInput{

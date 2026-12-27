@@ -330,6 +330,26 @@ describe('compressText (mocked logits)', () => {
     expect(out).toBe('cat');
   });
 
+  it('keeps an XLM name that opens a line of speech', async () => {
+    const pieces: Record<string, string[]> = {
+      Ada: ['\u2581Ada'],
+      '"Ada': ['\u2581"', 'A', 'da'],
+      '"Ada ran': ['\u2581"', 'A', 'da', '\u2581ran'],
+    };
+    const tokenizer = {
+      ...splitTokenizer('xlm-roberta'),
+      tokenize: (text: string) => pieces[text] ?? [],
+    };
+    const scorer = {
+      scoreChunk: async () => ({
+        tokens: ['<s>', '\u2581"', 'A', 'da', '\u2581ran', '</s>'],
+        logits: [0, 0, 0, 3, 3, 0, 3, 0, 0, 0, 0, 0],
+      }),
+    };
+    const out = await compressText('"Ada ran', tokenizer, scorer, { rate: 0.5, forceTokens: ['Ada'] });
+    expect(out).toContain('Ada');
+  });
+
   it('drop_consecutive collapses repeated forced words with nothing kept between', async () => {
     const tokenizer = splitTokenizer('bert');
     const scorer = scriptedScorer(new Map([

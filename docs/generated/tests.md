@@ -475,6 +475,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLLMLinguaUnreachableIsUnavailable
 - TestLLMProviderChecksAnswers
 - TestLoadFailureBacksOff
+- TestNameWords
 - TestNewServerProviderCarriesConfig
 - TestOutputNotShorterIsDeferred
 - TestRunnerCloseCancelsInFlightAndIdempotent
@@ -486,6 +487,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRunnerScansOnlyWhileSidecarIsUp
 - TestRunnerTickDisabledAndOff
 - TestServerEngineNeedsAdminAndProfile
+- TestSidecarSendsKeptWordsAfterForceTokens
 
 ## internal/config
 
@@ -1453,6 +1455,7 @@ No test functions.
 - TestClaimCompressionDisabledAndConflictSkip
 - TestClaimCompressionHonorsServerFirstPriority
 - TestClaimCompressionLeasesCandidatesAndWritesThroughCAS
+- TestClaimCompressionNamesThePersonaToKeep
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
@@ -1632,9 +1635,11 @@ No test functions.
 ## internal/tokenizer
 
 - TestBPECacheAndLoadFailureFallback
+- TestCountsOfflineWithEmptyTempFolder
 - TestExplicitModelAndDefaultResolution
 - TestFactoryConcurrentRepeatedLoad
 - TestReadyDefaultNeverWaitsForTheTable
+- TestTableThatIsNotShippedIsAnError
 
 ## internal/uistate
 

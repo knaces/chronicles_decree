@@ -48,6 +48,7 @@ Rule, then reason. The linked page owns how it works.
 - A character's personality and looks belong to its description, so they join the story together and nobody writes them twice. When the AI writes that character, both are repeated near the end of the prompt on purpose, to reinforce them; it is the same current text, not a second version ([lore](../server/docs/prompting-lore.md#variant-defaults)).
 - Only chat history is compressed by itself, ahead of time. Instructions, cards and lore are text an author checks, so a lossy rewrite needs their review ([companion](../server/docs/companion.md)). An LLM is an alternative method, off by default, and shortens one turn at a time: summaries of long ranges lose facts and cost money.
 - The COT the AI writes before a reply is cheap and says what a turn did, so it stands for old turns, for party members as well. It is asked for only where it is used, and used only where it is clearly shorter than the message; a COT longer than a short reply would cost more and say less ([prompting-scroll](../server/docs/prompting-scroll.md#dividing-the-room)).
+- The persona and party names are kept words when a turn is compressed, as a safeguard with no setting of its own.
 - Recalled old turns are optional and marked as past with their turn number, so the model does not take them for the present ([prompting-scroll](../server/docs/prompting-scroll.md#recall)).
 
 **Limits and waiting**

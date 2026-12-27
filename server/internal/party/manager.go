@@ -1133,6 +1133,27 @@ func (m *Manager) resolvePromptName(ctx context.Context, storedName, characterID
 	return strings.TrimSpace(ch.Name), nil
 }
 
+// Names returns the display names of the user's persona and every member.
+func (m *Manager) Names(ctx context.Context, chatID string) ([]string, error) {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer sess.Release()
+	var names []string
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		roster, rerr := m.PromptRoster(ctx, tx)
+		if rerr != nil {
+			return rerr
+		}
+		for _, member := range roster.Members {
+			names = append(names, member.Name)
+		}
+		return nil
+	})
+	return names, err
+}
+
 // PromptRoster returns the ordered roster projection for scroll prompt
 // building, including the user row and resolved display names.
 func (m *Manager) PromptRoster(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error) {
