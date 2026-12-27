@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick, type VNode } from 'vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
+import { resetErrorNotice } from '../error-notice';
 import { useOutcomeToasts } from '../use-outcome-toasts';
 
 async function shown() {
@@ -13,7 +14,10 @@ const lines = (toast: { description?: unknown }): number =>
   mount(toast.description as () => VNode).findAll('li').length;
 
 describe('the error notice', () => {
-  beforeEach(() => useToast().clear());
+  beforeEach(() => {
+    useToast().clear();
+    resetErrorNotice();
+  });
 
   it('stays until it is closed', async () => {
     useOutcomeToasts().failed('Name is taken', 'Request ID: r1');
