@@ -92,23 +92,14 @@ The provider is asked with the static prefix and one token of output. Measured t
 - **A start must have been sent before.** Kimi, MiMo at Xiaomi, and V4.1 at most hosts find any start, in whole blocks. GLM and V4 Flash found only starts that had been sent on their own; [DeepSeek](https://api-docs.deepseek.com/guides/kv_cache) documents that it stores whole units at the end of a request. An earlier measurement without that step called kept prompts gone.
 - **What it is worth:** little. The text of a probe is cached afterwards, so the next reply reads it at the cached price; the answer decides between adding to a prompt and building a shorter one. With Kimi K3.2 Flash and a start of 4,000 tokens a probe costs $0.0013 when the prompt is gone.
 - **Not for thinking models that ignore `max_tokens: 1`:** Grok 4.3 wrote 500 to 4,000 tokens, Qwen 3.8 Flash up to 103,000. The models with a probe or a refresh wrote 1 to 4 tokens in every call, also where a high effort was tried (GLM, Kimi, V4.1, MiMo).
-- **The reasoning setting stays the chat's own:** see below.
 - **Grok 4.3** through NanoGPT cached nothing in 8 calls, with or without a cache key, and nearly everything from the second call on with the provider pinned to `xai` and a key. [xAI](https://docs.x.ai/developers/advanced-api-usage/prompt-caching/maximizing-cache-hits) caches per server and uses the key to find it; the app sends one.
 
 ### The reasoning setting is part of the prompt
 
 A warm call changes nothing but the length of the answer. On several models another reasoning level misses the cache and stores a second copy, most likely because the level is written into the start of the prompt. Measured through NanoGPT on 2026-12-27, two requests with the chat's level, then the lowest one:
 
-| Model | Another level | Tokens written at `max_tokens: 1` |
-|---|---|---|
-| `glm-5.3-flash` | misses (default or `max` to `low`) | 1 at every level |
-| `kimi-k3.2-flash` | misses (default or `max` to `low`) | 4 at every level |
-| `deepseek-v4.1-flash` | misses from `max` to `none`; keeps from the default to `none` | 1 at every level |
-| `qwen3.8-flash` | misses (default to `none`, one sample) | 1 with `none`, thousands otherwise |
-| `mimo-v2.6-flash` | keeps (`high` to `none`, one sample) | 1 at every level |
-| `grok-4.3`, pinned | keeps (`low`, `none`) | 600 to 2,500 at every level |
-
-- Lowering the level would therefore help no model: where it stops the thinking (Qwen) it misses the cache, and where it keeps the cache (Grok) the thinking goes on. No row needs a setting for it. A chat that itself runs Qwen with `none` could be checked cheaply, but the rows do not look at the level, so the check stays off there.
+- **Misses:** GLM 5.3, Kimi K3.2, Qwen 3.8, and DeepSeek V4.1 from `max` to `none` (from the default to `none` it hits). **Hits:** MiMo V2.6 and Grok 4.3.
+- Lowering the level would therefore help no model, and no row has a setting for it. Where it stops the thinking (Qwen, one token with `none`) it misses the cache; where it keeps the cache, the thinking goes on (Grok) or stopped at the limit anyway (MiMo).
 - Claude: Anthropic says to expect a changed thinking type, budget or effort to [drop the whole cache](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching).
 - The provider identity contains these settings too, so a chat with another level has its own cache entry.
 
