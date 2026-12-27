@@ -12,7 +12,7 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { icons } from '@/design/icons';
 import ContainerHeader from './ContainerHeader.vue';
-import { draggedTab, endTabDrag, startTabDrag, tabLabelsFit } from './panel-tabs';
+import { draggedTab, endTabDrag, startTabDrag, tabLabelsFit, tabsFit } from './panel-tabs';
 import type { PanelSide, PanelTabChoice, SurfaceTab } from './types';
 
 const props = withDefaults(
@@ -75,8 +75,9 @@ const panelFooterTarget = panelFooter.target;
 
 // --- Tab strip --------------------------------------------------------------
 // The header is the same at every width: only the strip adapts. When the
-// labels do not fit, the other tabs show as icons with a tooltip and the strip
-// scrolls if even those do not fit.
+// labels do not fit, the other tabs show as icons with a tooltip; then the
+// close button goes (the menu beside the tabs has it too), and the strip
+// scrolls if even that is too much.
 
 const strip = ref<HTMLElement | null>(null);
 /** Unused room between the tabs and the actions. */
@@ -84,6 +85,8 @@ const spacer = ref<HTMLElement | null>(null);
 /** Last width of each tab with its label, without the close button; an icon-only tab keeps its old one. */
 const labelWidths = new Map<string, number>();
 const showLabels = ref(true);
+const showClose = ref(true);
+let closeWidth = 0;
 
 function fitTabs(): void {
   const root = strip.value;
@@ -96,10 +99,18 @@ function fitTabs(): void {
       width(element) - width(element.querySelector('[data-tab-close]')),
     );
   }
-  showLabels.value = tabLabelsFit(
-    props.tabs.map((tab) => labelWidths.get(tab.id) ?? 0),
-    width(root) + width(spacer.value) - width(root.querySelector('[data-tab-close]')),
-  );
+  const room = width(root) + width(spacer.value);
+  closeWidth = width(root.querySelector('[data-tab-close]')) || closeWidth;
+  const labels = tabLabelsFit(props.tabs.map((tab) => labelWidths.get(tab.id) ?? 0), room - closeWidth);
+  if (labels !== showLabels.value) {
+    showLabels.value = labels;
+    showClose.value = true;
+    // The strip can stay as wide as before, which no observer reports.
+    void nextTick(fitTabs);
+    return;
+  }
+  const shown = [...root.querySelectorAll('[data-panel-tab-id]')].map(width);
+  showClose.value = room <= 0 || tabsFit(shown, room - (showClose.value ? 0 : closeWidth));
 }
 
 function labelShown(tab: SurfaceTab): boolean {
@@ -300,7 +311,7 @@ defineExpose({ footerTarget: panelFooterTarget });
                   />
                 </UTooltip>
                 <UButton
-                  v-if="tab.id === activeId"
+                  v-if="tab.id === activeId && showClose"
                   :icon="icons.close"
                   color="neutral"
                   variant="ghost"

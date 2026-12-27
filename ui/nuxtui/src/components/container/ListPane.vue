@@ -217,7 +217,7 @@ defineExpose({ columns, reveal });
   >
     <div
       data-list-pane-header
-      class="flex min-h-11 shrink-0 items-center gap-2 border-b border-default px-3"
+      class="flex min-h-11 shrink-0 items-center gap-2 border-b border-default px-3 py-1"
     >
       <div class="flex min-w-0 flex-1 items-center gap-1.5">
         <slot name="leading" />

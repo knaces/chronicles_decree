@@ -13,6 +13,7 @@
 import { ref } from 'vue';
 import type { Component } from 'vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
+import { WRAPPING_TABS } from '@/components/container/wrapping-tabs';
 import AdminAuditSection from './admin/AdminAuditSection.vue';
 import AdminBackupSection from './admin/AdminBackupSection.vue';
 import AdminCompanionSection from './admin/AdminCompanionSection.vue';
@@ -98,9 +99,9 @@ function onSectionChange(value: string | number): void {
       size="sm"
       class="min-h-0 min-w-0 flex-1 flex-col items-stretch gap-0"
       :ui="{
-        list: 'relative flex w-full max-w-full shrink-0 flex-wrap items-center border-b border-default px-3 py-1',
-        indicator: 'hidden',
-        trigger: 'touch-target shrink-0 rounded-none border-b-2 border-transparent data-[state=active]:border-primary',
+        list: `relative flex w-full max-w-full shrink-0 items-center border-b border-default px-3 py-1 ${WRAPPING_TABS.list}`,
+        indicator: WRAPPING_TABS.indicator,
+        trigger: WRAPPING_TABS.trigger,
         content: 'flex min-h-0 min-w-0 flex-1 flex-col',
       }"
       @update:model-value="onSectionChange"

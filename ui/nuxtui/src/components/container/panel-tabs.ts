@@ -27,7 +27,11 @@ const TAB_GAP = 4;
  * the widths are 0 and the labels show.
  */
 export function tabLabelsFit(tabWidths: readonly number[], available: number): boolean {
-  if (available <= 0 || tabWidths.some((width) => width <= 0)) return true;
+  return available <= 0 || tabWidths.some((width) => width <= 0) || tabsFit(tabWidths, available);
+}
+
+/** True when tabs of these widths fit side by side. */
+export function tabsFit(tabWidths: readonly number[], available: number): boolean {
   const total = tabWidths.reduce((sum, width) => sum + width, TAB_GAP * (tabWidths.length - 1));
   return total <= available + 0.5;
 }

@@ -43,7 +43,7 @@ const popOutText = computed(() =>
       :active-id="activeTab"
       @update:active-id="emit('update:activeTab', $event)"
     />
-    <div class="ms-auto flex shrink-0 items-center gap-1.5">
+    <div class="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5">
       <slot name="actions" />
       <UTooltip v-if="popOut" :text="popOutText">
         <UButton

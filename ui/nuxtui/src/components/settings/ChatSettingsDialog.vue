@@ -12,6 +12,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
+import { WRAPPING_TABS } from '@/components/container/wrapping-tabs';
 import FormFooter from '@/components/container/FormFooter.vue';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
@@ -682,7 +683,7 @@ onMounted(() => {
           :unmount-on-hide="false"
           variant="link"
           size="sm"
-          :ui="{ root: 'min-w-0 items-stretch gap-3', list: 'min-w-0 flex-wrap', trigger: 'touch-target shrink-0', content: 'min-w-0' }"
+          :ui="{ ...WRAPPING_TABS, root: 'min-w-0 items-stretch gap-3', content: 'min-w-0' }"
           @update:model-value="setActiveTab"
         >
           <template #content="{ item }">

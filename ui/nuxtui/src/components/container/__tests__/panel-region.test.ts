@@ -5,7 +5,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import PanelRegion from '../PanelRegion.vue';
-import { tabLabelsFit } from '../panel-tabs';
+import { tabLabelsFit, tabsFit } from '../panel-tabs';
 import { mountInApp } from './mount';
 
 // Deterministic dropdown renderer: items (and one level of children groups)
@@ -378,4 +378,9 @@ describe('PanelRegion', () => {
   });
 
 
+});
+
+it('counts the gaps between tabs when it asks whether they fit', () => {
+  expect(tabsFit([100, 30, 30], 168)).toBe(true);
+  expect(tabsFit([100, 30, 30], 167)).toBe(false);
 });

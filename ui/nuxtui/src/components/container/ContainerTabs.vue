@@ -5,13 +5,12 @@
 // Settings top-level tabs navigate `/settings/:tab`). It only emits the
 // selected tab id; Admin inner section tabs do not use this row (they are
 // local-state vendor UTabs content panels in SettingsAdminTab). Triggers wrap
-// onto further rows so every tab stays visible at any width; the active tab is
-// marked by its own bottom border (the vendor sliding indicator only tracks
-// one row). Focus alone never navigates (manual activation): a leave prompt that
+// onto further rows so every tab stays visible at any width (`WRAPPING_TABS`). Focus alone never navigates (manual activation): a leave prompt that
 // is answered with Stay puts focus back on the tab that was clicked.
 import { computed } from 'vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import type { SurfaceTab } from './types';
+import { WRAPPING_TABS } from './wrapping-tabs';
 
 const props = defineProps<{
   tabs: SurfaceTab[];
@@ -53,10 +52,9 @@ function onChange(value: string | number) {
       class="min-w-0"
       :ui="{
         root: 'items-stretch',
-        list: 'flex-wrap border-b-0',
-        indicator: 'hidden',
-        trigger:
-          'touch-target shrink-0 rounded-none px-2 py-2 sm:px-2.5 border-b-2 border-transparent data-[state=active]:border-primary',
+        list: `${WRAPPING_TABS.list} border-b-0`,
+        indicator: WRAPPING_TABS.indicator,
+        trigger: `${WRAPPING_TABS.trigger} px-2 py-2 sm:px-2.5`,
       }"
       @update:model-value="onChange"
     />

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
+import { h } from 'vue';
 import { mount } from '@vue/test-utils';
+import UInput from '@nuxt/ui/components/Input.vue';
 import GroupedFields from '../GroupedFields.vue';
 import FormField from '../FormField.vue';
 import { PROFILE_FIELD_DEFS } from '@/stores/profile-config-core';
@@ -38,4 +40,17 @@ it('no group title says again what its fields are called', () => {
     if (!def.subgroup) continue;
     expect(plain(def.groupLabel ?? def.label), def.path).not.toContain(plain(def.subgroup));
   }
+});
+
+it('a field with an error points its control at text that is there', async () => {
+  const app = mount(FormField, {
+    props: { label: 'Width', name: 'width', help: 'In pixels.', error: 'Too wide' },
+    slots: { default: () => h(UInput) },
+    attachTo: document.body,
+  });
+  const ids = () => app.get('input').attributes('aria-describedby')?.split(' ') ?? [];
+  expect(ids().map((id) => document.getElementById(id)?.textContent?.trim())).toEqual(['Too wide']);
+  await app.setProps({ error: undefined });
+  expect(ids().map((id) => document.getElementById(id)?.textContent?.trim())).toEqual(['In pixels.']);
+  app.unmount();
 });

@@ -12,6 +12,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UScrollArea from '@nuxt/ui/components/ScrollArea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
+import { WRAPPING_TABS } from '@/components/container/wrapping-tabs';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
@@ -235,7 +236,7 @@ onMounted(() =>
         variant="link"
         color="primary"
         size="sm"
-        :ui="{ list: 'flex-wrap', trigger: 'touch-target shrink-0' }"
+        :ui="WRAPPING_TABS"
         @update:model-value="onSectionChange"
       />
     </div>

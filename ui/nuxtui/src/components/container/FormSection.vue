@@ -74,9 +74,9 @@ const body = computed(() => {
     :ui="{ header: 'p-1 sm:px-1', body: 'p-0 sm:p-0' }"
   >
     <template #header>
-      <div class="flex min-w-0 items-center justify-between gap-2">
+      <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <slot name="leading" />
-        <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0 flex-1">
+        <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0 flex-1" :class="$slots.actions && 'basis-40'">
           <button
             type="button"
             class="touch-target flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
@@ -113,7 +113,7 @@ const body = computed(() => {
             >{{ summary }}</span>
           </button>
         </component>
-        <div v-if="$slots.actions" class="flex shrink-0 items-center gap-1">
+        <div v-if="$slots.actions" class="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1">
           <slot name="actions" />
         </div>
       </div>

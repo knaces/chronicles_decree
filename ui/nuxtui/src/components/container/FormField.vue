@@ -38,7 +38,8 @@ const theme = (): Record<string, string> => ({
 </script>
 
 <template>
-  <UFormField v-bind="$attrs" :label="props.label" :help="props.help" :error="props.error" :ui="theme()">
+  <!-- An error takes the place of the vendor's help text; naming a help that is gone would point the control at nothing. -->
+  <UFormField v-bind="$attrs" :label="props.label" :help="props.error ? undefined : props.help" :error="props.error" :ui="theme()">
     <template v-if="props.help || $slots.hint" #hint>
       <span class="inline-flex items-center gap-1">
         <FieldHelp v-if="props.help" :text="props.help" :label="props.label" />
