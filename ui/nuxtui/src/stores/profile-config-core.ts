@@ -75,6 +75,8 @@ export interface ProfileFieldDef {
   /** Common values offered under a number field. */
   picks?: readonly NumberPick[];
   options?: readonly ProfileFieldOption[];
+  /** A select that only turns something on or off, shown as a switch. */
+  toggle?: { on: string; off: string };
   roleKind?: RoleKind;
   pair?: boolean;
 }
@@ -223,7 +225,7 @@ export const COMPRESSION_PROFILE_OPTIONS: readonly ProfileFieldOption[] = [
  * For a connection's prompt budget shortened turns are only in or out; how much
  * a turn is shortened is the compression settings' strength.
  */
-export const SCROLL_COMPRESSION_OPTIONS: readonly ProfileFieldOption[] = [
+const SCROLL_COMPRESSION_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'Off', value: 'off' },
   { label: 'On', value: 'balanced', also: ['light', 'strong', 'custom'] },
 ];
@@ -254,8 +256,8 @@ export const SCROLL_CACHE_BILLING_MODE_OPTIONS: readonly ProfileFieldOption[] = 
   { label: 'Subscription / credit', value: 'subscription' },
 ];
 
-export const SCROLL_CACHE_KEEPALIVE_OPTIONS: readonly ProfileFieldOption[] = [
-  { label: 'Auto', value: 'auto' },
+const SCROLL_CACHE_KEEPALIVE_OPTIONS: readonly ProfileFieldOption[] = [
+  { label: 'On', value: 'auto' },
   { label: 'Off', value: 'off' },
 ];
 
@@ -988,7 +990,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     path: 'scroll.connection.budget.compression',
     tab: 'scroll',
     section: 'Context split',
-    label: 'Compressed turns in the prompt',
+    label: 'Compressed',
     control: 'select',
     options: SCROLL_COMPRESSION_OPTIONS,
   },
@@ -996,7 +998,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     path: 'scroll.connection.budget.recent_rounds',
     tab: 'scroll',
     section: 'Context split',
-    label: 'Newest rounds sent whole',
+    label: 'Recent verbatim turns',
     control: 'integer',
     min: 0,
   },
@@ -1116,6 +1118,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     label: 'Keep the cache alive',
     control: 'select',
     options: SCROLL_CACHE_KEEPALIVE_OPTIONS,
+    toggle: { on: 'auto', off: 'off' },
   },
 
   // Compression tab -----------------------------------------------------------

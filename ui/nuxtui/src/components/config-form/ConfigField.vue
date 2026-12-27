@@ -29,6 +29,8 @@ const props = withDefaults(
     effectiveSummary?: string;
     disabled?: boolean;
     hideReset?: boolean;
+    /** The field sets more than its own path: whether there is anything to reset. */
+    resettable?: boolean | undefined;
     /** Simple single-value option: one cell of the card's field grid. */
     inline?: boolean;
   }>(),
@@ -41,6 +43,7 @@ const props = withDefaults(
     effectiveSummary: undefined,
     disabled: false,
     hideReset: false,
+    resettable: undefined,
     inline: false,
   },
 );
@@ -59,7 +62,7 @@ const effectiveDisplay = computed(() => {
   if (props.effectiveSummary !== undefined) return props.effectiveSummary;
   return props.form.effectiveSummary(props.path);
 });
-const showReset = computed(() => !props.hideReset && props.form.canResetField(props.path));
+const showReset = computed(() => !props.hideReset && (props.resettable ?? props.form.canResetField(props.path)));
 useSectionField(() => ({
   label: resolvedLabel.value,
   // A list has no short value; its settings show it.

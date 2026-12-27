@@ -79,8 +79,8 @@ func TestPlanBudgetSimpleDefaultAndCompressionOff(t *testing.T) {
 	if offReport.Targets.Compression != 0 {
 		t.Fatalf("compression off target = %d", offReport.Targets.Compression)
 	}
-	if offReport.Targets.Summary <= report.Targets.Summary {
-		t.Fatalf("compression off summary did not absorb bucket: %+v vs %+v", offReport.Targets, report.Targets)
+	if offReport.Targets.Summary != report.Targets.Summary || offReport.Targets.Verbatim <= report.Targets.Verbatim {
+		t.Fatalf("the room of compressed turns did not go to verbatim ones: %+v vs %+v", offReport.Targets, report.Targets)
 	}
 	if sum := offReport.Targets.Reserved + offReport.Targets.Verbatim + offReport.Targets.Compression + offReport.Targets.Summary; sum != offReport.Available {
 		t.Fatalf("off targets sum = %d, want %d", sum, offReport.Available)

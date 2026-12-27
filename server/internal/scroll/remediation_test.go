@@ -306,7 +306,7 @@ func TestBudgetRegimesHardMinimumTightAndNormal(t *testing.T) {
 	if err == nil || !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("hard-minimum err = %v, want validation", err)
 	}
-	for _, want := range []string{"MCW 150", "instructions", "current turn", "ignore_budget lore", "recent rounds", "half of the recent_rounds setting"} {
+	for _, want := range []string{"MCW 150", "instructions", "current turn", "ignore_budget lore", "recent verbatim turns", "half of the setting"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("hard-minimum error missing %q: %v", want, err)
 		}

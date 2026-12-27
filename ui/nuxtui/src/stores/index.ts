@@ -115,7 +115,6 @@ export {
   SCROLL_BUDGET_MODE_OPTIONS,
   SCROLL_BUDGET_PRESET_OPTIONS,
   SCROLL_CACHE_BILLING_MODE_OPTIONS,
-  SCROLL_CACHE_KEEPALIVE_OPTIONS,
   SCROLL_CACHE_MODE_OPTIONS,
   SPEECH_READ_OPTIONS,
   SCROLL_TURN_GROUPING_OPTIONS,
@@ -449,8 +448,15 @@ export {
 } from './helpers';
 export type { UiErrorMeta, UiErrorMetaInput, WorkerBootErrorSource } from './helpers';
 
-export { budgetSplit, calculatedBudgetValue, cotWanted } from './scroll-budget-core';
-export type { BudgetSplit } from './scroll-budget-core';
+export {
+  budgetSplit,
+  calculatedBudgetValue,
+  compressedWanted,
+  cotWanted,
+  percentShares,
+  sharesWith,
+} from './scroll-budget-core';
+export type { BudgetSplit, SavedShare } from './scroll-budget-core';
 
 export type { LiveDoc } from '@/sync';
 export { filterChatList, scenarioLabel, sortChatList, whoKey } from './chat-list-core';

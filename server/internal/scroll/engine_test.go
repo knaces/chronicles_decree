@@ -1600,7 +1600,7 @@ func TestLoreStarvationRecentTrimIgnoreBudgetAndOverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("round trim pull: %v", err)
 	}
-	if !strings.Contains(strings.Join(pRounds.Warnings, " "), "recent rounds trimmed") {
+	if !strings.Contains(strings.Join(pRounds.Warnings, " "), "recent verbatim turns cut") {
 		t.Fatalf("missing recent trim warning: %v", pRounds.Warnings)
 	}
 	if pRounds.TotalTokens > pRounds.MaxWindow {

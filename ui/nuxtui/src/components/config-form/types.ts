@@ -35,6 +35,8 @@ export interface ConfigControlDef {
   label: string;
   control: string;
   options?: readonly ConfigControlOption[];
+  /** A select that only turns something on or off, shown as a switch. */
+  toggle?: { on: string; off: string };
   /** A select of few options shown as buttons. */
   quick?: boolean;
   /** The text in force stands in the field to be edited, not as a placeholder. */

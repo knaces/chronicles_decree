@@ -453,18 +453,18 @@ describe('ConnectionEditor', () => {
     };
     const share = (name: string) =>
       query<HTMLInputElement>(
-        `[data-profile-input="scroll.connection.budget.shares.${name}"] input, input[data-profile-input="scroll.connection.budget.shares.${name}"]`,
+        `[data-budget-share="${name}"] input, input[data-budget-share="${name}"]`,
       );
-    expect(queryAll('[data-field-group] [data-profile-input*="shares"]')).toHaveLength(0);
+    expect(queryAll('[data-budget-share]')).toHaveLength(0);
     expect(queryAll('[data-object-json="scroll"]')).toHaveLength(0);
 
     await pick('advanced');
     expect([share('reserved').value, share('verbatim').value, share('compression').value]).toEqual([
       '15', '55', '20',
     ]);
-    expect(
-      query('[data-profile-field="scroll.connection.budget.compression"] [role="combobox"]').textContent,
-    ).toContain('On');
+    const compressed = () => query('[data-profile-input="scroll.connection.budget.compression"]');
+    expect(compressed().getAttribute('aria-checked')).toBe('true');
+    expect([share('summary').value, share('summary').disabled]).toEqual(['10, auto', true]);
     expect(scroll()).toEqual({ budget: { mode: 'advanced' }, cache: { override: { profile: 'x' } } });
 
     const input = share('reserved');
@@ -475,9 +475,18 @@ describe('ConnectionEditor', () => {
       mode: 'advanced',
       shares: { reserved: 25, verbatim: 55, compression: 20 },
     });
+    // The others leave nothing, so no COT is used.
+    expect(share('summary').value).toBe('0, auto');
+    expect(query('[data-budget-fields]').textContent).toContain('No COT is used');
+    compressed().click();
+    await settle();
+    expect([share('compression').value, share('verbatim').value]).toEqual(['Off', '75']);
+    compressed().click();
+    await settle();
+    expect([share('compression').value, share('verbatim').value]).toEqual(['20', '55']);
 
     await pick('simple');
-    expect(queryAll('[data-profile-input*="shares"]')).toHaveLength(0);
+    expect(queryAll('[data-budget-share]')).toHaveLength(0);
     await pick('advanced');
     expect(share('reserved').value).toBe('25');
     clickButton('[data-profile-field="scroll.connection.budget.shares.reserved"] [data-profile-reset]');

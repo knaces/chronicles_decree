@@ -189,9 +189,9 @@
   "context_size": 2000,
   "targets": {
    "reserved": 300,
-   "verbatim": 1100,
+   "verbatim": 1500,
    "compression": 0,
-   "summary": 600
+   "summary": 200
   },
   "rebuild_turns": 4
  },
@@ -205,9 +205,9 @@
   "context_size": 8192,
   "targets": {
    "reserved": 1229,
-   "verbatim": 4506,
+   "verbatim": 6144,
    "compression": 0,
-   "summary": 2457
+   "summary": 819
   },
   "rebuild_turns": 4
  },
@@ -221,9 +221,9 @@
   "context_size": 20000,
   "targets": {
    "reserved": 3206,
-   "verbatim": 10588,
+   "verbatim": 14794,
    "compression": 0,
-   "summary": 6206
+   "summary": 2000
   },
   "rebuild_turns": 5
  },
@@ -237,9 +237,9 @@
   "context_size": 32768,
   "targets": {
    "reserved": 5617,
-   "verbatim": 16618,
+   "verbatim": 23874,
    "compression": 0,
-   "summary": 10533
+   "summary": 3277
   },
   "rebuild_turns": 8
  },
@@ -253,9 +253,9 @@
   "context_size": 65536,
   "targets": {
    "reserved": 13107,
-   "verbatim": 29491,
+   "verbatim": 45875,
    "compression": 0,
-   "summary": 22938
+   "summary": 6554
   },
   "rebuild_turns": 16
  },
@@ -269,9 +269,9 @@
   "context_size": 200000,
   "targets": {
    "reserved": 40000,
-   "verbatim": 90000,
+   "verbatim": 140000,
    "compression": 0,
-   "summary": 70000
+   "summary": 20000
   },
   "rebuild_turns": 32
  },
@@ -891,8 +891,8 @@
   "context_size": 2000,
   "targets": {
    "reserved": 300,
-   "verbatim": 1247,
-   "compression": 453,
+   "verbatim": 1300,
+   "compression": 400,
    "summary": 0
   },
   "rebuild_turns": 4
@@ -907,8 +907,8 @@
   "context_size": 8192,
   "targets": {
    "reserved": 1229,
-   "verbatim": 5106,
-   "compression": 1857,
+   "verbatim": 5325,
+   "compression": 1638,
    "summary": 0
   },
   "rebuild_turns": 4
@@ -923,8 +923,8 @@
   "context_size": 20000,
   "targets": {
    "reserved": 3206,
-   "verbatim": 12019,
-   "compression": 4775,
+   "verbatim": 12588,
+   "compression": 4206,
    "summary": 0
   },
   "rebuild_turns": 5
@@ -939,8 +939,8 @@
   "context_size": 32768,
   "targets": {
    "reserved": 5617,
-   "verbatim": 18899,
-   "compression": 8252,
+   "verbatim": 19895,
+   "compression": 7256,
    "summary": 0
   },
   "rebuild_turns": 8
@@ -955,8 +955,8 @@
   "context_size": 65536,
   "targets": {
    "reserved": 13107,
-   "verbatim": 33704,
-   "compression": 18725,
+   "verbatim": 36045,
+   "compression": 16384,
    "summary": 0
   },
   "rebuild_turns": 16
@@ -971,8 +971,8 @@
   "context_size": 200000,
   "targets": {
    "reserved": 40000,
-   "verbatim": 102857,
-   "compression": 57143,
+   "verbatim": 110000,
+   "compression": 50000,
    "summary": 0
   },
   "rebuild_turns": 32
@@ -987,9 +987,9 @@
   "context_size": 2000,
   "targets": {
    "reserved": 300,
-   "verbatim": 1100,
+   "verbatim": 1500,
    "compression": 0,
-   "summary": 600
+   "summary": 200
   },
   "rebuild_turns": 4
  },
@@ -1003,9 +1003,9 @@
   "context_size": 8192,
   "targets": {
    "reserved": 1229,
-   "verbatim": 4506,
+   "verbatim": 6144,
    "compression": 0,
-   "summary": 2457
+   "summary": 819
   },
   "rebuild_turns": 4
  },
@@ -1019,9 +1019,9 @@
   "context_size": 20000,
   "targets": {
    "reserved": 3206,
-   "verbatim": 10588,
+   "verbatim": 14794,
    "compression": 0,
-   "summary": 6206
+   "summary": 2000
   },
   "rebuild_turns": 5
  },
@@ -1035,9 +1035,9 @@
   "context_size": 32768,
   "targets": {
    "reserved": 5617,
-   "verbatim": 16618,
+   "verbatim": 23874,
    "compression": 0,
-   "summary": 10533
+   "summary": 3277
   },
   "rebuild_turns": 8
  },
@@ -1051,9 +1051,9 @@
   "context_size": 65536,
   "targets": {
    "reserved": 13107,
-   "verbatim": 29491,
+   "verbatim": 45875,
    "compression": 0,
-   "summary": 22938
+   "summary": 6554
   },
   "rebuild_turns": 16
  },
@@ -1067,9 +1067,9 @@
   "context_size": 200000,
   "targets": {
    "reserved": 40000,
-   "verbatim": 90000,
+   "verbatim": 140000,
    "compression": 0,
-   "summary": 70000
+   "summary": 20000
   },
   "rebuild_turns": 32
  },
@@ -1086,8 +1086,8 @@
   "context_size": 2000,
   "targets": {
    "reserved": 200,
-   "verbatim": 1200,
-   "compression": 600,
+   "verbatim": 1400,
+   "compression": 400,
    "summary": 0
   },
   "rebuild_turns": 4
@@ -1105,8 +1105,8 @@
   "context_size": 8192,
   "targets": {
    "reserved": 819,
-   "verbatim": 4915,
-   "compression": 2458,
+   "verbatim": 5735,
+   "compression": 1638,
    "summary": 0
   },
   "rebuild_turns": 4
@@ -1124,8 +1124,8 @@
   "context_size": 20000,
   "targets": {
    "reserved": 2000,
-   "verbatim": 12000,
-   "compression": 6000,
+   "verbatim": 14000,
+   "compression": 4000,
    "summary": 0
   },
   "rebuild_turns": 5
@@ -1143,8 +1143,8 @@
   "context_size": 32768,
   "targets": {
    "reserved": 3277,
-   "verbatim": 19661,
-   "compression": 9830,
+   "verbatim": 22937,
+   "compression": 6554,
    "summary": 0
   },
   "rebuild_turns": 8
@@ -1162,8 +1162,8 @@
   "context_size": 65536,
   "targets": {
    "reserved": 6554,
-   "verbatim": 39321,
-   "compression": 19661,
+   "verbatim": 45875,
+   "compression": 13107,
    "summary": 0
   },
   "rebuild_turns": 16
@@ -1181,8 +1181,8 @@
   "context_size": 200000,
   "targets": {
    "reserved": 20000,
-   "verbatim": 120000,
-   "compression": 60000,
+   "verbatim": 140000,
+   "compression": 40000,
    "summary": 0
   },
   "rebuild_turns": 32

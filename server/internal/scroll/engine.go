@@ -1175,7 +1175,7 @@ func (e *ScrollEngine) rebuildEntry(
 	}
 	if crossed < initialRecent {
 		extraWarnings = append(extraWarnings, fmt.Sprintf(
-			"recent rounds trimmed from %d to %d to fit the window", initialRecent, crossed))
+			"recent verbatim turns cut from %d to %d to fit the window", initialRecent, crossed))
 	}
 
 	staticBlocks := make([]Block, 0, len(staticBefore)+1)
@@ -1286,13 +1286,13 @@ func selectionIgnoreTokens(sel lore.Selection, included bool) int {
 func hardMinimumErrorMessage(mcw, instructions, ct, ignoreLore, recentFloor, configuredRounds int) string {
 	total := instructions + ct + ignoreLore + recentFloor
 	return fmt.Sprintf(
-		"prompt cannot fit context window (MCW %d): mandatory content instructions %d + current turn %d + ignore_budget lore %d + recent rounds %d (half of the recent_rounds setting of %d, rounded down) = %d tokens; reduce instructions, current turn, or ignore_budget lore, lower recent_rounds, or raise MCW",
+		"prompt cannot fit context window (MCW %d): mandatory content instructions %d + current turn %d + ignore_budget lore %d + recent verbatim turns %d (half of the setting of %d, rounded down) = %d tokens; reduce instructions, current turn, or ignore_budget lore, lower recent_rounds, or raise MCW",
 		mcw, instructions, ct, ignoreLore, recentFloor, configuredRounds, total)
 }
 
 func overWindowErrorMessage(mcw, total int, hard BudgetHard) string {
 	return fmt.Sprintf(
-		"prompt exceeds context window (MCW %d): instructions %d + current turn %d + recent rounds %d + lore %d = %d tokens",
+		"prompt exceeds context window (MCW %d): instructions %d + current turn %d + recent verbatim turns %d + lore %d = %d tokens",
 		mcw, hard.Instructions, hard.CurrentTurn, hard.RecentRounds, hard.Lore, total)
 }
 

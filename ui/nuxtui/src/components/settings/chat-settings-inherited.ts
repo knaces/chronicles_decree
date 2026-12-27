@@ -51,7 +51,7 @@ export function useInheritedChatSettings(source: {
       return from(count(turns), held ? 'the connection' : 'Settings');
     }
     const size = source.ownSize() ?? connection?.context_size;
-    const worked = size ? calculatedBudgetValue(size, 'rebuild_turns', budget) : undefined;
+    const worked = size ? calculatedBudgetValue(size, 'rebuild_turns') : undefined;
     return worked ? from(count(worked), 'the context size') : FROM_SETTINGS;
   }
 

@@ -13,6 +13,8 @@ const props = withDefaults(
     integer?: boolean;
     min?: number;
     max?: number;
+    /** Says why there is a maximum, in place of the plain message. */
+    maxMessage?: string;
     placeholder?: string;
     disabled?: boolean;
     syncToken?: number;
@@ -26,6 +28,7 @@ const props = withDefaults(
     integer: false,
     min: undefined,
     max: undefined,
+    maxMessage: '',
     placeholder: '',
     disabled: false,
     syncToken: 0,
@@ -86,7 +89,7 @@ function parseInput(raw: string): ParsedInput {
     return { value: null, error: `${label} must be at least ${props.min}.` };
   }
   if (typeof props.max === 'number' && parsed > props.max) {
-    return { value: null, error: `${label} must be at most ${props.max}.` };
+    return { value: null, error: props.maxMessage || `${label} must be at most ${props.max}.` };
   }
   return { value: parsed, error: null };
 }

@@ -29,27 +29,7 @@ function explicitShares(budget: BudgetValue): [number, number, number] | null {
   return [values[0] / scale, values[1] / scale, values[2] / scale];
 }
 
-/** The split in force for a context size; `budget` reads one budget setting. */
-export function budgetSplit(contextSize: number, budget: BudgetValue): BudgetSplit {
-  const scale = Math.min(
-    1,
-    Math.max(0, (contextSize - SMALL_CONTEXT) / (LARGE_CONTEXT - SMALL_CONTEXT)),
-  );
-  let reserved = 0.15 + 0.05 * scale;
-  let verbatim = 0.55 - 0.1 * scale;
-  let compression = 0.2 + 0.05 * scale;
-  const advanced = budget('mode') === 'advanced';
-  const explicit = advanced ? explicitShares(budget) : null;
-  if (explicit) [reserved, verbatim, compression] = explicit;
-  else if (budget('preset') === 'traditional') compression = 0;
-  if (advanced && budget('compression') === 'off') compression = 0;
-  const summary = 1 - reserved - verbatim - compression;
-  if (cotWanted(budget) && summary > 1e-6) return { reserved, verbatim, compression, summary };
-  // The room COT does not use goes to the other history parts.
-  const used = verbatim + compression;
-  if (used > 0) compression *= (1 - reserved) / used;
-  return { reserved, verbatim: 1 - reserved - compression, compression, summary: 0 };
-}
+export type SavedShare = 'reserved' | 'verbatim' | 'compression';
 
 /** Whether COT is switched on. It is used only when the shares leave it room too. */
 export function cotWanted(budget: BudgetValue): boolean {
@@ -57,23 +37,91 @@ export function cotWanted(budget: BudgetValue): boolean {
   return typeof own === 'boolean' ? own : budget('preset') !== 'traditional';
 }
 
+/** Whether compressed turns are switched on. Shares set by hand replace the preset. */
+export function compressedWanted(budget: BudgetValue): boolean {
+  const advanced = budget('mode') === 'advanced';
+  if (advanced && budget('compression') === 'off') return false;
+  return budget('preset') !== 'traditional' || (advanced && explicitShares(budget) !== null);
+}
+
+/** The shares as set or worked out, whether or not their part is switched on. */
+function setShares(contextSize: number, budget: BudgetValue): BudgetSplit {
+  const scale = Math.min(
+    1,
+    Math.max(0, (contextSize - SMALL_CONTEXT) / (LARGE_CONTEXT - SMALL_CONTEXT)),
+  );
+  const [reserved, verbatim, compression] = (budget('mode') === 'advanced' && explicitShares(budget)) || [
+    0.15 + 0.05 * scale,
+    0.55 - 0.1 * scale,
+    0.2 + 0.05 * scale,
+  ];
+  return { reserved, verbatim, compression, summary: Math.max(0, 1 - reserved - verbatim - compression) };
+}
+
+/** The split in force for a context size; `budget` reads one budget setting. */
+export function budgetSplit(contextSize: number, budget: BudgetValue): BudgetSplit {
+  return inForce(setShares(contextSize, budget), budget, 1);
+}
+
+/** Verbatim takes the room of a part that is off. */
+function inForce(shares: BudgetSplit, budget: BudgetValue, whole: number): BudgetSplit {
+  const compression = compressedWanted(budget) ? shares.compression : 0;
+  const summary = cotWanted(budget) && shares.summary > 1e-6 ? shares.summary : 0;
+  const verbatim = tidy(whole - shares.reserved - compression - summary);
+  return { reserved: shares.reserved, verbatim, compression, summary };
+}
+
+const tidy = (value: number): number => Number(value.toFixed(9));
+
 /**
- * What an Advanced number is worked out to while nobody set it, in the unit of
- * its field. Rounded down, so shares never add up to more than 100.
+ * The shares in percent for the fields that set them. `set` keeps the share of a
+ * part that is switched off, for when it comes back; `used` is what applies.
+ * Both add up to 100.
  */
-export function calculatedBudgetValue(
+export function percentShares(
   contextSize: number,
-  key: string,
   budget: BudgetValue,
-): number | undefined {
+): { set: BudgetSplit; used: BudgetSplit } {
+  const own = budget('mode') === 'advanced' && explicitShares(budget) !== null;
+  const percent = (share: number): number => Number((share * 100).toFixed(own ? 4 : 1));
+  const shares = setShares(contextSize, budget);
+  const set = {
+    reserved: percent(shares.reserved),
+    compression: percent(shares.compression),
+    summary: percent(shares.summary),
+    verbatim: 0,
+  };
+  set.verbatim = tidy(100 - set.reserved - set.compression - set.summary);
+  return { set, used: inForce(set, budget, 100) };
+}
+
+/**
+ * The three saved shares once one of them got another percent. COT is what they
+ * leave of 100, and Verbatim takes that while COT is off. The share of a part
+ * that is off is kept for when it comes back, as far as there is room.
+ */
+export function sharesWith(
+  set: BudgetSplit,
+  budget: BudgetValue,
+  part: SavedShare,
+  percent: number,
+): Pick<BudgetSplit, SavedShare> {
+  const next: BudgetSplit = { ...set, [part]: percent };
+  let { verbatim, compression } = next;
+  const { reserved } = next;
+  if (!compressedWanted(budget)) {
+    compression = Math.min(set.compression, part === 'verbatim' ? percent : tidy(100 - reserved));
+    if (part === 'verbatim') verbatim = tidy(percent - compression);
+  }
+  if (!cotWanted(budget)) verbatim = Math.max(0, tidy(100 - reserved - compression - set.summary));
+  return { reserved, verbatim, compression };
+}
+
+/** What an Advanced number is worked out to while nobody set it. */
+export function calculatedBudgetValue(contextSize: number, key: string): number | undefined {
   if (key === 'recent_rounds') return 4;
   if (key === 'rebuild_turns') {
     return Math.min(32, Math.max(4, Math.floor((contextSize + 2000) / 4000)));
   }
-  if (!key.startsWith('shares.')) return undefined;
-  const split = budgetSplit(contextSize, (name) =>
-    name.startsWith('shares.') ? undefined : budget(name),
-  );
-  const share = split[key.slice('shares.'.length) as keyof BudgetSplit];
-  return Math.floor(share * 1000 + 1e-6) / 10;
+  return undefined;
 }

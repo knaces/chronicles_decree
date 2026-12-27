@@ -144,19 +144,19 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.connection.budget.preset':
     'Auto sends recent turns verbatim (word for word), older ones compressed, and the oldest as COT, the short plan the AI writes for each reply. Traditional sends verbatim turns only, and the oldest drop out when the context is full.',
   'scroll.connection.budget.cot':
-    'A short plan the AI writes before each reply, sent in place of the oldest turns. Off no longer asks for it, and its share goes to the other history parts. It is only asked for while the shares below leave it room. A COT that is not clearly shorter than its message is not used.',
+    'A short plan the AI writes before each reply, sent in place of the oldest turns. Off no longer asks for it, and its room goes to Verbatim. Its share is what the others leave of 100; at 0 no COT is asked for. A COT that is not clearly shorter than its message is not used.',
   'scroll.connection.budget.compression':
-    'On sends older turns in their shortened form, so the prompt reaches further back. Off leaves that share to the COT. How strongly turns are shortened is set in Settings > Compression.',
+    'On sends older turns in their shortened form, so the prompt reaches further back. Off gives its room to Verbatim. How strongly turns are shortened is set in Settings > Compression.',
   'scroll.connection.budget.recent_rounds':
-    'The newest rounds, sent whole before the rest is split. More keeps the latest scene exact but leaves less room for older turns; fewer does the opposite. When the context gets tight, up to half of them may be left out.',
+    'The newest turns, sent verbatim before the shares above are worked out. They stand last in the story, close to your message, where the AI pays the most attention. More keeps the latest scene exact but leaves less room for older turns. When the context gets tight, up to half of them count as older turns. A turn is your message with all its replies, unless Settings > Scroll > Turn grouping says otherwise.',
   'scroll.connection.budget.rebuild_turns':
-    'More turns between rebuilds use the provider cache longer, so replies cost less. Fewer shorten old turns and sort lore anew sooner, but each rebuild loses the cache once. A full context rebuilds at any time.',
+    'New turns are added at the end of the prompt, so the provider reads the rest from its cache at a lower price. A rebuild puts the prompt together anew: old turns move to their shorter forms and lore is sorted again. It loses that cache once, so that one reply costs more and may start later. Higher rebuilds less often, lower keeps the shares closer to what is set. A full context rebuilds at any time.',
   'scroll.connection.budget.shares.reserved':
     'Room left empty for new turns. Higher rebuilds the prompt less often, so the cache lasts longer, but sends less of the story. Lower sends more and rebuilds sooner.',
   'scroll.connection.budget.shares.verbatim':
-    'Room for recent turns sent word for word. Higher keeps more turns exact and leaves less for compressed turns and the COT. Lower does the opposite.',
+    'Room for recent turns sent word for word. Higher keeps more turns exact and leaves less for the COT. While COT is off, it takes what the others leave.',
   'scroll.connection.budget.shares.compression':
-    'Room for turns before those, in shortened form. Higher reaches further back in some detail and leaves less for the COT. Lower sends more of them as COT.',
+    'Room for older turns in shortened form, between the COT and the verbatim ones. Higher reaches further back in some detail and leaves less for the COT. Off gives its room to Verbatim. How strongly turns are shortened is set in Settings > Compression.',
   'scroll.connection.cache.ttl_secs':
     'How long the provider keeps a cached prompt. When a chat rested longer, the prompt is built anew, since there is no cache left to save. 0 never does that.',
   'scroll.connection.cache.death_secs':
@@ -172,7 +172,7 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.connection.cache.billing_mode':
     'A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off.',
   'scroll.connection.cache.keepalive':
-    'Auto sends small calls so the cache does not expire while you write. Off sends none.',
+    'On sends small calls so the cache does not expire while you write, where that saves money. Off sends none.',
   'compression.engines':
     'The first one that is on shortens old turns; the next one steps in when it fails.',
   'compression.llm.mode':

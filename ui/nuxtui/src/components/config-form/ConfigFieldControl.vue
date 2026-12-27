@@ -66,6 +66,7 @@ const numberValue = computed(() =>
 );
 
 const booleanValue = computed(() => {
+  if (props.def.toggle) return quickValue.value === props.def.toggle.on;
   if (typeof storedValue.value === 'boolean') return storedValue.value;
   return typeof effective.value === 'boolean' ? effective.value : false;
 });
@@ -227,7 +228,8 @@ function onListInvalid(errors: string[]): void {
 
 function onBoolean(value: unknown): void {
   if (controlDisabled.value) return;
-  props.form.setField(props.def.path, Boolean(value));
+  const { toggle } = props.def;
+  props.form.setField(props.def.path, toggle ? (value ? toggle.on : toggle.off) : Boolean(value));
 }
 
 function onSelect(value: unknown): void {
@@ -348,7 +350,7 @@ function onQuick(value: unknown): void {
       </p>
     </div>
     <div
-      v-else-if="props.def.control === 'boolean'"
+      v-else-if="props.def.control === 'boolean' || props.def.toggle"
       class="flex touch-target items-center gap-2"
     >
       <USwitch

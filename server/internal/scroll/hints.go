@@ -103,7 +103,7 @@ func tightCause(mcw, limit, instructions, loreTokens int) (cause, advice string)
 	switch {
 	case (instructions+loreTokens)*2 < mcw:
 		return CauseContext, fmt.Sprintf(
-			"The context size (%d) is small for this chat; %s, or keep fewer recent rounds.", mcw, raise)
+			"The context size (%d) is small for this chat; %s, or keep fewer recent verbatim turns.", mcw, raise)
 	case loreTokens > instructions:
 		return CauseLore, fmt.Sprintf(
 			"Lore takes %d of %d tokens; trim the lorebooks (entries that ignore the budget always go in), or %s.", loreTokens, mcw, raise)

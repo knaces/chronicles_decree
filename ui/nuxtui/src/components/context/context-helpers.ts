@@ -115,7 +115,7 @@ export function budgetSections(report: BudgetReport | null | undefined): BudgetS
       rows: [
         { key: 'instructions', label: 'Instructions and cards', value: formatCount(hard.instructions) },
         { key: 'lore', label: 'Lore', value: formatCount(hard.lore) },
-        { key: 'recent_rounds', label: 'Newest rounds, sent whole', value: formatCount(hard.recent_rounds) },
+        { key: 'recent_rounds', label: 'Recent verbatim turns', value: formatCount(hard.recent_rounds) },
         { key: 'current_turn', label: 'Your message', value: formatCount(hard.current_turn) },
       ],
     },

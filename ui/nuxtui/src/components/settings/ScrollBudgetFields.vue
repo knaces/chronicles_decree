@@ -5,6 +5,7 @@
 // value in force, worked out from the context size until somebody sets one.
 import { computed } from 'vue';
 import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
@@ -20,15 +21,19 @@ import {
   DEFAULT_CONTEXT_SIZE,
   budgetSplit,
   calculatedBudgetValue,
+  compressedWanted,
   cotWanted,
+  percentShares,
+  sharesWith,
 } from '@/stores';
-import type { ProfileFieldDef } from '@/stores';
+import type { ProfileFieldDef, SavedShare } from '@/stores';
 
 const PREFIX = 'scroll.connection.budget.';
 const MODE = `${PREFIX}mode`;
 const PRESET = `${PREFIX}preset`;
 const COT = `${PREFIX}cot`;
 const COMPRESSION = `${PREFIX}compression`;
+const COMPRESSED = `${PREFIX}shares.compression`;
 const ROUNDS = `${PREFIX}recent_rounds`;
 const REBUILD = `${PREFIX}rebuild_turns`;
 // 0 in these means "work it out".
@@ -59,72 +64,110 @@ const split = computed(() => budgetSplit(contextSize.value, budget));
 
 const byPath = computed(() => new Map(props.defs.map((def) => [def.path, def])));
 const def = (path: string): ProfileFieldDef => byPath.value.get(path)!;
-const isShare = (path: string): boolean => (BUDGET_SHARE_PATHS as readonly string[]).includes(path);
 const key = (path: string): string => path.slice(PREFIX.length);
 
 function setMode(next: string | number): void {
   if (!props.form.saving) props.form.setField(MODE, String(next));
 }
 
-// Shares saved as fractions of 1 read as percent like all others.
-const shareUnit = computed(() => {
-  const shares = BUDGET_SHARE_PATHS.map((path) => props.form.effectiveValue(path));
-  return shares.every((share) => typeof share === 'number' && share <= 1) ? 100 : 1;
-});
-
-/** The number in force: set here or inherited, else worked out. */
-function shown(path: string): number | undefined {
-  const value = props.form.effectiveValue(path);
-  if (typeof value === 'number' && !(value === 0 && ZERO_IS_CALCULATED.includes(path))) {
-    return isShare(path) ? Number((value * shareUnit.value).toFixed(4)) : value;
-  }
-  return calculatedBudgetValue(contextSize.value, key(path), budget);
-}
-
-/** What a field goes back to: the inherited value, else the calculated one. */
-function base(path: string): unknown {
-  const inherited = props.form.inheritedValue?.(path);
-  return inherited || calculatedBudgetValue(contextSize.value, key(path), budget);
-}
-
-/** Setting one share fixes all three: the server takes them only together. */
-function setNumber(path: string, value: number | null): void {
-  if (value === null || props.form.saving) return;
-  const next = (isShare(path) ? BUDGET_SHARE_PATHS : [path]).map(
-    (each) => [each, each === path ? value : shown(each)] as const,
-  );
-  // Typed back to what it follows anyway: nothing of its own to keep.
-  if (props.form.inheritedValue && next.every(([each, number]) => number === base(each))) {
-    reset(path);
-    return;
-  }
-  for (const [each, number] of next) props.form.setField(each, number);
-}
-
-function reset(path: string): void {
-  for (const each of isShare(path) ? BUDGET_SHARE_PATHS : [path]) emit('reset', each);
-}
+const shares = computed(() => percentShares(contextSize.value, budget));
+const cotOn = computed(() => cotWanted(budget));
+const compressedOn = computed(() => compressedWanted(budget));
 
 const tokens = (share: number): string =>
   Math.round(share * contextSize.value).toLocaleString('en-US');
 
-function shareNote(path: string): string {
-  const share = split.value[key(path).slice('shares.'.length) as keyof typeof split.value];
-  if (path === BUDGET_SHARE_PATHS[2] && budget('compression') === 'off') return 'Not used: shortening is off';
-  return props.windowTokens ? `Up to ${tokens(share)} tokens` : '';
+/**
+ * The parts of the prompt in its order. COT is what the others leave of 100, so
+ * it is shown and not typed; while it is off, that holds for Verbatim.
+ */
+const shareFields = computed(() => {
+  const { used } = shares.value;
+  const rest = cotOn.value ? 'summary' : 'verbatim';
+  const field = (
+    path: string,
+    part: SavedShare | 'summary',
+    toggle?: { path: string; on: boolean },
+  ) => {
+    const off = toggle?.on === false;
+    const limit = Number((used[part] + used[rest]).toFixed(4));
+    let note = props.windowTokens ? `Up to ${tokens(split.value[part])} tokens` : '';
+    if (off) note = 'Its room goes to Verbatim';
+    else if (part === 'summary' && !used.summary) note = 'No COT is used: the others add up to 100';
+    return {
+      path,
+      part,
+      toggle,
+      note,
+      limit,
+      /** Shown in place of a number to type. */
+      fixed: off ? 'Off' : part === rest ? `${used[part]}, auto` : '',
+      limitMessage: `At most ${limit}%, or all parts are more than 100% together.`,
+      resets: [
+        ...(part === 'summary' ? [] : BUDGET_SHARE_PATHS),
+        ...(toggle ? [toggle.path] : []),
+      ],
+    };
+  };
+  return [
+    field(COT, 'summary', { path: COT, on: cotOn.value }),
+    field(COMPRESSED, 'compression', { path: COMPRESSION, on: compressedOn.value }),
+    field(`${PREFIX}shares.verbatim`, 'verbatim'),
+    field(`${PREFIX}shares.reserved`, 'reserved'),
+  ];
+});
+
+/** The server takes the three saved shares only together. */
+function saveShares(next: Record<string, number>): void {
+  for (const path of BUDGET_SHARE_PATHS) props.form.setField(path, next[key(path).slice('shares.'.length)]);
 }
 
-/** Until somebody switches it, COT follows the preset. */
-const cotOn = computed(() => cotWanted(budget));
-const cotNote = computed(() =>
-  cotOn.value && !split.value.summary ? 'Not used: the shares leave no room for it' : '',
-);
+/** What the shares are without any set here. */
+function baseShares(): Record<string, number> {
+  return { ...percentShares(contextSize.value, (name) =>
+    name.startsWith('shares.') ? props.form.inheritedValue?.(PREFIX + name) : budget(name),
+  ).set };
+}
 
-const summaryHint = computed(() => {
-  if (!cotOn.value) return 'COT is off, so its room goes to the other two parts. Changing one sets all three.';
-  const percent = Math.round(split.value.summary * 1000) / 10;
-  return `The rest, ${percent}%, holds the COT of still older turns. Changing one sets all three.`;
-});
+function setShare(part: SavedShare | 'summary', value: number | null): void {
+  if (value === null || part === 'summary' || props.form.saving) return;
+  const next = sharesWith(shares.value.set, budget, part, value);
+  // Typed back to what they follow anyway: nothing of their own to keep.
+  const base = baseShares();
+  if (props.form.inheritedValue && Object.entries(next).every(([name, share]) => share === base[name])) {
+    for (const path of BUDGET_SHARE_PATHS) emit('reset', path);
+    return;
+  }
+  // Shares set by hand no longer follow the preset: what it left out stays out.
+  if (!compressedOn.value && budget('compression') !== 'off') props.form.setField(COMPRESSION, 'off');
+  saveShares(next);
+}
+
+function setPart(path: string, on: boolean): void {
+  if (props.form.saving) return;
+  const { set } = shares.value;
+  const next = path === COT ? on : on ? 'balanced' : 'off';
+  // Switched back to what it follows anyway: nothing of its own to keep.
+  if (props.form.inheritedValue?.(path) === next) emit('reset', path);
+  else props.form.setField(path, next);
+  // The Traditional preset leaves compressed turns out until shares are set by hand.
+  if (path === COMPRESSION && on && !compressedOn.value) saveShares({ ...set });
+}
+
+/** The number in force: set here or inherited, else worked out. */
+function shown(path: string): number | undefined {
+  const value = props.form.effectiveValue(path);
+  if (typeof value === 'number' && !(value === 0 && ZERO_IS_CALCULATED.includes(path))) return value;
+  return calculatedBudgetValue(contextSize.value, key(path));
+}
+
+function setNumber(path: string, value: number | null): void {
+  if (value === null || props.form.saving) return;
+  // Typed back to what it follows anyway: nothing of its own to keep.
+  const base = props.form.inheritedValue?.(path) || calculatedBudgetValue(contextSize.value, key(path));
+  if (props.form.inheritedValue && value === base) emit('reset', path);
+  else props.form.setField(path, value);
+}
 
 /** The split as the same bar the chat shows, in its order and colors. */
 const splitItems = computed<ProgressGroupItem[]>(() => {
@@ -187,64 +230,61 @@ const splitItems = computed<ProgressGroupItem[]>(() => {
             <ConfigFieldControl :form="props.form" :def="def(PRESET)" />
           </ConfigField>
           <div v-else class="flex min-w-0 flex-wrap items-stretch gap-3">
-            <FieldGroup title="Shares in percent" :fields="3" :hint="summaryHint">
+            <FieldGroup
+              title="Shares in percent"
+              :fields="4"
+              hint="In the order of the prompt, oldest turns first. The one marked auto is what the others leave of 100."
+            >
               <ConfigField
-                v-for="path in BUDGET_SHARE_PATHS"
-                :key="path"
+                v-for="field in shareFields"
+                :key="field.path"
                 :form="props.form"
-                :path="path"
-                :label="def(path).label"
-                :group-label="def(path).groupLabel"
-                :help="def(path).help"
-                :note="shareNote(path)"
+                :path="field.path"
+                :label="def(field.path).label"
+                :group-label="def(field.path).groupLabel"
+                :help="def(field.path).help"
+                :note="field.note"
+                :effective-summary="field.toggle && !field.toggle.on ? 'Off' : `${shares.used[field.part]}%`"
+                :resettable="field.resets.some((path) => props.form.canResetField(path))"
                 inline
-                @reset="reset(path)"
+                @reset="field.resets.forEach((path) => emit('reset', path))"
               >
-                <ConfigNumberField
-                  :data-profile-input="path"
-                  :model-value="shown(path)"
-                  :label="def(path).label"
-                  :min="0"
-                  :max="100"
-                  prefilled
-                  :disabled="props.form.saving"
-                  :sync-token="props.form.syncToken"
-                  @update:model-value="(value) => setNumber(path, value)"
-                  @update:invalid="(message) => props.form.setLocalErrors(path, message ? [message] : [])"
-                />
+                <div class="flex min-w-0 items-center gap-2">
+                  <USwitch
+                    v-if="field.toggle"
+                    :data-profile-input="field.toggle.path"
+                    :aria-label="`Use ${def(field.path).groupLabel ?? def(field.path).label}`"
+                    :model-value="field.toggle.on"
+                    :disabled="props.form.saving"
+                    @update:model-value="(on) => setPart(field.toggle!.path, on)"
+                  />
+                  <UInput
+                    v-if="field.fixed"
+                    :data-budget-share="field.part"
+                    :model-value="field.fixed"
+                    :aria-label="def(field.path).label"
+                    disabled
+                    class="w-full"
+                  />
+                  <ConfigNumberField
+                    v-else
+                    :data-budget-share="field.part"
+                    :model-value="shares.used[field.part]"
+                    :label="def(field.path).label"
+                    :aria-label="def(field.path).label"
+                    :min="0"
+                    :max="field.limit"
+                    :max-message="field.limitMessage"
+                    prefilled
+                    :disabled="props.form.saving"
+                    :sync-token="props.form.syncToken"
+                    @update:model-value="(value) => setShare(field.part, value)"
+                    @update:invalid="(message) => props.form.setLocalErrors(field.path, message ? [message] : [])"
+                  />
+                </div>
               </ConfigField>
             </FieldGroup>
-            <FieldGroup title="Chat history" :fields="4">
-              <ConfigField
-                :form="props.form"
-                :path="COT"
-                :label="def(COT).label"
-                :help="def(COT).help"
-                :note="cotNote"
-                :effective-summary="cotOn ? 'On' : 'Off'"
-                inline
-                @reset="emit('reset', COT)"
-              >
-                <USwitch
-                  :data-profile-input="COT"
-                  class="min-h-8 items-center"
-                  :label="cotOn ? 'On' : 'Off'"
-                  :aria-label="def(COT).label"
-                  :model-value="cotOn"
-                  :disabled="props.form.saving"
-                  @update:model-value="(value) => props.form.setField(COT, value)"
-                />
-              </ConfigField>
-              <ConfigField
-                :form="props.form"
-                :path="COMPRESSION"
-                :label="def(COMPRESSION).label"
-                :help="def(COMPRESSION).help"
-                inline
-                @reset="emit('reset', COMPRESSION)"
-              >
-                <ConfigFieldControl :form="props.form" :def="def(COMPRESSION)" />
-              </ConfigField>
+            <FieldGroup title="Chat history" :fields="2">
               <ConfigField
                 v-for="path in [ROUNDS, REBUILD]"
                 :key="path"
@@ -254,7 +294,7 @@ const splitItems = computed<ProgressGroupItem[]>(() => {
                 :group-label="def(path).groupLabel"
                 :help="def(path).help"
                 inline
-                @reset="reset(path)"
+                @reset="emit('reset', path)"
               >
                 <ConfigNumberField
                   :data-profile-input="path"

@@ -1248,7 +1248,7 @@ test('chat workspace presence: interaction reports cache intent (no console erro
 
 // Prompt-cache policy controls: typed selects write profile leaves through
 // the shared profile form; a fresh document reads them back from the server.
-test('settings scroll tab: prompt-cache billing/keepalive selects save + reload roundtrip', async ({
+test('settings scroll tab: prompt-cache billing/keepalive save + reload roundtrip', async ({
   page,
 }) => {
   await login(page);
@@ -1265,7 +1265,7 @@ test('settings scroll tab: prompt-cache billing/keepalive selects save + reload 
   await billing.click();
   await page.getByRole('option', { name: 'Subscription / credit', exact: true }).click();
   await keepalive.click();
-  await page.getByRole('option', { name: 'Off', exact: true }).click();
+  await expect(keepalive).toHaveAttribute('aria-checked', 'false');
 
   await page
     .locator('[data-profile-field="scroll.recall.max_tokens"] input')

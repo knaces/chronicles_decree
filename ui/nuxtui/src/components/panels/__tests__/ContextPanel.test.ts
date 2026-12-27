@@ -329,7 +329,7 @@ describe('ContextPanel context inspector', () => {
       '100',
       'Instructions and cards',
       '200',
-      'Newest rounds, sent whole',
+      'Recent verbatim turns',
       '400',
       'Left for older turns',
       'Verbatim',

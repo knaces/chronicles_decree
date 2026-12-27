@@ -279,9 +279,16 @@ func explicitShares(sh BudgetShares) (reserved, verbatim, compression float64, o
 	return 0, 0, 0, false
 }
 
+// withoutCompressed gives the room of compressed turns to verbatim ones, which
+// take what no other part uses.
+func (s *resolvedShares) withoutCompressed() {
+	s.verbatim += s.compress
+	s.compress = 0
+}
+
 func applySimplePreset(out *resolvedShares, preset string) {
 	if preset == "traditional" {
-		out.compress = 0
+		out.withoutCompressed()
 	}
 }
 
@@ -311,7 +318,7 @@ func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
 		applySimplePreset(&out, cfg.Preset)
 	}
 	if cfg.Compression == CompressionProfileOff {
-		out.compress = 0
+		out.withoutCompressed()
 	}
 	if out.reserved < 0 {
 		out.reserved = 0
@@ -342,11 +349,7 @@ func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
 	if out.reserved+out.verbatim+out.compress > 1-1e-6 {
 		out.summaryOn = false
 	}
-	// The room COT does not use goes to the other history parts.
-	if used := out.verbatim + out.compress; !out.summaryOn {
-		if used > 0 {
-			out.compress *= (1 - out.reserved) / used
-		}
+	if !out.summaryOn {
 		out.verbatim = 1 - out.reserved - out.compress
 	}
 	return out

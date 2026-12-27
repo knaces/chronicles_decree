@@ -108,7 +108,6 @@ const SCROLL_FIELDS = [
 // Only on the Advanced tab of the context split.
 const ADVANCED_FIELDS = [
   'scroll.connection.budget.cot',
-  'scroll.connection.budget.compression',
   'scroll.connection.budget.recent_rounds',
   'scroll.connection.budget.rebuild_turns',
   'scroll.connection.budget.shares.reserved',
@@ -244,11 +243,13 @@ describe('SettingsScrollTab', () => {
     await settleProfile();
     const toggle = () => field(app, 'scroll.connection.budget.cot').find('[role="switch"]');
     expect(toggle().attributes('aria-checked')).toBe('false');
-    expect(app.find('[data-budget-fields]').text()).toContain('COT is off');
+    expect(app.find('[data-budget-fields]').text()).toContain('Its room goes to Verbatim');
     await toggle().trigger('click');
     expect(toggle().attributes('aria-checked')).toBe('true');
     expect(drafts().value.scroll.connection.budget.cot).toBe(true);
-    expect(app.find('[data-budget-fields]').text()).toContain('holds the COT of still older turns');
+    const cot = () => app.find<HTMLInputElement>('[data-budget-share="summary"] input, input[data-budget-share="summary"]').element;
+    expect(cot().value).toMatch(/, auto$/);
+    expect(cot().disabled).toBe(true);
   });
 
   it('validates that budget shares total at most 100 via the profile form core and blocks Save', async () => {
@@ -282,15 +283,10 @@ describe('SettingsScrollTab', () => {
     await reserved.find('input').setValue('60');
     await nextTick();
 
-    expect(
-      (drafts().value as { scroll: { connection: { budget: { shares: { reserved: number } } } } })
-        .scroll.connection.budget.shares.reserved,
-    ).toBe(60);
     expect(reserved.find('[data-profile-error]').text()).toContain(
-      'The three percentages must total at most 100.',
+      'or all parts are more than 100% together',
     );
-    expect(app.find('[data-footer-error]').text()).toContain('The three percentages must total at most 100.');
-    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(app.find('[data-footer-error]').text()).toContain('or all parts are more than 100% together');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     await reserved.find('input').setValue('40');
@@ -440,10 +436,7 @@ describe('SettingsScrollTab', () => {
 
     const billingSelect = billing.findComponent(USelect) as any;
     await billingSelect.vm.$emit('update:modelValue', 'subscription');
-    const keepaliveSelect = field(app, 'scroll.connection.cache.keepalive').findComponent(
-      USelect,
-    ) as any;
-    await keepaliveSelect.vm.$emit('update:modelValue', 'off');
+    await field(app, 'scroll.connection.cache.keepalive').find('[role="switch"]').trigger('click');
     await nextTick();
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
 
@@ -490,10 +483,8 @@ describe('SettingsScrollTab', () => {
     expect(billing.find('[data-profile-reset]').exists()).toBe(false);
     expect((billing.findComponent(USelect) as any).props('modelValue')).toBe('payg');
     expect(
-      (field(app, 'scroll.connection.cache.keepalive').findComponent(USelect) as any).props(
-        'modelValue',
-      ),
-    ).toBe('auto');
+      field(app, 'scroll.connection.cache.keepalive').find('[role="switch"]').attributes('aria-checked'),
+    ).toBe('true');
   });
 
   it('per-field reset on billing_mode clears only that leaf with provenance shown', async () => {
