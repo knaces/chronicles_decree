@@ -1,61 +1,83 @@
 # Chronicles Decree
 
-Chronicles Decree is a chat app for long stories and roleplay with language models. It runs on your own computer, opens in the browser, and keeps your chats and cards in a local folder. You bring the model: an API key for a provider, or a model program on your own machine.
+Chronicles Decree is a chat app for long stories and roleplay with language models. It runs on your own computer, opens in the browser, and keeps your chats and cards in a local folder. You bring the model: a key for a provider, or a model program on your own machine.
 
-- **One card for any size of story:** a universe card holds a single character, a scene or a whole world, with scenarios, greetings, characters and lore.
-- **A party beside the narrator:** other characters can answer in the same turn, each with its own model if you like.
-- **Made for long chats:** older turns are compressed or summarized, and the prompt is ordered so that providers can reuse their cache, which lowers cost.
-- **Several windows:** open chats, panels and editors side by side or on another monitor; they stay in sync.
-- **Also built in:** pictures, speech, tracked stats, import of SillyTavern cards, and accounts for sharing one server.
+> **In development, before 1.0.** It is usable today, but it changes often and data formats can change between versions. A version that cannot read older data says so and leaves the data as it is.
 
-> **Status:** pre-1.0, with no ready-made downloads yet: [build it from source](#build-package--run). Data formats may still change between versions; a database the server cannot read stops with an error instead of being changed silently.
+## Why Chronicles Decree?
 
-Jump to: [Install](#installation--security) | [Features](#key-features) | [How it works](#core-design--architecture) | [Privacy](#privacy--remote-access) | [Documentation](#where-the-documentation-is)
+- **One card for any size of story.** A universe card holds a single character, a scene or a whole world: instructions, scenarios with their own greetings, whole characters, lore, rules, pictures and tracked values. SillyTavern cards can be imported.
+- **Long chats stay affordable.** Many providers charge less for a prompt start they have seen before. The app keeps the start of the prompt the same from turn to turn and rebuilds only the end, so lore, tracked values and instructions stay fresh without giving up that discount.
+- **Long chats keep their memory.** Recent turns are sent in full, older ones compressed or as summaries, shared out over the context size you set.
+- **A cast, not one voice.** Party characters can answer beside a narrator, or you chat with them as equals without one. Each can use its own model.
+- **One app instead of many add-ons.** Lorebooks, regex rules, commands, pictures, speech, guided writing, search and backups come with it and work on the same data.
+- **Your screen, your layout.** Chats, panels and editors open side by side or in windows of their own, also on another monitor, and stay in sync.
+- **Yours.** Everything is stored locally, and the app has no telemetry. It works for one person without a password, or for several with accounts.
 
----
-
-## Core Design & Architecture
-
-### Why Chronicles Decree?
-
-Chronicles Decree avoids fragmented plugin ecosystems in favor of a unified foundation, engineered to keep long-form narratives fast, affordable, and coherent without giving up flexibility.
-
-- **One Flexible, Scope-Agnostic Card:** A single Universe Card shape covers a 1-on-1 character chat, a focused scene, or a full world simulation. A card carries instructions and post-instructions, selectable **scenarios** (each with its own instructions, greetings, image style, and post text), optional lorebook/regex/tags, full characters that can join the party, a gallery, and declarative card extensions. Traditional character cards generalize into this hierarchy instead of a separate card type; a character sheet is also reusable as the user's persona.
-- **Built-In Cache Stability (ScrollCache):** Most frontends cache well until a sliding window shifts or a dynamic lore injection changes the middle of the prompt, invalidating the whole prefix. ScrollCache structures every payload as a **cached prefix** (static blocks + scroll blocks + request-rule revision) plus a **volatile tail** that is rebuilt per request and never hashed. Prefix reuse is shared only when the prefix hash matches, so dynamic state (transient lore, extension values, current message, post instructions) never busts the cache. Between deliberate rebuilds, new turns and triggered lore are only appended behind the prefix, and compressed/summary buckets keep long sessions inside the connection's context window.
-- **Two-Tier Memory That Prevents Context Bloat:** Recent rounds stay verbatim in the prompt; older rounds are compressed; the oldest residual occupies a summary head. Compression and summaries are separate from scroll bucket settings: a bucket set to zero never sends stored compressed or summary text. Summaries come from the model itself (the shipped `<preplan>` rule) or from commands.
-- **Decoupled Multi-Connection Routing:** Main narration, each party member, grouped party turns, universe follow-ups, image prompt-writing, and guided generation can each resolve a different connection. Connections bind a model, options, tokenizer, context size, and scroll/party behavior; APIs carry endpoint, protocol, auth, and concurrency. Shared provider identity lets party and follow-up calls reuse the chat prefix, while specialized profiles get their own cache entries instead of overwriting the scene chain.
-- **Cohesive Story Tools Built In:** Lorebooks, request/response regex, promptbook supplements, quick replies, a per-chat party roster, a card extension store, background image generation with variants and entity galleries, chat branching, full-text history search, portable sharing bundles, guided artifact generation, and payload previews all share one data model and one server instead of third-party extensions.
-- **Local-First & Multi-User Ready:** Stories, cards, media, and databases stay in a local data directory. One installation can run in single-user mode (default) or multi-user mode with accounts, invitations, isolated profile spaces, step-up authentication, and admin controls.
-
-### System Topology
-
-```text
-Browser UI (Vue 3 + Nuxt UI; Pinia; one SharedWorker sync host -> Dexie mirror + outbox)
-  |  REST + HTTP streaming (POST text/event-stream; seq ids; Last-Event-ID; idempotency keys)
-  v
-Go server (chronicles) ---> provider HTTP APIs (chat, images, models)
-  |                      \-> optional Node.js companion (loopback LLMLingua-2)
-  v
-SQLite tiers: App_Core.db + users/<id>/profile.db + users/<id>/chats/Chat_<id>.db
-```
-
-- **Server:** Go API server owning REST resources, resumable LLM streams, the three SQLite tiers, backup/restore, the generic namespaced UI-state datastore, and a generic static host for UI theme folders. It is UI-agnostic: the primary UI is a separate project, and alternative UIs share only the HTTP contract (starting with `GET /capabilities`).
-- **Interface:** the primary UI project (`ui/nuxtui/`) is built with Vue 3.5, strict TypeScript, Vite, Vue Router, Pinia, Dexie 4, RxJS/VueUse, Zod, Nuxt UI v4, and Tailwind CSS v4 (light/dark only theme tokens). One SharedWorker per origin owns transport, outbox drain, SSE stream consumption, Zod validation, and Dexie writes; tabs and popout windows are identical peers reading shared documents through `liveQuery`. Views can always rebuild from REST/state snapshots; stream deltas are materialized once in the shared client DB as documents (rows, live turn, jobs). See [ui/nuxtui/docs/functional-spec.md](ui/nuxtui/docs/functional-spec.md) and [ui/nuxtui/docs/blueprint.md](ui/nuxtui/docs/blueprint.md).
-- **Companion (Optional):** Node.js sidecar serving LLMLingua-2 prompt compression over a loopback HTTP API. The server supervises it asynchronously and compresses later when it is absent or not ready; its absence never blocks server boot. See [companion/README.md](companion/README.md) and [server/docs/companion.md](server/docs/companion.md).
-- **Storage:** three isolated SQLite tiers with one owning manager and one handle per file (WAL mode, foreign keys, busy timeout, immediate write transactions): system `App_Core.db` (accounts, sessions, invitations, system config), profile `users/<id>/profile.db` (profile config, libraries, entities, card extension definitions, secrets, media index, UI state), and per-chat `users/<id>/chats/Chat_<id>.db` (settings, rows/log, chat lorebook, party roster, images, favorites/starred, search index, extension store data). Each tier versions its own schema and fails loudly on a newer schema. See [server/docs/storage.md](server/docs/storage.md).
-- **Streaming & actions:** LLM work is submitted as queued actions to per-owner FIFO queues (`POST /chats/{id}/actions`, `POST /characters/{id}/actions`, `POST /guided/actions`) with required `Idempotency-Key` headers. Each job exposes one ordered, resumable SSE log with monotonic `id:` sequence numbers, `Last-Event-ID` resume, a `snapshot` event on gaps, and exactly one terminal event. Cancel is a queued action; a dropped connection never cancels work. See [server/docs/streaming.md](server/docs/streaming.md) and [server/docs/http-api.md](server/docs/http-api.md).
-
-### Recommendations & Notes
-
-- **Set Context Size Explicitly:** Every connection must have a positive context size (or the chat must set one); there is no hidden fallback constant. The resolved max context window drives scroll budgets, trimming, and token counting. Model metadata is informational only.
-- **Central Thread Model:** A chat is built around one primary narrative stream (the scene/primary assistant). Party members and universe follow-ups are extra stages inside the same operation; they never open or advance a turn.
-- **Connections and Caching:** Cache identity is base URL + secret account + model + cache-affecting option variant, not the connection row id. When two connections differ only in cache-affecting options or model, name them distinctly (for example `Model Normal` and `Model Creative`). Switching connection identity selects a new cache entry; a rebuild drops the stored response-id chain.
+Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-remote-access) | [How it works](#how-it-works) | [Documentation](#documentation) | [License](#license)
 
 ---
 
-## Installation & Security
+## Features
 
-### Build, Package & Run
+### Models and connections
+
+- **Providers:** OpenRouter, NanoGPT, Anthropic, OpenAI, DeepSeek, xAI, Google Gemini and more are ready to pick, and so is any other OpenAI-compatible address. A ChatGPT plan can pay for chats through OpenAI's own sign-in ([list](server/docs/provider-presets.md), [ChatGPT plan](server/docs/chatgpt-plan.md)).
+- **On your own computer:** KoboldCpp, llama.cpp, LM Studio, Ollama, TabbyAPI and text-generation-webui.
+- **A model for each job:** the story, party members, pictures, guided writing and speech can each use their own connection.
+- **Side by side, within your limits:** when a provider refuses, the app waits, retries and lowers its pace, then speeds up again ([generation](server/docs/generation.md)).
+- **Usage:** tokens, cache hits, cost and timing of every call, to compare with the provider's own records ([usage](server/docs/usage.md)).
+
+### Cards and settings
+
+- **Universe cards:** instructions that can be switched on or off, scenarios, characters, lorebook, regex rules, gallery and tracked state ([writing cards by hand](server/docs/card-format.md)). Characters can bring their own instructions, rules and values too ([character parts](server/docs/character-parts.md)).
+- **Ten universes to start with,** from a plain assistant to adventure, mystery and a tabletop game.
+- **Guided writing:** turns a short brief into a universe, scenarios, greetings, a character or a lorebook that you review before saving. A lorebook can also be drawn from web pages and documents ([guided](server/docs/guided.md)).
+- **Promptbook, quick replies and regex:** reusable instructions, text snippets with a `/shortcut`, and rules that change the request, the reply or only the display.
+- **Settings in layers:** shipped defaults, then your profile, then the chat ([configuration](server/docs/configuration.md)).
+
+### Lorebooks
+
+- **Triggers:** an entry can be always on, or fire by keyword, by relevance to the text, every few turns, or by chance, and entries can trigger each other. Each entry says where it may appear: the story, the party, or the universe.
+- **Relevance:** word statistics find what keywords miss; an embedding model can be added.
+- **Limits:** lore has a cap as a share of the context. Entries marked "ignore budget" always go in when they trigger.
+- **Starred notes:** quick notes for one chat, built on the same entries ([lore](server/docs/prompting-lore.md)).
+
+### Party
+
+- **Narrative:** members speak beside the narrator when their triggers fire, while they are in the scene, or when you ask them, and the universe can react afterwards ([party](server/docs/party.md)).
+- **Free-form:** you and the characters talk as equals, without a narrator. They answer you and each other until you pause or join in ([free-form party](server/docs/party-chat.md)).
+
+### Pictures and speech
+
+- **Pictures in the story:** made with `/image`, by the model, or every few replies, with versions, limits and galleries. They come from a provider or from Automatic1111, Forge, SD.Next, ComfyUI, SwarmUI or KoboldCpp ([images](server/docs/images-media.md), [picture programs](server/docs/picture-programs.md)).
+- **Expressions and backgrounds:** a character's picture can follow the feeling of each reply, and the picture behind the chat can follow the place ([expressions](server/docs/expressions.md), [backgrounds](server/docs/backgrounds.md)).
+- **Speech:** replies are read aloud by a speech connection or the browser's voices, with a voice for each speaker, and the browser can take dictation ([speech](server/docs/speech.md)).
+
+### Commands and tracked state
+
+- **Tracked state:** a card can track values such as stats or an inventory. Replies update them through commands, the current values return to the prompt every turn, and a card can bring its own layout to show them ([extensions](server/docs/extensions.md), [card layout](server/docs/card-layout.md)).
+- **Commands:** slash commands, quick replies and rules on the reply run without another call to the model and can use [conditions and arithmetic](server/docs/command-expressions.md) ([commands](server/docs/actions.md)).
+- **Choices:** the model can offer answers as buttons under its reply; typing your own always works ([choices](server/docs/choices.md)).
+
+### Library and sharing
+
+- **Branch or go back:** continue from any turn in a copy of the chat, or take the same chat back to an earlier message.
+- **Import and export:** universes, characters, lorebooks, promptbook entries, connections and chats, or your whole profile in one file. Cards can also be imported from a link. Shared files never hold your keys; only the profile file can, when you ask for it ([libraries and sharing](server/docs/libraries-sharing.md)).
+- **Backups:** made and restored in the app ([storage](server/docs/storage.md)).
+
+### Look and windows
+
+- **Made for reading:** several color sets, each light and dark.
+- **Simple first:** common controls are in view, and every other setting stays reachable. The browser must support SharedWorker.
+
+---
+
+## Install
+
+There are no ready-made downloads yet, so the app is built from source. Afterwards it is one folder with one program to start.
+
+### Build, package & run
 
 Release bundles, archives, Linux installer/systemd units, and the container asset are assembled by root `scripts/` + `packaging/`; see [packaging/README.md](packaging/README.md) for installer flags, container usage, and env/flags precedence, and [server/docs/tooling.md](server/docs/tooling.md) for the build contract.
 
@@ -92,24 +114,28 @@ From `ui/nuxtui/`, after `npm ci`:
 
 To try the UI against the real server, build a bundle for your platform (for example `scripts/build.ps1 -Target windows-amd64`, or `scripts/build.sh --target linux-amd64`) and run the binary from `dist/<os>-<arch>/`.
 
-### Privacy & Remote Access
+---
 
-- **Local-First Data:** Chats, cards, media, and databases stay in the configured data directory. Story content is sent only to the LLM/image provider APIs you configure. Model metadata is cached locally from a periodic snapshot refresh (24h TTL; failed refreshes keep the prior cache).
+## Privacy and remote access
+
+- **Local-First Data:** Chats, cards, media, and databases stay in the configured data directory. Story content is sent only to the providers and programs you connect. Model metadata is cached locally from a periodic snapshot refresh (24h TTL; failed refreshes keep the prior cache).
 - **Accounts & Sessions:** single-user mode is the default; multi-user mode adds accounts, hashed invitations, and admin controls. Passwords use PBKDF2-SHA256 with per-password salt; sessions use short-lived HttpOnly SameSite cookies with rotating refresh tokens (replay outside a grace window revokes the session family); sensitive actions can require password step-up; verification attempts are throttled.
 - **Secrets at Rest:** provider credentials are write-only and encrypted per profile with AES-256-GCM using a per-profile key file. Secret listings expose only metadata, and deleting a secret or API row is refused while referenced. Backups include the session signing key and profile secret keys, so store backups privately.
 - **Remote Access:** the server listens on `127.0.0.1:8080` by default. Static UI files load without a session, while every API call authenticates. To open the app on your phone or another computer, set a password and use Settings > Admin > Other devices: it sets up a trusted HTTPS address with a free DuckDNS name, your own domain (Cloudflare or deSEC), or Tailscale, and opens no port to the internet ([home access](server/docs/home-access.md)). Your own tunnel or reverse proxy works too. Set a password first: a proxy on the same machine can make every visitor look local. For an HTTPS proxy or tunnel on the same machine, add `127.0.0.1` to `http.trusted_proxies`, or browser changes are rejected as cross-origin. See [server/docs/security.md](server/docs/security.md).
 
 ---
 
-## ScrollCache & Memory
+## How it works
+
+### Prompt and memory (ScrollCache)
 
 - **Order:** a prompt is built in a fixed order: instructions, cards and baked lore first, then the story, then what changes every turn, with the newest message last. There is no table of loose anchors to maintain.
 - **Cached start, fresh end:** the first part stays the same from turn to turn, so the provider can read it from its cache. The end is rebuilt for every request, so instructions, triggered lore and tracked state stay next to the newest message.
 - **Append or rebuild:** new turns and newly triggered lore are added behind the cached part. A full rebuild happens only for a reason, such as an edit, an expired cache, a number of turns, or a full context.
 - **Budgets:** instructions and the newest message always fit or the request fails with an error that names what is too large; instructions are never cut. Recent rounds come next, then lore up to its cap, and the rest is shared between older turns in full, compressed turns and summaries. Simple mode picks the shares from the context size, the Traditional preset sends plain history only, and Advanced takes shares by hand.
 - **Compression:** older chat turns are shortened in the background by LLMLingua-2, in the companion or in the browser, or by a model of your choice. Until a turn is compressed its original text is used. Lore and cards are only compressed on request and with a review.
-- **Scene tracking:** shipped defaults ask the model to open with a short `<preplan>` block (place, actors, changes, time). A rule hides it from the reply and stores it as that turn's summary; edit or disable the rule to change this.
-- **Recall and search:** old turns can be found with full-text search, and optionally be recalled into the prompt, marked as past.
+- **COT as summary:** with the shipped split, the model opens each reply with a short `<preplan>` block (place, people, what happens, changes). A rule hides it from the reply and keeps it as that turn's summary. The Traditional preset does without it.
+- **Recall and search:** old turns can be found with full-text search. Quoting them in the prompt, marked as past, is optional and off by default.
 
 ```mermaid
 flowchart LR
@@ -128,59 +154,33 @@ flowchart LR
 
 Details: [prompting](server/docs/prompting.md), [budgets and rebuilds](server/docs/prompting-scroll.md), [cache](server/docs/prompting-cache.md), [compression](server/docs/companion.md).
 
----
+### Parts of the system
 
-## Key Features
+```text
+Browser UI (Vue 3 + Nuxt UI; Pinia; one SharedWorker sync host -> Dexie mirror + outbox)
+  |  REST + HTTP streaming (POST text/event-stream; seq ids; Last-Event-ID; idempotency keys)
+  v
+Go server (chronicles) ---> provider HTTP APIs (chat, images, models)
+  |                      \-> optional Node.js companion (loopback LLMLingua-2)
+  v
+SQLite tiers: App_Core.db + users/<id>/profile.db + users/<id>/chats/Chat_<id>.db
+```
 
-### Connections & Providers
+- **Server:** Go API server owning REST resources, resumable LLM streams, the three SQLite tiers, backup/restore, the generic namespaced UI-state datastore, and a generic static host for UI theme folders. It is UI-agnostic: the primary UI is a separate project, and alternative UIs share only the HTTP contract (starting with `GET /capabilities`).
+- **Interface:** the primary UI project (`ui/nuxtui/`) is built with Vue 3.5, strict TypeScript, Vite, Vue Router, Pinia, Dexie 4, RxJS/VueUse, Zod, Nuxt UI v4, and Tailwind CSS v4 (light/dark only theme tokens). One SharedWorker per origin owns transport, outbox drain, SSE stream consumption, Zod validation, and Dexie writes; tabs and popout windows are identical peers reading shared documents through `liveQuery`. Views can always rebuild from REST/state snapshots; stream deltas are materialized once in the shared client DB as documents (rows, live turn, jobs). See [ui/nuxtui/docs/functional-spec.md](ui/nuxtui/docs/functional-spec.md) and [ui/nuxtui/docs/blueprint.md](ui/nuxtui/docs/blueprint.md).
+- **Companion (Optional):** Node.js sidecar serving LLMLingua-2 prompt compression over a loopback HTTP API. The server supervises it asynchronously and compresses later when it is absent or not ready; its absence never blocks server boot. See [companion/README.md](companion/README.md) and [server/docs/companion.md](server/docs/companion.md).
+- **Storage:** three isolated SQLite tiers with one owning manager and one handle per file (WAL mode, foreign keys, busy timeout, immediate write transactions): system `App_Core.db` (accounts, sessions, invitations, system config), profile `users/<id>/profile.db` (profile config, libraries, entities, card extension definitions, secrets, media index, UI state), and per-chat `users/<id>/chats/Chat_<id>.db` (settings, rows/log, chat lorebook, party roster, images, favorites/starred, search index, extension store data). Each tier versions its own schema and fails loudly on a newer schema. See [server/docs/storage.md](server/docs/storage.md).
+- **Streaming & actions:** LLM work is submitted as queued actions to per-owner FIFO queues (`POST /chats/{id}/actions`, `POST /characters/{id}/actions`, `POST /guided/actions`) with required `Idempotency-Key` headers. Each job exposes one ordered, resumable SSE log with monotonic `id:` sequence numbers, `Last-Event-ID` resume, a `snapshot` event on gaps, and exactly one terminal event. Cancel is a queued action; a dropped connection never cancels work. See [server/docs/streaming.md](server/docs/streaming.md) and [server/docs/http-api.md](server/docs/http-api.md).
 
-- **APIs and connections:** an API holds the address, protocol and key; a connection adds the model and its settings. Several connections can share one API. Protocols: OpenAI-compatible, OpenRouter, NanoGPT and KoboldCpp, including models on your own computer ([providers](server/docs/providers.md)).
-- **Different models for different jobs:** main replies, party members, images, guided generation and speech can each use their own connection.
-- **Parallel calls:** calls run side by side up to the limits you set. When a provider refuses, the app waits, retries and lowers its pace, then speeds up again ([generation](server/docs/generation.md)).
-- **Usage:** tokens, cache hits, cost and timing are recorded per call, to compare with the provider's own records ([usage](server/docs/usage.md)).
+### Good to know
 
-### Universe Cards & Settings
-
-- **One card format:** instructions that can be switched on or off, scenarios with their own greetings, whole characters, lorebook, regex rules, gallery and tracked state ([writing cards by hand](server/docs/card-format.md)).
-- **Settings in layers:** shipped defaults, then your profile, then the chat. An empty setting inherits, and clearing one restores the inherited value ([configuration](server/docs/configuration.md)).
-- **Promptbook, quick replies and regex:** reusable instruction blocks, text snippets with a `/shortcut`, and rules that change the request, the reply or only the display.
-
-### Lorebooks
-
-- **Triggers:** an entry can be always on or fire by keyword, by text similarity, every few turns, or by chance, and entries can trigger each other. Each entry says which prompts it may appear in: your chat, the party, or the universe.
-- **Limits:** lore has a cap as a share of the context. Entries marked "ignore budget" always go in when they trigger.
-- **Starred notes:** quick notes for one chat, built on the same entries ([lore](server/docs/prompting-lore.md)).
-
-### Party
-
-- **Characters that speak beside the narrator:** members reply by trigger, by toggle, while they are in the scene, or when you ask them. They answer one by one or in one grouped call, and the universe can react afterwards.
-- **Part of the turn:** members never open a turn of their own. Each can have its own connection and instructions ([party](server/docs/party.md)).
-
-### Images, Speech & Commands
-
-- **Images:** generated in the chat with `/image`, by the model, or every few replies, and placed in the timeline with variants. Characters and universes have galleries ([images](server/docs/images-media.md)).
-- **Speech:** replies can be read aloud by a speech connection or by the browser's voices, and the browser can take dictation ([speech](server/docs/speech.md)).
-- **Commands:** slash commands, quick replies and rules on the reply run once and never wait for the model. They set summaries, tracked state, images, expressions and reply choices, with [conditions and arithmetic](server/docs/command-expressions.md) ([commands](server/docs/actions.md)).
-
-### Guided Generation & Tracked State
-
-- **Guided generation:** turns a short brief into a universe, scenarios, greetings, a character or a lorebook that you review before saving ([guided](server/docs/guided.md)).
-- **Tracked state:** a card can declare data to track, such as stats or an inventory. Replies update it through commands, the current values return to the prompt every turn, and it never changes the chat itself ([extensions](server/docs/extensions.md)).
-
-### Windows & Appearance
-
-- **Any surface, anywhere:** chats, panels and editors open in a side panel, a dialog, a page or their own browser window, and all windows stay in sync.
-- **Simple first:** common controls are in view, and every other setting stays reachable. Light and dark themes. The browser must support SharedWorker.
-
-### Library, Branching & Sharing
-
-- **Branching:** continue from any turn in a copy of the chat, with its party, lore, state and images. The original stays as it is.
-- **Sharing:** export and import universes, characters, lorebooks, promptbook entries, connections and chats. Secrets are never included. SillyTavern character cards can be imported ([libraries and sharing](server/docs/libraries-sharing.md)).
-- **Backups:** admins can create backups and restore them from the app ([storage](server/docs/storage.md)).
+- **Set Context Size Explicitly:** Every connection must have a positive context size (or the chat must set one); there is no hidden fallback constant. The resolved max context window drives scroll budgets, trimming, and token counting. Model metadata is informational only.
+- **Central Thread Model:** A chat is built around one primary narrative stream (the scene/primary assistant). Party members and universe follow-ups are extra stages inside the same operation; they never open or advance a turn.
+- **Connections and Caching:** Cache identity is base URL + secret account + model + cache-affecting option variant, not the connection row id. When two connections differ only in cache-affecting options or model, name them distinctly (for example `Model Normal` and `Model Creative`). Switching connection identity selects a new cache entry; a rebuild drops the stored response-id chain.
 
 ---
 
-## Where the documentation is
+## Documentation
 
 Each project keeps its own design docs in its own folder. Every page says what its part is for, the rules it keeps, and how it works today.
 
