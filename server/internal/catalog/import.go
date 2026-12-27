@@ -764,6 +764,26 @@ func (s *Service) ImportBundle(ctx context.Context, b bundle.JSONBundle, mode li
 	return s.runImport(ctx, items, mode)
 }
 
+// ImportConnection imports one connection. ownKey says that the stored secret it
+// names came with the same file.
+func (s *Service) ImportConnection(ctx context.Context, in provider.PortableConnection, mode library.Mode, ownKey bool) (ImportResult, error) {
+	mode, err := library.ParseMode(string(mode))
+	if err != nil {
+		return ImportResult{}, err
+	}
+	if s.providers == nil {
+		return ImportResult{}, apperr.NotConfigured("connections are not available")
+	}
+	prepared, err := s.providers.PrepareImport(ctx, in)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	if ownKey {
+		prepared = prepared.WithOwnKey()
+	}
+	return s.runImport(ctx, []preparedItem{{kind: kindConnection, conn: &prepared}}, mode)
+}
+
 func (s *Service) prepareBundleItems(b bundle.JSONBundle, src Source) ([]preparedItem, error) {
 	items := make([]preparedItem, len(b.Items))
 	for i, raw := range b.Items {

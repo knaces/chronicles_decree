@@ -34,9 +34,9 @@ type Transcript struct {
 }
 
 // Export reads one chat's committed data in a single read transaction.
-// Connection reference settings are dropped. extra, when set, reads other
-// chat-database owners inside the same transaction.
-func (m *Manager) Export(ctx context.Context, chatID string, extra func(tx storage.Tx) error) (Transcript, error) {
+// Connection reference settings are dropped unless connections is set. extra,
+// when set, reads other chat-database owners inside the same transaction.
+func (m *Manager) Export(ctx context.Context, chatID string, connections bool, extra func(tx storage.Tx) error) (Transcript, error) {
 	out := Transcript{Lorebooks: []TranscriptBook{}, Starred: []StarredNote{}}
 	found, err := m.Get(ctx, chatID)
 	if err != nil {
@@ -48,8 +48,10 @@ func (m *Manager) Export(ctx context.Context, chatID string, extra func(tx stora
 		if out.Settings, err = SettingsValuesTx(ctx, tx); err != nil {
 			return err
 		}
-		for _, key := range m.ConnectionRefKeys() {
-			delete(out.Settings, key)
+		if !connections {
+			for _, key := range m.ConnectionRefKeys() {
+				delete(out.Settings, key)
+			}
 		}
 		rows, err := m.listAllRowsTx(ctx, tx)
 		if err != nil {

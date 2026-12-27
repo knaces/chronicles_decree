@@ -30,6 +30,7 @@ import (
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/pictures"
+	"chronicles-decree/server/internal/profilefile"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/quickreply"
@@ -447,7 +448,6 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	lorebooks.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindLorebook))
 	promptbookMgr.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindPromptbook))
 	extMgr.SetStoreHooks(extensionStoreHooks(cards(), chatManager, mediaMgr))
-	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr})
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock, Meaning: m.meaningFunc(profile, prov)})
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr, mediaMgr)
@@ -479,6 +479,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err != nil {
 		return fail(fmt.Errorf("space: build images manager for %q: %w", accountID, err))
 	}
+	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr, images: imagesMgr, providers: prov})
 	speechMgr := speech.NewManager(speech.Deps{
 		Chat:              chatManager,
 		Store:             mediaStore,
@@ -625,6 +626,11 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Usage:        ledger,
 		Extensions:   extMgr,
 		Party:        partyMgr,
+		ProfileFile: profilefile.New(profilefile.Deps{
+			Dir: ProfileDir(m.dataDir, accountID), Clock: m.clock, Catalog: catalogSvc,
+			Universes: universes, Characters: characters, Lorebooks: lorebooks, Promptbook: promptbookMgr,
+			QuickReplies: quickReplies, Providers: prov, Secrets: sec, Profile: profile, UIState: uiState, Chat: chatManager,
+		}),
 		Scroll:       scrollEngine,
 		Commands:     commandRegistry,
 		Generation:   genManager,

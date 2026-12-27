@@ -4471,6 +4471,68 @@ Type: `ProfileEffectiveResponse`
 | `server_compression_ready` | ServerCompressionReady | `bool` | yes | - |
 | `values` | Values | `map[string]any` | yes | - |
 
+## POST /profile/export
+
+- Access: `session`
+- Summary: Download chosen parts of the profile (settings|connections|keys|library|chats|pictures) as one .zip; keys need the account password
+- Request type: `ProfileExportRequest`
+- Response type: `NoRequest`
+
+### Request
+
+Type: `ProfileExportRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `parts` | Parts | `[]string` | yes | - |
+| `password` | Password | `string` | no | - |
+
+### Response
+
+No response body (`NoRequest`).
+
+## POST /profile/import
+
+- Access: `session`
+- Summary: Import chosen parts of a profile file in the raw body (?parts=settings,chats&mode=skip|overwrite|copy)
+- Request type: `NoRequest`
+- Response type: `profilefile.ProfileImportResult`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `profilefile.ProfileImportResult`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `failures` | Failures | `[]profilefile.ProfileImportFailure` | yes | nested shape: profilefile.ProfileImportFailure |
+| `parts` | Parts | `[]profilefile.ProfilePartResult` | yes | nested shape: profilefile.ProfilePartResult |
+| `unresolved` | Unresolved | `[]string` | yes | - |
+
+## POST /profile/import/preview
+
+- Access: `session`
+- Summary: Read what a profile file in the raw body holds
+- Request type: `NoRequest`
+- Response type: `profilefile.ProfileFilePreview`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `profilefile.ProfileFilePreview`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `app_version` | AppVersion | `string` | yes | - |
+| `exported_at` | ExportedAt | `string` | yes | - |
+| `parts` | Parts | `[]profilefile.ProfilePartCount` | yes | nested shape: profilefile.ProfilePartCount |
+
 ## GET /profile/regex
 
 - Access: `session`
@@ -7013,6 +7075,28 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `fetched_at` | FetchedAt | `int64` | no | - |
 | `refreshing` | Refreshing | `bool` | yes | - |
 | `source` | Source | `string` | yes | - |
+
+### profilefile.ProfileImportFailure
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `error` | Error | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `part` | Part | `string` | yes | - |
+
+### profilefile.ProfilePartCount
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `count` | Count | `int` | yes | - |
+| `part` | Part | `string` | yes | - |
+
+### profilefile.ProfilePartResult
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `part` | Part | `string` | yes | - |
+| `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 
 ### promptbook.Entry
 

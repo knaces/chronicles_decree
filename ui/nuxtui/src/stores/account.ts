@@ -7,6 +7,8 @@ import type {
   ChangePasswordRequestStrict,
   UpdateProfileRequestStrict,
   ClearPasswordRequestStrict,
+  ProfileFilePreview,
+  ProfileImportResult,
   ProfileResetRequestStrict,
   ProfileResetResponse,
   RevokeOtherSessionsResponse,
@@ -121,6 +123,29 @@ export const useAccountStore = defineStore('account', () => {
     return result;
   }
 
+  /** Chosen parts of the profile as one file; the component downloads it. */
+  function exportProfile(
+    parts: string[],
+    password: string,
+  ): Promise<StoreResult<{ blob: Blob; name: string }>> {
+    return runStoreMutation(() =>
+      sync.profile.file.export({ parts, ...(password ? { password } : {}) }),
+    );
+  }
+
+  function previewProfileFile(file: Blob): Promise<StoreResult<ProfileFilePreview>> {
+    return runStoreMutation(() => sync.profile.file.preview(file));
+  }
+
+  /** Bring chosen parts of a file in; the worker reloads what they changed. */
+  function importProfile(
+    file: Blob,
+    parts: string[],
+    mode: string,
+  ): Promise<StoreResult<ProfileImportResult>> {
+    return runStoreMutation(() => sync.profile.file.import(file, parts, mode));
+  }
+
   return {
     // state
     account: accountLoader.value,
@@ -142,5 +167,8 @@ export const useAccountStore = defineStore('account', () => {
     revokeSession,
     revokeOtherSessions,
     resetProfile,
+    exportProfile,
+    previewProfileFile,
+    importProfile,
   };
 });

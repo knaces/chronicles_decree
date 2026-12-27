@@ -2837,6 +2837,51 @@ export const ProfileEffectiveResponseSchema = z.looseObject({
 });
 export type ProfileEffectiveResponse = z.infer<typeof ProfileEffectiveResponseSchema>;
 
+export const ProfileExportRequestSchema = z.looseObject({
+  parts: z.array(z.string()),
+  password: z.string().optional(),
+});
+export type ProfileExportRequest = z.infer<typeof ProfileExportRequestSchema>;
+
+export const ProfileExportRequestStrictSchema = z.strictObject({
+  parts: z.array(z.string()),
+  password: z.string().optional(),
+});
+export type ProfileExportRequestStrict = z.infer<typeof ProfileExportRequestStrictSchema>;
+
+export const ProfilePartCountSchema = z.looseObject({
+  count: z.number().int(),
+  part: z.string(),
+});
+export type ProfilePartCount = z.infer<typeof ProfilePartCountSchema>;
+
+export const ProfileFilePreviewSchema = z.looseObject({
+  app_version: z.string(),
+  exported_at: z.string(),
+  parts: z.array(ProfilePartCountSchema),
+});
+export type ProfileFilePreview = z.infer<typeof ProfileFilePreviewSchema>;
+
+export const ProfileImportFailureSchema = z.looseObject({
+  error: z.string(),
+  name: z.string(),
+  part: z.string(),
+});
+export type ProfileImportFailure = z.infer<typeof ProfileImportFailureSchema>;
+
+export const ProfilePartResultSchema = z.looseObject({
+  part: z.string(),
+  tally: TallySchema,
+});
+export type ProfilePartResult = z.infer<typeof ProfilePartResultSchema>;
+
+export const ProfileImportResultSchema = z.looseObject({
+  failures: z.array(ProfileImportFailureSchema),
+  parts: z.array(ProfilePartResultSchema),
+  unresolved: z.array(z.string()),
+});
+export type ProfileImportResult = z.infer<typeof ProfileImportResultSchema>;
+
 export const RuleSchema = z.looseObject({
   boundary_begin: z.string().optional(),
   boundary_end: z.string().optional(),

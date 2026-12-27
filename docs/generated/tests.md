@@ -903,6 +903,7 @@ No test functions.
 - TestPicturePromptStaysSeparateWhenSharingCostsMoreOrIsUnknown
 - TestProfileCompressionOwnershipBoundary
 - TestProfileConfigDefaultsAndSeedsFlow
+- TestProfileFileRoutes
 - TestProfileResetIntegrationFlow
 - TestPromptCommandsRoute
 - TestPromptPayloadPreviewRejectsInvalidInputs
@@ -1228,6 +1229,10 @@ No test functions.
 - TestFindPlace
 - TestSamePlace
 - TestStoredIDs
+
+## internal/profilefile
+
+No test functions.
 
 ## internal/promptbook
 
@@ -1656,6 +1661,11 @@ No test functions.
 - TestPreviewCompressionUsesTheMethodThatIsSetUp
 - TestPreviewPartyConnectionErrorsPropagate
 - TestPricingFromEntryPreservesUnknown
+- TestProfileFileChatsThatAreHere
+- TestProfileFileKeepsSignInsAndForeignKeysOut
+- TestProfileFileLeavesOutWhatWasNotChosen
+- TestProfileFileMovesAWholeProfile
+- TestProfileFileRefusesOtherFiles
 - TestProfilePartyRolePairAndImageTextRoleValidation
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestRPStatsExample

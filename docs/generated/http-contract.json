@@ -3182,6 +3182,57 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/profile/export",
+      "access": "session",
+      "summary": "Download chosen parts of the profile (settings|connections|keys|library|chats|pictures) as one .zip; keys need the account password",
+      "stream": true,
+      "request": {
+        "kind": "json",
+        "type": "ProfileExportRequest",
+        "shape": "ProfileExportRequest"
+      },
+      "response": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/profile/import",
+      "access": "session",
+      "summary": "Import chosen parts of a profile file in the raw body (?parts=settings,chats\u0026mode=skip|overwrite|copy)",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "profilefile.ProfileImportResult",
+        "shape": "profilefile.ProfileImportResult"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/profile/import/preview",
+      "access": "session",
+      "summary": "Read what a profile file in the raw body holds",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "profilefile.ProfileFilePreview",
+        "shape": "profilefile.ProfileFilePreview"
+      }
+    },
+    {
       "method": "GET",
       "path": "/profile/regex",
       "access": "session",
@@ -10378,6 +10429,26 @@
         }
       ]
     },
+    "ProfileExportRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "parts",
+          "go": "Parts",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "password",
+          "go": "Password",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "ProfileRegexPutRequest": {
       "custom": false,
       "empty": false,
@@ -15186,6 +15257,135 @@
           "type": "string",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "profilefile.ProfileFilePreview": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "app_version",
+          "go": "AppVersion",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "exported_at",
+          "go": "ExportedAt",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "parts",
+          "go": "Parts",
+          "type": "[]profilefile.ProfilePartCount",
+          "required": true,
+          "nested": [
+            "profilefile.ProfilePartCount"
+          ]
+        }
+      ]
+    },
+    "profilefile.ProfileImportFailure": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "error",
+          "go": "Error",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "part",
+          "go": "Part",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "profilefile.ProfileImportResult": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "failures",
+          "go": "Failures",
+          "type": "[]profilefile.ProfileImportFailure",
+          "required": true,
+          "nested": [
+            "profilefile.ProfileImportFailure"
+          ]
+        },
+        {
+          "json": "parts",
+          "go": "Parts",
+          "type": "[]profilefile.ProfilePartResult",
+          "required": true,
+          "nested": [
+            "profilefile.ProfilePartResult"
+          ]
+        },
+        {
+          "json": "unresolved",
+          "go": "Unresolved",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "profilefile.ProfilePartCount": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "count",
+          "go": "Count",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "part",
+          "go": "Part",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "profilefile.ProfilePartResult": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "part",
+          "go": "Part",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "tally",
+          "go": "Tally",
+          "type": "library.Tally",
+          "required": true,
+          "nested": [
+            "library.Tally"
+          ]
         }
       ]
     },

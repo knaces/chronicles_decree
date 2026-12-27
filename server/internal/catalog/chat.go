@@ -10,14 +10,26 @@ import (
 	"chronicles-decree/server/internal/lorebook"
 )
 
+// ChatImport says how a chat from a file of the whole profile comes in. The
+// zero value is the import of a chat somebody shared.
+type ChatImport struct {
+	// Name is used instead of the name in the file.
+	Name string
+	// KeepDates keeps when the chat was made and last used.
+	KeepDates bool
+	// KeepConnections keeps the connections it names that are here.
+	KeepConnections bool
+}
+
 // ChatPort reads chat-owned data for export and copy. ExportChat returns the
-// chat name and its portable document; ChatLorebook returns one chat lorebook
-// in the lorebook bundle item shape.
+// chat name and its portable document, for whole also with its connections and
+// pictures; ChatLorebook returns one chat lorebook in the lorebook bundle item
+// shape.
 type ChatPort interface {
-	ExportChat(ctx context.Context, chatID string) (name string, document any, err error)
+	ExportChat(ctx context.Context, chatID string, whole, pictures bool) (name string, document any, files []bundle.File, err error)
 	// ImportChat adds the exported document as a new chat. unresolved lists
 	// references this profile does not have.
-	ImportChat(ctx context.Context, document []byte) (id, name string, unresolved []string, err error)
+	ImportChat(ctx context.Context, document []byte, files []bundle.File, opts ChatImport) (id, name string, unresolved []string, err error)
 	ChatLorebook(ctx context.Context, chatID, bookID string) (lorebook.BundleItem, error)
 }
 
@@ -32,23 +44,23 @@ func (s *Service) chatPort() (ChatPort, error) {
 	return s.chats, nil
 }
 
-// chatArchiveEntity returns the chat document for a chat archive.
-func (s *Service) chatArchiveEntity(ctx context.Context, id string) (any, string, error) {
+// chatArchiveEntity returns the chat document and files for a chat archive.
+func (s *Service) chatArchiveEntity(ctx context.Context, id string, opts ArchiveExport) (any, string, []bundle.File, error) {
 	port, err := s.chatPort()
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
-	name, document, err := port.ExportChat(ctx, id)
-	return document, name, err
+	name, document, files, err := port.ExportChat(ctx, id, opts.Whole, opts.Whole && !opts.NoPictures)
+	return document, name, files, err
 }
 
 // importChat always adds a new chat, so the import mode does not apply.
-func (s *Service) importChat(ctx context.Context, document []byte) (ImportResult, error) {
+func (s *Service) importChat(ctx context.Context, document []byte, files []bundle.File, opts ChatImport) (ImportResult, error) {
 	port, err := s.chatPort()
 	if err != nil {
 		return ImportResult{}, err
 	}
-	id, name, unresolved, err := port.ImportChat(ctx, document)
+	id, name, unresolved, err := port.ImportChat(ctx, document, files, opts)
 	if err != nil {
 		return ImportResult{}, err
 	}

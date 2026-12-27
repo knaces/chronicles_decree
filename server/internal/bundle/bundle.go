@@ -55,7 +55,13 @@ func DefaultLimits() Limits {
 	return Limits{MaxEntries: 4096, MaxTotalBytes: MaxArchiveBytes, MaxFileBytes: 64 << 20}
 }
 
-// CheckLimits refuses files that ReadArchive would not take back.
+// WholeLimits is for the archives in a file of a whole profile, where a chat or
+// a gallery holds as many pictures as the user made.
+func WholeLimits() Limits {
+	return Limits{MaxEntries: 65536, MaxTotalBytes: 1 << 30, MaxFileBytes: 256 << 20}
+}
+
+// CheckLimits refuses files that ReadArchive would not take back under limits.
 func CheckLimits(files []File, limits Limits) error {
 	if len(files) > limits.MaxEntries {
 		return apperr.Validation("too many files for one archive", fmt.Sprintf("limit is %d", limits.MaxEntries))

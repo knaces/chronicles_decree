@@ -147,6 +147,41 @@ func (m *Manager) Read(ctx context.Context, ui string, req ReadRequest) (ReadRes
 	return result, nil
 }
 
+// Preference is one profile-wide row of a UI's preferences.
+type Preference struct {
+	UI            string          `json:"ui"`
+	Namespace     string          `json:"namespace"`
+	Key           string          `json:"key"`
+	SchemaVersion int64           `json:"schema_version"`
+	Value         json.RawMessage `json:"value"`
+}
+
+// Preferences returns what the user chose in every UI: the profile-wide rows of
+// the namespaces a UI names "<name>.prefs". Layouts, windows and drafts belong
+// to other namespaces.
+func (m *Manager) Preferences(ctx context.Context) ([]Preference, error) {
+	out := []Preference{}
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT ui, namespace, key, schema_version, value_json FROM ui_state
+			WHERE scope = ? AND namespace LIKE '%.prefs' ORDER BY ui, namespace, key`, DefaultScope)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var row Preference
+			var value string
+			if err := rows.Scan(&row.UI, &row.Namespace, &row.Key, &row.SchemaVersion, &value); err != nil {
+				return err
+			}
+			row.Value = json.RawMessage(value)
+			out = append(out, row)
+		}
+		return rows.Err()
+	})
+	return out, internalIfUnknown(err)
+}
+
 // Get returns one row; a missing row is apperr.NotFound.
 func (m *Manager) Get(ctx context.Context, ui, namespace, key, scope string) (Row, error) {
 	scope = normalizeScope(scope)

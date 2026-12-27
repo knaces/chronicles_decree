@@ -11,8 +11,9 @@ const mocks = vi.hoisted(() => ({
   session: null as any,
 }));
 
-// The shipped-defaults card has its own test.
+// These cards have their own tests.
 vi.mock('../account/ShippedDefaultsCard.vue', () => ({ default: { render: () => null } }));
+vi.mock('../account/ProfileFileCard.vue', () => ({ default: { render: () => null } }));
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');

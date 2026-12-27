@@ -6,7 +6,7 @@
 
 - **Address:** `(ui, namespace, key, scope)` inside one profile; equality is byte-exact.
   - `ui`: opaque UI owner id supplied by the client (for example `ui_<name>` or the build's UI id); isolates any UI sharing the profile datastore. The server never derives or routes by it.
-  - `namespace`: concern group inside that UI (`^[a-z][a-z0-9._-]{0,47}$`).
+  - `namespace`: concern group inside that UI (`^[a-z][a-z0-9._-]{0,47}$`). A name that ends in `.prefs` marks preferences of the person: those rows go into a profile file, others (layout, drafts) do not.
   - `key` (entry): opaque row key (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`).
   - `scope`: `ui` (default) or `<kind>:<id>` (entity scope, cleaned with that entity).
 - **One physical `ui_state` table, compound key:** no per-UI physical tables (runtime DDL, per-table migrations/caps/feeds would replace one datastore). This is the same single-table compound-key pattern as the card extension store in chat DB `(ext_uid, namespace, entry)` ([extensions.md](extensions.md)).

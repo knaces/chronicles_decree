@@ -1,0 +1,170 @@
+package profilefile
+
+import (
+	"archive/zip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
+	"chronicles-decree/server/internal/chatgpt"
+)
+
+// FileName is the name a new file downloads as.
+func (m *Manager) FileName() string {
+	return "chronicles_profile_" + m.deps.Clock().Format("2006-01-02") + ".zip"
+}
+
+// Export writes the chosen parts to w, one entry at a time.
+func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersion string) error {
+	all, err := m.inventory(ctx)
+	if err != nil {
+		return err
+	}
+	x := exporter{m: m, zip: zip.NewWriter(w), owner: map[string]int{}, used: make([]bool, len(all))}
+	for i, e := range all {
+		x.owner[e.ID] = i
+		for id := range e.Entries {
+			x.owner[id] = i
+		}
+	}
+	var keys []string
+	for i := range all {
+		e := &all[i]
+		if !parts.Has(e.part()) {
+			continue
+		}
+		err := x.entry(ctx, e, i, parts)
+		if apperr.Is(err, apperr.CodeNotFound) { // deleted meanwhile
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%s %q: %w", e.Kind, e.Label, err)
+		}
+		if e.secret != "" && !chatgpt.IsSecret(e.secret) && !slices.Contains(keys, e.secret) {
+			keys = append(keys, e.secret)
+		}
+	}
+	if parts.Has(PartSettings) {
+		if err := x.settings(ctx); err != nil {
+			return err
+		}
+	}
+	if parts.Has(PartKeys) {
+		if err := x.keys(ctx, keys); err != nil {
+			return err
+		}
+	}
+	out := manifest{Format: fileFormat, Version: fileVersion, ExportedAt: m.deps.Clock().UTC().Format(time.RFC3339),
+		AppVersion: appVersion, Parts: parts, Entries: []entry{}}
+	for i, e := range all {
+		if e.Path != "" || x.used[i] {
+			out.Entries = append(out.Entries, e)
+		}
+	}
+	raw, err := marshal(out)
+	if err != nil {
+		return err
+	}
+	return errors.Join(x.write(manifestPath, raw, zip.Deflate), x.zip.Close())
+}
+
+type exporter struct {
+	m   *Manager
+	zip *zip.Writer
+	// owner is the entry an id belongs to; used are the entries that settings
+	// or chats in the file name.
+	owner map[string]int
+	used  []bool
+}
+
+func (x *exporter) write(path string, data []byte, method uint16) error {
+	w, err := x.zip.CreateHeader(&zip.FileHeader{Name: path, Method: method, Modified: x.m.deps.Clock()})
+	if err == nil {
+		_, err = w.Write(data)
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+func (x *exporter) seen(raw []byte) {
+	replaceIDs(raw, func(id string) string {
+		if i, ok := x.owner[id]; ok {
+			x.used[i] = true
+		}
+		return id
+	})
+}
+
+func (x *exporter) entry(ctx context.Context, e *entry, index int, parts Parts) error {
+	var (
+		data   []byte
+		name   string
+		err    error
+		method = zip.Deflate
+	)
+	switch e.Kind {
+	case bundle.KindUniverse, bundle.KindCharacter, bundle.KindChat:
+		method = zip.Store // packed already
+		data, name, err = x.m.deps.Catalog.ExportArchiveWith(ctx, e.Kind, e.ID, catalog.ArchiveExport{
+			Whole: true, NoPictures: !parts.Has(PartPictures), Seen: x.seen,
+		})
+	default:
+		var out bundle.JSONBundle
+		if out, name, err = x.m.deps.Catalog.ExportJSON(ctx, e.Kind, e.ID); err == nil {
+			data, err = marshal(out)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("%s/%04d_%s", e.part(), index+1, name)
+	if err := x.write(path, data, method); err != nil {
+		return err
+	}
+	e.Path = path
+	return nil
+}
+
+func (x *exporter) settings(ctx context.Context) error {
+	snap, err := x.m.deps.Profile.Get(ctx)
+	if err != nil {
+		return err
+	}
+	ui, err := x.m.deps.UIState.Preferences(ctx)
+	if err != nil {
+		return err
+	}
+	raw, err := marshal(settingsFile{Config: snap.Values, UI: ui})
+	if err != nil {
+		return err
+	}
+	x.seen(raw)
+	return x.write(settingsPath, raw, zip.Deflate)
+}
+
+func (x *exporter) keys(ctx context.Context, names []string) error {
+	items := []keyItem{}
+	for _, name := range names {
+		value, account, err := x.m.deps.Secrets.Decrypt(ctx, name)
+		if apperr.Is(err, apperr.CodeNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		items = append(items, keyItem{Name: name, Account: account, Value: value})
+	}
+	raw, err := marshal(items)
+	if err != nil {
+		return err
+	}
+	return x.write(keysPath, raw, zip.Deflate)
+}

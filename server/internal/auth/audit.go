@@ -39,6 +39,7 @@ const (
 	AuditEventRelistenRequested   = "relisten_requested"
 	AuditEventCompanionControlled = "companion_controlled"
 	AuditEventHomeAccessChanged   = "home_access_changed"
+	AuditEventKeysExported        = "keys_exported"
 )
 
 const (

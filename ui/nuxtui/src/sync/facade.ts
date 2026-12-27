@@ -128,6 +128,9 @@ import type {
   ProfileEffectiveResponse,
   ProfileRegexPutRequestStrict,
   ProfileRegexResponse,
+  ProfileExportRequestStrict,
+  ProfileFilePreview,
+  ProfileImportResult,
   ProfileResetRequestStrict,
   ProfileResetResponse,
   PromptCommandsRequestStrict,
@@ -1149,6 +1152,13 @@ const profileApi = {
   },
   reset: (body: ProfileResetRequestStrict): Promise<ProfileResetResponse> =>
     rpc('profile.reset', { body }),
+  file: {
+    export: (body: ProfileExportRequestStrict): Promise<{ blob: Blob; name: string }> =>
+      rpc('profile.file.export', { body }),
+    preview: (file: Blob): Promise<ProfileFilePreview> => rpc('profile.file.preview', { file }),
+    import: (file: Blob, parts: string[], mode: string): Promise<ProfileImportResult> =>
+      rpc('profile.file.import', { file, parts: parts.join(','), mode }),
+  },
   seeds: {
     apply: () => rpc('profile.seeds.apply'),
     skip: () => rpc('profile.seeds.skip'),

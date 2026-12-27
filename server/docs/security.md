@@ -44,6 +44,7 @@
 - Secret listings expose name/account metadata only; plaintext is write-only. Deleting a secret is blocked while any API or connection references it.
 - ChatGPT sign-ins are secrets under the reserved prefix `chatgpt:`; no secret route lists or changes them ([chatgpt-plan.md](chatgpt-plan.md)).
 - System secrets (the DNS token of [home access](home-access.md)) use the same encryption with the key file `App_Core.secret.key` beside the system database.
+- A stored key leaves the server in readable form in one case: the profile file, when the user ticks API keys there and enters the account password ([profile file](libraries-sharing.md#profile-file)).
 - Backups include the session signing key, the system and profile secret keys, and the HTTPS certificate keys; connection export/import carries secret references/accounts only and reports unresolved references.
 
 ## Outbound page and image reads

@@ -168,6 +168,9 @@ export const RPC_METHOD_IDS = [
   'profile.effective.get',
   'profile.regex.get',
   'profile.regex.put',
+  'profile.file.export',
+  'profile.file.import',
+  'profile.file.preview',
   'profile.reset',
   'profile.seeds.apply',
   'profile.seeds.reimport',
@@ -271,6 +274,13 @@ export const QUEUED_METHOD_IDS = [
   'chats.starred.reorder',
   'chats.delete',
 ] as const satisfies readonly RpcMethodId[];
+
+/** Methods that carry a whole profile: a slow answer is no sign of a dead worker. */
+export const LONG_METHOD_IDS: readonly RpcMethodId[] = [
+  'profile.file.export',
+  'profile.file.import',
+  'profile.file.preview',
+];
 
 export type QueuedMethodId = (typeof QUEUED_METHOD_IDS)[number];
 /** Methods a window calls directly; a queued one has no direct call. */

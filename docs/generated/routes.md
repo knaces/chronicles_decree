@@ -193,6 +193,9 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/profile/config` | session | Stored profile config values and revision |
 | PATCH | `/profile/config` | session | Patch stored profile config with revision CAS |
 | GET | `/profile/effective` | session | Effective profile config values (defaults overlaid by user config) |
+| POST | `/profile/export` | session | Download chosen parts of the profile (settings\|connections\|keys\|library\|chats\|pictures) as one .zip; keys need the account password |
+| POST | `/profile/import` | session | Import chosen parts of a profile file in the raw body (?parts=settings,chats&mode=skip\|overwrite\|copy) |
+| POST | `/profile/import/preview` | session | Read what a profile file in the raw body holds |
 | GET | `/profile/regex` | session | Get profile prompt regex rules and config revision |
 | PUT | `/profile/regex` | session | Replace profile prompt regex rules with revision CAS |
 | POST | `/profile/reset` | session | Reset profile config, provenance, and seed markers, then re-apply seeds |

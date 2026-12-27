@@ -19,6 +19,7 @@ import type {
   WorkerToTabMessage,
 } from './worker-rpc';
 import { toCloneSafe } from './worker-core';
+import { LONG_METHOD_IDS } from './rpc-contract';
 import type { RpcMethodId } from './rpc-contract';
 
 // Tab-side SharedWorker connection: request/response correlation with timeout,
@@ -29,6 +30,8 @@ import type { RpcMethodId } from './rpc-contract';
 export function isSharedWorkerSupported(): boolean {
   return typeof SharedWorker !== 'undefined';
 }
+
+const LONG_REQUEST_MS = 60 * 60_000;
 
 export interface WorkerClientOptions {
   requestTimeoutMs?: number;
@@ -526,7 +529,7 @@ export class WorkerClient {
         const pending = this.pending.get(id);
         if (!pending) return;
         this.handleRpcTimeout(this.port, id, method);
-      }, this.timeoutMs);
+      }, LONG_METHOD_IDS.includes(method) ? LONG_REQUEST_MS : this.timeoutMs);
       const request: RpcRequest = { kind: 'rpc', id, method, params: safeParams };
       this.pending.set(id, {
         resolve: resolve as (value: unknown) => void,

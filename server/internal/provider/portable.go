@@ -57,6 +57,14 @@ type PreparedConnection struct {
 	conn    Connection
 	api     API
 	omitted []string
+	ownKey  bool
+}
+
+// WithOwnKey says that the stored secret the item names came with the same
+// file, so it may be linked at the item's address.
+func (p PreparedConnection) WithOwnKey() PreparedConnection {
+	p.ownKey = true
+	return p
 }
 
 // Name is the imported connection name.
@@ -236,7 +244,7 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p PreparedConnect
 		}
 		// A bundle picks both the secret name and the address, so a stored
 		// secret is linked only where the user already sends it.
-		secretMissing = err != nil || !slices.ContainsFunc(apis, func(a API) bool {
+		secretMissing = err != nil || !p.ownKey && !slices.ContainsFunc(apis, func(a API) bool {
 			return a.SecretName == row.SecretName && sameEndpoint(a, row)
 		})
 		if secretMissing {

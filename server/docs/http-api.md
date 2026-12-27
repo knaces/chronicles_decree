@@ -60,6 +60,7 @@
 
 - No handler touches storage directly; managers own rules; errors are always the `{error, code}` envelope from the edge.
 - Strict decode: JSON bodies require `application/json` when declared; unknown fields, non-object roots, trailing data, and oversize reject explicitly; action image payloads reuse `library.DecodeStrictJSON` through `generation` decoders.
+- `POST /profile/import` and its preview write the body to a temporary file in the profile folder, up to 8 GiB; `http.max_body_bytes` bounds what is held in memory and does not apply ([profile file](libraries-sharing.md#profile-file)).
 - Raw/multipart body paths share `rawBodyContentType`/`readRawBody`: 415 content-type validation, 413 `{limit}` at min(route cap, `http.max_body_bytes`), independent of the strict JSON decoder.
 - One route resolves one account/space; account ids never appear in app-route paths.
 - Registration is the source of truth for generated docs; a route without request/response types fails docs generation.

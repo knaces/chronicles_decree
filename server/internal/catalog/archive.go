@@ -15,19 +15,45 @@ func archiveKind(kind string) error {
 	return nil
 }
 
-// ExportArchive builds the zip archive of one universe, character, or chat and
-// its shared filename: the JSON bundle and the gallery files beside it. A chat
-// has none.
+func archiveLimits(whole bool) bundle.Limits {
+	if whole {
+		return bundle.WholeLimits()
+	}
+	return bundle.DefaultLimits()
+}
+
+// ArchiveExport says what an archive holds. The zero value is the archive of
+// one entity to share: with its gallery, and for a chat only its text.
+type ArchiveExport struct {
+	// Whole is for a file of the whole profile: a chat keeps its connections and
+	// its pictures, and the archive may be larger.
+	Whole      bool
+	NoPictures bool
+	// Seen is given the card file.
+	Seen func(card []byte)
+}
+
+// ExportArchive builds the archive of one entity to share.
 func (s *Service) ExportArchive(ctx context.Context, kind, id string) ([]byte, string, error) {
+	return s.ExportArchiveWith(ctx, kind, id, ArchiveExport{})
+}
+
+// ExportArchiveWith builds the zip archive of one universe, character, or chat
+// and its shared filename: the JSON bundle and the pictures beside it.
+func (s *Service) ExportArchiveWith(ctx context.Context, kind, id string, opts ArchiveExport) ([]byte, string, error) {
 	var (
-		item any
-		name string
-		err  error
+		item   any
+		name   string
+		assets []bundle.File
+		err    error
 	)
 	if kind == bundle.KindChat {
-		item, name, err = s.chatArchiveEntity(ctx, id)
+		item, name, assets, err = s.chatArchiveEntity(ctx, id, opts)
 	} else if err = archiveKind(kind); err == nil {
 		item, name, err = s.exportEntityItem(ctx, kind, id)
+		if err == nil && s.assets != nil && !opts.NoPictures {
+			assets, err = s.exportAssets(ctx, kind, id)
+		}
 	}
 	if err != nil {
 		return nil, "", err
@@ -36,54 +62,70 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id string) ([]byte, s
 	if err != nil {
 		return nil, "", err
 	}
-	files := []bundle.File{card}
-	if kind != bundle.KindChat { // a chat exports even when it is too large to import back
-		if s.assets != nil {
-			assets, err := s.exportAssets(ctx, kind, id)
-			if err != nil {
-				return nil, "", err
-			}
-			files = append(files, assets...)
-		}
-		if err := bundle.CheckLimits(files, bundle.DefaultLimits()); err != nil {
+	files := append([]bundle.File{card}, assets...)
+	if kind != bundle.KindChat || opts.Whole { // a shared chat exports even when it is too large to import back
+		if err := bundle.CheckLimits(files, archiveLimits(opts.Whole)); err != nil {
 			return nil, "", err
 		}
+	}
+	if opts.Seen != nil {
+		opts.Seen(card.Data)
 	}
 	data, err := bundle.WriteArchive(files, s.now())
 	return data, library.ShareName(kind, name, bundle.ArchiveExt), err
 }
 
-// ImportArchive reads and validates an archive before writing its entity
-// through the shared import decision contract. Files need an asset port.
+// ArchiveImport says how an archive comes in.
+type ArchiveImport struct {
+	Mode   library.Mode
+	Source Source
+	// Whole and NoPictures are those of ArchiveExport.
+	Whole      bool
+	NoPictures bool
+	// Rewrite changes the item before it is read.
+	Rewrite func(item []byte) ([]byte, error)
+	Chat    ChatImport
+}
+
+// ImportArchive imports an archive somebody shared.
 func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mode, src Source) (ImportResult, error) {
-	mode, err := library.ParseMode(string(mode))
+	return s.ImportArchiveWith(ctx, raw, ArchiveImport{Mode: mode, Source: src})
+}
+
+// ImportArchiveWith reads and validates an archive before writing its entity
+// through the shared import decision contract. A chat is always added. The
+// files of a library entity need an asset port.
+func (s *Service) ImportArchiveWith(ctx context.Context, raw []byte, opts ArchiveImport) (ImportResult, error) {
+	mode, err := library.ParseMode(string(opts.Mode))
 	if err != nil {
 		return ImportResult{}, err
 	}
-	archive, err := s.readArchive(raw)
+	archive, err := s.readArchive(raw, archiveLimits(opts.Whole))
 	if err != nil {
 		return ImportResult{}, err
+	}
+	if opts.Rewrite != nil {
+		if archive.Item, err = opts.Rewrite(archive.Item); err != nil {
+			return ImportResult{}, err
+		}
+	}
+	if opts.NoPictures {
+		archive.Files = nil
 	}
 	if archive.Kind == bundle.KindChat {
-		return s.importChat(ctx, archive.Item)
+		return s.importChat(ctx, archive.Item, archive.Files, opts.Chat)
 	}
-	item, err := s.prepareArchiveItem(archive, src)
+	item, err := s.prepareArchiveItem(archive, opts.Source)
 	if err != nil {
 		return ImportResult{}, err
 	}
 	return s.runImport(ctx, []preparedItem{item}, mode)
 }
 
-func (s *Service) readArchive(raw []byte) (bundle.Archive, error) {
-	archive, err := bundle.ReadArchive(raw, bundle.DefaultLimits())
-	if err != nil {
+func (s *Service) readArchive(raw []byte, limits bundle.Limits) (bundle.Archive, error) {
+	archive, err := bundle.ReadArchive(raw, limits)
+	if err != nil || archive.Kind == bundle.KindChat {
 		return archive, err
-	}
-	if archive.Kind == bundle.KindChat {
-		if len(archive.Files) > 0 {
-			return archive, apperr.Validation("a chat archive holds only the chat", archive.Files[0].Path)
-		}
-		return archive, nil
 	}
 	if err := archiveKind(archive.Kind); err != nil {
 		return archive, err

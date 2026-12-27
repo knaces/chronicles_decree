@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,22 +14,50 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
+// ImportOptions are the parts of an import that differ between a file for one
+// chat and a file of the whole profile.
+type ImportOptions struct {
+	// Name is used instead of the name in the file.
+	Name string
+	// KeepDates keeps when the chat was made and last used.
+	KeepDates bool
+	// KeepConnection accepts a connection the chat names; nil accepts none.
+	KeepConnection func(id string) bool
+	// Pictures are the ids of the chat pictures that Extra writes.
+	Pictures map[string]bool
+	// Extra writes the other chat-database owners in the same transaction.
+	Extra func(tx storage.Tx, into Imported) error
+}
+
+// Imported is where an import writes: the new chat, and its new row ids by the
+// ones in the file.
+type Imported struct {
+	ChatID string
+	Rows   map[string]string
+}
+
 // Import adds an exported transcript as a new chat. Every row, lorebook, entry,
 // and note gets a new id, so a file never collides with a chat already here.
 // References this profile does not have are dropped and returned as unresolved.
-// extra writes the other chat-database owners in the same transaction. Creation
-// hooks and greetings do not run; a failure removes the new chat's files.
-func (m *Manager) Import(ctx context.Context, in Transcript, extra func(tx storage.Tx) error) (Chat, []string, error) {
-	name := strings.TrimSpace(in.Chat.Name)
+// Creation hooks and greetings do not run; a failure removes the new chat's
+// files.
+func (m *Manager) Import(ctx context.Context, in Transcript, opts ImportOptions) (Chat, []string, error) {
+	name := strings.TrimSpace(cmp.Or(opts.Name, in.Chat.Name))
 	if name == "" {
 		return Chat{}, nil, apperr.Validation("chat name is required", "name")
 	}
-	settings, unresolved, err := m.importSettings(ctx, in.Settings)
+	settings, unresolved, err := m.importSettings(ctx, in.Settings, opts.KeepConnection)
 	if err != nil {
 		return Chat{}, nil, err
 	}
 	now := m.nowMs()
 	chat := Chat{ID: newOpaqueChatID(), Name: name, CreatedAt: now, UpdatedAt: now, Revision: 1}
+	if opts.KeepDates && in.Chat.CreatedAt > 0 {
+		// The registry starts a chat as last used when it was updated.
+		chat.CreatedAt = in.Chat.CreatedAt
+		chat.UpdatedAt = max(in.Chat.ActiveAt, chat.CreatedAt)
+	}
+	into := Imported{ChatID: chat.ID, Rows: make(map[string]string, len(in.Rows))}
 	sess, err := m.store.Acquire(ctx, chat.ID)
 	if err != nil {
 		return Chat{}, nil, err
@@ -54,12 +83,14 @@ func (m *Manager) Import(ctx context.Context, in Transcript, extra func(tx stora
 		}
 		unresolved = append(unresolved, missing...)
 		for i, r := range in.Rows {
-			if err := m.importRowTx(ctx, tx, r); err != nil {
+			id, err := m.importRowTx(ctx, tx, r, opts.Pictures)
+			if err != nil {
 				return fmt.Errorf("chat row %d: %w", i+1, err)
 			}
+			into.Rows[r.ID] = id
 		}
-		if extra != nil {
-			return extra(tx)
+		if opts.Extra != nil {
+			return opts.Extra(tx, into)
 		}
 		return nil
 	})
@@ -76,17 +107,22 @@ func (m *Manager) Import(ctx context.Context, in Transcript, extra func(tx stora
 	return chat, unresolved, nil
 }
 
-// importSettings keeps the settings that hold here. Connections are never
-// carried between profiles, nor is a permission: whoever made the file does not
-// decide what loads here. What the file lacks comes from the defaults, as in a
-// new chat.
-func (m *Manager) importSettings(ctx context.Context, in map[string]any) (map[string]any, []string, error) {
+// importSettings keeps the settings that hold here, and of the connections the
+// ones keepConnection accepts. A permission is never carried: whoever made the
+// file does not decide what loads here. What the file lacks comes from the
+// defaults, as in a new chat.
+func (m *Manager) importSettings(ctx context.Context, in map[string]any, keepConnection func(id string) bool) (map[string]any, []string, error) {
 	values := make(map[string]any, len(in))
 	unresolved := []string{}
 	connections := m.ConnectionRefKeys()
 	for _, key := range slices.Sorted(maps.Keys(in)) {
-		if slices.Contains(connections, key) || key == SettingInternetPictures || in[key] == nil {
+		if key == SettingInternetPictures || in[key] == nil {
 			continue
+		}
+		if slices.Contains(connections, key) {
+			if id, _ := in[key].(string); keepConnection == nil || !keepConnection(id) {
+				continue
+			}
 		}
 		if _, ok := m.settingParser(key); !ok {
 			unresolved = append(unresolved, fmt.Sprintf("setting %q", key))
@@ -222,15 +258,15 @@ func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript
 	return unresolved, books, nil
 }
 
-func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptRow) error {
+func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptRow, pictures map[string]bool) (string, error) {
 	r := in.Row
 	if r.Position < 0 || r.Position > maxPosition {
-		return apperr.Validation("invalid chat row", "position is out of range")
+		return "", apperr.Validation("invalid chat row", "position is out of range")
 	}
 	if len(r.Variants) == 0 {
 		r.VariantIndex = 0
 	} else if r.VariantIndex < 0 || r.VariantIndex >= len(r.Variants) || r.Variants[r.VariantIndex] != r.Text {
-		return apperr.Validation("invalid chat row", "variant_index must name the variant holding the row's text")
+		return "", apperr.Validation("invalid chat row", "variant_index must name the variant holding the row's text")
 	}
 	r.ID = library.NewID()
 	r.Meta.JobID = "" // names a job of the source chat
@@ -238,8 +274,8 @@ func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptR
 	r.Stage, r.Summary = in.Stage, in.Summary
 	for key, marks := range in.Marks {
 		marks.Choices = NormalizeChoices(marks.Choices)
-		marks.Picture = nil  // a file does not order pictures
-		marks.Pictures = nil // an archive holds none
+		marks.Picture = nil // a file does not order pictures
+		marks.Pictures = slices.DeleteFunc(marks.Pictures, func(id string) bool { return !pictures[id] })
 		if b := marks.Background; b != nil && (b.Opacity < 0 || b.Opacity > 100) {
 			b.Opacity = 0
 		}
@@ -247,5 +283,5 @@ func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptR
 	}
 	r.Marks = keepMarks(in.Marks, r)
 	r.CompressedText, r.CompressedAt, r.CompressedModel = in.CompressedText, in.CompressedAt, in.CompressedModel
-	return m.insertRowTx(ctx, tx, r)
+	return r.ID, m.insertRowTx(ctx, tx, r)
 }

@@ -26,6 +26,7 @@ import (
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/profilefile"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/quickreply"
@@ -72,6 +73,7 @@ type Space struct {
 	Usage        *usage.Ledger
 	Extensions   *extensions.Manager
 	Party        *party.Manager
+	ProfileFile  *profilefile.Manager
 	Scroll       *scroll.ScrollEngine
 	Commands     *commands.Registry
 	Generation   *generation.Manager

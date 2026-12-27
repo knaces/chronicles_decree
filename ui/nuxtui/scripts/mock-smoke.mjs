@@ -7631,6 +7631,19 @@ async function main() {
   const jar2Check = await request('GET', '/account', { jar: jar2 });
   expectError('revoked session rejected -> 401', jar2Check, 401, 'unauthorized');
 
+  const profileFile = await request('POST', '/profile/export', { body: { parts: ['settings', 'library'] } });
+  check(
+    'POST /profile/export sends the file',
+    profileFile.status === 200 && String(profileFile.headers.get('content-type')).includes('application/zip'),
+  );
+  const profileSend = { rawBody: Buffer.from(profileFile.text), contentType: 'application/zip' };
+  const profilePreview = await request('POST', '/profile/import/preview', profileSend);
+  check('POST /profile/import/preview lists the parts', profilePreview.body.parts?.length === 2);
+  assertSchema('ProfileFilePreviewSchema', profilePreview.body);
+  const profileImport = await request('POST', '/profile/import?parts=library&mode=skip', profileSend);
+  check('POST /profile/import takes the chosen part', profileImport.body.parts?.length === 1);
+  assertSchema('ProfileImportResultSchema', profileImport.body);
+
   // UI-state row before reset
   await request('PUT', '/ui-state/nuxtui/ui.prefs/preReset?scope=ui', { body: { revision: 0, value: { keep: false } } });
   const profileBeforeReset = await request('GET', '/profile/config');

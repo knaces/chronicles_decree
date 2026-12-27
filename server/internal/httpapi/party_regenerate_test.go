@@ -199,7 +199,7 @@ func TestAskedMarkSurvivesBranchAndEdit(t *testing.T) {
 	if !f.dbRows(t, chatID)[2].Meta.Asked {
 		t.Fatal("edit")
 	}
-	tr, err := f.sp.Chat.Export(f.ctx, chatID, nil)
+	tr, err := f.sp.Chat.Export(f.ctx, chatID, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestAskedMarkSurvivesBranchAndEdit(t *testing.T) {
 	if err := json.Unmarshal(raw, &back); err != nil {
 		t.Fatal(err)
 	}
-	c, _, err := f.sp.Chat.Import(f.ctx, back, nil)
+	c, _, err := f.sp.Chat.Import(f.ctx, back, chat.ImportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,14 +12,24 @@ import (
 
 // WithoutConnections returns the roster with every connection reference
 // removed, for a file that leaves this profile.
-func WithoutConnections(p Party) Party {
+func WithoutConnections(p Party) Party { return KeepConnections(p, nil) }
+
+// KeepConnections returns the roster with only the connection references that
+// keep accepts; nil accepts none.
+func KeepConnections(p Party, keep func(id string) bool) Party {
+	if keep == nil {
+		keep = func(string) bool { return false }
+	}
 	p.Members = slices.Clone(p.Members)
 	for i := range p.Members {
 		mem := &p.Members[i]
-		mem.ConnectionID = ""
+		if !keep(mem.ConnectionID) {
+			mem.ConnectionID = ""
+		}
 		overrides := make(map[string]any, len(mem.Overrides))
 		for key, value := range mem.Overrides {
-			if !slices.Contains(connectionOverrideKeys, key) {
+			id, _ := value.(string)
+			if !slices.Contains(connectionOverrideKeys, key) || keep(id) {
 				overrides[key] = value
 			}
 		}
@@ -30,9 +40,10 @@ func WithoutConnections(p Party) Party {
 
 // ImportTx writes an exported roster into a new chat. Member ids stay, since
 // rows name their speaker by id; ids in used are never handed out again. A
-// character this profile does not have is dropped and returned as missing.
-func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []string) (missing []string, err error) {
-	p = WithoutConnections(p)
+// character this profile does not have is dropped and returned as missing, and
+// so is a connection that keepConnection does not accept (nil accepts none).
+func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []string, keepConnection func(id string) bool) (missing []string, err error) {
+	p = KeepConnections(p, keepConnection)
 	now := m.nowMs()
 	keep := func(name string, characterID *string) error {
 		if *characterID == "" {
@@ -69,7 +80,7 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []s
 		used = append(used, mem.ID)
 		lp.NPCs = append(lp.NPCs, storedMember{Member: Member{ID: mem.ID, CreatedAt: now}})
 		in.Members = append(in.Members, MemberInput{
-			ID: mem.ID, Name: mem.Name, CharacterID: mem.CharacterID,
+			ID: mem.ID, Name: mem.Name, CharacterID: mem.CharacterID, ConnectionID: mem.ConnectionID,
 			Enabled: &mem.Enabled, Present: &mem.Present,
 			TriggerMode: mem.TriggerMode, Triggers: mem.Triggers,
 			Toggles: mem.Toggles, ToggleState: mem.ToggleState,

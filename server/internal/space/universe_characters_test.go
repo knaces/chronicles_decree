@@ -278,11 +278,11 @@ func TestLorebookSwitch(t *testing.T) {
 	if _, err := sp.Chat.PatchSettings(ctx, p.chat, own.Revision, map[string]any{chat.SettingInternetPictures: "always"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	transcript, err := sp.Chat.Export(ctx, p.chat, nil)
+	transcript, err := sp.Chat.Export(ctx, p.chat, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	imported, _, err := sp.Chat.Import(ctx, transcript, nil)
+	imported, _, err := sp.Chat.Import(ctx, transcript, chat.ImportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

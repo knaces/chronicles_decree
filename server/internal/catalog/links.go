@@ -64,7 +64,7 @@ func (s *Service) readLinkItems(ctx context.Context, rawURL string) ([]preparedI
 		return nil, nil, err
 	}
 	if bundle.IsArchive(raw) {
-		archive, err := s.readArchive(raw)
+		archive, err := s.readArchive(raw, bundle.DefaultLimits())
 		if err != nil {
 			return nil, nil, err
 		}

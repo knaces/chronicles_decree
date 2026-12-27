@@ -3154,6 +3154,63 @@ handlers['profile.reset'] = (ctx) => {
   });
 };
 
+const PROFILE_PARTS = ['settings', 'connections', 'keys', 'library', 'chats', 'pictures'];
+
+function profileFileParts(raw) {
+  const unknown = raw.find((part) => !PROFILE_PARTS.includes(part));
+  if (unknown !== undefined) throw bad(`unknown part "${unknown}"`);
+  const parts = PROFILE_PARTS.filter((part) => raw.includes(part));
+  if (!parts.some((part) => ['settings', 'connections', 'library', 'chats'].includes(part))) {
+    throw bad('choose at least one part');
+  }
+  return parts;
+}
+
+function readProfileFile(ctx) {
+  const text = ctx.rawBody.toString('utf8');
+  if (!text.startsWith('mock-profile\n')) throw bad('This is not a profile file.');
+  return JSON.parse(text.slice('mock-profile\n'.length));
+}
+
+handlers['profile.export'] = (ctx) => {
+  const parts = profileFileParts(ctx.body.parts);
+  const count = {
+    settings: 1,
+    connections: state.connections.length,
+    keys: state.secrets.length,
+    library: 3,
+    chats: state.chats.length,
+    pictures: 0,
+  };
+  const file = {
+    exported_at: new Date().toISOString(),
+    app_version: 'mock',
+    parts: parts.map((part) => ({ part, count: count[part] })),
+  };
+  sendBytes(ctx.res, 200, ctx.reqId, Buffer.from(`mock-profile\n${JSON.stringify(file)}`), 'application/zip', {
+    'Content-Disposition': 'attachment; filename="chronicles_profile_mock.zip"',
+  });
+};
+
+handlers['profile.import.preview'] = (ctx) => ok(readProfileFile(ctx));
+
+handlers['profile.import'] = (ctx) => {
+  const parts = profileFileParts((ctx.query.get('parts') ?? '').split(','));
+  const mode = importMode(ctx.query.get('mode') ?? '');
+  const file = readProfileFile(ctx);
+  const key = mode === 'overwrite' ? 'overwritten' : mode === 'copy' ? 'renamed' : 'skipped';
+  return ok({
+    parts: file.parts
+      .filter((row) => parts.includes(row.part) && row.part !== 'pictures')
+      .map((row) => ({
+        part: row.part,
+        tally: { ...emptyTally(), [row.part === 'settings' ? 'overwritten' : key]: row.count },
+      })),
+    failures: [],
+    unresolved: [],
+  });
+};
+
 handlers['profile.regex.get'] = () =>
   ok({ rules: cloneJson(readProfileRegex()), revision: state.profile.revision });
 

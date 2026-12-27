@@ -288,6 +288,11 @@ function holdsParty(current: unknown, body: PartyPutRequestStrict): boolean {
  * Re-read documents that a mutation changed on the server besides its own
  * response. The mutation already succeeded, so a failed read is only recorded.
  */
+function reqBlob(params: Record<string, unknown>): Blob {
+  if (!(params.file instanceof Blob)) throw new ContractError('params', 'file is required');
+  return params.file;
+}
+
 async function rereadMirror(
   ctx: WorkerContext,
   ...reads: Array<() => Promise<unknown>>
@@ -1383,6 +1388,41 @@ const rpcMethodHandlers = {
           readConnections,
           () => fetchRecordList('api'),
           ...LIBRARY_ENTITY_KINDS.map((kind) => () => fetchRecordList(kind)),
+        );
+        return res;
+      },
+      'profile.file.export': async (p) => {
+        const response = await requestRaw('profile.export', {
+          contentType: 'application/json',
+          body: JSON.stringify(reqBody(p)),
+        });
+        const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '');
+        return { blob: await response.blob(), name: name?.[1] ?? 'chronicles_profile.zip' };
+      },
+      'profile.file.preview': async (p) =>
+        requestWithRawBody('profile.import.preview', { body: reqBlob(p), contentType: 'application/zip' }),
+      'profile.file.import': async (p, ctx) => {
+        const res = await requestWithRawBody('profile.import', {
+          query: { parts: reqString(p, 'parts'), mode: reqString(p, 'mode') },
+          body: reqBlob(p),
+          contentType: 'application/zip',
+        });
+        await rereadMirror(
+          ctx,
+          readConfig,
+          readEffective,
+          readRegex,
+          readDefaults,
+          readSecrets,
+          readConnections,
+          () => fetchRecordList('api'),
+          ...LIBRARY_ENTITY_KINDS.map((kind) => () => fetchRecordList(kind)),
+          async () => {
+            const list = await requestRoute<import('../contracts/wire.generated').ChatListResponse>(
+              'chats.list',
+            );
+            await applyChatList(list.chats);
+          },
         );
         return res;
       },

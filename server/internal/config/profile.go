@@ -211,18 +211,8 @@ func (p *ProfileConfig) Patch(ctx context.Context, expectedRevision int64, patch
 	if err := validateClearPaths(p.schema, clear, current.Values); err != nil {
 		return ConfigSnapshot{}, apperr.Validation("invalid profile config patch", err.Error())
 	}
-	prospective := ApplyClear(Merge(current.Values, expanded), clear)
-	if validators := p.validatorsSnapshot(); len(validators) > 0 {
-		for _, validate := range validators {
-			verr := validate(ctx, vals.CloneJSONMapNonNil(prospective))
-			if verr == nil {
-				continue
-			}
-			if _, ok := apperr.From(verr); ok {
-				return ConfigSnapshot{}, verr
-			}
-			return ConfigSnapshot{}, apperr.Internal(verr)
-		}
+	if err := p.validate(ctx, ApplyClear(Merge(current.Values, expanded), clear)); err != nil {
+		return ConfigSnapshot{}, err
 	}
 	var out ConfigSnapshot
 	err = p.db.Write(ctx, func(tx storage.Tx) error {
@@ -244,4 +234,41 @@ func (p *ProfileConfig) Patch(ctx context.Context, expectedRevision int64, patch
 	}
 	p.PublishChange()
 	return out, nil
+}
+
+func (p *ProfileConfig) validate(ctx context.Context, prospective map[string]any) error {
+	for _, validate := range p.validatorsSnapshot() {
+		verr := validate(ctx, vals.CloneJSONMapNonNil(prospective))
+		if verr == nil {
+			continue
+		}
+		if _, ok := apperr.From(verr); ok {
+			return verr
+		}
+		return apperr.Internal(verr)
+	}
+	return nil
+}
+
+// Replace puts values, a whole stored config, in place of the present one.
+func (p *ProfileConfig) Replace(ctx context.Context, values map[string]any) error {
+	if err := p.schema.ValidatePatchKeys(values); err != nil {
+		return apperr.Validation("invalid profile config", err.Error())
+	}
+	if err := p.validate(ctx, values); err != nil {
+		return err
+	}
+	err := p.db.Write(ctx, func(tx storage.Tx) error {
+		current, err := p.LoadTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, err = p.SaveTx(ctx, tx, current.Revision, values)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	p.PublishChange()
+	return nil
 }
