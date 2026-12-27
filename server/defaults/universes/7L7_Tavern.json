@@ -165,8 +165,8 @@
     "sandbox",
     "conversation",
     "group",
-    "Narrative",
-    "Free-form party"
+    "Free-form party",
+    "Narrative"
   ],
-  "version": "1.1.0"
+  "version": "1.1.1"
 }

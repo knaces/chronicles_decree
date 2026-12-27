@@ -26,7 +26,7 @@
       "version": "1.0.0",           // [optional] [app] version of your content
       // [optional] [app] for finding it in the library. "Narrative" and "Free-form
       // party" also say which style of chat suits the card: a new chat starts
-      // with it when only one of them is there.
+      // with it, and with the first one when both are there.
       "tags": ["example", "Narrative"],
       "data": {
         "note": "Shows every field of a universe card.", // [optional] [app]

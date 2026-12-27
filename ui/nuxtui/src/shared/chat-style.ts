@@ -14,9 +14,10 @@ interface Tagged {
 const key = (tag: string): string => tag.trim().toLowerCase();
 const styleKeys = new Set(CHAT_STYLES.map((style) => key(CHAT_STYLE_TAGS[style])));
 
-/** The styles the tags of a universe name. */
+/** The styles the tags of a universe name, in the order of its tags: with both, it leans to the first. */
 export function taggedStyles(card: Tagged | null): ChatStyle[] {
-  return CHAT_STYLES.filter((style) => card?.tags?.some((tag) => key(tag) === key(CHAT_STYLE_TAGS[style])));
+  const named = (card?.tags ?? []).flatMap((tag) => CHAT_STYLES.filter((style) => key(tag) === key(CHAT_STYLE_TAGS[style])));
+  return [...new Set(named)];
 }
 
 /** The style the profile always starts with; undefined follows the universe. */

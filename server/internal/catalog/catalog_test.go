@@ -410,7 +410,7 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	ctx := context.Background()
 	src := newFixture(t, "", nil)
 	universeCard, err := src.universes.Create(ctx, universe.CardInput{
-		Name: "Mira", CreatedBy: "Alice", Version: "1.2", Tags: []string{"scout"},
+		Name: "Mira", CreatedBy: "Alice", Version: "1.2", Tags: []string{"scout", "Narrative", "Free-form party"},
 		Data: universe.CardData{
 			Note:         "note",
 			Example:      "ex",
@@ -483,6 +483,10 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	}
 	if gotCard.CreatedBy != "Alice" || gotCard.Version != "1.2" || gotCard.Data.Note != "note" || len(gotCard.Data.Scenarios) != 1 || gotCard.Data.Scenarios[0].Greetings[0] != "Hello" || len(gotCard.Data.Lorebook) != 1 || string(gotCard.Data.Lorebook[0].Spec) != `{"description":"lore"}` {
 		t.Fatalf("dst card = %+v", gotCard)
+	}
+	// The first style tag is the one a card leans to.
+	if got := strings.Join(gotCard.Tags, ","); got != "scout,Narrative,Free-form party" {
+		t.Fatalf("dst card tags = %s, want them in the order given", got)
 	}
 	gotSheet, err := dst.characters.GetByName(ctx, sheet.Name)
 	if err != nil {

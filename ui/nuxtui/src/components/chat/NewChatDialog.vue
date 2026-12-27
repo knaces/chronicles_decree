@@ -40,7 +40,7 @@ import {
 } from '@/stores';
 import { getByPath } from '@/stores/helpers';
 import type { Card } from '@/contracts/wire.generated';
-import { fixedChatStyle, taggedStyles } from '@/shared/chat-style';
+import { CHAT_STYLE_TAGS, fixedChatStyle, taggedStyles } from '@/shared/chat-style';
 import type { ChatStyle } from '@/shared/chat-style';
 import { entityDisplayName } from '@/shared/entities';
 import {
@@ -165,13 +165,17 @@ const chatType = computed<ChatStyle>({
   get: () =>
     pickedType.value ??
     fixedType.value ??
-    (universeTypes.value.length === 1 ? universeTypes.value[0]! : 'story'),
+    universeTypes.value[0] ??
+    'story',
   set: (type) => (pickedType.value = type),
 });
 /** What the tags of the universe say about the style, next to the choice. */
 const styleNote = computed(() => {
-  if (universeTypes.value.length === 2) return { text: 'This universe suits both styles.', tone: 'text-success' };
-  if (universeTypes.value.length === 0 || pickedType.value || fixedType.value) return null;
+  const [first, second] = universeTypes.value;
+  if (first && second) {
+    return { text: `This universe suits both styles and leans to ${CHAT_STYLE_TAGS[first]}.`, tone: 'text-success' };
+  }
+  if (!first || pickedType.value || fixedType.value) return null;
   return { text: 'Selected because this universe is tagged for it.', tone: 'text-muted' };
 });
 

@@ -39,6 +39,9 @@ const props = withDefaults(
 const emit = defineEmits<{ update: [patch: MetadataPatch] }>();
 
 const collections = useCollectionsStore();
+const isUniverse = computed(() => props.owner === 'universe');
+const STYLE_HELP =
+  'Narrative and Free-form party also say which style of chat it suits. With both, a new chat starts with the one that comes first; drag to reorder.';
 const knownTags = computed(() => {
   const used = tagsInUse([
     ...collections.universes,
@@ -47,7 +50,7 @@ const knownTags = computed(() => {
     ...collections.promptbookEntries,
     ...collections.quickReplies,
   ]);
-  return props.owner === 'universe' ? withStyleTags(used) : used;
+  return isUniverse.value ? withStyleTags(used) : used;
 });
 
 const summary = computed(() =>
@@ -103,7 +106,7 @@ async function editTags(): Promise<void> {
       <p data-metadata-hint class="m-0 w-full text-xs text-muted">{{ props.hint }}</p>
       <FormField
         label="Tags"
-        help="Words to find it by: the library searches them and filters by them."
+        :help="`Words to find it by: the library searches them and filters by them.${isUniverse ? ` ${STYLE_HELP}` : ''}`"
         name="tags"
         class="min-w-0 max-w-2xl flex-1 basis-80"
       >
@@ -111,6 +114,7 @@ async function editTags(): Promise<void> {
           v-bind="attr('tags')"
           :model-value="props.tags"
           :suggestions="knownTags"
+          :sortable="isUniverse"
           :disabled="props.disabled"
           @update:model-value="emit('update', { tags: $event })"
         />

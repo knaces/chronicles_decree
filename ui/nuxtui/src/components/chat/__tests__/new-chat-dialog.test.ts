@@ -465,6 +465,7 @@ describe('NewChatDialog', () => {
       card('party', ['free-form party']),
       card('story', ['narrative']),
       card('both', ['Narrative', 'Free-form party']),
+      card('both-party', ['Free-form party', 'calm', 'Narrative']),
       card('none', ['calm']),
     ];
     try {
@@ -481,16 +482,18 @@ describe('NewChatDialog', () => {
         return [state.chatType, note.exists() ? note.text() : ''];
       };
       const tagged = 'Selected because this universe is tagged for it.';
-      const both = 'This universe suits both styles.';
+      const both = (style: string) => `This universe suits both styles and leans to ${style}.`;
       expect(await pick('party')).toEqual(['party', tagged]);
       expect(await pick('none')).toEqual(['story', '']);
       expect(await pick('story')).toEqual(['story', tagged]);
-      expect(await pick('both')).toEqual(['story', both]);
+      expect(await pick('both')).toEqual(['story', both('Narrative')]);
+      expect(await pick('both-party')).toEqual(['party', both('Free-form party')]);
 
       mocks.settings.effectiveValues = { chat: { new_type: 'party' } };
       expect(await pick('story')).toEqual(['party', '']);
       mocks.settings.effectiveValues = { chat: { new_type: 'story' } };
       expect(await pick('party')).toEqual(['story', '']);
+      expect(await pick('both-party')).toEqual(['story', both('Free-form party')]);
 
       // Pressing the style that is already on counts as picking it.
       mocks.settings.effectiveValues = { chat: { new_type: 'auto' } };

@@ -5,7 +5,7 @@
 ## Type
 
 - `chat_type` is chosen when the chat is made and never changes. Rows, variants, branches, search, images and the party roster are the same as in a narrative chat. The UI calls the types Narrative and Free-form party.
-- The profile setting `chat.new_type` says what the New chat window starts with: `story`, `party`, or `auto` (default), which takes the type a universe is tagged for, and `story` when it is tagged for both or neither. Only the window reads it; `POST /chats` without a type makes a story.
+- The profile setting `chat.new_type` says what the New chat window starts with: `story`, `party`, or `auto` (default), which takes the type a universe is tagged for, the first of its style tags when it has both, and `story` when it has none. Only the window reads it; `POST /chats` without a type makes a story.
 - `send` only writes the user's message (`chat.PostMessage`); no model is called. Replies come from `party {member_ids, after_row_id}`, one member at a time. An `after_row_id` that is no longer the newest message is a conflict and writes nothing, so a user's message that arrives first wins.
 - A greeting opens the chat as a message of the universe that every member reads. Another greeting can be swiped to until somebody has answered; after that, from a branch.
 - Without a narrator, `continue`, `regenerate` of a whole turn and `party` without names are refused. A new version of one reply (`regenerate {row_id}`) works on the newest message.

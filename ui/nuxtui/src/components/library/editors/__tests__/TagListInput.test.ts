@@ -7,12 +7,12 @@ import TagListInput from '../TagListInput.vue';
 
 enableAutoUnmount(afterEach);
 
-function mountTags(initial: string[] = [], suggestions?: string[]) {
+function mountTags(initial: string[] = [], suggestions?: string[], sortable = false) {
   const tags = ref<string[]>(initial);
   const field = mountInApp(
-    defineComponent(() => () => h(TagListInput, { modelValue: tags.value, suggestions, 'onUpdate:modelValue': (next: string[]) => (tags.value = next) })),
+    defineComponent(() => () => h(TagListInput, { modelValue: tags.value, suggestions, sortable, 'onUpdate:modelValue': (next: string[]) => (tags.value = next) })),
   );
-  return { tags, input: field.find('input') };
+  return { tags, field, input: field.find('input') };
 }
 
 describe('TagListInput', () => {
@@ -70,6 +70,21 @@ describe('TagListInput', () => {
       await input.trigger('focusout');
       await flushPromises();
       expect(tags.value).toEqual(['sea', 'Victorian']);
+    });
+
+    it('moves a word by its grip, and the focus goes with it', async () => {
+      const { tags, field } = mountTags(['Narrative', 'sea', 'Free-form party'], [], true);
+      await flushPromises();
+      for (let press = 0; press < 2; press += 1) {
+        const grip = document.activeElement?.matches('[data-drag-grip]')
+          ? document.activeElement
+          : field.findAll('[data-drag-grip]')[2]!.element;
+        (grip as HTMLElement).focus();
+        grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        await flushPromises();
+      }
+      expect(tags.value).toEqual(['Free-form party', 'Narrative', 'sea']);
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Move tag Free-form party');
     });
 
     it('adds the word as typed on Enter, a comma, leaving and paste', async () => {

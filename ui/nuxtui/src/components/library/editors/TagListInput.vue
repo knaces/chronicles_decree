@@ -7,6 +7,8 @@ import { computed, ref, useTemplateRef } from 'vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import UInputTags from '@nuxt/ui/components/InputTags.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
 
 const props = withDefaults(
@@ -14,17 +16,25 @@ const props = withDefaults(
     modelValue: readonly string[];
     suggestions?: readonly string[] | undefined;
     disabled?: boolean;
+    /** A grip in every word, for a list whose order matters. Needs `suggestions`. */
+    sortable?: boolean;
     placeholder?: string;
     ariaLabel?: string;
   }>(),
   {
     suggestions: undefined,
     disabled: false,
+    sortable: false,
     placeholder: 'Type and press Enter',
     ariaLabel: 'Tags',
   },
 );
 const emit = defineEmits<{ 'update:modelValue': [tags: string[]] }>();
+
+const order = useDragOrder(
+  () => props.modelValue,
+  (id, beforeId) => emit('update:modelValue', placeBefore(props.modelValue, id, beforeId)),
+);
 
 const SEPARATOR = /[,\n]/;
 
@@ -96,13 +106,22 @@ function onPaste(event: ClipboardEvent): void {
     :placeholder="placeholder"
     :aria-label="ariaLabel"
     class="w-full"
+    :ui="{ tagsItem: 'max-w-full' }"
     @update:model-value="(tags) => { typed = ''; onChange(tags); onPick(); }"
     @update:search-term="onType"
     @create="onPick"
     @paste="onPaste"
     @focusout="onLeave"
   >
-    <template #tags-item-text="{ item }">{{ item }}</template>
+    <template #tags-item-text="{ item }">
+      <!-- The menu keys its words by place; this key moves the focus along with the word.
+           The margin keeps the line of a drag inside the word's clipped box. -->
+      <span v-if="sortable" :key="item" v-bind="order.item(item)" class="mx-1 flex min-w-0 items-center gap-0.5">
+        <DragGrip :id="item" :order="order" :label="`tag ${item}`" :disabled="disabled" />
+        <span class="truncate" :title="item">{{ item }}</span>
+      </span>
+      <template v-else>{{ item }}</template>
+    </template>
     <template #tags-item-delete>
       <UIcon :name="icons.close" title="Remove" class="size-3.5" />
     </template>
@@ -119,6 +138,7 @@ function onPaste(event: ClipboardEvent): void {
     add-on-paste
     add-on-blur
     class="w-full"
+    :ui="{ item: 'max-w-full' }"
     @update:model-value="onChange"
   >
     <template #item-delete>

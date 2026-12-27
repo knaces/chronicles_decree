@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { fixedChatStyle, recommendedFirst, styleTagsFirst, taggedStyles, withStyleTags } from '../chat-style';
 
 describe('chat style tags', () => {
-  it('reads the styles a universe is tagged for, in any case', () => {
+  it('reads the styles a universe is tagged for in the order of its tags, in any case', () => {
     expect(taggedStyles({ tags: [' FREE-FORM party', 'calm'] })).toEqual(['party']);
-    expect(taggedStyles({ tags: ['free-form party', 'narrative'] })).toEqual(['story', 'party']);
+    expect(taggedStyles({ tags: ['free-form party', 'sea', 'narrative', 'Narrative'] })).toEqual(['party', 'story']);
     expect(taggedStyles({ tags: null })).toEqual([]);
     expect(taggedStyles(null)).toEqual([]);
   });

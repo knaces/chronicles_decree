@@ -26,9 +26,9 @@
 2. Scenario texts have no scope and reach every member: describe the situation, and give nobody a narrator's task there.
 3. Write a `world_turn`: what this world does when it moves. It replaces the text of the profile, so it repeats that nobody in the party is written for.
 4. Bring the people of a scenario as characters of the universe. In a narrative chat the narrator plays them; in a free-form party they join. `characters_default_on` is for a card made for free-form.
-5. Tag it "Narrative", "Free-form party", or both.
+5. Tag it "Narrative", "Free-form party", or both. With both, put the one it leans to first: the order of the tags is kept, and it is the bias.
 
-The tags recommend and bar nothing. A new chat starts with the style of a single tag ([setting](party-chat.md#type)), and the universe list can be filtered by them.
+The tags recommend and bar nothing. A new chat starts with the style tagged first ([setting](party-chat.md#type)), a card without a style tag starts as narrative, and the universe list can be filtered by them.
 
 ## Shipped universes
 
@@ -39,11 +39,15 @@ The tags recommend and bar nothing. A new chat starts with the style of a single
 | Direct Chat | Narrative | one character, one to one |
 | Mystery | Narrative | the narrator holds the truth and the case notes |
 | TTRPG | Narrative | a game master decides outcomes and keeps stats |
-| Drama | both | how people behave holds for everyone; Robin, Lady Maren and Alex can join as characters |
-| LIES | both | world, voices and conflict rules are for all; plot and pacing are the narrator's |
-| Tavern | both | a room full of people, with or without a narrator |
+| Drama | both, Narrative first | how people behave holds for everyone; Robin, Lady Maren and Alex can join as characters, but most scenes are the user and one other person, with the rest of the world told around them |
+| LIES | both, Narrative first | world, voices and conflict rules are for all; plot and pacing are the narrator's. In a free-form party, let the world take turns often (below) |
+| Tavern | both, Free-form party first | a room full of people, with or without a narrator |
 | Open Table | Free-form party | four people of different minds talk something over |
 | Long Road | Free-form party | four travelers with their own reasons share a road |
+
+## A stronger world in a free-form party
+
+Where the world itself carries the story, as in LIES, switch on **The world takes turns** in the Party panel (`party.chat.world`, off by default) and let it come more often than every 6 messages (`party.chat.world_triggers`, for example `turn:any:3`). **World reacts** asks for one turn at any time ([party-chat.md](party-chat.md)).
 
 ## Guided add
 
