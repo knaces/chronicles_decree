@@ -95,7 +95,7 @@ func (p *openAIProtocol) frameMessages(messages []Message, control *CacheControl
 	if control == nil {
 		return messages
 	}
-	breaks := p.placeCacheBreaks(messages)
+	breaks := placeCacheBreaks(messages, p.cacheBreakRole)
 	if len(breaks) == 0 {
 		return messages
 	}
@@ -146,7 +146,7 @@ func frameFiles(messages []Message) []any {
 // of the nearest earlier message that can: everything before a break is stable,
 // so the shorter prefix is too. Invalid and duplicate offsets are ignored, and
 // the earliest breaks win at the request limit.
-func (p *openAIProtocol) placeCacheBreaks(messages []Message) map[int][]int {
+func placeCacheBreaks(messages []Message, canCarry func(role string) bool) map[int][]int {
 	out := map[int][]int{}
 	total := 0
 	place := func(index, offset int) {
@@ -163,7 +163,7 @@ func (p *openAIProtocol) placeCacheBreaks(messages []Message) map[int][]int {
 	for i, msg := range messages {
 		for _, offset := range msg.CacheBreaks {
 			target := i
-			for target >= 0 && !p.cacheBreakRole(messages[target].Role) {
+			for target >= 0 && !canCarry(messages[target].Role) {
 				target--
 			}
 			switch {

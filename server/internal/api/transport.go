@@ -495,6 +495,11 @@ func (c *Client) do(ctx context.Context, protocol Protocol, ep Endpoint, auth Au
 	}
 	// Hosts ask clients to name themselves; a configured header still wins.
 	hreq.Header.Set("User-Agent", userAgent)
+	if p, ok := protocol.(headerProtocol); ok {
+		for name, value := range p.RequestHeaders() {
+			hreq.Header.Set(name, value)
+		}
+	}
 	for name, value := range extraHeaders {
 		hreq.Header.Set(name, value)
 	}
@@ -640,6 +645,7 @@ type usageWire struct {
 	} `json:"completion_tokens_details"`
 	OutputTokensDetails *struct {
 		ReasoningTokens *int `json:"reasoning_tokens"`
+		ThinkingTokens  *int `json:"thinking_tokens"`
 	} `json:"output_tokens_details"`
 	Cost usageCost `json:"cost"`
 	// OpenCode adds its own billed breakdown; input there excludes cache.
@@ -710,6 +716,9 @@ func (w *usageWire) usage() *Usage {
 		reasoning = d.ReasoningTokens
 	} else if d := w.OutputTokensDetails; d != nil {
 		reasoning = d.ReasoningTokens
+		if reasoning == nil {
+			reasoning = d.ThinkingTokens
+		}
 	}
 	u := Usage{
 		PromptTokens:     pick(w.PromptTokens, w.InputTokens),

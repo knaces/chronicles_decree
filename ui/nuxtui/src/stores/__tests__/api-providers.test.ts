@@ -64,6 +64,13 @@ describe('API providers', () => {
     expect(providerFor(choose('openai')).id).toBe('openai');
   });
 
+  it('sends the key the way the provider takes it', () => {
+    const anthropic = choose('anthropic', { secret_name: 'Key' });
+    expect(anthropic).toMatchObject({ protocol: 'anthropic', auth_mode: 'x-api-key', secret_name: 'Key' });
+    expect(applyApiProvider(anthropic, apiProvider('openai')).auth_mode).toBe('bearer');
+    expect(choose('anthropic', { auth_mode: 'header', auth_header: 'X' }).auth_mode).toBe('header');
+  });
+
   it('leaves how many requests run at once to the user, also for a picture program', () => {
     expect(choose('comfyui')).toMatchObject({ base_url: 'http://my-computer:8188', max_concurrency: null });
     expect(choose('comfyui', { max_concurrency: 3 }).max_concurrency).toBe(3);

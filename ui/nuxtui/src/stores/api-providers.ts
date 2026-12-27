@@ -3,7 +3,7 @@
 // two, and `providerFor` finds the preset back from them. Every address comes
 // from the provider's own documentation (server/docs/provider-presets.md).
 import { onPlan } from './connections-core';
-import type { ApiDraftValue, ApiProtocol } from './connections-core';
+import type { ApiDraftValue, ApiProtocol, AuthMode } from './connections-core';
 
 export type ApiProviderGroup = 'hosted' | 'local' | 'other';
 
@@ -16,6 +16,8 @@ export interface ApiProvider {
   baseUrl?: string;
   /** Local: the port the program listens on unless told otherwise. */
   port?: number;
+  /** How the key is sent, where that is not `bearer`. */
+  authMode?: AuthMode;
   /** The program takes no key. */
   noKey?: boolean;
   /** Paid by a ChatGPT sign-in instead of a key, at one address only. */
@@ -45,10 +47,11 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
     id: 'anthropic',
     label: 'Anthropic',
     group: 'hosted',
-    protocol: 'openai',
+    protocol: 'anthropic',
     baseUrl: 'https://api.anthropic.com/v1',
+    authMode: 'x-api-key',
     search: 'Claude',
-    note: "Uses Anthropic's OpenAI-compatible address, which has no prompt caching: long chats cost more than through OpenRouter or NanoGPT. Newer models refuse a changed temperature or top P.",
+    note: 'Claude 4.7 and later take no temperature, top P or top K, so those are not sent to them.',
   },
   { id: 'xai', label: 'xAI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.grok.com/v1', search: 'Grok' },
   { id: 'openai', label: 'OpenAI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', search: 'GPT' },
@@ -137,6 +140,7 @@ const PROTOCOL_LABELS: Record<ApiProtocol, string> = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
   nanogpt: 'NanoGPT',
+  anthropic: 'Anthropic',
   chatgpt: 'ChatGPT plan',
   koboldcpp: 'KoboldCPP',
   a1111: 'Automatic1111',
@@ -174,7 +178,7 @@ export function apiAddressType(draft: AddressPart): ApiAddressType {
 
 /** The address of a program on the user's computer. */
 export function clientAddress(protocol: string, port: number | null | undefined): string {
-  return `http://my-computer:${port ?? ''}${protocol === 'openai' ? '/v1' : ''}`;
+  return `http://my-computer:${port ?? ''}${protocol === 'openai' || protocol === 'anthropic' ? '/v1' : ''}`;
 }
 
 export function clientAddressPort(url: string): number | null {
@@ -184,6 +188,11 @@ export function clientAddressPort(url: string): number | null {
 
 export function withClientAddressPort(url: string, port: number | null): string {
   return url.trim().replace(CLIENT_ADDRESS, (_all, host: string, _port, path = '') => `${host}:${port ?? ''}${path}`);
+}
+
+/** How the provider's key is sent unless the user says otherwise. */
+export function apiProviderAuth(provider: ApiProvider | null | undefined): AuthMode {
+  return provider?.authMode ?? 'bearer';
 }
 
 /** What the provider's address is unless the user gives another. */
@@ -262,6 +271,7 @@ export function applyApiProvider(draft: ApiDraftValue, provider: ApiProvider): A
         ? draft.name
         : provider.label,
   };
+  if (draft.auth_mode === apiProviderAuth(providerFor(draft))) next.auth_mode = apiProviderAuth(provider);
   if (onPlan(draft.protocol) !== onPlan(provider.protocol)) next.secret_name = '';
   if (provider.signIn) Object.assign(next, { auth_mode: 'bearer', auth_header: '' });
   if (provider.baseUrl) return { ...next, endpoint_mode: 'api', base_url: provider.baseUrl };

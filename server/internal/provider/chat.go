@@ -263,8 +263,18 @@ const koboldMinReply = 1024
 // estimates for most local models, and a server trims the prompt when both do
 // not fit, so a quarter of the prompt's count stays out of it. It has no part
 // in how the prompt is built.
+//
+// Anthropic requires a limit: the longest answer the model can write, as far as
+// its window has room. Thinking counts toward it, and only what is written costs.
 func (m *Manager) replyRoom(target upstreamTarget, req OpenChatRequest) int {
 	conn := target.connection
+	if target.apiRow.Protocol == api.ProtocolAnthropic {
+		window, longest := m.ModelLimits(api.ProtocolAnthropic, conn)
+		if window <= 0 || longest <= 0 {
+			return longest
+		}
+		return replyFit(longest, window, m.promptSize(conn, req.Messages))
+	}
 	if target.apiRow.Protocol != api.ProtocolKoboldCpp {
 		return 0
 	}

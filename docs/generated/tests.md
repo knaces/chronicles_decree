@@ -35,6 +35,12 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestA1111ListsAndCheck
 - TestA1111Picture
 - TestA1111Refusals
+- TestAnthropicFailures
+- TestAnthropicFrame
+- TestAnthropicModelOptions
+- TestAnthropicModels
+- TestAnthropicPrefixStaysTheSame
+- TestAnthropicReply
 - TestAuthAndHeaders
 - TestBodyMergePrecedence
 - TestCacheBreakpointPlacement
@@ -1245,6 +1251,7 @@ No test functions.
 ## internal/provider
 
 - TestAPIValidationAndClosedProtocol
+- TestAnthropicChat
 - TestApiCRUDCASDeleteGuardsAndSecrets
 - TestAudioSeconds
 - TestCacheBreakpointGate

@@ -321,9 +321,13 @@ export interface SentMessage {
 
 /** Messages of a sent request body, flattening content parts. */
 export function sentMessages(request: unknown): SentMessage[] {
-  const messages = (request as { messages?: unknown } | null)?.messages;
+  // Anthropic takes the opening text as `system`, a ChatGPT plan as
+  // `instructions` with the messages under `input`.
+  const body = (request ?? {}) as Record<'messages' | 'input' | 'system' | 'instructions', unknown>;
+  const messages = body.messages ?? body.input;
   if (!Array.isArray(messages)) return [];
-  return messages.map((entry) => {
+  const opening = body.system ?? body.instructions;
+  return [...(opening ? [{ role: 'system', content: opening }] : []), ...messages].map((entry) => {
     const message = entry as { role?: unknown; content?: unknown };
     const parts = Array.isArray(message.content)
       ? (message.content as Array<{ text?: unknown; cache_control?: unknown }>)

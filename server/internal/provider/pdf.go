@@ -20,8 +20,8 @@ func (m *Manager) ListedEfforts(apiID, model string) []string {
 // TakesPDF reports whether a PDF file can be sent to a chat connection. The
 // user's setting goes first. OpenRouter takes a PDF for every model and reads
 // it for those that cannot. Elsewhere what the provider's own model list said
-// goes first (NanoGPT states it), then, for an OpenAI-shaped address, the model
-// catalog. KoboldCpp takes none, nor does a model nothing is known about.
+// goes first (NanoGPT states it), then, for an address of the OpenAI shape and
+// Anthropic, the model catalog. KoboldCpp takes none, nor does a model nothing is known about.
 func (m *Manager) TakesPDF(apiID, protocol, model string, options map[string]any) bool {
 	if protocol == api.ProtocolKoboldCpp {
 		return false
@@ -41,7 +41,7 @@ func (m *Manager) TakesPDF(apiID, protocol, model string, options map[string]any
 	if stated := m.models.Listed(apiID, model).PDF; stated != nil {
 		return *stated
 	}
-	if protocol == api.ProtocolOpenAI || protocol == api.ProtocolChatGPT {
+	if protocol == api.ProtocolOpenAI || protocol == api.ProtocolChatGPT || protocol == api.ProtocolAnthropic {
 		entry, _ := m.models.Lookup(protocol, model)
 		takes, _ := entry.Raw["supports_pdf_input"].(bool)
 		return takes

@@ -152,6 +152,13 @@ describe('usage helpers', () => {
     ]);
   });
 
+  it('shows the opening text that a service takes apart from the messages', () => {
+    const rest = [{ role: 'user', content: 'hi' }];
+    const shown = (cached: boolean) => [{ role: 'system', text: 'rules', cached }, { role: 'user', text: 'hi', cached: false }];
+    expect(sentMessages({ system: [{ type: 'text', text: 'rules', cache_control: {} }], messages: rest })).toEqual(shown(true));
+    expect(sentMessages({ instructions: 'rules', input: rest })).toEqual(shown(false));
+  });
+
   it('writes one CSV line per call', () => {
     const lines = callsCsv([call]).split('\n');
     expect(lines).toHaveLength(2);

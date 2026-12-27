@@ -31,13 +31,18 @@ export function connectionNewEntityId(kind: ConnectionEntityKind): string {
 }
 
 export const API_PROTOCOLS = [
-  'openai', 'openrouter', 'nanogpt', 'chatgpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui',
+  'openai', 'openrouter', 'nanogpt', 'anthropic', 'chatgpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui',
 ] as const;
 export type ApiProtocol = (typeof API_PROTOCOLS)[number];
 
 /** Programs that make pictures and have no chat. */
 export function onlyPictures(protocol: string | undefined): boolean {
   return protocol === 'a1111' || protocol === 'comfyui' || protocol === 'swarmui';
+}
+
+/** Services that make no pictures, speech or embeddings here. */
+export function onlyChats(protocol: string | undefined): boolean {
+  return protocol === 'chatgpt' || protocol === 'anthropic';
 }
 
 /** A ChatGPT plan answers chats and takes no reply limit or sampling. */

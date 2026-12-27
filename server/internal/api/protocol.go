@@ -86,8 +86,8 @@ type Request struct {
 	RawRequest json.RawMessage
 	Overrides  map[string]any
 	// ReplyRoom is how many tokens the prompt leaves for the answer (0 = not
-	// known). Only a protocol whose server cuts an answer at a default of its
-	// own, when no limit is named, sends it.
+	// known). Only a protocol that needs a limit, or whose server cuts an answer
+	// at a default of its own, sends it when no limit is named.
 	ReplyRoom int
 	// CacheControl turns message CacheBreaks into explicit cache breakpoints
 	// (nil = none sent).
@@ -409,7 +409,7 @@ func (r *Registry) Get(name string) (Protocol, bool) {
 }
 
 // DefaultRegistry builds the closed default registry: openai,
-// openrouter, nanogpt, chatgpt, koboldcpp, and the picture programs a1111, comfyui and
+// openrouter, nanogpt, anthropic, chatgpt, koboldcpp, and the picture programs a1111, comfyui and
 // swarmui.
 func DefaultRegistry() *Registry {
 	r := NewRegistry()
@@ -417,6 +417,7 @@ func DefaultRegistry() *Registry {
 		&openAIProtocol{kind: openAIOpenAI},
 		&openAIProtocol{kind: openAIOpenRouter},
 		&openAIProtocol{kind: openAINanoGPT},
+		anthropicProtocol{},
 		chatGPTProtocol{},
 		&koboldProtocol{sdImages: sdImages{kobold: true}},
 		&sdProtocol{},
@@ -491,6 +492,10 @@ func ValidateHeaders(headers map[string]string) error {
 // fixedBaseProtocol is a protocol whose servers keep their API below a path
 // that a bare host and port does not name.
 type fixedBaseProtocol interface{ FixedBasePath() string }
+
+// headerProtocol is a protocol whose API wants headers of its own on every
+// request.
+type headerProtocol interface{ RequestHeaders() map[string]string }
 
 // endpointBase resolves an endpoint mode to a base URL string.
 func endpointBase(protocol Protocol, ep Endpoint) (string, error) {

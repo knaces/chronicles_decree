@@ -55,6 +55,7 @@ import {
   effectiveConcurrency,
   emptyConnectionDraft,
   onlyPictures,
+  onlyChats,
   onPlan,
   setConnectionScrollCacheValue,
   useConnectionsStore,
@@ -309,7 +310,7 @@ function setApiId(next: unknown): void {
   updateDraft((prev) => ({
     ...prev,
     api_id: id,
-    type: onlyPictures(apiProtocol(id)) ? 'image' : onPlan(apiProtocol(id)) ? 'chat' : prev.type,
+    type: onlyPictures(apiProtocol(id)) ? 'image' : onlyChats(apiProtocol(id)) ? 'chat' : prev.type,
     // Upstream names belong to their router.
     ...(apiProtocol(id) === apiProtocol(prev.api_id) ? {} : { provider_config: {} }),
   }));
@@ -815,7 +816,8 @@ const TYPE_ITEMS = [
   { label: 'Embedding', value: 'embedding' },
 ];
 const typeItems = computed(() => {
-  const only = onlyPictures(apiProtocol(value.value?.api_id ?? '')) ? 'image' : planned.value ? 'chat' : '';
+  const protocol = apiProtocol(value.value?.api_id ?? '');
+  const only = onlyPictures(protocol) ? 'image' : onlyChats(protocol) ? 'chat' : '';
   return only ? TYPE_ITEMS.filter((item) => item.value === only || item.value === value.value?.type) : TYPE_ITEMS;
 });
 const isSpeech = computed(() => value.value?.type === 'tts');

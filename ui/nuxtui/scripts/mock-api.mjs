@@ -1043,7 +1043,7 @@ function syscontrolStatusDto() {
 
 // --- Provider helpers ---------------------------------------------------------
 
-const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'chatgpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui']);
+const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'anthropic', 'chatgpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui']);
 
 function apiDto(api) {
   return {

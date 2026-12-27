@@ -325,7 +325,7 @@ func (m *Manager) checkConnectionAPITx(ctx context.Context, tx storage.Tx, conn 
 		return apperr.Validation("This API makes pictures only. Choose Image as the kind of connection", "type")
 	}
 	if protocol, ok := m.reg.Get(name); ok && api.OnlyChats(protocol) && conn.Type != "chat" {
-		return apperr.Validation("A ChatGPT plan answers chats only. Choose Chat as the kind of connection", "type")
+		return apperr.Validation("This API answers chats only. Choose Chat as the kind of connection", "type")
 	}
 	if name == api.ProtocolComfyUI && conn.Model == api.WorkflowModel && connectionOptionsMap(conn.Options)["workflow"] == nil {
 		return apperr.Validation("Choose a model, or add a workflow that names one", "model")

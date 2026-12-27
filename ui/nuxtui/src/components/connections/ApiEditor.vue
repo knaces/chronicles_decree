@@ -30,6 +30,7 @@ import {
   apiAddressType,
   apiProtocolLabel,
   apiProvider,
+  apiProviderAuth,
   apiProviderAddress,
   applyApiProvider,
   atProviderAddress,
@@ -324,7 +325,7 @@ function setAddressType(next: unknown): void {
 }
 
 /** Sign-in method: only where it can differ from the usual one. */
-const showMethod = computed(() => provider.value?.group === 'other' || value.value?.auth_mode !== 'bearer');
+const showMethod = computed(() => provider.value?.group === 'other' || value.value?.auth_mode !== apiProviderAuth(provider.value));
 const showSecret = computed(() => !provider.value?.noKey || showMethod.value || Boolean(value.value?.secret_name.trim()));
 const accessFields = computed(
   () => (showMethod.value ? (value.value?.auth_mode === 'header' ? 2 : 1) : 0) + 1,
