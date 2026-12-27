@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // What makes one member reply by themself: the trigger rows of the lore entry
 // form, a cooldown, and switches flipped by hand. Edits the member's draft in place;
-// `party-helpers.ts` owns how a trigger is stored.
+// `party-helpers.ts` owns how a trigger is stored. The world of a party chat has
+// the same three triggers and none of the rest.
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -19,7 +20,7 @@ import { prefixedId } from '@/shared/ids';
 import { PARTY_TRIGGER_TURN_BASIS_OPTIONS, parseTriggerToken, triggerText } from './party-helpers';
 import type { PartyDraftMember, PartyDraftToggle } from './party-helpers';
 
-const props = defineProps<{ member: PartyDraftMember; name: string; errors: Record<string, string> }>();
+const props = defineProps<{ member: PartyDraftMember; name: string; errors: Record<string, string>; world?: boolean }>();
 
 const prefix = computed(() => `members.${props.member.key}`);
 useSectionField(() => ({
@@ -61,7 +62,7 @@ const removed = ref<Partial<Record<Kind, string>>>({});
 
 const turnCount = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
 const summaries = computed(() => ({
-  turn: steps.value.turn.index < 0 ? 'Off' : turn.value.every === 1 ? 'Every turn' : `Every ${turn.value.every} turns`,
+  turn: steps.value.turn.index < 0 ? 'Off' : props.world ? `Every ${turn.value.every} messages` : turn.value.every === 1 ? 'Every turn' : `Every ${turn.value.every} turns`,
   keyword: steps.value.keyword.index < 0 ? 'Off' : keywords.value.join(', ') || 'No keywords yet',
   probability: steps.value.probability.index < 0 ? 'Off' : `${percent.value}%`,
   cooldown: props.member.cooldown > 0 ? turnCount(props.member.cooldown) : 'Off',
@@ -104,7 +105,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
   <div class="flex min-w-0 flex-col gap-3">
     <div data-party-triggers class="flex min-w-0 flex-col gap-2">
       <p class="m-0 text-meta text-muted">
-        {{ props.member.triggers.length > 0 ? 'Any one of these is enough.' : 'All off: they reply every turn. Switch one on to make them reply less often.' }}
+        {{ props.world || props.member.triggers.length > 0 ? 'Any one of these is enough.' : 'All off: they reply every turn. Switch one on to make them reply less often.' }}
       </p>
       <p v-if="props.errors[`${prefix}.triggers`]" class="m-0 text-meta text-error" role="alert">
         {{ props.errors[`${prefix}.triggers`] }}
@@ -114,10 +115,15 @@ function removeToggle(toggle: PartyDraftToggle): void {
         title="Cadence"
         :on="steps.turn.index >= 0"
         :summary="summaries.turn"
-        help="Replies every so many turns, whatever is said."
+        :help="props.world ? 'Takes a turn once so many messages came since its last one.' : 'Replies every so many turns, whatever is said.'"
         @update:on="switchTrigger('turn', $event)"
       >
-        <FormField label="Every so many turns" :name="`party-member-${props.member.key}-every`" :error="steps.turn.error" help="1 is every turn.">
+        <FormField
+          :label="props.world ? 'Every so many messages' : 'Every so many turns'"
+          :name="`party-member-${props.member.key}-every`"
+          :error="steps.turn.error"
+          :help="props.world ? 'It never comes before every member had room to speak.' : '1 is every turn.'"
+        >
           <UInputNumber
             data-party-trigger-every
             :model-value="turn.every"
@@ -126,7 +132,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
             @update:model-value="setTurn(turn.basis, $event)"
           />
         </FormField>
-        <FormField label="Counted" :name="`party-member-${props.member.key}-basis`">
+        <FormField v-if="!props.world" label="Counted" :name="`party-member-${props.member.key}-basis`">
           <USelect
             data-party-trigger-basis
             :items="PARTY_TRIGGER_TURN_BASIS_OPTIONS"
@@ -141,7 +147,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
         title="Keywords"
         :on="steps.keyword.index >= 0"
         :summary="summaries.keyword"
-        help="Replies when any one of the keywords comes up in the scanned messages. Words that already made this member reply do not count again."
+        :help="props.world ? 'Takes a turn when any one of the keywords is in the newest message.' : 'Replies when any one of the keywords comes up in the scanned messages. Words that already made this member reply do not count again.'"
         @update:on="switchTrigger('keyword', $event)"
       >
         <FormField label="Keywords" :name="`party-member-${props.member.key}-keywords`" :error="steps.keyword.error" class="col-span-full">
@@ -153,7 +159,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
             @update:model-value="set('keyword', `keyword:${$event.join(', ')}`)"
           />
         </FormField>
-        <FormField :label="WORD_ORDER_LABEL" :help="WORD_ORDER_HELP" :name="`party-member-${props.member.key}-word-order`">
+        <FormField v-if="!props.world" :label="WORD_ORDER_LABEL" :help="WORD_ORDER_HELP" :name="`party-member-${props.member.key}-word-order`">
           <USelect
             data-party-member-word-order
             :items="WORD_ORDER_OPTIONS"
@@ -162,7 +168,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
             @update:model-value="props.member.wordOrder = readWordOrder($event)"
           />
         </FormField>
-        <FormField label="Fuzzy matching" help="Also accepts a keyword misspelled by one letter, from five letters on, and by two from ten. The first letter must be right.">
+        <FormField v-if="!props.world" label="Fuzzy matching" help="Also accepts a keyword misspelled by one letter, from five letters on, and by two from ten. The first letter must be right.">
           <USwitch
             data-party-member-fuzzy
             aria-label="Fuzzy matching"
@@ -171,6 +177,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
           />
         </FormField>
         <FormField
+          v-if="!props.world"
           label="Scan depth, messages"
           help="1 looks for the keywords in the story's newest reply only. 2 adds your message before it, 3 the reply before that, and so on. What party members say is never scanned, so one never sets off another."
           :name="`party-member-${props.member.key}-match-turns`"
@@ -189,7 +196,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
         title="Probability"
         :on="steps.probability.index >= 0"
         :summary="summaries.probability"
-        help="Replies by chance, rolled once each turn."
+        :help="props.world ? 'Takes a turn by chance, rolled once for each message.' : 'Replies by chance, rolled once each turn.'"
         @update:on="switchTrigger('probability', $event)"
       >
         <FormField label="Chance, percent" :name="`party-member-${props.member.key}-chance`" :error="steps.probability.error" help="100 always replies, 0 never replies by chance.">
@@ -226,6 +233,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
         />
       </div>
       <TriggerStep
+        v-if="!props.world"
         data-party-trigger="cooldown"
         title="Cooldown"
         :on="props.member.cooldown > 0"
@@ -245,7 +253,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
       </TriggerStep>
     </div>
 
-    <div data-party-toggles class="flex min-w-0 flex-col gap-2">
+    <div v-if="!props.world" data-party-toggles class="flex min-w-0 flex-col gap-2">
       <div class="flex items-center gap-1">
         <UButton
           data-party-toggle-add

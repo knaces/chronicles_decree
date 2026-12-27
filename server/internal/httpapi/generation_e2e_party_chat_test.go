@@ -124,6 +124,53 @@ func TestPartyChatLongRun(t *testing.T) {
 	}
 }
 
+// Forty turns with a world that wants to speak every five messages and at every
+// word of rain: it takes its turns and crowds nobody out.
+func TestPartyChatLongRunWithWorld(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, _ := f.newPartyChat(t, "World", "", "Alice", "Bob", "Cara")
+	f.patchSettings(t, chatID, map[string]any{
+		"party.chat.world": true, "party.chat.world_triggers": []string{"turn:any:5", "keyword:rain"}})
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello everyone."}, "send")
+	spoke := map[string]int{}
+	var order []string
+	for i := 0; i < 40; i++ {
+		next := f.nextSpeaker(t, chatID, nil)
+		who, text := next.MemberID, "Alice and Bob, hear the rain."
+		payload := map[string]any{"after_row_id": next.AfterRowID, "member_ids": []string{who}}
+		if i >= 20 {
+			text = "Nothing happens."
+		}
+		if who == party.WorldID {
+			text = "A shutter bangs."
+			payload = map[string]any{"after_row_id": next.AfterRowID, "world": true}
+		}
+		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
+		if job := f.partyFlowJob(t, chatID, "party", payload, fmt.Sprintf("step-%d", i)); job.State != "done" {
+			t.Fatalf("step %d: job = %+v", i, job)
+		}
+		spoke[next.Name]++
+		order = append(order, who)
+	}
+	last := -10
+	for i, who := range order {
+		if i > 0 && who == order[i-1] {
+			t.Fatalf("step %d: %s wrote twice in a row", i, who)
+		}
+		if who != party.WorldID {
+			continue
+		}
+		if room := i - last - 1; room < 3 || (i > 22 && room != 5) {
+			t.Fatalf("step %d: %d messages since the world's last turn: %v", i, room, order)
+		}
+		last = i
+	}
+	t.Logf("replies %v", spoke)
+	if spoke["Alice"] < 8 || spoke["Bob"] < 8 || spoke["Cara"] < 8 {
+		t.Fatalf("replies = %v", spoke)
+	}
+}
+
 // What a party chat refuses, and what the newest message allows.
 func TestPartyChatRules(t *testing.T) {
 	f := newE2EFixture(t)

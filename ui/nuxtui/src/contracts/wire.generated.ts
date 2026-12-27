@@ -754,6 +754,7 @@ export const CardDataSchema = z.looseObject({
   regex: z.unknown().optional(),
   scenarios: z.array(ScenarioSchema).optional(),
   voice: z.string().optional(),
+  world_turn: z.string().optional(),
 });
 export type CardData = z.infer<typeof CardDataSchema>;
 
@@ -770,6 +771,7 @@ export const CardDataStrictSchema = z.strictObject({
   regex: z.unknown().optional(),
   scenarios: z.array(ScenarioStrictSchema).optional(),
   voice: z.string().optional(),
+  world_turn: z.string().optional(),
 });
 export type CardDataStrict = z.infer<typeof CardDataStrictSchema>;
 
@@ -938,6 +940,7 @@ export const ChatCreateRequestSchema = z.looseObject({
   party_character_ids: z.array(z.string()).optional(),
   promptbook_refs: z.array(z.string()),
   scenario: z.string(),
+  type: z.string().optional(),
   universe_characters: z.array(z.string()).optional(),
   universe_id: z.string(),
   universe_lorebook: z.boolean().nullable().optional(),
@@ -953,6 +956,7 @@ export const ChatCreateRequestStrictSchema = z.strictObject({
   party_character_ids: z.array(z.string()).optional(),
   promptbook_refs: z.array(z.string()),
   scenario: z.string(),
+  type: z.string().optional(),
   universe_characters: z.array(z.string()).optional(),
   universe_id: z.string(),
   universe_lorebook: z.boolean().nullable().optional(),
@@ -2405,6 +2409,23 @@ export const PartyMemberInputStrictSchema = z.strictObject({
   word_order: z.string().nullable().optional(),
 });
 export type PartyMemberInputStrict = z.infer<typeof PartyMemberInputStrictSchema>;
+
+export const PartyNextRequestSchema = z.looseObject({
+  passed: z.record(z.string(), z.string()).optional(),
+});
+export type PartyNextRequest = z.infer<typeof PartyNextRequestSchema>;
+
+export const PartyNextRequestStrictSchema = z.strictObject({
+  passed: z.record(z.string(), z.string()).optional(),
+});
+export type PartyNextRequestStrict = z.infer<typeof PartyNextRequestStrictSchema>;
+
+export const PartyNextResponseSchema = z.looseObject({
+  after_row_id: z.string(),
+  member_id: z.string(),
+  name: z.string(),
+});
+export type PartyNextResponse = z.infer<typeof PartyNextResponseSchema>;
 
 export const PartyUserInputSchema = z.looseObject({
   character_id: z.string(),

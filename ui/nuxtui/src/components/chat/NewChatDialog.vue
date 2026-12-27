@@ -16,6 +16,7 @@ import FormField from '@/components/container/FormField.vue';
 import PickedList from '@/components/container/PickedList.vue';
 import ScrollPane from '@/components/container/ScrollPane.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import URadioGroup from '@nuxt/ui/components/RadioGroup.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ReaderDialog from '@/components/library/ReaderDialog.vue';
@@ -48,6 +49,7 @@ import {
   defaultPersonaId,
   scenarioGreetings,
 } from './new-chat-helpers';
+import type { NewChatType } from './new-chat-helpers';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -57,6 +59,19 @@ const settings = useSettingsStore();
 const uiState = useUiStateStore();
 const router = useRouter();
 
+const chatType = ref<NewChatType>('story');
+const CHAT_TYPES = [
+  {
+    value: 'story',
+    label: 'Narrative',
+    description: 'The universe tells the story and answers you. Party members add to it, and the story waits for you.',
+  },
+  {
+    value: 'party',
+    label: 'Free-form party',
+    description: 'No narrator, and everyone is equal. The members answer you and each other, and keep talking until you pause or join in.',
+  },
+];
 const selectedUniverseId = ref('');
 /** The browser is open again to pick another universe. */
 const changingUniverse = ref(false);
@@ -84,6 +99,7 @@ const createErrorRequestId = ref<string | undefined>(undefined);
 
 const entered = computed(
   () =>
+    chatType.value !== 'story' ||
     chatName.value.trim() !== '' ||
     pickedPersona.value !== null ||
     selectedPromptbookRefs.value.length > 0 ||
@@ -126,6 +142,7 @@ const personaName = computed(() => {
 const partyCharacterIds = computed(() =>
   selectedCharacterIds.value.filter((id) => id !== personaId.value),
 );
+const partySize = computed(() => partyCharacterIds.value.length + universeCharacters.value.length);
 const characterOptions = computed(() =>
   collections.characters.filter((sheet) => sheet.id !== personaId.value).map((sheet) => ({ label: entityDisplayName(sheet) || sheet.id,
     value: sheet.id,
@@ -384,6 +401,7 @@ async function submit(): Promise<void> {
   }
   creating.value = true;
   const payload = buildNewChatPayload({
+    type: chatType.value,
     name: chatName.value,
     universeId: universe.id,
     scenario: scenarioId.value,
@@ -446,9 +464,21 @@ onMounted(() => {
       class="grid min-w-0 grid-cols-1 items-start gap-4 p-1 pe-3 sm:grid-cols-2"
       @submit="submit"
     >
+      <URadioGroup
+        v-model="chatType"
+        data-new-chat-type
+        :items="CHAT_TYPES"
+        legend="Style of the chat"
+        orientation="horizontal"
+        variant="card"
+        :disabled="creating"
+        class="col-span-full"
+        :ui="{ fieldset: 'gap-3 max-sm:flex-col', item: 'min-w-0 flex-1', label: 'font-semibold' }"
+      />
       <UniverseBrowser
         v-if="browsing"
         class="col-span-full"
+        :chat-type="chatType"
         :selected="selectedUniverse"
         @pick="pickUniverse"
         @keep="closeBrowser"
@@ -738,6 +768,9 @@ onMounted(() => {
       <span v-if="browsing" class="text-xs text-muted">Pick a universe to start.</span>
       <span v-else-if="!selectedConnection" class="text-xs text-muted">
         Select a connection to start.
+      </span>
+      <span v-else-if="chatType === 'party' && partySize < 2" data-new-chat-party-hint class="text-xs text-muted">
+        {{ partySize === 0 ? 'Nobody is in the party yet.' : 'Only one character is in the party.' }} Add characters above, or later in the party panel.
       </span>
       <UButton
         label="Cancel"

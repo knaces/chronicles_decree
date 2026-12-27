@@ -264,7 +264,7 @@ function setMetadata({ note, ...identity }: MetadataPatch): void {
   else setDataText('note', note);
 }
 
-function setDataText(field: 'note' | 'example', next: unknown): void {
+function setDataText(field: 'note' | 'example' | 'world_turn', next: unknown): void {
   const text = asText(next);
   updateData((data) => {
     if (text.length === 0 && data[field] === undefined) return data;
@@ -829,6 +829,22 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
               @update:model-value="setDataText('example', $event)"
             />
             <TokenCount :text="value.data.example ?? ''" />
+          </FormField>
+
+          <FormField
+            label="The world's turn in a free-form party"
+            help="What the universe is asked for when it takes a turn between the members. Empty uses the text of your profile. Instructions that make the AI narrate or play everyone belong in a set that is off for Party members, so they do not get them."
+            name="world_turn"
+          >
+            <UTextarea
+              data-universe-world-turn
+              :model-value="value.data.world_turn ?? ''"
+              :rows="3"
+              v-bind="LONG_TEXT_PROPS"
+              placeholder="Such as: Write what the sea does to the ship, in two sentences."
+              class="w-full"
+              @update:model-value="setDataText('world_turn', $event)"
+            />
           </FormField>
         </UCard>
 

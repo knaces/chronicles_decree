@@ -87,20 +87,22 @@ const tailPrimaryCount = computed(() => tailCounts.value.primary ?? 0);
 const tailPartyCount = computed(() => replacedCounts.value.party ?? 0);
 
 // Structural eligibility (ignores busy; live enabled checks add !busy).
+// The members of a party chat answer each other: only its newest message has versions.
+const answered = computed(() => greetingTurn.value || chat.isPartyChat);
 const structuralPrimary = computed(
-  () => !greetingTurn.value && props.turn.boundary !== null && tailPrimaryCount.value > 0,
+  () => !answered.value && props.turn.boundary !== null && tailPrimaryCount.value > 0,
 );
 const structuralParty = computed(
   () =>
-    tailPartyCount.value > 0 && canRegenerateParty(props.turn),
+    !chat.isPartyChat && tailPartyCount.value > 0 && canRegenerateParty(props.turn),
 );
 const structuralTurn = computed(
-  () => !greetingTurn.value && props.turn.boundary !== null && tailRowCount.value > 0,
+  () => !answered.value && props.turn.boundary !== null && tailRowCount.value > 0,
 );
 const structuralDeleteResponse = computed(() => tailRowCount.value > 0);
 const structuralGenerateReply = computed(
   () =>
-    !greetingTurn.value &&
+    !answered.value &&
     props.turn.isTail &&
     props.turn.boundary !== null &&
     canGenerateReplyTurn(props.turn),
@@ -129,6 +131,7 @@ const showGenerateReply = structuralGenerateReply;
 const showContinue = computed(
   () =>
     props.turn.isTail &&
+    !chat.isPartyChat &&
     !showGenerateReply.value &&
     (busy.value || chat.canContinue === true),
 );

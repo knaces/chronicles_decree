@@ -30,6 +30,7 @@ import {
 import type { ChatDoc, ImageDoc, JobDoc, RowDoc } from './db';
 import { chatChanges } from './chat-changes';
 import { withdrawQueueWithin } from './outbox';
+import { partyMetaKeys } from './party-conductor';
 import type { OutboxRow } from './outbox';
 import { chatScopePrefix } from './records';
 import { parseUiStatePath } from './ui-state';
@@ -334,7 +335,7 @@ export async function removeChatLocal(chatId: string): Promise<void> {
         );
       }
 
-      const metaKeys = [chatLastSeqKey(chatId)];
+      const metaKeys = [chatLastSeqKey(chatId), ...partyMetaKeys(chatId)];
       for (const jobId of jobIds) {
         metaKeys.push(jobCursorKey(jobId), jobChatKey(jobId));
       }

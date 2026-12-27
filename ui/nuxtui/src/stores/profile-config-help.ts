@@ -43,6 +43,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Asks the world to answer the party.',
   'prompting.universe.party_post_name':
     'The name the AI sees above it.',
+  'prompting.universe.chat_turn':
+    'Asks the world of a free-form party for its turn. A universe card can bring its own.',
   'prompting.universe.party_cot':
     'Asks for the COT of a reaction. Only sent while COT is on in Settings > Scroll > Context split.',
   'prompting.universe.party_final':
@@ -67,6 +69,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'The same for a member who stays in the scene. It also tells them to write OFFSTAGE to leave.',
   'prompting.party.single_asked':
     'Asks a member you told to reply now. It should not offer to stay silent. Keep the <turn> tags.',
+  'prompting.party.single_chat':
+    'Asks a member of a free-form party for their turn, where no narrator writes. Keep the <turn> tags.',
   'prompting.party.group':
     'Asks for all replies in one call. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.group_sticky':

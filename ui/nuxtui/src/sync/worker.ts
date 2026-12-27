@@ -96,7 +96,8 @@ import type {
   WorkerHelloMessage,
   WorkerToTabMessage,
 } from './worker-rpc';
-import type { ActionOwner } from '../contracts/wire.generated';
+import type { ActionOwner, PartyNextResponse } from '../contracts/wire.generated';
+import { createPartyConductor } from './party-conductor';
 
 // SharedWorker host: one per origin owns transport, outbox drain, stream
 // consumption, Zod validation and canonical Dexie writes. Tabs/popouts are
@@ -1365,6 +1366,7 @@ function stopWorkerRuntime(): void {
   bootRetryTimer = null;
   stopHeartbeatTimer();
   clearDrainTimers();
+  partyConductor.stop();
   viewedWatch?.unsubscribe();
   viewedWatch = null;
 }
@@ -1734,6 +1736,7 @@ async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boo
   if (!isActiveBootAttempt(attemptId, signal)) return false;
   startHeartbeatTimer();
   watchViewed();
+  await partyConductor.start();
   await setStatus({
     state: 'booting',
     online: true,
@@ -1851,6 +1854,12 @@ onSessionExpired(() => {
   // internal rerun latch queues one coalesced trailing pass. Errors are
   // recorded in status.error by refreshAuth; swallow here for background use.
   void refreshAuth({ rerun: true }).catch(() => undefined);
+});
+
+const partyConductor = createPartyConductor({
+  pick: (chatId, passed) =>
+    requestRoute<PartyNextResponse>('chats.party.next', { params: { id: chatId }, body: { passed } }),
+  queued: kickDrain,
 });
 
 const rpcMethods = createRpcMethods();

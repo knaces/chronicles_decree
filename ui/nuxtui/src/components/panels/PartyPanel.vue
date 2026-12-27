@@ -13,6 +13,7 @@
 import { computed, onMounted, ref, useId, watch } from 'vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import PartyMemberRow from '@/components/panels/PartyMemberRow.vue';
+import PartyTriggers from '@/components/panels/PartyTriggers.vue';
 import PartyRow from '@/components/panels/PartyRow.vue';
 import PartyUniverseCharacters from '@/components/panels/PartyUniverseCharacters.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -69,6 +70,7 @@ import {
   validatePartyDraft,
   validatePartySettingsDraft,
   worldRepliesToParty,
+  worldTriggerOwner,
 } from './party-helpers';
 import type {
   PartyDraft,
@@ -147,6 +149,8 @@ const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
     return { value: partySettings(echo), revision: echo.revision };
   },
 });
+/** Everyone is equal and writes one at a time: no generation mode, order or fallback. */
+const partyChat = computed(() => forSelection(chat.isPartyChat) === true);
 /** Edited in place; the store tracks what changed. */
 const draftParty = computed(() => partyDraft.value.value ?? emptyPartyDraft());
 const draftSettings = computed(() => settingsDraft.value.value ?? emptyPartySettingsDraft());
@@ -192,7 +196,14 @@ const viewState = computed<PartyViewState>(() => {
 
 const dirty = computed(() => partyDraft.dirty.value || settingsDraft.dirty.value);
 
-const settingsSummary = computed(() => partySettingsSummary(draftParty.value, draftSettings.value));
+const settingsSummary = computed(() =>
+  !partyChat.value
+    ? partySettingsSummary(draftParty.value, draftSettings.value)
+    : draftSettings.value.responseConnectionId || draftSettings.value.generationConnectionId
+      ? 'Own connections'
+      : 'Same connection as the chat',
+);
+const worldOwner = computed(() => worldTriggerOwner(draftSettings.value));
 /** Unsaved changes inside the settings section, which may be closed. */
 const settingsUnsaved = computed(() => {
   const party = partyDraft.baseline.value;
@@ -582,7 +593,7 @@ onMounted(() => {
           <div class="col-span-full flex min-w-0 items-center justify-between gap-2">
             <h3 :id="`${uid}-roster`" class="text-sm font-semibold text-highlighted">Roster</h3>
             <!-- Several members at once; one member has the button on its row -->
-            <UPopover v-if="askItems.length > 1" v-model:open="askOpen" :content="{ side: 'bottom', align: 'end' }">
+            <UPopover v-if="askItems.length > 1 && !partyChat" v-model:open="askOpen" :content="{ side: 'bottom', align: 'end' }">
               <UButton
                 data-party-ask-open
                 label="Reply together"
@@ -670,6 +681,7 @@ onMounted(() => {
             :can-ask="canAsk"
             :ask-blocked-reason="askBlockedReason"
             :order="memberOrder"
+            :party-chat="partyChat"
             @ask="askForReply([member.id])"
             @stop="chat.stop()"
             @now="changeNow(member, $event)"
@@ -682,7 +694,7 @@ onMounted(() => {
             class="order-last col-span-full"
             :icon="icons.users"
             title="Party"
-            text="Nobody has joined yet. Add a character and the AI plays them beside the story. Each member has triggers of their own that say when they reply."
+            :text="partyChat ? 'Nobody has joined yet. Add characters, and they talk with you and each other.' : 'Nobody has joined yet. Add a character and the AI plays them beside the story. Each member has triggers of their own that say when they reply.'"
           />
 
           <!-- Add member (characters not already in the roster) -->
@@ -754,7 +766,17 @@ onMounted(() => {
         </section>
 
         <section aria-label="Party settings" data-party-settings class="flex min-w-0 flex-col gap-3">
-          <div class="flex flex-col gap-1">
+          <div v-if="partyChat" data-party-world class="flex min-w-0 flex-col gap-2">
+            <USwitch
+              data-party-world-on
+              label="The world takes turns"
+              description="Now and then the universe changes the scene: weather, a sound, an arrival. It never speaks for anyone in the party."
+              :model-value="draftSettings.world"
+              @update:model-value="draftSettings.world = $event === true"
+            />
+            <PartyTriggers v-if="draftSettings.world" :member="worldOwner" name="the world" :errors="allErrors" world />
+          </div>
+          <div v-else class="flex flex-col gap-1">
             <USwitch
               data-party-settings-enabled
               label="Party takes part"
@@ -776,6 +798,7 @@ onMounted(() => {
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-3"
           >
             <FormField
+              v-if="!partyChat"
               label="Generation"
               name="party-response-mode"
               help="Individual writes each member on their own, which costs more. Parallel: all at the same time, without seeing each other's reply of this turn; a connection limited to one call still goes in order. Sequential: one after another, each seeing the replies before; you wait longer. Single consolidated: one generation, after the main reply, writes all members."
@@ -790,6 +813,7 @@ onMounted(() => {
             </FormField>
 
             <FormField
+              v-if="!partyChat"
               label="Order"
               name="party-order"
               help="Each member's own triggers decide who replies. When several do, they reply in the order of the list or shuffled each turn."
@@ -804,6 +828,7 @@ onMounted(() => {
             </FormField>
 
             <FormField
+              v-if="!partyChat"
               label="If nobody is triggered"
               name="party-fallback"
               help="Only for a turn in which no member's trigger matches: nobody replies, or the one who has been silent the longest does. Muted members are skipped."
@@ -817,7 +842,7 @@ onMounted(() => {
               />
             </FormField>
 
-            <FormField label="World reacts" help="What happens after the party spoke. Off: nothing. With your next message: the next reply takes it into account. Once for all, or to each: an extra reply right away." name="party-universe-reaction">
+            <FormField v-if="!partyChat" label="World reacts" help="What happens after the party spoke. Off: nothing. With your next message: the next reply takes it into account. Once for all, or to each: an extra reply right away." name="party-universe-reaction">
               <USelect
                 data-party-universe-reaction
                 :items="PARTY_UNIVERSE_REACTION_OPTIONS"
@@ -828,6 +853,7 @@ onMounted(() => {
             </FormField>
 
             <FormField
+              v-if="!partyChat"
               label="How far it may move the scene"
               name="party-world-advance"
               help="The most the story may move on in a reaction of the world. None: it only reacts. Micro-beat: one small action or line. Half-beat: an action and its direct effect. Beat: one complete exchange. Full turn: like a normal reply. Works with Once for all and To each."
@@ -865,10 +891,10 @@ onMounted(() => {
                 </template>
               </UAlert>
               <FormField
-                label="For individual replies"
+                :label="partyChat ? 'For the members' : 'For individual replies'"
                 name="party-response-connection"
                 :error="allErrors['settings.responseConnectionId']"
-                help="The model that writes one member at a time, parallel or sequential, and Reply now."
+                :help="partyChat ? 'The model that writes the members. One with a connection of their own uses that.' : 'The model that writes one member at a time, parallel or sequential, and Reply now.'"
               >
                 <USelectMenu
                   data-party-response-connection
@@ -881,10 +907,10 @@ onMounted(() => {
                 />
               </FormField>
               <FormField
-                label="For consolidated replies and reactions"
+                :label="partyChat ? 'For the world' : 'For consolidated replies and reactions'"
                 name="party-generation-connection"
                 :error="allErrors['settings.generationConnectionId']"
-                help="The model that writes the whole party at once, and the world reacting to them."
+                :help="partyChat ? 'The model that writes the turns of the world.' : 'The model that writes the whole party at once, and the world reacting to them.'"
               >
                 <USelectMenu
                   data-party-generation-connection

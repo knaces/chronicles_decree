@@ -519,6 +519,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'string',
   },
   {
+    path: 'prompting.universe.chat_turn',
+    tab: 'defaults',
+    section: 'Universe prompt',
+    subgroup: 'Reactions',
+    label: 'Instruction for a turn in a free-form party',
+    control: 'textarea',
+  },
+  {
     path: 'prompting.universe.party_cot',
     tab: 'defaults',
     section: 'Universe prompt',
@@ -586,6 +594,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction for Reply now',
+    control: 'textarea',
+  },
+  {
+    path: 'prompting.party.single_chat',
+    tab: 'defaults',
+    section: 'Party prompt',
+    subgroup: 'Whose turn it is',
+    label: 'Instruction in a free-form party',
     control: 'textarea',
   },
   {

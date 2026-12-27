@@ -121,6 +121,7 @@ import {
   replaceScopedRecords,
   SINGLETON_RECORD_ID,
 } from './records';
+import { repickPartyNext } from './party-conductor';
 import { readUiState } from './ui-state';
 import { RPC_METHOD_IDS, type RpcMethodId } from './rpc-contract';
 import type { SyncStatus } from './worker-rpc';
@@ -993,6 +994,7 @@ const rpcMethodHandlers = {
           (current) => (holdsParty(current, body) ? { party: current as Party } : null),
         );
         await putRecord('party', chatId, res.party);
+        await repickPartyNext(chatId);
         // The server renames an opening greeting that is still the only row.
         if ((await db.rows.where({ chatId }).count()) <= 1) {
           await rereadMirror(ctx, () => ctx.openChat(chatId));

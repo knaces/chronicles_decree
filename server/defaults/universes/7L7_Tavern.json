@@ -165,7 +165,7 @@
     "conversation",
     "group",
     "Narrative",
-    "Party"
+    "Free-form party"
   ],
   "version": "1.0.0"
 }

@@ -84,6 +84,7 @@ const BASE_EFFECTIVE = {
       party_header: 'Header',
       party_post: 'post',
       party_post_name: 'POST',
+      chat_turn: 'chat turn',
       reactions: 'shipped reactions',
     },
     advance: { none: 'stay', micro_beat: 'm', half_beat: 'h', beat: 'b', full_turn: 'f' },
@@ -98,6 +99,7 @@ const BASE_EFFECTIVE = {
       single: 'shipped single',
       single_sticky: 'single sticky',
       single_asked: 'single asked',
+      single_chat: 'single chat',
     },
   },
 };
@@ -251,6 +253,7 @@ describe('DefaultsTab', () => {
       'prompting.universe.party_header',
       'prompting.universe.party_post',
       'prompting.universe.party_post_name',
+      'prompting.universe.chat_turn',
       'prompting.universe.reactions',
       'party.world_advance',
       'prompting.advance.none',
@@ -268,6 +271,7 @@ describe('DefaultsTab', () => {
       'prompting.party.single',
       'prompting.party.single_sticky',
       'prompting.party.single_asked',
+      'prompting.party.single_chat',
     ]) {
       expect(field(app, path).exists(), path).toBe(true);
     }

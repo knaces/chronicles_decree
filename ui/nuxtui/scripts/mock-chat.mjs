@@ -735,9 +735,12 @@ function analyzePayload(owner, type, payload) {
         if (Object.keys(payload).length > 0) throw badPayload('invalid action payload', 'unexpected fields in continue payload');
         return { kind: 'continue', priority: 0, textAction: true, lock: { chat_id: owner.id, type: 'text' } };
       case 'party':
-        rejectUnknown(payload, ['member_ids'], 'invalid action payload');
+        rejectUnknown(payload, ['member_ids', 'world', 'after_row_id'], 'invalid action payload');
+        if (payload.world && requireChat(owner.id).settings.values.chat_type !== 'party') {
+          throw badPayload('invalid action payload', 'world: only in a party chat');
+        }
         checkPartyMembers(requireChat(owner.id), payload.member_ids);
-        return { kind: payload.member_ids ? 'reply' : 'regenerate', priority: 0, textAction: true, lock: { chat_id: owner.id, type: 'text' } };
+        return { kind: payload.member_ids || payload.world ? 'reply' : 'regenerate', priority: 0, textAction: true, lock: { chat_id: owner.id, type: 'text' } };
       case 'image': {
         const fields = validateImagePayload(payload);
         return {
@@ -1585,6 +1588,15 @@ const CONTINUE_TEXT =
   'The fire pops and sends a thin ribbon of smoke toward the rafters. Outside, the rain eases to a steady hush, and somewhere in the room a chair creaks as someone leans closer to listen.';
 const PARTY_TEXT =
   'Mara leans on the bar and says, "If you mean to go down there, take a lamp. The stairs have a way of moving in the dark."';
+const WORLD_TEXT = 'A gust pushes the door open. Rain blows in, and the lamp by the stairs goes out.';
+const PARTY_CHAT_TEXTS = [
+  '"You came back wet and without the lamp," she says. "So either you lost it, or you left it with someone."',
+  '"Left it," he admits. "There was a light below already. It moved when I did." He rubs his hands. "I did not stay to ask."',
+  '"A light that follows you. Lovely." She pulls the ledger closer. "The last party that saw one signed out on the ninth and never signed back in."',
+  '"Then we ask the one who sold them the map."',
+];
+const partyChatText = (chat) =>
+  PARTY_CHAT_TEXTS[chat.rows.filter((row) => row.origin === 'party').length % PARTY_CHAT_TEXTS.length];
 const PARTY_VERSION_TEXT = 'Mara shakes her head. "Not tonight. Ask me again when the lamps are lit."';
 // Provisional per-stage reasoning text.
 // Emitted before visible deltas as `reasoning` events and carried in running
@@ -1804,6 +1816,16 @@ function runTextPlan(job, action, initial) {
       rt.parent = userRow.id;
       rt.primaryPosition = boundaryPos + 1000;
       rt.stageStarted = true;
+      if (chat.settings.values.chat_type === 'party') {
+        // Nobody answers by itself: the client asks who is next.
+        jobEmit(job, 'start', startPayload(job, action, {
+          operation: 'send', stages: [], reserved: [], boundary_id: userRow.id, boundary_position: userRow.position,
+          primary_position: rt.primaryPosition, tail_row_id: userRow.id,
+        }));
+        jobEmit(job, 'commit', { rows: [eventRow(userRow)] });
+        jobDone(job, {});
+        return;
+      }
       const primary = rt.primaryPosition;
       jobEmit(
         job,
@@ -2024,19 +2046,24 @@ function runTextPlan(job, action, initial) {
     return;
   }
 
-  if (action.type === 'party' && action.payload.member_ids) {
+  if (action.type === 'party' && (action.payload.member_ids || action.payload.world)) {
     scheduleStep(job, 15, () => {
       const rows = deriveChatRows(chat);
       if (rows.length === 0) throw new HttpError(400, 'generate_required', 'there is nothing to reply to yet');
+      const after = action.payload.after_row_id;
+      if (after && rows.at(-1).id !== after) throw new HttpError(409, 'conflict', 'the chat went on after that message');
       const boundary = rows.findLast(isBoundaryRow) ?? null;
-      const members = action.payload.member_ids.map((id) => chat.party.members.find((m) => m.id === id));
+      const members = (action.payload.member_ids ?? []).map((id) => chat.party.members.find((m) => m.id === id));
       const first = nextFreePosition(chat);
       const stages = members.map((member, i) => ({
         stage: `party:${member.id}`, kind: 'party', role: 'assistant', author: member.name, member_id: member.id, origin: 'party', position: first + i * 1000,
       }));
+      if (action.payload.world) {
+        stages.push({ stage: 'universe:1', kind: 'universe', role: 'assistant', author: 'World', member_id: '', origin: 'universe', position: first });
+      }
       rt.stageStarted = true;
       rt.asked = true;
-      rt.origin = 'party';
+      rt.origin = action.payload.world ? 'universe' : 'party';
       rt.parent = boundary ? boundary.id : '';
       job.turn_id = boundary ? boundary.id : rows[rows.length - 1].id;
       jobEmit(job, 'start', startPayload(job, action, {
@@ -2069,7 +2096,8 @@ function runTextPlan(job, action, initial) {
           });
           return;
         }
-        deliver(PARTY_TEXT, stage.stage, 'party', 4, REASONING_PARTY_TEXT, last ? undefined : () => speak(index + 1), last);
+        const text = stage.kind === 'universe' ? WORLD_TEXT : chat.settings.values.chat_type === 'party' ? partyChatText(chat) : PARTY_TEXT;
+        deliver(text, stage.stage, stage.kind, 4, REASONING_PARTY_TEXT, last ? undefined : () => speak(index + 1), last);
       };
       speak(0);
     });

@@ -1700,6 +1700,13 @@ export const CHAT_SETTING_SPECS = new Map([
   ['regex.disabled', { type: 'string-array' }],
   ['actions.toggles.db', { type: 'bool' }],
   ['party.enabled', { type: 'bool' }],
+  ['chat_type', { type: 'string', values: ['story', 'party'] }],
+  ['party.chat.pace', { type: 'float' }],
+  ['party.chat.wait_for_me', { type: 'bool' }],
+  ['party.chat.reply_limit', { type: 'int', min: 1 }],
+  ['party.chat.cut_on_pause', { type: 'bool' }],
+  ['party.chat.world', { type: 'bool' }],
+  ['party.chat.world_triggers', { type: 'string-array' }],
   ['party.response_connection_id', { type: 'string', ref: 'chat' }],
   ['party.generation_connection_id', { type: 'string', ref: 'chat' }],
   ['party.world_advance', { type: 'string', values: ['none', 'micro_beat', 'half_beat', 'beat', 'full_turn'] }],
@@ -1781,6 +1788,9 @@ export function parseChatSettingValue(key, value) {
       if (!Number.isInteger(value)) return { error: `${key}: must be an integer` };
       if (spec.min !== undefined && value < spec.min) return { error: `${key}: must be >= ${spec.min}` };
       if (spec.max !== undefined && value > spec.max) return { error: `${key}: must be at most ${spec.max}` };
+      return { value };
+    case 'float':
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return { error: `${key}: must be 0 or more` };
       return { value };
     case 'float-positive':
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return { error: `${key}: must be > 0` };

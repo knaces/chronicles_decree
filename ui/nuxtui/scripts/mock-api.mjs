@@ -6853,6 +6853,7 @@ handlers['chats.create'] = (ctx) => {
         greeting_index: greetingIndex,
         'toggles.lorebook': { universe: b.universe_lorebook ?? universe?.data?.lorebook_default_off !== true },
         ...(connectionId ? { connection_id: connectionId } : {}),
+        ...(b.type === 'party' ? { chat_type: 'party' } : {}),
       },
       revision: 1,
       updated_at: now,
@@ -7717,6 +7718,29 @@ handlers['chats.starred.reorder'] = (ctx) => {
 handlers['chats.party.get'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   return ok({ party: partyDto(chat) });
+};
+
+// Who waited longest, without the server's ranks for names in the messages.
+handlers['chats.party.next'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const values = chat.settings.values;
+  if (values.chat_type !== 'party') throw bad('only a party chat picks its next speaker', 'chat');
+  const rows = deriveChatRows(chat);
+  const newest = rows.at(-1);
+  if (!newest) throw bad('nothing to answer yet', 'chat');
+  const passed = ctx.body.passed ?? {};
+  const members = chat.party.members.filter((member) => member.enabled);
+  const answer = (id, name) => ok({ after_row_id: newest.id, member_id: id, name });
+  const sinceWorld = rows.length - 1 - rows.findLastIndex((row) => row.origin === 'universe');
+  const every = Number(/^turn:\w+:(\d+)$/.exec(values['party.chat.world_triggers']?.[0] ?? 'turn:any:6')?.[1]);
+  if (values['party.chat.world'] === true && sinceWorld >= every && passed.world !== newest.id) {
+    return answer('world', findUniverse(values.universe_id)?.display_name ?? 'World');
+  }
+  const last = (member) => rows.findLastIndex((row) => row.member_id === member.id);
+  const next = members
+    .filter((member) => member.id !== newest.member_id && passed[member.id] !== newest.id)
+    .sort((a, b) => last(a) - last(b))[0];
+  return next ? answer(next.id, next.name) : answer('', '');
 };
 
 const PARTY_ORDERS = new Set(['roster', 'random']);

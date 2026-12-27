@@ -45,6 +45,8 @@ const props = defineProps<{
   canAsk: boolean;
   askBlockedReason: string;
   order: DragOrder;
+  /** Everyone speaks when it is their turn: no triggers, only the mute switch. */
+  partyChat?: boolean;
 }>();
 const emit = defineEmits<{
   ask: [];
@@ -57,7 +59,7 @@ const emit = defineEmits<{
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 
-const when = computed(() => memberRepliesWhen(props.member));
+const when = computed(() => (props.partyChat ? 'Takes part' : memberRepliesWhen(props.member)));
 const busy = computed(() => props.activity?.state === 'writing' || props.activity?.state === 'waiting');
 const status = computed(() => {
   switch (props.activity?.state) {
@@ -99,7 +101,9 @@ const connectionSummary = computed(() => {
 
 const menu = computed<DropdownMenuItem[][]>(() => [
   [
-    { label: 'When they reply', icon: icons.clock, onSelect: () => void openSection(whenSection.value) },
+    ...(props.partyChat
+      ? []
+      : [{ label: 'When they reply', icon: icons.clock, onSelect: () => void openSection(whenSection.value) }]),
     { label: 'Connection', icon: icons.plug, onSelect: () => void openSection(connectionSection.value) },
     { label: 'Extra instructions', icon: icons.pencil, onSelect: () => void openSection(instructionSection.value) },
   ],
@@ -141,7 +145,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         <span class="line-clamp-2 wrap-anywhere">{{ status }}</span>
       </span>
       <UButton
-        v-else-if="props.member.enabled && props.member.triggerMode === 'sticky' && props.member.present"
+        v-else-if="!props.partyChat && props.member.enabled && props.member.triggerMode === 'sticky' && props.member.present"
         data-party-member-leave
         label="In the scene"
         :trailing-icon="icons.close"
@@ -153,6 +157,9 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         :title="`Replies every turn while in the scene. Send ${props.name} out`"
         @click="emit('now', { present: false })"
       />
+      <span v-else-if="props.partyChat" data-party-member-when class="text-meta text-muted">
+        {{ props.member.enabled ? when : 'Muted' }}
+      </span>
       <button
         v-else
         type="button"
@@ -218,7 +225,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </UDropdownMenu>
     </template>
 
-    <FormSection ref="whenSection" title="When they reply" row closed :summary="when" body-class="flex min-w-0 flex-col gap-3">
+    <FormSection v-if="!props.partyChat" ref="whenSection" title="When they reply" row closed :summary="when" body-class="flex min-w-0 flex-col gap-3">
       <PartyTriggers :member="props.member" :name="props.name" :errors="props.errors" />
       <FormField
         label="When triggered"
@@ -301,6 +308,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         />
       </FormField>
       <FormField
+        v-if="!props.partyChat"
         label="Model for reactions to them"
         help="Used when the world reacts to each member on its own."
         :name="`party-member-${props.member.key}-override-generation`"

@@ -243,6 +243,14 @@ import type { WorkerHeartbeat } from './worker-heartbeat';
 import { normalizeSyncStatus } from './worker-rpc';
 import type { RpcRequest, SyncStatus } from './worker-rpc';
 import type { RecordKind } from './records';
+import {
+  partyRunKey,
+  pausePartyRun,
+  skipPartyGap,
+  startPartyRun,
+  watchPartyChat,
+} from './party-conductor';
+import type { PartyRun } from '../shared/party-run';
 import { entityMediaBytesUrl, sharedFileDownloadUrl } from './transport';
 import type { EntityMediaKind, QueryValue } from './transport';
 import type { ActionRouteId } from './transport';
@@ -581,6 +589,16 @@ function observeUnsentDrafts(): Observable<DraftDoc[]> {
 async function settleUnsentDraft(chatId: string): Promise<void> {
   await db.drafts.update(draftKey(chatId), { unsent: undefined });
 }
+
+// --- Party chat runs (local-only; the sync worker carries them out) -----------
+
+const partyRunApi = {
+  observe: (chatId: string): Observable<PartyRun | undefined> => observeMeta<PartyRun>(partyRunKey(chatId)),
+  start: startPartyRun,
+  pause: pausePartyRun,
+  skipGap: skipPartyGap,
+  watch: watchPartyChat,
+};
 
 // --- UI-state (optimistic local + outbox nudge) -----------------------------
 
@@ -1812,6 +1830,8 @@ export const sync = {
   library: libraryApi,
   admin: adminApi,
   media: mediaApi,
+
+  partyRun: partyRunApi,
 
   // drafts (local-only)
   setDraft,

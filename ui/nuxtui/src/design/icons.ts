@@ -57,6 +57,7 @@ export const icons = {
   send: 'i-lucide-send',
   stop: 'i-lucide-square',
   rotateCcw: 'i-lucide-rotate-ccw',
+  pause: 'i-lucide-pause',
   play: 'i-lucide-play',
   readAloud: 'i-lucide-volume-2',
   stopReading: 'i-lucide-volume-x',

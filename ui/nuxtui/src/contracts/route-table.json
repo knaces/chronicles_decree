@@ -113,6 +113,7 @@
   { "id": "chats.lorebooks.entries.update", "method": "PUT", "path": "/chats/{id}/lorebooks/{bookID}/entries/{entryID}", "request": "ChatLorebookEntryUpdateRequestStrictSchema", "response": "ChatLorebookEntryResponseSchema" },
   { "id": "chats.party.get", "method": "GET", "path": "/chats/{id}/party", "response": "PartyResponseSchema" },
   { "id": "chats.party.put", "method": "PUT", "path": "/chats/{id}/party", "request": "PartyPutRequestStrictSchema", "response": "PartyResponseSchema" },
+  { "id": "chats.party.next", "method": "POST", "path": "/chats/{id}/party/next", "request": "PartyNextRequestStrictSchema", "response": "PartyNextResponseSchema" },
   { "id": "chats.payload.preview", "method": "POST", "path": "/chats/{id}/payload", "request": "PromptPayloadRequestStrictSchema", "response": "PromptPayloadResponseSchema" },
   { "id": "chats.rows.list", "method": "GET", "path": "/chats/{id}/rows", "query": ["before_position", "limit"], "response": "ChatRowsResponseSchema" },
   { "id": "chats.rows.deleteRange", "method": "POST", "path": "/chats/{id}/rows/delete-range", "request": "ChatRowDeleteRangeRequestStrictSchema", "response": "EmptyResponseSchema" },

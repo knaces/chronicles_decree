@@ -39,6 +39,7 @@ import {
 import CommandsHelpDialog from './CommandsHelpDialog.vue';
 import ConnectionPicker from './ConnectionPicker.vue';
 import DraftNotice from './DraftNotice.vue';
+import PartyRunBar from './PartyRunBar.vue';
 import ImageJobDialog from './ImageJobDialog.vue';
 import SlashMenu from './SlashMenu.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
@@ -422,7 +423,9 @@ const slashContext = computed(() =>
 
 const slashItems = computed<SlashMenuItem[]>(() => {
   if (!slashContext.value) return [];
-  return buildSlashItems(slashContext.value.query, quickReplyList.value, cardCommands.value);
+  const items = buildSlashItems(slashContext.value.query, quickReplyList.value, cardCommands.value);
+  // One at a time writes in a party chat; Reply now in the party panel asks for one.
+  return chat.isPartyChat ? items.filter((item) => item.id !== 'command:party') : items;
 });
 
 // Card commands come with the chat's extension definitions; read them when a
@@ -545,6 +548,9 @@ function selectPaletteItem(item: SlashMenuItem): void {
 
 // --- Send / stop / Stop & Send ---------------------------------------------
 
+/** The running reply keeps the message back; in a party chat it just waits its turn. */
+const heldByReply = computed(() => chat.isGenerating && !chat.canSend);
+
 const stopDisabled = computed(
   () =>
     submitting.value ||
@@ -570,7 +576,7 @@ const stopLabel = computed(() => {
 // idle/empty Send disabled; idle/text Send; running/empty Stop; running/text
 // Stop & Send (+ plain Stop); queued/offline/blocked Send disabled + Stop slot.
 const primaryAction = computed<'send' | 'stop' | 'stop_and_send'>(() => {
-  if (chat.isGenerating) {
+  if (heldByReply.value) {
     if (chat.sendState === 'running_with_text') return 'stop_and_send';
     if (
       chat.sendState === 'queued' ||
@@ -595,7 +601,7 @@ const primaryLabel = computed(() => {
 
 const primaryDisabled = computed(() => {
   if (primaryAction.value === 'send') {
-    return !chat.canSend || chat.isGenerating || submitting.value;
+    return !chat.canSend || submitting.value;
   }
   if (primaryAction.value === 'stop') return stopDisabled.value;
   return stopAndSendDisabled.value;
@@ -748,7 +754,7 @@ async function onStopClick(): Promise<void> {
 
 async function sendCurrentText(): Promise<void> {
   if (!hasText.value) return;
-  if (chat.isGenerating) {
+  if (heldByReply.value) {
     confirmStopAndSend();
     return;
   }
@@ -958,7 +964,7 @@ async function submitDraft(): Promise<void> {
 
 async function forceSend(): Promise<void> {
   if (submitting.value) return;
-  if (chat.isGenerating) {
+  if (heldByReply.value) {
     if (
       hasText.value &&
       chat.sendState === 'running_with_text' &&
@@ -1050,7 +1056,7 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (!shortcutBlocked(event, sendKeys, { platform })) {
-    if (chat.isGenerating) return; // Enter inserts a newline while generating.
+    if (heldByReply.value) return; // Enter inserts a newline while generating.
     event.preventDefault();
     void submitDraft();
   }
@@ -1227,6 +1233,8 @@ onMounted(() => {
         </div>
       </template>
     </UAlert>
+
+    <PartyRunBar v-if="chat.isPartyChat" />
 
     <DraftNotice />
 

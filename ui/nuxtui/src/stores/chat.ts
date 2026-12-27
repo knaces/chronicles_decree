@@ -78,6 +78,7 @@ import {
   unsettledSendText,
 } from './chat-core';
 import { isSideJobKind, jobKindFor } from '@/shared/jobs';
+import { isPartyChat as isPartyChatType } from '@/shared/party-run';
 import { isTerminalJob } from './jobs-core';
 import type {
   ComposerBusy,
@@ -269,6 +270,8 @@ export const useChatStore = defineStore('chat', () => {
     chatDocObs.value === undefined ? null : (chatDocObs.value?.synced_at ?? 0) > 0,
   );
   const settings = computed<ChatSettings | null>(() => chat.value?.settings ?? null);
+  /** Equal members without a narrator (`stores/partyRun.ts` runs it). */
+  const isPartyChat = computed(() => isPartyChatType(settings.value?.values));
   const rows = computed<Row[]>(() => rowsObs.value ?? []);
   const images = computed<ImageRow[]>(() => withoutOrphanedImages(imagesObs.value ?? [], rows.value));
   const liveDocs = computed<LiveDoc[]>(() => liveObs.value ?? []);
@@ -498,6 +501,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!ok) return false;
     if (row) clearSendFailureError(row);
     actionError.value = null;
+    if (row?.chatId && row.actionType === 'send' && isPartyChat.value) await sync.partyRun.start(row.chatId);
     return true;
   }
 
@@ -623,6 +627,7 @@ export const useChatStore = defineStore('chat', () => {
       offlineBlocked: health.offlineThresholdReached,
       connection: connectionValidity.value,
       failedActionBlocked: failedActionBlocked.value,
+      sendsWhileBusy: isPartyChat.value,
     });
   const composerState = computed<ComposerState>(() => composerStateFor(draftText.value));
 
@@ -674,12 +679,13 @@ export const useChatStore = defineStore('chat', () => {
 
   const canContinue = computed(
     () =>
+      !isPartyChat.value &&
       canContinueTail(tailState.value, isGenerating.value) &&
       // The model cannot see what it would continue.
       rows.value.at(-1)?.meta?.hidden !== true,
   );
-  const canGenerateReply = computed(() =>
-    canGenerateReplyTail(tailState.value, isGenerating.value),
+  const canGenerateReply = computed(
+    () => !isPartyChat.value && canGenerateReplyTail(tailState.value, isGenerating.value),
   );
 
   // --- Job error notice ------------------------------------------------------
@@ -723,7 +729,8 @@ export const useChatStore = defineStore('chat', () => {
   const silentReplyNotice = computed<SilentReplyNotice | null>(() => {
     const job = newestTextJob.value;
     const silent = job?.state === 'done' ? job.outcome?.silent : null;
-    if (!job || !Array.isArray(silent)) return null;
+    // Silence is ordinary in a party chat; its bar goes on to the next member.
+    if (!job || !Array.isArray(silent) || isPartyChat.value) return null;
     const members = (party.value?.members ?? []).filter((member) => silent.includes(member.id));
     if (members.length === 0) return null;
     return {
@@ -1468,6 +1475,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       await discardUnacceptedSends();
       const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
+      if (isPartyChat.value) await sync.partyRun.start(id);
       lastReplyRequest.value = { chatId: id, messageKey: result.messageKey };
       trackSend(result.messageKey, id, attempt, fromDraft);
       return { ok: true, messageKey: result.messageKey };
@@ -1485,6 +1493,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!id) return { ok: false, reason: 'No active chat' };
     if (!canStop.value) return { ok: false, reason: 'Nothing to stop' };
     try {
+      if (isPartyChat.value) await sync.partyRun.pause(id);
       const intentId = prefixedId('intent');
       // Separate cancel group: the turn group holds one inflight stream, so a
       // same-group cancel would wait for the running generation to finish.
@@ -1519,7 +1528,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!trimmed) return { ok: false, reason: 'Message is empty' };
     const fromDraft = attempt === draftText.value;
     const active = activeTextJob.value;
-    if (!active || active.state === 'done') return send(attempt);
+    if (!active || active.state === 'done' || isPartyChat.value) return send(attempt);
     const block = health.sendBlockReason(id);
     if (block) {
       error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };
@@ -1620,8 +1629,14 @@ export const useChatStore = defineStore('chat', () => {
 
   /** True when "next" on this row's last variant generates a new one (swipe). */
   function canSwipeVariant(rowId: string): boolean {
+    if (answeredInPartyChat(rowId)) return false;
     const turn = turns.value.at(-1);
     return !versionBlocked() && !!turn && canGenerateVariant(turn, rowId, partyMemberIds.value);
+  }
+
+  /** In a party chat a message with another after it has been answered: it stays. */
+  function answeredInPartyChat(rowId: string): boolean {
+    return isPartyChat.value && rows.value.at(-1)?.id !== rowId;
   }
 
   function versionBlocked(): boolean {
@@ -1634,6 +1649,7 @@ export const useChatStore = defineStore('chat', () => {
 
   /** True for the reply of one party member on the newest turn. */
   function isRewritableReply(rowId: string): boolean {
+    if (answeredInPartyChat(rowId)) return false;
     const turn = turns.value.at(-1);
     const row = turn?.tailRows.find((candidate) => candidate.id === rowId);
     return !!turn && !!row && canRewriteReply(turn, row, partyMemberIds.value);
@@ -1648,6 +1664,8 @@ export const useChatStore = defineStore('chat', () => {
     }
     swipePending.value = true;
     try {
+      // The members wait while the user tries versions.
+      if (isPartyChat.value && activeChatId.value) await sync.partyRun.pause(activeChatId.value);
       if (!rewrite) return await regeneratePrimary(turn.key);
       return await submitChatAction(
         (id, options) => sync.regenerateChat(id, buildRewriteReplyPayload(rowId), options),
@@ -1734,6 +1752,12 @@ export const useChatStore = defineStore('chat', () => {
       (id, options) => sync.partyChat(id, payload, options),
       'party',
     );
+  }
+
+  /** One turn of the universe in a party chat, after its newest message. */
+  async function askWorld(): Promise<ActionResult<string>> {
+    if (isGenerating.value) return { ok: false, reason: 'Generation in progress' };
+    return submitChatAction((id, options) => sync.partyChat(id, { world: true }, options), 'party');
   }
 
   // --- Images ----------------------------------------------------------------
@@ -2248,6 +2272,8 @@ export const useChatStore = defineStore('chat', () => {
     currentTurn,
     tailRows,
     tailState,
+    isPartyChat,
+    askWorld,
     canContinue,
     canGenerateReply,
     nextVariantIndex,

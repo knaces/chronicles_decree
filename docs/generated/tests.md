@@ -824,6 +824,7 @@ No test functions.
 - TestOldDataHasAPlainMessage
 - TestOriginCheck
 - TestPartyChatLongRun
+- TestPartyChatLongRunWithWorld
 - TestPartyChatRules
 - TestPartyChatWorld
 - TestPartyRouteRegistrationMetadata

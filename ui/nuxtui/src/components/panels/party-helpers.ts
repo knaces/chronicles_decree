@@ -3,6 +3,7 @@
 // grammar parsing/validation (UX-only; the server is authoritative),
 // toggle/override validation, dirty diffs, and select option helpers. No
 // stores/DOM/network access here so the logic is testable in Node.
+import { WORLD_ID, WORLD_SETTINGS } from '@/shared/party-run';
 import { readWordOrder } from '@/composables/entry-form';
 import type { LoreWordOrder } from '@/composables/entry-form';
 import type { JsonObject } from '@/contracts/common';
@@ -82,7 +83,7 @@ export function emptyPartyDraft(): PartyDraft {
 }
 
 export function emptyPartySettingsDraft(): PartySettingsDraft {
-  return { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none' };
+  return { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none', world: false, worldTriggers: [] };
 }
 
 export interface PartyDraftUser {
@@ -146,6 +147,9 @@ export interface PartySettingsDraft {
   generationConnectionId: string;
   /** How far a reaction of the world may move the scene (`SCENE_ADVANCE_OPTIONS`). */
   worldAdvance: string;
+  /** Party chat: the universe takes turns when one of its triggers fires. */
+  world: boolean;
+  worldTriggers: string[];
 }
 
 export interface PartySettingsPatchPlan {
@@ -158,7 +162,12 @@ export const PARTY_SETTING_KEYS = {
   responseConnectionId: 'party.response_connection_id',
   generationConnectionId: 'party.generation_connection_id',
   worldAdvance: 'party.world_advance',
+  world: WORLD_SETTINGS.on,
+  worldTriggers: WORLD_SETTINGS.triggers,
 } as const;
+
+/** What the server uses for a world whose triggers were never set. */
+const WORLD_DEFAULT_TRIGGERS = ['turn:any:6'];
 
 // --- Draft conversion -------------------------------------------------------
 
@@ -373,6 +382,14 @@ export function partyDraftDirty(draft: PartyDraft, baseline: PartyDraft): boolea
   return !jsonEqual(buildPartyPutBody(draft, 0), buildPartyPutBody(baseline, 0));
 }
 
+/** The world of a party chat as something with triggers, sharing the draft's own list. */
+export function worldTriggerOwner(settings: PartySettingsDraft): PartyDraftMember {
+  return {
+    ...createMemberFromCharacter({ id: '', display_name: 'The world' }, WORLD_ID),
+    triggers: settings.worldTriggers,
+  };
+}
+
 // --- Settings draft / patch / clear ----------------------------------------
 
 function normalizeAdvance(raw: unknown): string {
@@ -398,6 +415,7 @@ export function buildPartySettingsDraft(
 ): PartySettingsDraft {
   const values = settings && isRecord(settings.values) ? settings.values : {};
   const rawEnabled = values[PARTY_SETTING_KEYS.enabled];
+  const triggers = values[PARTY_SETTING_KEYS.worldTriggers];
   return {
     enabled: typeof rawEnabled === 'boolean' ? rawEnabled : true,
     responseConnectionId: settingConnectionString(
@@ -411,6 +429,8 @@ export function buildPartySettingsDraft(
     worldAdvance: normalizeAdvance(
       values[PARTY_SETTING_KEYS.worldAdvance] ?? profileDefault(PARTY_SETTING_KEYS.worldAdvance),
     ),
+    world: values[PARTY_SETTING_KEYS.world] === true,
+    worldTriggers: Array.isArray(triggers) ? triggers.map(stringValue) : [...WORLD_DEFAULT_TRIGGERS],
   };
 }
 
@@ -436,6 +456,10 @@ export function buildPartySettingsPatch(
   }
   if (draft.worldAdvance !== baseline.worldAdvance) {
     patch[PARTY_SETTING_KEYS.worldAdvance] = draft.worldAdvance;
+  }
+  if (draft.world !== baseline.world) patch[PARTY_SETTING_KEYS.world] = draft.world;
+  if (!jsonEqual(draft.worldTriggers, baseline.worldTriggers)) {
+    patch[PARTY_SETTING_KEYS.worldTriggers] = [...draft.worldTriggers];
   }
   return { patch, dirty: Object.keys(patch).length > 0 };
 }
@@ -692,6 +716,15 @@ export function validatePartySettingsDraft(
     errors['settings.generationConnectionId'] = connectionErrorMessage(
       draft.generationConnectionId,
     );
+  }
+  if (draft.world) {
+    draft.worldTriggers.forEach((token, index) => {
+      const error = validateTriggerToken(token);
+      if (error) errors[`members.${WORLD_ID}.triggers.${index}`] = error;
+    });
+    if (draft.worldTriggers.length === 0) {
+      errors[`members.${WORLD_ID}.triggers`] = 'Switch on at least one, or the world never takes a turn.';
+    }
   }
   return errors;
 }

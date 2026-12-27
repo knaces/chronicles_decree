@@ -1,0 +1,191 @@
+// The run of a party chat: members reply one after another until something
+// pauses them. Pure rules only; `sync/party-conductor.ts` carries them out, and
+// windows read the same run to show who writes next.
+
+import type { JsonObject } from '../contracts/common';
+
+/** Why nobody writes: the user, the brakes, or something that went wrong. */
+export type PartyPause = 'user' | 'your_turn' | 'limit' | 'quiet' | 'error' | 'elsewhere' | 'restart';
+
+/** Stands for the universe where a member id names who writes. */
+export const WORLD_ID = 'world';
+
+export interface PartyNext {
+  memberId: string;
+  name: string;
+  /** The message they answer. */
+  afterRowId: string;
+}
+
+export interface PartyRun {
+  /** Null while running. */
+  paused: PartyPause | null;
+  /** Replies since the user wrote or pressed Resume. */
+  count: number;
+  /** Member id -> the message they had nothing to say to. */
+  passed: Record<string, string>;
+  next: PartyNext | null;
+  /** The reply being read before the next one starts. */
+  gap: { rowId: string; from: number; readMs: number } | null;
+  /** The next reply starts without a gap: the user asked for it. */
+  go: boolean;
+  /** The queued reply; `uncounted` when the user wrote after it was asked for. */
+  asked: { key: string; memberId: string; afterRowId: string; uncounted?: boolean } | null;
+  error: string | null;
+}
+
+export interface PartyBrakes {
+  /** Weight of a reply's reading time; 0 is no gap. */
+  pace: number;
+  waitForMe: boolean;
+  replyLimit: number;
+  cutOnPause: boolean;
+}
+
+export const PARTY_SETTINGS = {
+  pace: 'party.chat.pace',
+  waitForMe: 'party.chat.wait_for_me',
+  replyLimit: 'party.chat.reply_limit',
+  cutOnPause: 'party.chat.cut_on_pause',
+} as const;
+
+export const WORLD_SETTINGS = {
+  on: 'party.chat.world',
+  triggers: 'party.chat.world_triggers',
+} as const;
+
+export const DEFAULT_REPLY_LIMIT = 10;
+
+export const PACE_PICKS = [
+  { label: 'Slow', value: 2 },
+  { label: 'Normal', value: 1 },
+  { label: 'Fast', value: 0.5 },
+] as const;
+
+/** A window that shows the chat renews this often that it is being watched. */
+export const PARTY_WATCH_MS = 8_000;
+/** Without a renewal for this long nobody watches, and nobody writes. */
+export const PARTY_UNWATCHED_MS = 20_000;
+
+export function isPartyChat(values: Record<string, unknown> | null | undefined): boolean {
+  return values?.chat_type === 'party';
+}
+
+export function partyBrakes(values: Record<string, unknown> | null | undefined): PartyBrakes {
+  const pace = values?.[PARTY_SETTINGS.pace];
+  const limit = values?.[PARTY_SETTINGS.replyLimit];
+  return {
+    pace: typeof pace === 'number' && pace >= 0 ? pace : 1,
+    waitForMe: values?.[PARTY_SETTINGS.waitForMe] === true,
+    replyLimit: typeof limit === 'number' && limit >= 1 ? limit : DEFAULT_REPLY_LIMIT,
+    cutOnPause: values?.[PARTY_SETTINGS.cutOnPause] === true,
+  };
+}
+
+const WORDS_PER_MINUTE = 240;
+const UNSPACED_PER_MINUTE = 400;
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/gu;
+
+/** How long a person reads `text`; scripts without spaces count by letter. */
+export function readingMs(text: string): number {
+  const letters = text.match(UNSPACED)?.length ?? 0;
+  const words = text.replace(UNSPACED, ' ').match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+  return Math.round((words / WORDS_PER_MINUTE + letters / UNSPACED_PER_MINUTE) * 60_000);
+}
+
+export function idleRun(paused: PartyPause): PartyRun {
+  return { paused, count: 0, passed: {}, next: null, gap: null, go: false, asked: null, error: null };
+}
+
+/** The user wrote, or lets the members go on: everything counts from here. */
+export function runningRun(run: PartyRun | undefined): PartyRun {
+  const asked = run?.asked ? { ...run.asked, uncounted: true } : null;
+  return { ...idleRun('user'), paused: null, go: true, asked };
+}
+
+/** When the next reply may start, or null when nothing has to be read first. */
+export function gapEnd(run: PartyRun, pace: number, newestRowId: string | null): number | null {
+  if (run.go || !run.gap || run.gap.rowId !== newestRowId) return null;
+  return run.gap.from + run.gap.readMs * pace;
+}
+
+export interface PartyScene {
+  run: PartyRun;
+  brakes: PartyBrakes;
+  /** The newest message; `text` is null when the user wrote it. */
+  newest: { rowId: string; text: string | null } | null;
+  /** What the chat's queue does: a failed action waits for the user. */
+  lane: 'free' | 'busy' | 'failed';
+  /** The reply in `run.asked`; null when its record is gone. */
+  asked: { state: 'open' | 'replied' | 'cancelled' | 'failed' | 'overtaken'; error?: string } | null;
+  /** The user has text in the message box. */
+  typing: boolean;
+  watched: boolean;
+}
+
+export type PartyStep =
+  | { do: 'wait'; until?: number }
+  | { do: 'save'; run: PartyRun }
+  | { do: 'pick' }
+  | { do: 'ask'; next: PartyNext };
+
+const WAIT: PartyStep = { do: 'wait' };
+
+/** The one next thing to do for a chat. */
+export function partyStep(scene: PartyScene, now: number): PartyStep {
+  const { run, brakes, newest } = scene;
+  const save = (change: Partial<PartyRun>): PartyStep => ({ do: 'save', run: { ...run, ...change } });
+  const pause = (paused: PartyPause, error: string | null = null): PartyStep => save({ paused, error });
+
+  if (run.asked) return scene.asked?.state === 'open' ? WAIT : save(settled(scene));
+  if (run.paused !== null) return WAIT;
+  if (scene.lane === 'failed') return pause('error', 'An action failed.');
+  if (scene.lane === 'busy' || !newest) return WAIT;
+  if (!run.go && newest.text !== null && run.gap?.rowId !== newest.rowId) {
+    return save({ gap: { rowId: newest.rowId, from: now, readMs: readingMs(newest.text) } });
+  }
+  if (run.next?.afterRowId !== newest.rowId) return { do: 'pick' };
+  // Who would be next is known by now, so the pause can say so.
+  if (brakes.waitForMe && run.count >= 1) return pause('your_turn');
+  if (run.count >= brakes.replyLimit) return pause('limit');
+  if (scene.typing || !scene.watched) return WAIT;
+  const until = gapEnd(run, brakes.pace, newest.rowId);
+  if (until !== null && until > now) return { do: 'wait', until };
+  return { do: 'ask', next: run.next };
+}
+
+/** What the finished reply leaves behind. A pause in the meantime stays. */
+function settled({ run, newest, asked }: PartyScene): Partial<PartyRun> {
+  const done: Partial<PartyRun> = { asked: null, next: null };
+  const last = run.asked!;
+  switch (asked?.state) {
+    case 'replied':
+      if (newest && newest.rowId !== last.afterRowId) {
+        return { ...done, count: run.count + (last.uncounted ? 0 : 1) };
+      }
+      if (asked.error) return { ...done, paused: 'error', error: asked.error };
+      // It wrote nothing, so there is nothing new to read either.
+      return {
+        ...done,
+        gap: { rowId: last.afterRowId, from: 0, readMs: 0 },
+        passed: { ...run.passed, [last.memberId]: last.afterRowId },
+      };
+    case 'cancelled':
+      return { ...done, paused: 'user' };
+    case 'overtaken':
+      return { ...done, paused: run.paused ?? 'elsewhere' };
+    default:
+      return { ...done, paused: 'error', error: asked?.error ?? null };
+  }
+}
+
+/** The answer to `pick`: who is next, or that nobody has anything to add. */
+export function picked(run: PartyRun, next: PartyNext | null): PartyRun {
+  return next ? { ...run, next } : { ...run, next: null, paused: 'quiet' };
+}
+
+/** The party action that has `next` write. */
+export function askPayload({ memberId, afterRowId }: PartyNext): JsonObject {
+  const who: JsonObject = memberId === WORLD_ID ? { world: true } : { member_ids: [memberId] };
+  return { ...who, after_row_id: afterRowId };
+}

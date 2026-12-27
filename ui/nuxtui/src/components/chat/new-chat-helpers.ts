@@ -106,7 +106,20 @@ export function clampGreetingIndex(index: number | null | undefined, count: numb
   return index;
 }
 
+/** Free tags that recommend a universe for a kind of chat. They never bar one. */
+const STYLE_TAGS: Record<NewChatType, string> = { story: 'narrative', party: 'free-form party' };
+
+export type NewChatType = 'story' | 'party';
+
+/** The universes tagged for this kind of chat first, otherwise in the given order. */
+export function recommendedFirst<T extends { tags?: string[] | null }>(cards: readonly T[], type: NewChatType): T[] {
+  const fits = (card: T): boolean => card.tags?.some((tag) => tag.toLowerCase() === STYLE_TAGS[type]) === true;
+  return [...cards.filter(fits), ...cards.filter((card) => !fits(card))];
+}
+
 export interface NewChatPayloadInput {
+  /** Absent makes a story. */
+  type?: NewChatType;
   name: string;
   universeId: string;
   scenario?: string | null;
@@ -143,6 +156,7 @@ export function buildNewChatPayload(input: NewChatPayloadInput): ChatCreateReque
     universe_characters: [...(input.universeCharacters ?? [])],
     universe_lorebook: input.universeLorebook ?? true,
   };
+  if (input.type === 'party') payload.type = 'party';
   if (typeof input.personaId === 'string') payload.user_character_id = input.personaId;
   if (input.characterIds && input.characterIds.length > 0) {
     payload.party_character_ids = [...input.characterIds];

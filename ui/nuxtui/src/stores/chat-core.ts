@@ -551,6 +551,8 @@ export interface ComposerStateInput {
   connection: ConnectionValidity;
   /** A failed (non-discardable) action pauses this chat's action queue. */
   failedActionBlocked?: boolean;
+  /** The message waits for the reply being written instead of blocking (party chat). */
+  sendsWhileBusy?: boolean;
 }
 
 export interface ComposerState {
@@ -604,6 +606,7 @@ export function deriveComposerBusy(input: {
 export function deriveComposerState(input: ComposerStateInput): ComposerState {
   const hasText = input.draft.trim().length > 0;
   const canStop = input.busy !== 'idle';
+  const busy = input.sendsWhileBusy && hasText ? 'idle' : input.busy;
 
   if (input.offlineBlocked) {
     return {
@@ -629,7 +632,7 @@ export function deriveComposerState(input: ComposerStateInput): ComposerState {
       sendDisabledReason: COMPOSER_REASONS.failedAction,
     };
   }
-  if (input.busy === 'queued') {
+  if (busy === 'queued') {
     return {
       sendState: 'queued',
       canSend: false,
@@ -637,7 +640,7 @@ export function deriveComposerState(input: ComposerStateInput): ComposerState {
       sendDisabledReason: COMPOSER_REASONS.queued,
     };
   }
-  if (input.busy === 'running') {
+  if (busy === 'running') {
     return {
       sendState: hasText ? 'running_with_text' : 'running',
       canSend: false,
@@ -672,7 +675,7 @@ export function deriveComposerState(input: ComposerStateInput): ComposerState {
   return {
     sendState: 'text',
     canSend: true,
-    canStop: false,
+    canStop,
     sendDisabledReason: null,
   };
 }

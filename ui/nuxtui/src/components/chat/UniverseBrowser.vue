@@ -22,11 +22,12 @@ import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useCollectionsStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
-import { countLabel } from './new-chat-helpers';
+import { countLabel, recommendedFirst } from './new-chat-helpers';
+import type { NewChatType } from './new-chat-helpers';
 
 const CARD_WIDTH = 250;
 
-const props = defineProps<{ selected: Card | null }>();
+const props = defineProps<{ selected: Card | null; chatType?: NewChatType }>();
 const emit = defineEmits<{ pick: [id: string]; keep: [] }>();
 
 const adapter = LIBRARY_ADAPTERS.universes;
@@ -39,19 +40,20 @@ const sort = ref<LibrarySort>('favorite');
 const sortItems = [{ label: 'Favorites first', value: 'favorite' }, ...adapter.sortOptions];
 
 const favorites = computed(() => collections.favoriteIds('universes'));
-const shown = computed(
-  () =>
-    libraryListItems('universes', collections.universes, {
-      search: search.value,
-      tags: tags.value,
-      filter: '',
-      favoritesOnly: favoritesOnly.value,
-      sort: sort.value,
-      favorites: favorites.value,
-    }) as Card[],
-);
+const shown = computed(() => {
+  const cards = libraryListItems('universes', collections.universes, {
+    search: search.value,
+    tags: tags.value,
+    filter: '',
+    favoritesOnly: favoritesOnly.value,
+    sort: sort.value,
+    favorites: favorites.value,
+  }) as Card[];
+  // Only a party chat asks for something most universes were not written for.
+  return props.chatType === 'party' ? recommendedFirst(cards, 'party') : cards;
+});
 const listKey = computed(() =>
-  JSON.stringify([search.value, tags.value, favoritesOnly.value, sort.value]),
+  JSON.stringify([search.value, tags.value, favoritesOnly.value, sort.value, props.chatType]),
 );
 
 const allTags = computed(() => tagsInUse(collections.universes));
