@@ -77,7 +77,8 @@ func (m *Manager) Import(ctx context.Context, in Transcript, extra func(tx stora
 }
 
 // importSettings keeps the settings that hold here. Connections are never
-// carried between profiles.
+// carried between profiles; what the file lacks comes from the defaults, as in
+// a new chat.
 func (m *Manager) importSettings(ctx context.Context, in map[string]any) (map[string]any, []string, error) {
 	values := make(map[string]any, len(in))
 	unresolved := []string{}
@@ -134,6 +135,15 @@ func (m *Manager) importSettings(ctx context.Context, in map[string]any) (map[st
 			}
 		}
 		values[ref.key] = kept
+	}
+	defaults, err := m.settingDefaults(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for key, value := range defaults {
+		if _, ok := values[key]; !ok {
+			values[key] = value
+		}
 	}
 	typed, err := m.typedSettingsFromValues(values)
 	if err != nil {

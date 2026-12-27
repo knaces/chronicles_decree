@@ -24,7 +24,7 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	apiID := seedProviderAPIInternal(t, sp)
 	conn := createConnectionInternal(t, sp, apiID, "preview-conn", 8192)
 
-	// Connection fallback decode from shipped scroll.connection.* values.
+	// The budget the connection was made with, and the cache fallback from shipped scroll.connection.* values.
 	scrollConn, err := sp.ScrollConnection(ctx, conn.ID)
 	if err != nil {
 		t.Fatalf("ScrollConnection: %v", err)
@@ -32,7 +32,7 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	if scrollConn.Scroll == nil {
 		t.Fatal("ScrollConnection fallback is nil")
 	}
-	if scrollConn.Scroll.Budget.RecentRounds == nil || *scrollConn.Scroll.Budget.RecentRounds != 4 ||
+	if scrollConn.Scroll.Budget.InForce().Mode != "simple" ||
 		scrollConn.Scroll.Cache.TTLSeconds != 86400 ||
 		scrollConn.Scroll.Cache.PreviousResponseID != "auto" {
 		t.Fatalf("scroll fallback = %+v", scrollConn.Scroll)

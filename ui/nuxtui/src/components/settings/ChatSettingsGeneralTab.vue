@@ -166,7 +166,7 @@ function overrideFor(key: string): boolean {
         <p class="m-0 text-meta text-muted">Applies at once; the box below the messages is the same choice.</p>
       </div>
     </FormSection>
-    <FormSection title="Context size" name="chat-settings-context" form :fields="1">
+    <FormSection title="Context, lore and recall" name="chat-settings-context" form :fields="2">
       <ChatSettingsNumberField
         v-for="def in contextDefs"
         :key="def.key"

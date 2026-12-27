@@ -3181,6 +3181,30 @@ Type: `ConnectionResponse`
 |---|---|---|---|---|
 | `connection` | Connection | `ConnectionDTO` | yes | nested shape: ConnectionDTO |
 
+## POST /connections/{id}/replace
+
+- Access: `session`
+- Summary: Give everything that uses a connection another one of the same type; returns what was moved
+- Request type: `ConnectionReplaceRequest`
+- Response type: `ConnectionUsesResponse`
+
+### Request
+
+Type: `ConnectionReplaceRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `with` | With | `string` | yes | - |
+
+### Response
+
+Type: `ConnectionUsesResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chats` | Chats | `[]ConnectionUseChat` | yes | nested shape: ConnectionUseChat |
+| `defaults` | Defaults | `[]string` | yes | - |
+
 ## POST /connections/{id}/test
 
 - Access: `session`
@@ -3201,6 +3225,26 @@ Type: `TestConnectionResponse`
 | `error` | Error | `string` | no | - |
 | `latency_ms` | LatencyMS | `int64` | yes | - |
 | `ok` | OK | `bool` | yes | - |
+
+## GET /connections/{id}/uses
+
+- Access: `session`
+- Summary: List the defaults and chats that use a connection and so block its deletion
+- Request type: `NoRequest`
+- Response type: `ConnectionUsesResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ConnectionUsesResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chats` | Chats | `[]ConnectionUseChat` | yes | nested shape: ConnectionUseChat |
+| `defaults` | Defaults | `[]string` | yes | - |
 
 ## GET /defaults
 
@@ -5609,6 +5653,13 @@ Nested struct shapes referenced by route request and response field tables.
 | `tokenizer` | Tokenizer | `string` | yes | - |
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### ConnectionUseChat
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `id` | ID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
 
 ### DefaultsDefine
 

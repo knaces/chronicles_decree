@@ -46,7 +46,7 @@ SQLite tiers: App_Core.db (system) + users/<id>/profile.db (profile) + chats/Cha
 
 ## Storage tiers
 
-Three isolated SQLite tiers: system (`App_Core.db`: accounts, sessions, invites, system config), profile (`users/<id>/profile.db`: connections, libraries, entities/card extension definitions, media index, prompt defaults, one generic UI-state table), chat (`users/<id>/chats/Chat_<id>.db`: settings (overrides + creation snapshots), chatlog/turns, lorebook, party roster, images, favorites/starred refs, search index, card extension data in one table keyed `(ext_uid, namespace, entry)`). Each tier owns its schema version and migrations; chat mutations serialize on a per-chat lock; cross-tier references are explicit ids. Every durable table/entity carries timestamps and a compare token; updates use expected-state compare-and-swap (409 on mismatch).
+Three isolated SQLite tiers: system (`App_Core.db`: accounts, sessions, invites, system config), profile (`users/<id>/profile.db`: connections, libraries, entities/card extension definitions, media index, prompt defaults, one generic UI-state table), chat (`users/<id>/chats/Chat_<id>.db`: settings (values copied at creation + the chat's own), chatlog/turns, lorebook, party roster, images, favorites/starred refs, search index, card extension data in one table keyed `(ext_uid, namespace, entry)`). Each tier owns its schema version and migrations; chat mutations serialize on a per-chat lock; cross-tier references are explicit ids. Every durable table/entity carries timestamps and a compare token; updates use expected-state compare-and-swap (409 on mismatch).
 
 ## Request lifecycle
 

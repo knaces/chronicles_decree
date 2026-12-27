@@ -5,22 +5,24 @@
 // Only keys in CHAT_SETTING_DEFS are editable; reserved/creation-only/unknown
 // persisted keys stay hidden. Party settings live in `chat.party`; which
 // connection writes applies at once, through the same picker as the composer.
-import { computed, onBeforeUnmount, onMounted, reactive, ref, Teleport, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, Teleport, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
+import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
 import ChatSettingsHistoryTab from './ChatSettingsHistoryTab.vue';
 import ChatSettingsImagesTab from './ChatSettingsImagesTab.vue';
 import ChatSettingsSpeechTab from './ChatSettingsSpeechTab.vue';
 import ChatSettingsRegexTab from './ChatSettingsRegexTab.vue';
-import { useInheritedChatSettings } from './chat-settings-inherited';
+import { CHAT_DEFAULTS, useInheritedChatSettings } from './chat-settings-inherited';
 import {
   CHAT_SETTING_TAB_LABELS,
   CHAT_SETTINGS_TABS,
+  changedFromDefaults,
   chatSettingDef,
   cloneSettingsValues,
   dirtySettingKeys,
@@ -150,6 +152,8 @@ const saveDisabled = computed(
 );
 
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
+// The dialog has a margin around its content, a window has none.
+const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
 const loadingChat = computed(
   () =>
     !chatDoc.value &&
@@ -220,13 +224,28 @@ const chatConnection = computed(() =>
   resolveChatConnection(connectionOverrideId.value ?? roleDefaultConnectionId.value),
 );
 
-const inherited = useInheritedChatSettings({
+const { inherited, defaultValue, defaultText } = useInheritedChatSettings({
   connection: () => chatConnection.value,
   ownSize: () => {
     const size = Number(draft.values['context.settings.max_tokens']);
     return Number.isFinite(size) && size > 0 ? size : undefined;
   },
 });
+
+// Settings the chat holds since it was made, where a new chat would get another
+// value now. Known only once the profile is loaded.
+const changedDefaults = computed(() =>
+  settings.loaded ? changedFromDefaults(draft.values, defaultValue) : [],
+);
+provide(CHAT_DEFAULTS, {
+  value: defaultValue,
+  text: defaultText,
+  differs: (key) => changedDefaults.value.includes(key),
+});
+
+function useCurrentDefaults(): void {
+  for (const key of changedDefaults.value) clearDraftValue(key);
+}
 
 // Once the server knows what the model of this chat takes; else no limit.
 const contextLimit = computed(() => {
@@ -585,7 +604,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div data-chat-settings-dialog class="flex min-h-0 min-w-0 flex-1 flex-col">
+  <div data-chat-settings-dialog class="flex min-h-0 min-w-0 flex-1 flex-col" :class="inWindow && 'p-3'">
     <template v-if="!chatDoc">
       <div
         v-if="loadingChat"
@@ -632,6 +651,25 @@ onMounted(() => {
         data-chat-settings-body
         class="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
       >
+        <div
+          v-if="changedDefaults.length > 0"
+          data-chat-settings-defaults
+          class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
+        >
+          <span>
+            {{ changedDefaults.length === 1 ? '1 setting differs' : `${changedDefaults.length} settings differ` }}
+            from what a new chat gets now.
+          </span>
+          <UButton
+            type="button"
+            label="Use current defaults"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            class="touch-target"
+            @click="useCurrentDefaults"
+          />
+        </div>
         <UTabs
           data-chat-settings-tabs
           :data-active-tab="activeTab"

@@ -5,6 +5,7 @@
 // focused validation, and conflict Reload/Overwrite via the shared controller.
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
+import NewChatsNote from '@/components/config-form/NewChatsNote.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
@@ -39,13 +40,11 @@ const groups = profileSectionGroups('images', IMAGE_SETTING_SECTIONS);
         :heading-id="`images-section-${group.section}`"
         :aria-labelledby="`images-section-${group.section}`"
       >
-          <p
+          <NewChatsNote
             v-if="group.section === 'Image defaults'"
             data-images-role-note
-            class="m-0 text-xs text-muted"
-          >
-            Image and image prompt connection role defaults are set on the Defaults tab.
-          </p>
+            text="New chats start with these. A chat you already have keeps its own. The connections for pictures are on the Defaults tab."
+          />
           <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
             <ConfigField
               :form="form"

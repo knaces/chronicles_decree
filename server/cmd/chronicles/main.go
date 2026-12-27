@@ -296,6 +296,9 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	modelInfo = modelinfo.New(opts.dataDir, http.DefaultClient, clock)
 	modelInfo.Start()
 	tokFactory := tokenizer.NewFactory()
+	// Load the table most models use now, so the first message after a start
+	// does not wait for it.
+	tokFactory.ReadyDefault()
 	spaceMgr = space.NewManager(opts.dataDir, defs, clock, space.Options{
 		IdleTTL:          defaultSpaceIdleTTL,
 		ModelInfo:        modelInfo,

@@ -1716,10 +1716,38 @@ export const CHAT_SETTING_SPECS = new Map([
   ['image.height', { type: 'int', min: 1 }],
   ['image.steps', { type: 'int', min: 1 }],
   ['image.cfg', { type: 'float-positive' }],
+  ['scroll.lore.percent', { type: 'int', min: 0, max: 80 }],
+  ['scroll.lore.tokens', { type: 'int', min: 0, max: 64000 }],
+  ['scroll.recall.max_tokens', { type: 'int', min: 0, max: 64000 }],
   ['history.main_turns', { type: 'int', min: 1 }],
   ['history.older_turns', { type: 'int', min: 1 }],
   ['history.main_images', { type: 'int', min: 1 }],
   ['history.older_images', { type: 'int', min: 1 }],
+]);
+
+/** Chat settings a chat copies from the profile when it is made, and their profile keys. */
+export const CHAT_SETTING_DEFAULTS = new Map([
+  ['connection_id', 'chat.connection_id'],
+  ['party.response_connection_id', 'party.role.response_connection_id'],
+  ['party.generation_connection_id', 'party.role.generation_connection_id'],
+  ...[
+    'image.connection_id',
+    'image.text_connection_id',
+    'image.auto_every',
+    'image.max_tokens',
+    'image.max_turns',
+    'image.width',
+    'image.height',
+    'image.steps',
+    'image.cfg',
+    'speech.connection_id',
+    'speech.read',
+    'speech.narrator_voice',
+    'expressions.mode',
+    'scroll.lore.percent',
+    'scroll.lore.tokens',
+    'scroll.recall.max_tokens',
+  ].map((key) => [key, key]),
 ]);
 
 export function parseChatSettingValue(key, value) {
@@ -1750,6 +1778,7 @@ export function parseChatSettingValue(key, value) {
     case 'int':
       if (!Number.isInteger(value)) return { error: `${key}: must be an integer` };
       if (spec.min !== undefined && value < spec.min) return { error: `${key}: must be >= ${spec.min}` };
+      if (spec.max !== undefined && value > spec.max) return { error: `${key}: must be at most ${spec.max}` };
       return { value };
     case 'float-positive':
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return { error: `${key}: must be > 0` };

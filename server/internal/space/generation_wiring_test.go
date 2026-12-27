@@ -214,7 +214,8 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		t.Fatalf("default universe resolution = %+v", universeUser)
 	}
 
-	// Profile role response connection beats the chat connection; different
+	// A chat takes the profile role connections when it is made or when its own
+	// are cleared, never by itself. One beats the chat connection; different
 	// provider identity plus specialize yields the short profile, which uses
 	// that connection\'s context size.
 	profileSnap, err := sp.Profile.Get(ctx)
@@ -226,6 +227,21 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		"party.role.generation_connection_id": connA.ID,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch role response: %v", err)
+	}
+	unmoved, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
+		ChatID: created.ID, CallKind: generation.CallPartyMember,
+	})
+	if err != nil || unmoved.ConnectionID != connA.ID {
+		t.Fatalf("a new default reached an existing chat: %+v, %v", unmoved, err)
+	}
+	own, err := sp.Chat.GetSettings(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetSettings: %v", err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, created.ID, own.Revision, nil, []string{
+		"party.response_connection_id", "party.generation_connection_id",
+	}); err != nil {
+		t.Fatalf("take over the role defaults: %v", err)
 	}
 	roleMember, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
 		ChatID: created.ID, CallKind: generation.CallPartyMember,
@@ -296,6 +312,15 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		"party.role.generation_connection_id": connB.ID,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch role generation: %v", err)
+	}
+	own, err = sp.Chat.GetSettings(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetSettings second: %v", err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, created.ID, own.Revision, nil, []string{
+		"party.response_connection_id", "party.generation_connection_id",
+	}); err != nil {
+		t.Fatalf("take over the role defaults again: %v", err)
 	}
 	roleUniverse, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
 		ChatID: created.ID, CallKind: generation.CallUniverseUser,

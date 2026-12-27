@@ -311,7 +311,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
             v-if="origin(note) || differences(note).length > 0"
             class="mt-1 flex flex-wrap items-center gap-1.5 px-2.5 text-xs text-muted"
           >
-            <span v-if="origin(note)" data-starred-origin class="min-w-0 truncate">{{ origin(note) }}</span>
+            <span v-if="origin(note)" data-starred-origin class="min-w-0 line-clamp-2 wrap-anywhere">{{ origin(note) }}</span>
             <UBadge
               v-for="label in differences(note)"
               :key="label"

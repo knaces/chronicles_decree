@@ -595,7 +595,7 @@ describe('draft validation', () => {
   });
 });
 
-describe('party settings draft and patch/clear plan', () => {
+describe('party settings draft and patch plan', () => {
   it('reads party.* keys with absent party.enabled defaulting to enabled', () => {
     expect(buildPartySettingsDraft(null)).toEqual({
       enabled: true,
@@ -623,14 +623,22 @@ describe('party settings draft and patch/clear plan', () => {
     ).toBe('');
   });
 
-  it('diffs settings into patch and clear operations keyed to party.* only', () => {
+  it('takes the default for a connection the chat does not hold yet, and keeps an empty one empty', () => {
+    const roles = (role: string) => `default:${role}`;
+    const draftOf = (values: Record<string, unknown>) =>
+      buildPartySettingsDraft({ values, revision: 1, updated_at: 1 } as never, roles);
+    expect(draftOf({}).responseConnectionId).toBe('default:party.role.response_connection_id');
+    expect(draftOf({ 'party.response_connection_id': '' }).responseConnectionId).toBe('');
+  });
+
+  it('diffs settings into a patch keyed to party.* only; an empty connection is stored', () => {
     const baseline: PartySettingsDraft = {
       enabled: true,
       responseConnectionId: '',
       generationConnectionId: '',
     };
     const clean = buildPartySettingsPatch({ ...baseline }, baseline);
-    expect(clean).toEqual({ patch: {}, clear: [], dirty: false });
+    expect(clean).toEqual({ patch: {}, dirty: false });
 
     // absent party.enabled (effective true) -> off patches explicit false.
     const disabled = buildPartySettingsPatch(
@@ -639,11 +647,10 @@ describe('party settings draft and patch/clear plan', () => {
     );
     expect(disabled).toEqual({
       patch: { 'party.enabled': false },
-      clear: [],
       dirty: true,
     });
 
-    // Connections chosen patch; blank/inherit clears to the profile role.
+    // Empty is a value too: the connection of the chat.
     const chosen = buildPartySettingsPatch(
       { ...baseline, responseConnectionId: ' conn-1 ', generationConnectionId: 'conn-2' },
       baseline,
@@ -653,7 +660,6 @@ describe('party settings draft and patch/clear plan', () => {
         'party.response_connection_id': 'conn-1',
         'party.generation_connection_id': 'conn-2',
       },
-      clear: [],
       dirty: true,
     });
 
@@ -662,8 +668,7 @@ describe('party settings draft and patch/clear plan', () => {
       { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: 'conn-2' },
     );
     expect(cleared).toEqual({
-      patch: {},
-      clear: ['party.response_connection_id', 'party.generation_connection_id'],
+      patch: { 'party.response_connection_id': '', 'party.generation_connection_id': '' },
       dirty: true,
     });
 
@@ -674,9 +679,7 @@ describe('party settings draft and patch/clear plan', () => {
     expect(mixed).toEqual({
       patch: {
         'party.enabled': false,
-        'party.generation_connection_id': 'conn-2',
-      },
-      clear: ['party.response_connection_id'],
+        'party.generation_connection_id': 'conn-2', 'party.response_connection_id': '' },
       dirty: true,
     });
 
@@ -694,7 +697,7 @@ describe('party settings draft and patch/clear plan', () => {
         { enabled: true, responseConnectionId: '', generationConnectionId: '' },
         { enabled: false, responseConnectionId: '', generationConnectionId: '' },
       ),
-    ).toEqual({ patch: { 'party.enabled': true }, clear: [], dirty: true });
+    ).toEqual({ patch: { 'party.enabled': true }, dirty: true });
   });
 });
 

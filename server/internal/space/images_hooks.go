@@ -248,10 +248,8 @@ func (p imageSettingsProvider) ImageTextConnectionID(ctx context.Context, chatID
 		if err != nil {
 			return "", err
 		}
-		if raw, ok := settings.Values[imageSettingTextConnectionID]; ok && raw != nil {
-			if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
-				return strings.TrimSpace(s), nil
-			}
+		if own, ok := settings.Values[imageSettingTextConnectionID].(string); ok {
+			return strings.TrimSpace(own), nil // empty: this chat has none
 		}
 	}
 	effective, err := p.effectiveProfileValues(ctx)

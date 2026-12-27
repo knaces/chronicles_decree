@@ -1409,6 +1409,16 @@ async function main() {
   expectError('PATCH /connections/{id} stale -> 409', connPatchStale, 409, 'conflict');
   const connPatch = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 1, context_size: 8192 } });
   check('PATCH /connections/{id} updates revision', connPatch.status === 200 && connPatch.body.connection.revision === 2 && connPatch.body.connection.context_size === 8192);
+  const connUses = await request('GET', `/connections/${connId}/uses`);
+  check(
+    'GET /connections/{id}/uses is empty for an unused one',
+    connUses.status === 200 && connUses.body.defaults.length === 0 && connUses.body.chats.length === 0,
+  );
+  assertSchema('ConnectionUsesResponseSchema', connUses.body);
+  const connReplaceSelf = await request('POST', `/connections/${connId}/replace`, { body: { with: connId } });
+  expectError('POST /connections/{id}/replace with itself -> 400', connReplaceSelf, 400, 'validation');
+  const connReplace = await request('POST', `/connections/${connId}/replace`, { body: { with: 'conn1' } });
+  check('POST /connections/{id}/replace', connReplace.status === 200 && connReplace.body.chats.length === 0);
   const connDelStale = await request('DELETE', `/connections/${connId}`, { body: { expected_revision: 1 } });
   expectError('DELETE /connections/{id} stale -> 409', connDelStale, 409, 'conflict');
   const connDel = await request('DELETE', `/connections/${connId}`, { body: { expected_revision: 2 } });
@@ -3825,13 +3835,14 @@ async function main() {
     },
   });
   const clearedValues = settingsHistoryClear.body?.settings?.values ?? {};
+  const profileNow = (await request('GET', '/profile/effective')).body.values;
   check(
-    'PATCH chat settings clear removes history/image/regex keys',
+    'PATCH chat settings clear removes history/regex keys and takes the default of copied ones',
     settingsHistoryClear.status === 200 &&
       settingsHistoryClear.body.settings.revision === 8 &&
       !('history.main_turns' in clearedValues) &&
-      !('image.width' in clearedValues) &&
-      !('image.connection_id' in clearedValues) &&
+      clearedValues['image.width'] === profileNow.image.width &&
+      clearedValues['image.connection_id'] === profileNow.image.connection_id &&
       !('regex.disabled' in clearedValues) &&
       clearedValues['history.older_turns'] === 6 &&
       clearedValues['image.height'] === 384,

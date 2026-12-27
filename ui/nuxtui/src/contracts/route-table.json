@@ -141,6 +141,8 @@
   { "id": "connections.get", "method": "GET", "path": "/connections/{id}", "response": "ConnectionResponseSchema" },
   { "id": "connections.update", "method": "PATCH", "path": "/connections/{id}", "request": "ConnectionPatchRequestStrictSchema", "response": "ConnectionResponseSchema" },
   { "id": "connections.duplicate", "method": "POST", "path": "/connections/{id}/duplicate", "request": "ConnectionDuplicateRequestStrictSchema", "response": "ConnectionResponseSchema" },
+  { "id": "connections.uses", "method": "GET", "path": "/connections/{id}/uses", "response": "ConnectionUsesResponseSchema" },
+  { "id": "connections.replace", "method": "POST", "path": "/connections/{id}/replace", "request": "ConnectionReplaceRequestStrictSchema", "response": "ConnectionUsesResponseSchema" },
   { "id": "connections.test", "method": "POST", "path": "/connections/{id}/test", "request": "EmptyRequestSchema", "response": "TestConnectionResponseSchema" },
   { "id": "extensions.preview", "method": "POST", "path": "/extensions/preview", "request": "ExtensionPreviewRequestStrictSchema", "response": "ChatExtensionsResponseSchema" },
   { "id": "defaults.get", "method": "GET", "path": "/defaults", "response": "DefaultsResponseSchema" },

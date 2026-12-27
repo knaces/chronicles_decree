@@ -250,8 +250,8 @@ function retry(): void {
         @click="emit('select', rowId(item))"
       >
         <span class="flex min-w-0 flex-col items-start gap-0.5">
-          <span class="max-w-full truncate text-sm font-medium">{{ rowLabel(item) }}</span>
-          <span class="max-w-full truncate text-xs text-muted">{{ rowMeta(item) }}</span>
+          <span class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">{{ rowLabel(item) }}</span>
+          <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
         </span>
       </UButton>
     </template>

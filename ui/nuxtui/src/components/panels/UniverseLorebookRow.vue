@@ -33,7 +33,7 @@ const count = computed(
     class="flex min-w-0 items-center gap-2 rounded-lg border border-default px-2 py-1.5"
   >
     <UIcon :name="icons.book" class="size-4 shrink-0 text-muted" aria-hidden="true" />
-    <span class="min-w-0 flex-1 truncate text-sm text-highlighted">Lorebook of the universe</span>
+    <span class="min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm text-highlighted">Lorebook of the universe</span>
     <span class="shrink-0 text-xs text-muted">{{ count === 1 ? '1 entry' : `${count} entries` }}</span>
     <LorebookSwitch id="universe" name="the lorebook of the universe" />
   </div>

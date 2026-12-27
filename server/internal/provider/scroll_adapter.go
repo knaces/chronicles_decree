@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"strings"
@@ -21,6 +22,38 @@ func withoutRetired(raw map[string]any) map[string]any {
 	out := maps.Clone(raw)
 	out["budget"] = scroll.WithoutRetiredBudgetKeys(budget)
 	return out
+}
+
+// withOwnBudget is a connection scroll block that says how it splits the
+// prompt itself. One without a mode takes what Settings has in force now, so a
+// later change there leaves the connection as it is.
+func (m *Manager) withOwnBudget(ctx context.Context, connType string, raw map[string]any) (map[string]any, error) {
+	own, _ := raw["budget"].(map[string]any)
+	if connType != "chat" || m.ScrollDefaults == nil || own["mode"] != nil {
+		return raw, nil
+	}
+	fallback, err := m.ScrollDefaults(ctx)
+	if err != nil || fallback == nil {
+		return raw, err
+	}
+	budget := scroll.ScrollBudgetConfig{
+		Mode:   scroll.NormalizedBudgetMode(fallback.Budget.Mode),
+		Preset: scroll.NormalizedBudgetPreset(fallback.Budget.Preset),
+	}
+	if budget.Mode == "advanced" {
+		budget = fallback.Budget
+	}
+	base, err := scrollBlock(scroll.ConnectionScroll{Budget: budget})
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(raw)
+	if out == nil {
+		out = map[string]any{}
+	}
+	defaults, _ := base["budget"].(map[string]any)
+	out["budget"] = config.Merge(defaults, own)
+	return out, nil
 }
 
 type scrollCounterAdapter struct {
@@ -81,8 +114,8 @@ func heldTo(size, limit int) int {
 // scroll engine's connection view: identity (empty key -> unresolved), context
 // size, tokenizer counter (nil stays an untyped nil Tokenizer), and scroll
 // budget/cache override. The Scroll block is laid over fallback key by key, so
-// a key it leaves out keeps the fallback value (nil fallback leaves scroll
-// engine defaults); malformed/unknown fields error. Cache lifecycle comes solely
+// a cache key it leaves out keeps the fallback value (nil fallback leaves scroll
+// engine defaults); the budget falls back only while the block names no mode; malformed/unknown fields error. Cache lifecycle comes solely
 // from the connection scroll cache block and its shipped profile fallback.
 func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.ConnectionScroll) (scroll.ConnectionSnapshot, error) {
 	out := scroll.ConnectionSnapshot{
@@ -100,6 +133,9 @@ func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.Connecti
 		base, err := scrollBlock(scroll.ConnectionScroll{Budget: fallback.Budget.InForce(), Cache: fallback.Cache})
 		if err != nil {
 			return scroll.ConnectionSnapshot{}, err
+		}
+		if own, _ := snap.Scroll["budget"].(map[string]any); own["mode"] != nil {
+			delete(base, "budget") // it splits the prompt itself
 		}
 		block = config.Merge(base, snap.Scroll)
 	}

@@ -221,7 +221,7 @@ defineExpose({ columns, reveal });
     >
       <div class="flex min-w-0 flex-1 items-center gap-1.5">
         <slot name="leading" />
-        <h2 class="truncate text-sm font-semibold text-highlighted">{{ title }}</h2>
+        <h2 class="line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted">{{ title }}</h2>
       </div>
       <div v-if="$slots.actions" data-list-pane-actions class="flex shrink-0 items-center gap-1">
         <slot name="actions" />

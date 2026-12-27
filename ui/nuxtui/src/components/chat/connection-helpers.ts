@@ -33,8 +33,8 @@ function trimmed(value: unknown): string {
 }
 
 /**
- * Resolve the chat quick-switch state: chat connection_id override else the
- * profile Normal chat role default (`chat.connection_id`). No silent substitute
+ * Resolve the chat quick-switch state: the connection the chat holds, else (none
+ * was set when it was made) the default for new chats (`chat.connection_id`). No silent substitute
  * when neither exists; a missing/invalid connection blocks sending and surfaces
  * inline guidance.
  */
@@ -118,20 +118,13 @@ export function chatConnectionLabel(
   return `${trimmed(connection.name) || connection.id} - ${model}${context}`;
 }
 
-/** Options for the connection override select; `''` value = inherit profile default. */
+/** The chat connections to pick from. */
 export function quickSwitchOptions(
   connections: readonly ConnectionDTO[],
-  profileDefault: ConnectionDTO | null | undefined,
 ): Array<{ label: string; value: string }> {
-  const inherit = profileDefault
-    ? `Inherit profile Normal chat default: ${chatConnectionLabel(profileDefault)}`
-    : 'Inherit profile Normal chat default (not configured)';
-  return [
-    { label: inherit, value: '' },
-    ...connections
-      .filter((connection) => trimmed(connection.type).toLowerCase() === 'chat')
-      .map((connection) => ({ label: chatConnectionLabel(connection), value: connection.id })),
-  ];
+  return connections
+    .filter((connection) => trimmed(connection.type).toLowerCase() === 'chat')
+    .map((connection) => ({ label: chatConnectionLabel(connection), value: connection.id }));
 }
 
 /** List link for an explicit connection; missing defaults link to role defaults. */

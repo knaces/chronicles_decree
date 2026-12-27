@@ -157,7 +157,7 @@ func TestInternalSpaceImagesWiringAndSettings(t *testing.T) {
 	}
 
 	// Image-text connection resolves from the image.text_connection_id role:
-	// profile default with a live chat override that clears to the default;
+	// the profile default a chat takes over, or its own;
 	// the normal chat connection_id is not used.
 	apiID := seedProviderAPIInternal(t, sp)
 	conn := createConnectionInternal(t, sp, apiID, "image-textgen-conn", 4096)
@@ -183,6 +183,17 @@ func TestInternalSpaceImagesWiringAndSettings(t *testing.T) {
 		"image.text_connection_id": conn.ID,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch image.text_connection_id: %v", err)
+	}
+	if textConn, err = settingsProv.ImageTextConnectionID(ctx, created.ID); err != nil || textConn != "" {
+		t.Fatalf("a new default reached an existing chat: %q, %v", textConn, err)
+	}
+	chatSettings, err = sp.Chat.GetSettings(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetSettings text default: %v", err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, created.ID, chatSettings.Revision, nil,
+		[]string{"image.text_connection_id"}); err != nil {
+		t.Fatalf("take over image.text_connection_id: %v", err)
 	}
 	textConn, err = settingsProv.ImageTextConnectionID(ctx, created.ID)
 	if err != nil || textConn != conn.ID {

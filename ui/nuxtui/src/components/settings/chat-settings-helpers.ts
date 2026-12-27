@@ -35,9 +35,8 @@ export const CHAT_SETTING_TAB_LABELS: Record<ChatSettingsTab, string> = {
 
 export const CHAT_NAME_MAX_LENGTH = 200;
 
-// Reka Select/Combobox forbids empty-string item values; selects use a
-// non-empty sentinel for the "Inherit" (unset override) choice.
-export const INHERIT_SELECT_VALUE = '__inherit__';
+// Reka Select/Combobox forbids empty-string item values, so "None" has a name.
+export const NO_CONNECTION_VALUE = '__none__';
 
 export type ChatSettingValueType =
   | 'ref-array'
@@ -56,8 +55,14 @@ export interface ChatSettingDef {
   hint: string;
   /** Common values offered under a number. */
   picks?: readonly NumberPick[];
-  /** Minimum integer bound for `int` settings. */
+  /** Integer bounds for `int` settings. */
   min?: number;
+  max?: number;
+  /**
+   * The chat got its value from Settings when it was made and holds it; without
+   * it the field is an override of a value read from Settings or the connection.
+   */
+  copied?: boolean;
   /** Which connections a connection setting takes. */
   connectionKind?: 'any' | 'chat' | 'tts';
   /** Choices of a `string` setting shown as a select. */
@@ -74,7 +79,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'general',
     type: 'ref-array',
     label: 'Promptbook entries',
-    hint: 'Entries used in this chat. Inherit uses the ones from Settings.',
+    hint: 'Entries used in this chat.',
     optionSource: 'promptbook',
   },
   {
@@ -93,6 +98,38 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     label: 'Rebuild the prompt after (turns)',
     hint: 'More often keeps the prompt tidy but loses the cache each time. 0 decides by context size.',
     min: 0,
+  },
+  {
+    key: 'scroll.lore.percent',
+    copied: true,
+    section: 'general',
+    type: 'int',
+    label: 'Lore, percent of the context',
+    hint: 'The smaller of this and the tokens counts; 0 means this side sets no limit.',
+    min: 0,
+    max: 80,
+  },
+  {
+    key: 'scroll.lore.tokens',
+    copied: true,
+    section: 'general',
+    type: 'int',
+    label: 'Lore, tokens at most',
+    hint: 'The smaller of this and the percent counts; 0 means this side sets no limit.',
+    picks: tokenPicks([1024, 2048, 4096, 8192, 16384]),
+    min: 0,
+    max: 64000,
+  },
+  {
+    key: 'scroll.recall.max_tokens',
+    copied: true,
+    section: 'general',
+    type: 'int',
+    label: 'Recall of old turns, tokens at most',
+    hint: 'Quotes old turns that left the prompt when a new message touches on them. 0 is off.',
+    picks: [{ label: 'Off', value: 0 }, ...tokenPicks([1000, 2000, 4000, 8000])],
+    min: 0,
+    max: 64000,
   },
   {
     key: 'toggles.instructions',
@@ -153,6 +190,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   // Images.
   {
     key: 'expressions.mode',
+    copied: true,
     section: 'general',
     type: 'string',
     label: 'Expression pictures',
@@ -166,6 +204,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.connection_id',
+    copied: true,
     section: 'images',
     type: 'string',
     label: 'Connection for pictures',
@@ -174,6 +213,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.text_connection_id',
+    copied: true,
     section: 'images',
     type: 'string',
     label: 'Connection for descriptions',
@@ -189,6 +229,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.auto_every',
+    copied: true,
     section: 'images',
     type: 'int',
     label: 'Automatic scene pictures',
@@ -197,6 +238,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.max_tokens',
+    copied: true,
     section: 'images',
     type: 'int',
     label: 'Longest description (tokens)',
@@ -206,6 +248,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.max_turns',
+    copied: true,
     section: 'images',
     type: 'int',
     label: 'Turns read for the description',
@@ -214,6 +257,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.width',
+    copied: true,
     section: 'images',
     type: 'int',
     label: 'Width',
@@ -222,6 +266,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.height',
+    copied: true,
     section: 'images',
     type: 'int',
     label: 'Height',
@@ -230,6 +275,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.steps',
+    copied: true,
     section: 'images',
     type: 'int',
     label: 'Steps',
@@ -238,6 +284,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'image.cfg',
+    copied: true,
     section: 'images',
     type: 'float-positive',
     label: 'CFG scale',
@@ -247,6 +294,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   // Speech.
   {
     key: 'speech.connection_id',
+    copied: true,
     section: 'speech',
     type: 'string',
     label: 'Speech connection',
@@ -255,6 +303,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'speech.read',
+    copied: true,
     section: 'speech',
     type: 'string',
     label: 'What to read',
@@ -263,6 +312,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
   {
     key: 'speech.narrator_voice',
+    copied: true,
     section: 'speech',
     type: 'string',
     label: 'Narrator voice',
@@ -352,7 +402,22 @@ export function hasOverride(
   return (values as ChatSettingsValues)[key] !== undefined;
 }
 
-/** Return a new draft map with the key removed (clear-to-inherit). */
+/**
+ * Copied settings whose value in the chat is not the one a new chat gets now.
+ * Setting them back is a clear: the server copies the current default again.
+ */
+export function changedFromDefaults(
+  values: ChatSettingsValues | null | undefined,
+  defaultOf: (key: string) => unknown,
+): string[] {
+  return CHAT_SETTING_DEFS.filter(({ key, copied, type }) => {
+    if (!copied || !hasOverride(key, values)) return false;
+    const now = defaultOf(key) ?? (type === 'string' ? '' : undefined);
+    return isSettingDirty(key, { [key]: now }, values);
+  }).map(({ key }) => key);
+}
+
+/** Return a new draft map with the key removed (clear). */
 export function clearSettingOverride(
   values: ChatSettingsValues,
   key: string,
@@ -535,6 +600,9 @@ function normalizeSettingValue(
       if (parsed === null) return invalid(def, 'must be a whole number.');
       if (def.min !== undefined && parsed < def.min) {
         return invalid(def, `must be at least ${def.min}.`);
+      }
+      if (def.max !== undefined && parsed > def.max) {
+        return invalid(def, `must be at most ${def.max}.`);
       }
       return { ok: true, value: parsed };
     }

@@ -153,8 +153,11 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 		chatOverrideKey = party.SettingGenerationConnectionID
 		rolePath = "party.role.generation_connection_id"
 	}
-	chatOverride := connectionSettingString(settings.Values, chatOverrideKey)
-	roleConn := strings.TrimSpace(promptStringPath(effective, rolePath))
+	chatOverride, held := settings.Values[chatOverrideKey].(string)
+	roleConn := ""
+	if !held { // an empty one of its own means the connection of the chat
+		roleConn = strings.TrimSpace(promptStringPath(effective, rolePath))
+	}
 	memberConn := ""
 	if memberOverrideKey != "" {
 		memberConn = overrideConnectionString(q.MemberOverrides, memberOverrideKey)
@@ -164,7 +167,7 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 	}
 	resolvedID := party.ResolveConnection(party.ConnectionChoice{
 		MemberConnectionID:    memberConn,
-		ChatPartyConnectionID: chatOverride,
+		ChatPartyConnectionID: strings.TrimSpace(chatOverride),
 		RoleConnectionID:      roleConn,
 		ChatConnectionID:      chatConnID,
 	})

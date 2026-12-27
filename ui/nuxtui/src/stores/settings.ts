@@ -11,6 +11,7 @@ import type {
   ConnectionDTO,
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
+  ConnectionUsesResponse,
   DefaultsResponse,
   ProfileConfigPatchRequestStrict,
   ModelsResponse,
@@ -388,6 +389,22 @@ export const useSettingsStore = defineStore('settings', () => {
     );
   }
 
+  function connectionUses(id: string): Promise<StoreResult<ConnectionUsesResponse>> {
+    return runStoreMutation(() => sync.providers.connections.uses(id));
+  }
+
+  /** Moves the defaults and chats that use a connection to another one. */
+  function replaceConnection(
+    id: string,
+    withId: string,
+  ): Promise<StoreResult<ConnectionUsesResponse>> {
+    return mutate(
+      () => sync.providers.connections.replace(id, { with: withId }),
+      configDoc,
+      effectiveDoc,
+    );
+  }
+
   function testConnection(id: string): Promise<StoreResult<TestConnectionResponse>> {
     return runStoreMutation(() => sync.providers.connections.test(id));
   }
@@ -502,6 +519,8 @@ export const useSettingsStore = defineStore('settings', () => {
     createConnection,
     updateConnection,
     deleteConnection,
+    connectionUses,
+    replaceConnection,
     duplicateConnection,
     testConnection,
     patchProfileConfig,

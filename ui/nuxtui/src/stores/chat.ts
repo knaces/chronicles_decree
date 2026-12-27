@@ -1896,13 +1896,8 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** Set the chat's connection override (null clears back to the profile chat.connection_id default). */
-  async function setConnection(connectionId: string | null): Promise<boolean> {
-    if (connectionId && connectionId.trim().length > 0) {
-      const res = await updateSettings({ connection_id: connectionId.trim() });
-      return res !== null;
-    }
-    const res = await updateSettings({}, { clear: ['connection_id'] });
-    return res !== null;
+  async function setConnection(connectionId: string): Promise<boolean> {
+    return (await updateSettings({ connection_id: connectionId.trim() })) !== null;
   }
 
   // --- Expressions ------------------------------------------------------------

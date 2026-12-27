@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// Chat connection quick switch for the composer. Shows the chat connection
-// override select (inherit the profile Normal chat role default or pick a chat
-// connection), locks while a text generation is active, reports change failures
+// Chat connection quick switch for the composer: which connection writes in this
+// chat. Locks while a text generation is active, reports change failures
 // inline, and renders missing/invalid guidance with a link to the right
 // Connections destination. Never silent-substitutes a connection.
 import { computed, onMounted, ref, watch } from 'vue';
@@ -23,19 +22,10 @@ const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: fals
 const chat = useChatStore();
 const settings = useSettingsStore();
 
-// Reka Select forbids an empty-string item value; the inherit option uses a
-// sentinel here and maps back to `null` (clear override) on change.
-const INHERIT_VALUE = '__inherit_connection__';
-
 const changeError = ref<string | null>(null);
 const changing = ref(false);
 
 const chatConnectionList = computed(() => settings.chatConnections);
-const profileDefaultConnection = computed(() => {
-  const id = chat.normalChatDefaultConnectionId;
-  if (!id) return null;
-  return settings.connections.find((connection) => connection.id === id) ?? null;
-});
 const textJobActive = computed(() =>
   (chat.textJobs ?? []).some((job) => job.state === 'queued' || job.state === 'running'),
 );
@@ -48,23 +38,12 @@ const resolution = computed(() =>
     textJobActive: textJobActive.value,
   }),
 );
-const options = computed(() =>
-  quickSwitchOptions(chatConnectionList.value, profileDefaultConnection.value),
-);
-const selectItems = computed(() =>
-  options.value.map((option) => ({
-    label: option.label,
-    value: option.value === '' ? INHERIT_VALUE : option.value,
-  })),
-);
-const modelValue = computed(() => {
-  const override = chat.connectionOverrideId ?? '';
-  return override.length > 0 ? override : INHERIT_VALUE;
-});
+const selectItems = computed(() => quickSwitchOptions(chatConnectionList.value));
+const modelValue = computed(() => resolution.value.connection?.id);
 const guide = computed(() => connectionGuide(resolution.value.validity));
 const selectDisabled = computed(() => resolution.value.locked || changing.value);
 const placeholder = computed(() =>
-  resolution.value.locked ? 'Connection locked' : 'Connection',
+  resolution.value.locked ? 'Connection locked' : 'Pick a connection',
 );
 
 watch(modelValue, () => {
@@ -73,14 +52,13 @@ watch(modelValue, () => {
 
 async function onSelect(value: unknown): Promise<void> {
   if (resolution.value.locked || changing.value) return;
-  const raw = typeof value === 'string' ? value : '';
-  const next = raw.length > 0 && raw !== INHERIT_VALUE ? raw.trim() : '';
-  if (next === (chat.connectionOverrideId ?? '')) return;
+  const next = typeof value === 'string' ? value.trim() : '';
+  if (!next || next === chat.connectionOverrideId) return;
   changing.value = true;
   changeError.value = null;
   let ok = false;
   try {
-    ok = await chat.setConnection(next.length > 0 ? next : null);
+    ok = await chat.setConnection(next);
   } catch (err) {
     changeError.value = errorMessage(err, 'Could not change connection.');
   } finally {
@@ -112,7 +90,7 @@ onMounted(() => {
       :loading="changing"
       :placeholder="placeholder"
       :aria-label="props.compact ? 'Chat connection quick switch' : 'Chat connection'"
-      :title="resolution.lockReason ?? 'Chat connection override (saved for this chat)'"
+      :title="resolution.lockReason ?? 'The connection that writes in this chat'"
       :size="props.compact ? 'sm' : 'md'"
       :variant="props.compact ? 'ghost' : 'outline'"
       :class="props.compact ? 'touch-target min-w-0 max-w-64' : 'w-full'"

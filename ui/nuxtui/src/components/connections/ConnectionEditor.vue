@@ -30,6 +30,7 @@ import NumberPicks from '@/components/config-form/NumberPicks.vue';
 import ScrollBudgetFields from '@/components/settings/ScrollBudgetFields.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import ConnectionUsesFields from './ConnectionUsesFields.vue';
 import ModelListControls from './ModelListControls.vue';
 import TestAction from './TestAction.vue';
 import UpstreamFields from './UpstreamFields.vue';
@@ -58,7 +59,12 @@ import {
   validateConnectionDraft,
 } from '@/stores';
 import type { ConnectionDraftValue, StoreResult } from '@/stores';
-import type { ConnectionDTO, ModelInfoDTO, TestConnectionResponse } from '@/contracts/wire.generated';
+import type {
+  ConnectionDTO,
+  ConnectionUsesResponse,
+  ModelInfoDTO,
+  TestConnectionResponse,
+} from '@/contracts/wire.generated';
 import {
   CONTEXT_SIZE_PICKS,
   REPLY_SIZE_PICKS,
@@ -223,11 +229,11 @@ const budget = useConnectionBudgetForm({
   update: (mutator) => updateDraft((prev) => ({ ...prev, scroll: mutator(prev.scroll) })),
   saving: () => draft.saving.value,
 });
-const budgetSource = computed(() => {
-  const count = budget.form.ownPaths.length;
-  if (count === 0) return 'Nothing is set here; the split follows Settings > Scroll.';
-  return `${count} ${count === 1 ? 'value is' : 'values are'} set for this connection.`;
-});
+const budgetSource = computed(() =>
+  budget.form.isDefault
+    ? 'Same as the default in Settings > Scroll. Later changes there do not reach it.'
+    : 'Differs from the default in Settings > Scroll.',
+);
 // What a service does with its cache differs, so a connection can set it apart
 // from Settings. Billing and keepalive have selects of their own; continuing
 // from the last response shows only where it was set.
@@ -877,10 +883,47 @@ async function handleCancel(): Promise<void> {
   await draft.cancel();
 }
 
+const uses = ref<ConnectionUsesResponse | null>(null);
+const usesState = ref<'idle' | 'loading' | 'error'>('idle');
+const replacement = ref('');
+const inUse = computed(
+  () => (uses.value?.defaults.length ?? 0) + (uses.value?.chats.length ?? 0) > 0,
+);
+const replacementItems = computed(() =>
+  settings.connections
+    .filter((item) => item.type === entity.value?.type && item.id !== entityId.value)
+    .map((item) => ({ label: item.name.trim() || item.model || item.id, value: item.id })),
+);
+
+async function loadUses(): Promise<void> {
+  const id = entityId.value;
+  uses.value = null;
+  replacement.value = '';
+  usesState.value = 'loading';
+  const result = await settings.connectionUses(id);
+  if (id !== entityId.value) return;
+  usesState.value = result.ok ? 'idle' : 'error';
+  if (result.ok) uses.value = result.value;
+}
+
 const deletion = useConnectionDeleteAction({
   entityId,
   revision: draft.revision,
-  remove: (id, expectedRevision) => settings.deleteConnection(id, expectedRevision),
+  blocked: () => {
+    if (usesState.value === 'loading') return 'Checking what uses it...';
+    if (!inUse.value || replacement.value) return '';
+    return replacementItems.value.length > 0
+      ? 'Pick the connection they move to.'
+      : 'There is no other connection of this type to move them to. Add one first.';
+  },
+  remove: async (id, expectedRevision) => {
+    if (inUse.value && replacement.value) {
+      const moved = await settings.replaceConnection(id, replacement.value);
+      if (!moved.ok) return moved;
+      uses.value = { defaults: [], chats: [] };
+    }
+    return settings.deleteConnection(id, expectedRevision);
+  },
   closeDraft: () => {
     draft.close({ discard: true });
   },
@@ -903,12 +946,12 @@ const {
 } = deletion;
 
 function requestDelete(): void {
-  requestDeleteOpen();
+  if (requestDeleteOpen()) void loadUses();
 }
 
 const deleteMessage = computed(() => {
   const label = value.value?.name.trim() || entityId.value || 'Connection';
-  return `Delete connection "${label}"? Chats and defaults referencing it block deletion. This cannot be undone.`;
+  return `Delete connection "${label}"? This cannot be undone.`;
 });
 </script>
 
@@ -1135,7 +1178,7 @@ const deleteMessage = computed(() => {
                 :step-snapping="false"
                 placeholder="No limit"
                 aria-label="Response size"
-                class="w-full max-w-40"
+                class="w-full max-w-56"
                 @update:model-value="(next) => setOption('max_tokens', next ?? null)"
               />
               <NumberPicks
@@ -1215,17 +1258,17 @@ const deleteMessage = computed(() => {
               >
                 <span>{{ budgetSource }}</span>
                 <UButton
-                  v-if="budget.form.ownPaths.length > 0"
+                  v-if="!budget.form.isDefault"
                   data-connection-budget-clear
                   type="button"
-                  label="Use Settings instead"
+                  label="Use current default"
                   size="xs"
                   color="neutral"
                   variant="outline"
                   class="touch-target"
-                  @click="budget.form.clearAll()"
+                  @click="budget.form.useDefaults()"
                 />
-                <span>Lore and recall sizes are the same for every connection: Settings &gt; Scroll.</span>
+                <span>Lore and recall sizes belong to the chat.</span>
               </div>
             </ScrollBudgetFields>
           </FormSection>
@@ -1600,7 +1643,7 @@ const deleteMessage = computed(() => {
     :open="deleteOpen"
     title="Delete connection"
     :message="deleteMessage"
-    confirm-label="Delete"
+    :confirm-label="inUse ? 'Move and delete' : 'Delete'"
     :busy="deleting"
     :error="deleteError"
     :confirm-disabled="deleteDisabled"
@@ -1609,5 +1652,16 @@ const deleteMessage = computed(() => {
     @update:open="onDeleteOpen"
     @confirm="confirmDelete"
     @cancel="cancelDelete"
-  />
+  >
+    <ConnectionUsesFields
+      v-if="uses && inUse"
+      v-model="replacement"
+      :uses="uses"
+      :items="replacementItems"
+      :disabled="deleting"
+    />
+    <p v-else-if="usesState === 'error'" class="m-0 text-sm text-muted">
+      What uses it could not be read. Deleting fails while something does.
+    </p>
+  </ConfirmDialog>
 </template>

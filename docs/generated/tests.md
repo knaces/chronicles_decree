@@ -1195,7 +1195,7 @@ No test functions.
 - TestScrollConnectionSnapshotNilCounterAndIdentity
 - TestScrollConnectionSnapshotOverrideDecode
 - TestSessionHeadersOnlyForOpenCode
-- TestSettingsAdvancedValuesReachAConnectionOnlyWhileInForce
+- TestSettingsBudgetReachesOnlyAConnectionWithoutItsOwn
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
@@ -1448,6 +1448,7 @@ No test functions.
 - TestCardReferences
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
+- TestChatHoldsTheDefaultsItWasMadeWith
 - TestCheckDatabase
 - TestClaimCompressionDisabledAndConflictSkip
 - TestClaimCompressionHonorsServerFirstPriority
@@ -1469,6 +1470,7 @@ No test functions.
 - TestCompressionWorkerCloseWithBlockedProviderCleansLease
 - TestCompressionWorkerDisabledWithoutAppValues
 - TestConcurrentBeginUseAndNotify
+- TestConnectionHoldsThePromptBudgetItWasMadeWith
 - TestConnectionResolverPrecedenceAndProfiles
 - TestCreateChatWithUniverseCharacters
 - TestCustomLayoutExample
@@ -1538,11 +1540,13 @@ No test functions.
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestRPStatsExample
 - TestReleaseIdempotent
+- TestReplaceConnectionMovesDefaultsChatsAndMembers
 - TestReplyStoredValuesFollowRows
 - TestRestatedValueSurvivesOlderDelete
 - TestRewriteWithSameTextStoresOnce
 - TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyleIgnoresLegacyScopeFields
+- TestSendIsAcceptedWhileTheTokenizerTableLoads
 - TestSharedEntryUndoUnderLaterReply
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback

@@ -14,6 +14,7 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
+import NewChatsNote from '@/components/config-form/NewChatsNote.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import {
   appendMissingOptionIds,
@@ -238,6 +239,9 @@ function retryCharacters(): void {
         aria-labelledby="defaults-roles-heading"
         form
       >
+        <NewChatsNote
+          text="New chats start with these. A chat you already have keeps its own. Guided add is not part of a chat."
+        />
         <RoleDefaultRow
           v-for="def in roleDefs"
           :key="def.kind"
@@ -476,6 +480,7 @@ function retryCharacters(): void {
         aria-labelledby="defaults-speech-heading"
         form
       >
+        <NewChatsNote />
         <ConfigField
           v-for="def in shownSpeechDefs"
           :key="def.path"
@@ -521,6 +526,9 @@ function retryCharacters(): void {
         aria-labelledby="defaults-expressions-heading"
         form
       >
+        <NewChatsNote
+          text="New chats start with this choice, and a chat you already have keeps its own. The words count for every chat."
+        />
         <ConfigField
           v-for="def in expressionDefs"
           :key="def.path"

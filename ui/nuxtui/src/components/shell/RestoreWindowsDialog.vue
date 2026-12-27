@@ -90,10 +90,10 @@ function restoreAll(): void {
           :ui="{ body: 'flex min-w-0 flex-wrap items-center justify-between gap-2 p-2 sm:p-2' }"
         >
           <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="min-w-0 truncate font-medium text-highlighted" data-restore-window-title>
+            <span class="min-w-0 line-clamp-2 wrap-anywhere font-medium text-highlighted" data-restore-window-title>
               {{ recordTitle(record) }}
             </span>
-            <span class="min-w-0 truncate text-meta text-muted">{{ record.instanceKey }}</span>
+            <span class="min-w-0 line-clamp-2 wrap-anywhere text-meta text-muted">{{ record.instanceKey }}</span>
           </div>
           <UButton
             type="button"

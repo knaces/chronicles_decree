@@ -418,6 +418,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(imageSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register image chat settings for %q: %w", accountID, err))
 	}
+	if err := chatManager.RegisterSettingKeys(scrollSettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register lore and recall chat settings for %q: %w", accountID, err))
+	}
 	if err := chatManager.RegisterSettingKeys(expressionSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register expression settings for %q: %w", accountID, err))
 	}
@@ -535,6 +538,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	}
 	if err := imagesMgr.Recover(ctx); err != nil {
 		return fail(fmt.Errorf("space: recover images for %q: %w", accountID, err))
+	}
+	prov.ScrollDefaults = func(ctx context.Context) (*scroll.ConnectionScroll, error) {
+		return effectiveScrollFallback(ctx, profile, m.defs)
 	}
 	prov.ConnectionReferences = newConnectionReferenceChecker(chatManager, partyMgr, profile)
 	extMgr.SetNotifier(func(chatID string, change scroll.Change) {

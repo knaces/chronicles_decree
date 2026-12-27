@@ -1595,7 +1595,15 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     await page.locator('[data-footer-save]').click();
     await expect(page.locator('[data-footer-save]')).toHaveAttribute('data-dirty', 'false');
 
+    // The chat is older than the defaults and keeps what it holds until told otherwise.
     await gotoChat(page, origin, world.chatId);
+    const chatSettings = await openChatSettings(page);
+    await chatSettings.getByRole('button', { name: 'Use current defaults' }).click();
+    await chatSettings.locator('[data-footer-save]').click();
+    await expect(chatSettings.locator('[data-chat-settings-defaults]')).toHaveCount(0);
+    await expect(chatSettings.locator('[data-footer-save]')).toHaveAttribute('data-dirty', 'false');
+    await page.keyboard.press('Escape');
+    await expect(chatSettings).toBeHidden();
     await say('She turns. "Stay close to me." Then she runs.');
     await expect(last).toContainText('she runs');
     expect(stub.spoken).toHaveLength(0);

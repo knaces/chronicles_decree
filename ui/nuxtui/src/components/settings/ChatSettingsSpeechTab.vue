@@ -1,16 +1,15 @@
 <script setup lang="ts">
-// Chat settings Speech tab: this chat's overrides for reading messages aloud.
-// Emptying a control returns it to the profile's value.
-import { computed } from 'vue';
+// Chat settings Speech tab: how messages of this chat are read aloud.
+import { computed, inject } from 'vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import ChatSettingsField from './ChatSettingsField.vue';
-import { FROM_SETTINGS } from './chat-settings-inherited';
+import { CHAT_DEFAULTS, FROM_SETTINGS, NO_CHAT_DEFAULTS } from './chat-settings-inherited';
 import type { InheritedText } from './chat-settings-inherited';
 import {
-  INHERIT_SELECT_VALUE,
+  NO_CONNECTION_VALUE,
   chatSettingDef,
   formatTextInput,
   hasOverride,
@@ -36,8 +35,11 @@ const connectionDef = chatSettingDef('speech.connection_id') as ChatSettingDef;
 const readDef = chatSettingDef('speech.read') as ChatSettingDef;
 const voiceDef = chatSettingDef('speech.narrator_voice') as ChatSettingDef;
 
+const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
+
+/** What this chat holds; a chat that holds nothing yet uses the default. */
 function text(key: string): string {
-  return formatTextInput(props.draft[key]).trim();
+  return formatTextInput(hasOverride(key, props.draft) ? props.draft[key] : defaults.value(key)).trim();
 }
 
 const { byBrowser, hasService } = useVoiceSource(() => text(connectionDef.key));
@@ -45,29 +47,27 @@ const { byBrowser, hasService } = useVoiceSource(() => text(connectionDef.key));
 const selects = computed(() => {
   const current = text(connectionDef.key);
   const known = props.connectionOptions.some((option) => option.value === current);
-  const inherit = (key: string) => ({ label: props.inherited(key), value: INHERIT_SELECT_VALUE });
   return [
     {
       def: connectionDef,
       items: [
-        inherit(connectionDef.key),
+        { label: 'None', value: NO_CONNECTION_VALUE },
         ...props.connectionOptions,
         ...(current && !known ? [{ label: 'Unavailable connection', value: current }] : []),
       ],
     },
-    { def: readDef, items: [inherit(readDef.key), ...(readDef.choices ?? [])] },
+    { def: readDef, items: [...(readDef.choices ?? [])] },
   ];
 });
 
 function setText(key: string, value: unknown): void {
   const next = typeof value === 'string' ? value : '';
-  if (next.trim() === '' || next === INHERIT_SELECT_VALUE) emit('clear-value', key);
-  else emit('set-value', key, next);
+  emit('set-value', key, next === NO_CONNECTION_VALUE ? '' : next);
 }
 </script>
 
 <template>
-  <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
+  <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-x-4 gap-y-3">
     <ChatSettingsField
       v-for="{ def, items } in selects"
       :key="def.key"
@@ -78,7 +78,7 @@ function setText(key: string, value: unknown): void {
     >
       <USelectMenu
         :data-setting-input="def.key"
-        :model-value="text(def.key) || INHERIT_SELECT_VALUE"
+        :model-value="text(def.key) || NO_CONNECTION_VALUE"
         value-key="value"
         :items="items"
         :disabled="props.connectionsLoading"
@@ -95,9 +95,9 @@ function setText(key: string, value: unknown): void {
     >
       <VoiceField
         :data-setting-input="voiceDef.key"
-        :connection-id="text(connectionDef.key) || undefined"
-        :model-value="formatTextInput(props.draft[voiceDef.key])"
-        :placeholder="props.inherited(voiceDef.key)"
+        :connection-id="text(connectionDef.key)"
+        :model-value="text(voiceDef.key)"
+        placeholder="The voice of the speaker"
         @update:model-value="(value) => setText(voiceDef.key, value)"
       />
     </ChatSettingsField>

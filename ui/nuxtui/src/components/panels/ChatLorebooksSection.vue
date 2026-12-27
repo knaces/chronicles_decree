@@ -119,7 +119,7 @@ async function createBook(): Promise<void> {
           @click="emit('open', book.id)"
         >
           <UIcon :name="icons.book" class="size-4 shrink-0 text-muted" aria-hidden="true" />
-          <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ book.name }}</span>
+          <span class="min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm text-highlighted">{{ book.name }}</span>
           <span class="shrink-0 text-xs text-muted">{{ sizeText(book) }}</span>
           <UIcon :name="icons.chevronRight" class="size-4 shrink-0 text-dimmed" aria-hidden="true" />
         </button>

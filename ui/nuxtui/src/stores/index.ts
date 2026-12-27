@@ -75,6 +75,7 @@ export {
   UNIVERSE_REACTION_KIND,
   UNIVERSE_REACTION_ROLE,
   assignedRoleLabels,
+  connectionDefaultLabels,
   connectionRoleFit,
   overlayDraftOnEffective,
   readRoleConnectionId,

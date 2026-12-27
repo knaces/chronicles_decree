@@ -155,7 +155,7 @@ func (r *promptProfileResolver) resolve(
 	}
 
 	out := chat.PromptProfileData{}
-	out.Scroll = scrollSettingsFromEffective(effective)
+	out.Scroll = scrollSettingsFromEffective(effective, settings)
 	// Profile promptbook refs are materialized into the chat creation snapshot
 	// (promptbook.refs); resolution uses only chat snapshot refs so later
 	// profile edits never rewrite existing chats.
@@ -600,17 +600,44 @@ func normalizedScope(raw []string) (promptscope.Set, error) {
 	return set, nil
 }
 
-func scrollSettingsFromEffective(values map[string]any) scroll.ScrollSettings {
+// Lore room and recall belong to the chat; the profile only starts new chats.
+const (
+	scrollSettingLorePercent  = "scroll.lore.percent"
+	scrollSettingLoreTokens   = "scroll.lore.tokens"
+	scrollSettingRecallTokens = "scroll.recall.max_tokens"
+)
+
+func scrollSettingKeys() []chat.SettingKey {
+	max := func(limit int, message string) chat.SettingParser {
+		parse := chat.ParseIntSetting(0, "must be 0 or more")
+		return func(raw json.RawMessage) (any, error) {
+			value, err := parse(raw)
+			if n, ok := value.(int); err == nil && ok && n > limit {
+				return nil, errors.New(message)
+			}
+			return value, err
+		}
+	}
+	return []chat.SettingKey{
+		{Key: scrollSettingLorePercent, Parse: max(80, "must be at most 80")},
+		{Key: scrollSettingLoreTokens, Parse: max(64000, "must be at most 64000")},
+		{Key: scrollSettingRecallTokens, Parse: max(64000, "must be at most 64000")},
+	}
+}
+
+// scrollSettingsFromEffective reads the profile scroll values with those the
+// chat holds itself in their place.
+func scrollSettingsFromEffective(values, own map[string]any) scroll.ScrollSettings {
 	out := scroll.ScrollSettings{
 		TurnGrouping:      groupingFromPath(values, "scroll.turn_grouping"),
 		PartyTurnGrouping: groupingFromPath(values, "scroll.party_turn_grouping"),
 	}
 	configured := false
-	if v, ok := pathInt(values, "scroll.lore.tokens"); ok {
+	if v, ok := scrollInt(values, own, scrollSettingLoreTokens); ok {
 		out.Lore.Tokens = v
 		configured = true
 	}
-	if v, ok := pathInt(values, "scroll.lore.percent"); ok {
+	if v, ok := scrollInt(values, own, scrollSettingLorePercent); ok {
 		out.Lore.Percent = v
 		configured = true
 	}
@@ -631,10 +658,17 @@ func scrollSettingsFromEffective(values map[string]any) scroll.ScrollSettings {
 		configured = true
 	}
 	out.Lore.Configured = configured
-	if v, ok := pathInt(values, "scroll.recall.max_tokens"); ok {
+	if v, ok := scrollInt(values, own, scrollSettingRecallTokens); ok {
 		out.RecallTokens = v
 	}
 	return out
+}
+
+func scrollInt(values, own map[string]any, key string) (int, bool) {
+	if n, ok := vals.IntValue(own[key]); ok {
+		return n, true
+	}
+	return pathInt(values, key)
 }
 
 func groupingFromPath(values map[string]any, path string) scroll.Grouping {

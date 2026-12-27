@@ -876,7 +876,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
               </template>
               <template #default="{ item, index }">
               <div class="@container">
-              <div class="grid min-w-0 items-start gap-3 @2xl:grid-cols-[1fr_2fr]">
+              <div class="grid min-w-0 grid-cols-1 items-start gap-3 @2xl:grid-cols-[1fr_2fr]">
                 <FormField label="Name" help="Shown in this list." name="instruction_name">
                   <UInput
                     :data-universe-instruction-name="`${section}:${index}`"
@@ -985,7 +985,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
           >
             <template #default="{ item: scenario, index }">
             <div class="@container flex min-w-0 flex-col gap-3">
-              <div class="grid min-w-0 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-[1fr_2fr_1fr]">
+              <div class="grid min-w-0 grid-cols-1 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-[1fr_2fr_1fr]">
                 <FormField label="Name" help="Shown when a chat starts and in Change scenario." name="scenario_name" required>
                   <UInput
                     :data-universe-scenario-name="index"

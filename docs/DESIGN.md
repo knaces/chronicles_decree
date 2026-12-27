@@ -75,6 +75,10 @@ Rule, then reason. The linked page owns how it works.
 - A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
 - Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).
 
+**Settings**
+- Settings in the profile are the start of a new chat, and the chat holds its own from there on, because a change made for new chats should not alter a running story. What nobody would set for one chat (prompt texts, regex rules, the queue, looks) is read from the profile directly, so a corrected text reaches every chat. The test for each setting: would someone want to change it for one chat? A connection holds its context split the same way ([creation defaults](../server/docs/configuration.md#creation-defaults)).
+- Picture style stays with the profile although a chat can set its own: the card's style comes before the profile's, and a copy in the chat would come before the card's.
+
 **Chat window**
 - What the side panels offer has no second button in the top bar: a chat starts with useful tabs open, and the user's changes are kept. The start is a shipped default, then the user's own, then what the chat last had ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
 - Pages of the app open in one centered dialog over a chat, not beside it, because beside it they compete with the right panel. Chat settings is one of these pages ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).

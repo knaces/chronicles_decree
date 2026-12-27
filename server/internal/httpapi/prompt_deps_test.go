@@ -300,7 +300,13 @@ func TestDefaultPromptDepsPreviewRoutes(t *testing.T) {
 func TestDefaultPromptDepsCommandRoutes(t *testing.T) {
 	fx := setupPromptProductionFixture(t)
 	h, client, sp, chatID := fx.h, fx.client, fx.sp, fx.chatID
-	configureTestImageConnection(t, sp)
+	imageConn := configureTestImageConnection(t, sp)
+	if own, err := sp.Chat.GetSettings(context.Background(), chatID); err != nil {
+		t.Fatal(err)
+	} else if _, err := sp.Chat.PatchSettings(context.Background(), chatID, own.Revision,
+		map[string]any{"image.connection_id": imageConn.ID}, nil); err != nil {
+		t.Fatal(err)
+	}
 	base := "/chats/" + chatID + "/commands"
 
 	// /summary updates a committed row's summary.

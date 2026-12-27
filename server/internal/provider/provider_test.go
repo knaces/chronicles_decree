@@ -671,11 +671,8 @@ func TestSnapshotExcludesSecretPlaintext(t *testing.T) {
 	if snap.Endpoint.Mode != "api" || snap.Endpoint.BaseURL != apiRow.BaseURL {
 		t.Fatalf("snapshot endpoint = %+v", snap.Endpoint)
 	}
-	if snap.TokenizerName != tokenizer.RuneEncoding {
-		t.Fatalf("snapshot tokenizer = %q", snap.TokenizerName)
-	}
-	if snap.Counter == nil || snap.Counter.Encoding() != snap.TokenizerName {
-		t.Fatalf("snapshot counter = %v, want encoding %q", snap.Counter, snap.TokenizerName)
+	if snap.Counter == nil || snap.Counter.Encoding() != tokenizer.RuneEncoding {
+		t.Fatalf("snapshot counter = %v, want encoding %q", snap.Counter, tokenizer.RuneEncoding)
 	}
 	if snap.ExtraHeaders["X-Api"] != "override" || snap.ExtraHeaders["X-Conn"] != "conn" {
 		t.Fatalf("snapshot extra headers = %v", snap.ExtraHeaders)

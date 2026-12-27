@@ -192,7 +192,7 @@ async function submit(): Promise<void> {
               />
               <span
                 v-if="item.display_name && item.display_name !== item.name"
-                class="min-w-0 truncate font-mono text-xs text-muted"
+                class="min-w-0 line-clamp-2 wrap-anywhere font-mono text-xs text-muted"
               >
                 {{ item.name }}
               </span>
@@ -236,7 +236,7 @@ async function submit(): Promise<void> {
               />
               <span
                 v-if="item.display_name && item.display_name !== item.name"
-                class="min-w-0 truncate font-mono text-xs text-muted"
+                class="min-w-0 line-clamp-2 wrap-anywhere font-mono text-xs text-muted"
               >
                 {{ item.name }}
               </span>

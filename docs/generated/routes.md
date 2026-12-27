@@ -141,7 +141,9 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/connections/{id}` | session | Get a connection |
 | PATCH | `/connections/{id}` | session | Patch a connection with revision CAS |
 | POST | `/connections/{id}/duplicate` | session | Copy a connection; the copy shares the API and secret reference |
+| POST | `/connections/{id}/replace` | session | Give everything that uses a connection another one of the same type; returns what was moved |
 | POST | `/connections/{id}/test` | session | Probe the API behind a connection |
+| GET | `/connections/{id}/uses` | session | List the defaults and chats that use a connection and so block its deletion |
 | GET | `/defaults` | session | Shipped catalogs, define metadata, catalog hash, skip state, and provenance |
 | POST | `/extensions/preview` | session | Show the starting values of an unsaved extension definition as a new chat has them |
 | GET | `/guided` | session | Get effective guided kinds and template/schema catalog (read-only) |
