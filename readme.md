@@ -14,7 +14,7 @@ Chronicles Decree is a chat app for long stories and roleplay with language mode
 - **Your screen, your layout.** Chats, panels and editors open side by side or in windows of their own, also on another monitor, and stay in sync.
 - **Yours.** Everything is stored locally, and the app has no telemetry. It works for one person without a password, or for several with accounts.
 
-Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-remote-access) | [How it works](#how-it-works) | [Documentation](#documentation) | [License](#license)
+Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-remote-access) | [How it works](#how-it-works) | [For developers](#for-developers) | [License](#license)
 
 ---
 
@@ -39,7 +39,7 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 ### Lorebooks
 
 - **Triggers:** an entry can be always on, or fire by keyword, by relevance to the text, every few turns, or by chance, and entries can trigger each other. Each entry says where it may appear: the story, the party, or the universe.
-- **Relevance:** word statistics find what keywords miss; an embedding model can be added.
+- **Relevance:** word statistics find what keywords miss; a model that compares meaning can be added.
 - **Limits:** lore has a cap as a share of the context. Entries marked "ignore budget" always go in when they trigger.
 - **Starred notes:** quick notes for one chat, built on the same entries ([lore](server/docs/prompting-lore.md)).
 
@@ -69,118 +69,100 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 ### Look and windows
 
 - **Made for reading:** several color sets, each light and dark.
-- **Simple first:** common controls are in view, and every other setting stays reachable. The browser must support SharedWorker.
+- **Simple first:** common controls are in view, and every other setting stays reachable.
+- **Browsers:** any current one works; outdated browsers aren't supported.
 
 ---
 
 ## Install
 
-There are no ready-made downloads yet, so the app is built from source. Afterwards it is one folder with one program to start.
+There are no ready-made downloads yet, so you build the app from this source once. The result is a folder with one program to start.
 
-### Build, package & run
+### Windows or Linux computer
 
-Release bundles, archives, Linux installer/systemd units, and the container asset are assembled by root `scripts/` + `packaging/`; see [packaging/README.md](packaging/README.md) for installer flags, container usage, and env/flags precedence, and [server/docs/tooling.md](server/docs/tooling.md) for the build contract.
+You need [Go](https://go.dev/dl/) 1.27.3 or newer and [Node.js](https://nodejs.org/) 22.12 or newer. The Windows script needs PowerShell 7.
 
-Prerequisites for building from source:
+1. **Prepare,** once and again after an update of this source:
 
-- Go 1.27.3 or newer (the version in [server/go.mod](server/go.mod)).
-- Node.js 22.12 or newer (CI uses 22) with npm.
-- PowerShell 7 for the `.ps1` scripts, or bash for the `.sh` scripts.
+   ```sh
+   cd ui/nuxtui
+   npm ci
+   cd ../..
+   ```
 
-The build scripts do not install UI dependencies. On a fresh clone, and after the lockfile changes, run this once from the repository root:
+2. **Build** from the main folder:
 
-```sh
-cd ui/nuxtui
-npm ci
-cd ../..
-```
+   - Windows: `scripts/build.ps1 -Target windows-amd64`
+   - Linux: `scripts/build.sh --target linux-amd64`
 
-1. **Build release bundles:** from the repository root, run `scripts/build.ps1` (or `scripts/build.sh`). It builds the primary UI (`ui/nuxtui/`, base `/`), cross-builds `chronicles` for `linux-amd64` and `windows-amd64` with version `git describe --tags --always --dirty` (or `-Version`/`--version`), verifies the stamped binary version, and assembles `dist/<os>-<arch>/` containing the binary, `VERSION`, `defaults/` (copy of `server/defaults/`), `themes/nuxtui/`, `companion/` sources/setup scripts, and platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux). Pass `-Target <os>-<arch>` / `--target` to build one target.
-2. **Create archives:** run `packaging/archive.ps1` or `packaging/archive.sh` to wrap each bundle into `dist/chronicles-<version>-<os>-<arch>.tar.gz` (Linux) or `.zip` (Windows) with one top-level `chronicles-<version>-<os>-<arch>/` folder.
-3. **Run a bundle:** from `dist/<os>-<arch>/`, run `./chronicles` (`./chronicles.exe` on Windows); unset paths resolve next to the executable (`data/`, `defaults/`, `themes/`). Every flag has a `CHRONICLES_*` environment equivalent, and flags win; the list is in [packaging/README.md](packaging/README.md#env-and-flags-precedence). The default listen address comes from shipped app defaults (`127.0.0.1:8080`).
-4. **Linux install (systemd):** extract `chronicles-<version>-linux-amd64.tar.gz` and run `sudo ./install.sh`; `--check` validates the bundle and `VERSION`/`-version` without changes, `--dry-run` prints planned actions and the rendered unit. It creates the `chronicles` service user, installs to `/opt/chronicles`, prepares `/var/lib/chronicles` (`0700`), and installs/enables `chronicles.service`.
-5. **Docker server:** on an always-on Linux machine, start the app with the compose file; setup, HTTPS, backup and update are in [packaging/container/README.md](packaging/container/README.md).
-6. **Optional companion:** with Node.js 20+ installed, run `install_companion.cmd` (Windows) or `./install_companion.sh` from the bundle, or `chronicles -companion-setup`; a running server picks it up; see [companion/docs/setup.md](companion/docs/setup.md) and [companion/README.md](companion/README.md). Without it, turns can still be compressed in the browser or by a model.
-7. **Check a change:** `scripts/verify.ps1` (or `.sh`) runs the server and UI checks. The browser tests are separate: `cd ui/nuxtui && npm run smoke:browser` (against a mock server; once before: `npx playwright install chromium`) and `npm run smoke:real` (against the built server).
+3. **Start** the program in the new folder: `dist/windows-amd64/chronicles.exe` or `dist/linux-amd64/chronicles`.
+4. **Open** `http://127.0.0.1:8080` in the browser, create your account, and add a provider or a local model under Connections.
 
-Open the listen URL printed in the log and create the first account. From another machine, or through a container port, the setup page asks for the setup code printed in the server log and for a password.
+Your chats and cards are in the `data` folder beside the program. To update, build again, close the app, and copy the new files over the old ones; `data` stays.
 
-### Development
+### Server at home
 
-From `ui/nuxtui/`, after `npm ci`:
+- **Docker:** a compose file and a guide for setup, HTTPS, backup and updates are in [packaging/container](packaging/container/README.md).
+- **Linux without Docker:** the Linux folder has an installer that sets up a system service ([packaging](packaging/README.md)).
 
-- `npm run dev` starts the Vite dev server (by default `http://localhost:5173`) with an in-memory mock of the API. It does not start or proxy to the Go server, and mock data is lost on restart.
-- `npm run verify` runs the UI type check, tests, static checks, build, and mock smoke.
+The first visit from another device asks for a setup code, which is in the program's log, and for a password.
 
-To try the UI against the real server, build a bundle for your platform (for example `scripts/build.ps1 -Target windows-amd64`, or `scripts/build.sh --target linux-amd64`) and run the binary from `dist/<os>-<arch>/`.
+### Optional: compression helper
+
+Older turns can be shortened by a small helper program that needs Node.js: run `install_companion.cmd` (Windows) or `install_companion.sh` (Linux) in the app's folder ([setup](companion/docs/setup.md)). The browser or a model of your choice can do the same if you turn that on. With none of them, older turns are sent in full or as summaries.
 
 ---
 
 ## Privacy and remote access
 
-- **Local-First Data:** Chats, cards, media, and databases stay in the configured data directory. Story content is sent only to the providers and programs you connect. Model metadata is cached locally from a periodic snapshot refresh (24h TTL; failed refreshes keep the prior cache).
-- **Accounts & Sessions:** single-user mode is the default; multi-user mode adds accounts, hashed invitations, and admin controls. Passwords use PBKDF2-SHA256 with per-password salt; sessions use short-lived HttpOnly SameSite cookies with rotating refresh tokens (replay outside a grace window revokes the session family); sensitive actions can require password step-up; verification attempts are throttled.
-- **Secrets at Rest:** provider credentials are write-only and encrypted per profile with AES-256-GCM using a per-profile key file. Secret listings expose only metadata, and deleting a secret or API row is refused while referenced. Backups include the session signing key and profile secret keys, so store backups privately.
-- **Remote Access:** the server listens on `127.0.0.1:8080` by default. Static UI files load without a session, while every API call authenticates. To open the app on your phone or another computer, set a password and use Settings > Admin > Other devices: it sets up a trusted HTTPS address with a free DuckDNS name, your own domain (Cloudflare or deSEC), or Tailscale, and opens no port to the internet ([home access](server/docs/home-access.md)). Your own tunnel or reverse proxy works too. Set a password first: a proxy on the same machine can make every visitor look local. For an HTTPS proxy or tunnel on the same machine, add `127.0.0.1` to `http.trusted_proxies`, or browser changes are rejected as cross-origin. See [server/docs/security.md](server/docs/security.md).
+- **Your data stays with you.** Chats, cards and pictures are in the app's data folder. Story content is sent only to the providers and programs you connect. The app also downloads public lists of models and prices.
+- **Keys are encrypted** and never shown again after you save them. Backups contain what is needed to read them, so keep backups private.
+- **One person or several.** By default the app is for one person and needs no password. With accounts turned on, everyone has their own chats, cards and keys.
+- **Only this computer can open the app** until you change that. For a phone or another computer, set a password and use Settings > Admin > Other devices. It sets up a secure address with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).
+- **Your own proxy or tunnel** works too. Set a password first, because a proxy on the same computer can make every visitor look local, and name the proxy in `http.trusted_proxies` ([security](server/docs/security.md), [configuration](server/docs/configuration.md)).
 
 ---
 
 ## How it works
 
-### Prompt and memory (ScrollCache)
-
-- **Order:** a prompt is built in a fixed order: instructions, cards and baked lore first, then the story, then what changes every turn, with the newest message last. There is no table of loose anchors to maintain.
-- **Cached start, fresh end:** the first part stays the same from turn to turn, so the provider can read it from its cache. The end is rebuilt for every request, so instructions, triggered lore and tracked state stay next to the newest message.
-- **Append or rebuild:** new turns and newly triggered lore are added behind the cached part. A full rebuild happens only for a reason, such as an edit, an expired cache, a number of turns, or a full context.
-- **Budgets:** instructions and the newest message always fit or the request fails with an error that names what is too large; instructions are never cut. Recent rounds come next, then lore up to its cap, and the rest is shared between older turns in full, compressed turns and summaries. Simple mode picks the shares from the context size, the Traditional preset sends plain history only, and Advanced takes shares by hand.
-- **Compression:** older chat turns are shortened in the background by LLMLingua-2, in the companion or in the browser, or by a model of your choice. Until a turn is compressed its original text is used. Lore and cards are only compressed on request and with a review.
-- **COT as summary:** with the shipped split, the model opens each reply with a short `<preplan>` block (place, people, what happens, changes). A rule hides it from the reply and keeps it as that turn's summary. The Traditional preset does without it.
-- **Recall and search:** old turns can be found with full-text search. Quoting them in the prompt, marked as past, is optional and off by default.
+Every reply needs a prompt: the text the model reads before it answers. Chronicles Decree builds it in the same order each time.
 
 ```mermaid
 flowchart LR
-    subgraph Prefix["Cached part"]
+    subgraph Prefix["Stays the same: providers can reuse it"]
         direction TB
-        S["Instructions, example, promptbook, scenario, party cast, baked lore"]
-        H["Summaries, compressed turns, older and recent turns"]
+        S["Instructions, scenario, characters, permanent lore"]
+        H["The story so far: summaries, compressed turns, recent turns"]
         S --> H
     end
-    subgraph Tail["Rebuilt every request"]
+    subgraph Tail["Fresh for every reply"]
         direction TB
-        T["Newest turns with triggered lore, tracked state, post instructions, newest message"]
+        T["Triggered lore, tracked values, closing instructions, your message"]
     end
-    Prefix --> Tail -->|"Send"| LLM["LLM provider"]
+    Prefix --> Tail -->|"Send"| LLM["Model"]
 ```
 
-Details: [prompting](server/docs/prompting.md), [budgets and rebuilds](server/docs/prompting-scroll.md), [cache](server/docs/prompting-cache.md), [compression](server/docs/companion.md).
+- **New turns are added at the end** of the part that stays the same. It is built anew only for a reason, such as an edit, a full context, or a provider that has forgotten it.
+- **Nothing important is cut silently.** Instructions and your newest message always go in; if they do not fit, an error says what is too large. After them come the recent turns, then lore up to its limit, then older turns.
+- **Older turns get shorter, not lost.** They are compressed in the background, when a compressor is set up, or replaced by a short summary that the model writes with each reply. The full text stays in the chat and can be searched.
+- **Lore and cards are never shortened by themselves,** only when you ask, and you review the result.
+- **You choose how much of this you want.** Simple settings pick the shares for you, Traditional sends plain history only, and Advanced lets you set everything.
 
-### Parts of the system
+One thing to set yourself is the context size of each connection: the app plans the prompt by it.
 
-```text
-Browser UI (Vue 3 + Nuxt UI; Pinia; one SharedWorker sync host -> Dexie mirror + outbox)
-  |  REST + HTTP streaming (POST text/event-stream; seq ids; Last-Event-ID; idempotency keys)
-  v
-Go server (chronicles) ---> provider HTTP APIs (chat, images, models)
-  |                      \-> optional Node.js companion (loopback LLMLingua-2)
-  v
-SQLite tiers: App_Core.db + users/<id>/profile.db + users/<id>/chats/Chat_<id>.db
-```
-
-- **Server:** Go API server owning REST resources, resumable LLM streams, the three SQLite tiers, backup/restore, the generic namespaced UI-state datastore, and a generic static host for UI theme folders. It is UI-agnostic: the primary UI is a separate project, and alternative UIs share only the HTTP contract (starting with `GET /capabilities`).
-- **Interface:** the primary UI project (`ui/nuxtui/`) is built with Vue 3.5, strict TypeScript, Vite, Vue Router, Pinia, Dexie 4, RxJS/VueUse, Zod, Nuxt UI v4, and Tailwind CSS v4 (light/dark only theme tokens). One SharedWorker per origin owns transport, outbox drain, SSE stream consumption, Zod validation, and Dexie writes; tabs and popout windows are identical peers reading shared documents through `liveQuery`. Views can always rebuild from REST/state snapshots; stream deltas are materialized once in the shared client DB as documents (rows, live turn, jobs). See [ui/nuxtui/docs/functional-spec.md](ui/nuxtui/docs/functional-spec.md) and [ui/nuxtui/docs/blueprint.md](ui/nuxtui/docs/blueprint.md).
-- **Companion (Optional):** Node.js sidecar serving LLMLingua-2 prompt compression over a loopback HTTP API. The server supervises it asynchronously and compresses later when it is absent or not ready; its absence never blocks server boot. See [companion/README.md](companion/README.md) and [server/docs/companion.md](server/docs/companion.md).
-- **Storage:** three isolated SQLite tiers with one owning manager and one handle per file (WAL mode, foreign keys, busy timeout, immediate write transactions): system `App_Core.db` (accounts, sessions, invitations, system config), profile `users/<id>/profile.db` (profile config, libraries, entities, card extension definitions, secrets, media index, UI state), and per-chat `users/<id>/chats/Chat_<id>.db` (settings, rows/log, chat lorebook, party roster, images, favorites/starred, search index, extension store data). Each tier versions its own schema and fails loudly on a newer schema. See [server/docs/storage.md](server/docs/storage.md).
-- **Streaming & actions:** LLM work is submitted as queued actions to per-owner FIFO queues (`POST /chats/{id}/actions`, `POST /characters/{id}/actions`, `POST /guided/actions`) with required `Idempotency-Key` headers. Each job exposes one ordered, resumable SSE log with monotonic `id:` sequence numbers, `Last-Event-ID` resume, a `snapshot` event on gaps, and exactly one terminal event. Cancel is a queued action; a dropped connection never cancels work. See [server/docs/streaming.md](server/docs/streaming.md) and [server/docs/http-api.md](server/docs/http-api.md).
-
-### Good to know
-
-- **Set Context Size Explicitly:** Every connection must have a positive context size (or the chat must set one); there is no hidden fallback constant. The resolved max context window drives scroll budgets, trimming, and token counting. Model metadata is informational only.
-- **Central Thread Model:** A chat is built around one primary narrative stream (the scene/primary assistant). Party members and universe follow-ups are extra stages inside the same operation; they never open or advance a turn.
-- **Connections and Caching:** Cache identity is base URL + secret account + model + cache-affecting option variant, not the connection row id. When two connections differ only in cache-affecting options or model, name them distinctly (for example `Model Normal` and `Model Creative`). Switching connection identity selects a new cache entry; a rebuild drops the stored response-id chain.
+The details are in [prompting](server/docs/prompting.md), [budgets](server/docs/prompting-scroll.md) and [compression](server/docs/companion.md).
 
 ---
 
-## Documentation
+## For developers
+
+The app is a Go server with SQLite files, a Vue interface in the browser, and an optional Node.js helper for compression. [ARCHITECTURE](docs/ARCHITECTURE.md) shows how they fit together, and [tooling](server/docs/tooling.md) covers builds and packages.
+
+- `npm run dev` in `ui/nuxtui/` starts the interface at `http://localhost:5173` with a mock server. It does not use the Go server, and its data is lost on restart.
+- `scripts/verify.ps1` (or `.sh`) checks the server and the interface.
+- Browser tests are separate: `npm run smoke:browser` in `ui/nuxtui/` runs against the mock server (once before: `npx playwright install chromium`), and `npm run smoke:real` against the real one.
+
+### Documentation
 
 Each project keeps its own design docs in its own folder. Every page says what its part is for, the rules it keeps, and how it works today.
 
