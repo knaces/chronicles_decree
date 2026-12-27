@@ -303,7 +303,7 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 		if len(opts.Workflow) > 0 {
 			typed["workflow"] = opts.Workflow
 		}
-		return &api.Request{Kind: "images", Model: conn.Model, Typed: typed, Params: params}, nil
+		return &api.Request{Kind: "images", Model: conn.Model, Typed: typed, Params: params, References: references}, nil
 	case ImageBackendNativeChat:
 		messages := []api.Message{{Role: "user", Content: prompt}}
 		if negative != "" {

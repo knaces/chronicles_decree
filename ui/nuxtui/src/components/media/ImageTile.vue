@@ -4,7 +4,7 @@
 // bytes show a placeholder with a cache-busting retry; queued/generating show
 // a skeleton; error/cancelled render their status text. Bytes stay on the
 // server through chat.imageUrl.
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -47,11 +47,19 @@ const { src, loaded, failed, onLoad, onError, retry: retryLoad } = useImageLoadS
 });
 
 const active = computed(() => isImageActive(props.image));
-const progress = computed(() =>
-  active.value
-    ? pictureProgress(jobs.jobs.find((job) => job.image_id === props.image.id && job.state === 'running'))
-    : '',
+const job = computed(() =>
+  active.value ? jobs.jobs.find((one) => one.image_id === props.image.id && one.state === 'running') : undefined,
 );
+const progress = computed(() => pictureProgress(job.value));
+const cancelling = ref(false);
+const cancelError = ref('');
+async function cancel(): Promise<void> {
+  if (!job.value) return;
+  cancelling.value = true;
+  const result = await jobs.cancelJob(job.value);
+  cancelling.value = false;
+  cancelError.value = result.ok ? '' : (result.reason ?? result.error?.message ?? 'Cancel failed');
+}
 const ariaLabel = computed(() => imageAriaLabel(props.image));
 const errorLabel = computed(() => imageErrorLabel(props.image));
 const frameStyle = computed<Record<string, string>>(() => ({
@@ -132,6 +140,18 @@ function open(): void {
       <USkeleton class="h-12 w-24" />
       <span class="text-meta text-muted">{{ statusLabel(image.status) }}</span>
       <span v-if="progress" data-image-progress class="text-meta text-muted tabular-nums">{{ progress }}</span>
+      <UButton
+        v-if="job"
+        data-image-cancel
+        label="Cancel"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        :loading="cancelling"
+        class="touch-target"
+        @click.stop="cancel"
+      />
+      <span v-if="cancelError" class="text-meta text-error" role="alert">{{ cancelError }}</span>
     </div>
 
     <div

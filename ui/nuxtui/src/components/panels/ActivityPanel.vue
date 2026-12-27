@@ -382,7 +382,7 @@ function thumbnailFor(job: ActivityJobDoc, imageId: string | null, key: string):
   if (brokenThumbs.has(key)) return null;
   const images = Array.isArray(chat.images) ? chat.images : [];
   const image = images.find((candidate) => candidate && candidate.id === imageId);
-  if (!image) return null;
+  if (image?.status !== 'ready') return null;
   const src = chat.imageUrl(image, activeChatId);
   if (typeof src !== 'string' || src.length === 0) return null;
   const prompt = cleanText(image.prompt);

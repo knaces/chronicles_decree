@@ -333,7 +333,7 @@ func TestSwarmUI(t *testing.T) {
 			"negativeprompt": "blurry", "width": 832, "height": 1216, "cfgscale": 5.5, "seed": -1,
 			"sampler": "euler", "scheduler": "karras", "donotsave": true,
 		})
-		if len(seen) != 1 || seen[0].Done != 0.5 {
+		if len(seen) != 1 || seen[0].Done != 0.2 {
 			t.Errorf("progress = %+v", seen)
 		}
 		if calls.auth != "swarm_token=tok" {

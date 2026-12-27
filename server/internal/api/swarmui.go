@@ -160,7 +160,9 @@ func (p *swarmProtocol) follow(ctx context.Context, call *imageCall, body map[st
 			swarmFailure
 			Image    json.RawMessage `json:"image"`
 			Progress *struct {
-				Overall float64 `json:"overall_percent"`
+				// The step the model is at. overall_percent counts parts of the
+				// work and jumps back and forth.
+				Current float64 `json:"current_percent"`
 			} `json:"gen_progress"`
 		}
 		if json.Unmarshal(frame, &message) != nil {
@@ -169,8 +171,8 @@ func (p *swarmProtocol) follow(ctx context.Context, call *imageCall, body map[st
 		if err := message.err(); err != nil {
 			return "", err
 		}
-		if message.Progress != nil && message.Progress.Overall > 0 && report != nil {
-			report(ImageProgress{Done: min(message.Progress.Overall, 1)})
+		if message.Progress != nil && message.Progress.Current > 0 && report != nil {
+			report(ImageProgress{Done: min(message.Progress.Current, 1)})
 		}
 		if len(message.Image) == 0 || string(message.Image) == "null" {
 			continue

@@ -5,7 +5,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import type { DOMWrapper } from '@vue/test-utils';
 import type { ImageRow } from '@/stores';
 
-const mocks = vi.hoisted(() => ({ chat: null as any, media: null as any }));
+const mocks = vi.hoisted(() => ({ chat: null as any, media: null as any, jobs: null as any }));
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
@@ -34,8 +34,9 @@ vi.mock('@/stores', async () => {
     toggleGroup: vi.fn(),
   });
   mocks.chat = chat;
+  mocks.jobs = { jobs: [], cancelJob: vi.fn(async () => ({ ok: true })) };
   mocks.media = media;
-  return { useJobsStore: () => ({ jobs: [] }), useChatStore: () => chat, useMediaStore: () => media };
+  return { useJobsStore: () => mocks.jobs, useChatStore: () => chat, useMediaStore: () => media };
 });
 
 import TurnImages from '../TurnImages.vue';
@@ -233,6 +234,18 @@ describe('TurnImages card structure and grouping', () => {
 });
 
 describe('TurnImages statuses and missing retry', () => {
+  it('shows how far a picture is and cancels it where it is made', async () => {
+    const job = { id: 'j1', kind: 'image', state: 'running', image_id: 'i-gen', image_percent: 40 };
+    mocks.jobs.jobs = [job];
+    const wrapper = await mountImages([makeImage({ id: 'i-gen', position: 1, status: 'generating' })]);
+    await wrapper.find('[data-turn-images-toggle]').trigger('click');
+    await flush();
+    expect(wrapper.find('[data-image-progress]').text()).toBe('40% done');
+    await wrapper.find('[data-image-cancel]').trigger('click');
+    expect(mocks.jobs.cancelJob).toHaveBeenCalledWith(job);
+    mocks.jobs.jobs = [];
+  });
+
   it('renders state placeholders, error message, and retries missing bytes with a nonce', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),

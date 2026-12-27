@@ -2610,6 +2610,7 @@ export const ModelInfoDTOSchema = z.looseObject({
   output_cost_per_million: z.number().optional(),
   owned_by: z.string().optional(),
   reasoning_efforts: z.array(z.string()).optional(),
+  reference_images: z.number().int().nullable().optional(),
   retires_on: z.string().optional(),
   subscription_included: z.boolean().nullable().optional(),
   subscription_input_multiplier: z.number().optional(),

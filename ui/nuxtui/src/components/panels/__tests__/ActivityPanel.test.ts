@@ -786,7 +786,7 @@ describe('ActivityPanel completed list', () => {
       requestId: 'req-list',
     };
     mocks.chat.activeChatId = 'c1';
-    mocks.chat.images = [{ id: 'img1', prompt: 'Sunset' }];
+    mocks.chat.images = [{ id: 'img1', prompt: 'Sunset', status: 'ready' }, { id: 'img-missing', status: 'generating' }];
     const thumbUrl = 'data:image/png;base64,iVBORw0KGgo=';
     mocks.chat.imageUrl.mockImplementation(() => thumbUrl);
     mocks.jobs.completedJobs = [
@@ -844,7 +844,7 @@ describe('ActivityPanel completed list', () => {
 
   it('does not show a thumbnail when the job chat is not the active chat or the job is not an image job', async () => {
     mocks.chat.activeChatId = 'c1';
-    mocks.chat.images = [{ id: 'img1', prompt: 'Sunset' }];
+    mocks.chat.images = [{ id: 'img1', prompt: 'Sunset', status: 'ready' }];
     mocks.jobs.completedJobs = [
       makeJob({
         id: 'other-chat-image',

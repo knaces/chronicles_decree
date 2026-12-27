@@ -27,6 +27,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import PictureIdInput from '@/components/media/PictureIdInput.vue';
 import PictureMade from '@/components/media/PictureMade.vue';
+import { pictureProgress } from '@/components/media/media-helpers';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -40,7 +41,7 @@ import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
-import { useLibraryStore } from '@/stores';
+import { useJobsStore, useLibraryStore } from '@/stores';
 import type { CardPicturePromptRequestStrict, EntityMediaAssetResponse } from '@/contracts/wire.generated';
 import { expressionTag, withExpressionTag } from '@/shared/expressions';
 import {
@@ -78,6 +79,7 @@ const props = withDefaults(
 );
 
 const library = useLibraryStore();
+const jobsStore = useJobsStore();
 
 const mediaKind = computed<GalleryMediaKind>(() =>
   props.entityKind === 'character' ? 'characters' : 'universes',
@@ -527,10 +529,16 @@ const jobAlertColor = computed(() => {
   if (job.state === 'cancelled') return 'warning';
   return 'info';
 });
-const jobErrorText = computed(() => {
+const cancelError = ref('');
+async function cancelPicture(): Promise<void> {
+  if (!latestJob.value) return;
+  const result = await jobsStore.cancelJob(latestJob.value);
+  cancelError.value = result.ok ? '' : (result.reason ?? result.error?.message ?? 'Cancel failed');
+}
+const jobText = computed(() => {
   const job = latestJob.value;
-  if (!job || job.state !== 'error') return '';
-  return galleryJobErrorText(job);
+  if (job?.state === 'running') return cancelError.value || pictureProgress(job);
+  return job?.state === 'error' ? galleryJobErrorText(job) : '';
 });
 
 watch(
@@ -611,7 +619,8 @@ function dismissError(): void {
       :color="jobAlertColor"
       variant="subtle"
       :title="`Entity image: ${galleryJobStateLabel(latestJob.state)}`"
-      :description="jobErrorText"
+      :description="jobText"
+      :actions="latestJob.state === 'running' ? [{ label: 'Cancel', color: 'neutral', variant: 'outline', onClick: cancelPicture }] : []"
       role="status"
     />
 

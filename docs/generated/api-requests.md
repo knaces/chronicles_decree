@@ -6425,6 +6425,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `output_cost_per_million` | OutputCostPerMillion | `float64` | no | - |
 | `owned_by` | OwnedBy | `string` | no | - |
 | `reasoning_efforts` | ReasoningEfforts | `[]string` | no | - |
+| `reference_images` | ReferenceImages | `*int` | no | - |
 | `retires_on` | RetiresOn | `string` | no | - |
 | `subscription_included` | SubscriptionIncluded | `*bool` | no | - |
 | `subscription_input_multiplier` | SubscriptionInputMultiplier | `float64` | no | - |

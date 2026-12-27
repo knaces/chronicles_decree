@@ -248,6 +248,7 @@ type ModelInfoDTO struct {
 	SupportsVision              bool     `json:"supports_vision,omitempty"`
 	SupportsReasoning           bool     `json:"supports_reasoning,omitempty"`
 	TakesPDF                    *bool    `json:"takes_pdf,omitempty"`
+	ReferenceImages             *int     `json:"reference_images,omitempty"`
 	RetiresOn                   string   `json:"retires_on,omitempty"`
 	ReasoningEfforts            []string `json:"reasoning_efforts,omitempty"`
 	MetadataSource              string   `json:"metadata_source,omitempty"`
@@ -506,6 +507,7 @@ func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
 		SupportsVision:    m.SupportsVision,
 		SupportsReasoning: m.SupportsReasoning,
 		TakesPDF:          m.TakesPDF,
+		ReferenceImages:   m.ReferenceImages,
 		RetiresOn:         m.RetiresOn,
 		ReasoningEfforts:  m.ReasoningEfforts,
 		MetadataSource:    m.MetadataSource,

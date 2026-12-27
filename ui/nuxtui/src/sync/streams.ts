@@ -1345,6 +1345,8 @@ export class StreamSession {
         localUpdatedAt: now,
         updated_at: now,
       };
+      const picture = nextJob.artifacts?.find((artifact) => artifact.kind === 'image');
+      if (nextJob.kind === 'image' && picture?.kind === 'image') nextJob.image_id = picture.row.id;
       if (event.event === 'progress' || event.event === 'snapshot') {
         nextJob.stages_total = event.stages_total ?? 0;
         nextJob.stages_committed = event.stages_committed ?? 0;

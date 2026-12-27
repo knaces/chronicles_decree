@@ -9747,6 +9747,13 @@
           "nested": []
         },
         {
+          "json": "reference_images",
+          "go": "ReferenceImages",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "retires_on",
           "go": "RetiresOn",
           "type": "string",

@@ -1,5 +1,7 @@
+import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { applyStreamEvent, createLiveState, parseStreamFrame } from '../streams';
+import { db } from '../db';
+import { applyStreamEvent, createLiveState, parseStreamFrame, StreamSession } from '../streams';
 import type { StreamEvent } from '../streams';
 
 const fresh = () => createLiveState({ jobId: 'j1', chatId: 'c1' });
@@ -10,6 +12,15 @@ describe('stage progress and replaced pictures', () => {
   it('reads progress frames', () => {
     const parsed = parseStreamFrame({ id: '4', event: 'progress', data: '{"stages_total":3}' });
     expect(parsed?.event).toEqual({ event: 'progress', stages_total: 3 });
+  });
+
+  // The picture's tile finds its job by this id.
+  it('notes on the job which picture it makes, with its progress', async () => {
+    const session = await StreamSession.open({ jobId: 'p1', chatId: 'c1', operation: 'image' });
+    await session.apply(image, 1);
+    await session.apply({ event: 'progress', image_percent: 40 }, 2);
+    session.dispose();
+    expect(await db.jobs.get('p1')).toMatchObject({ kind: 'image', image_id: 'img1', image_percent: 40 });
   });
 
   it('removes a replaced picture from the job and the mirror', () => {

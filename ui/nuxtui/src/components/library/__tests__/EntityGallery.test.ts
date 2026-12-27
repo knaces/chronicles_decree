@@ -16,7 +16,7 @@ import { galleryAssetDraftKey, galleryUploadDraftKey } from '../gallery-helpers'
 import type { GalleryAssetDraftValue } from '../gallery-helpers';
 import { harness, resetSyncHarness } from '../__tests__/sync-harness';
 import { entityDisplayName } from '@/shared/entities';
-import { useDraftsStore, useLibraryStore } from '@/stores';
+import { useDraftsStore, useJobsStore, useLibraryStore } from '@/stores';
 import { setTags, tagsOf } from '@/components/library/editors/__tests__/tag-field';
 
 enableAutoUnmount(afterEach);
@@ -482,9 +482,15 @@ describe('EntityGallery', () => {
     expect(q('[data-gallery-job]').textContent).toContain('Queued');
     expect(q<HTMLButtonElement>('[data-gallery-generate]').disabled).toBe(true);
 
-    jobs.next([jobFixture({ state: 'running', localUpdatedAt: 2 })]);
+    jobs.next([jobFixture({ state: 'running', image_percent: 40, localUpdatedAt: 2 })]);
     await settle();
     expect(q('[data-gallery-job]').getAttribute('data-gallery-job-state')).toBe('running');
+    expect(q('[data-gallery-job]').textContent).toContain('40% done');
+    const cancel = vi.spyOn(useJobsStore(), 'cancelJob').mockResolvedValue({ ok: false, reason: 'Already done' });
+    q('[data-gallery-job]').querySelector('button')!.click();
+    await settle();
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1' }));
+    expect(q('[data-gallery-job]').textContent).toContain('Already done');
 
     jobs.next([
       jobFixture({ state: 'error', error: 'provider down', code: 'upstream', localUpdatedAt: 3 }),

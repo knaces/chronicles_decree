@@ -62,6 +62,18 @@ func TestPictureProgramConnection(t *testing.T) {
 	if sent["sampler_name"] != "Euler" || sent["negative_prompt"] != "fog" || sent["steps"] != float64(12) || sent["cfg_scale"] != nil {
 		t.Fatalf("sent = %+v", sent)
 	}
+	kobold, err := create(newAPI(api.ProtocolKoboldCpp).ID, "image", "castle", `{"send_avatars":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.m.GenerateImage(ctx, provider.GenerateImageRequest{
+		ConnectionID: kobold.ID, Prompt: "a gate", References: []provider.ReferenceImage{{MIME: "image/png", Data: []byte("face")}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := sent["extra_images"].([]any); len(got) != 1 || got[0] != "data:image/png;base64,ZmFjZQ==" {
+		t.Fatalf("the reference picture did not arrive: %+v", sent["extra_images"])
+	}
 	if test, err := env.m.TestConnection(ctx, conn.ID); err != nil || !test.OK {
 		t.Fatalf("test = %+v, %v", test, err)
 	}
