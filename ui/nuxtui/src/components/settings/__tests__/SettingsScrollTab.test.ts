@@ -289,6 +289,14 @@ describe('SettingsScrollTab', () => {
     expect(app.find('[data-footer-error]').text()).toContain('or all parts are more than 100% together');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
+    // It is taken once another part makes room for it.
+    await field(app, 'scroll.connection.budget.shares.verbatim').find('input').setValue('0');
+    await nextTick();
+    expect(reserved.find('[data-profile-error]').exists()).toBe(false);
+    expect(
+      (drafts().value as typeof SCROLL_CONFIG).scroll.connection.budget.shares,
+    ).toMatchObject({ reserved: 60, verbatim: 0 });
+
     await reserved.find('input').setValue('40');
     await nextTick();
     expect(reserved.find('[data-profile-error]').exists()).toBe(false);

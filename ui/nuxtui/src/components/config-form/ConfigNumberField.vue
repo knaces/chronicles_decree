@@ -140,6 +140,14 @@ function onInput(value: unknown): void {
   if (result.value !== props.modelValue) emit('update:modelValue', result.value);
 }
 
+// A refused number may fit once the limit moves, or need the new limit named.
+watch(
+  () => props.max,
+  () => {
+    if (lastError !== null) onInput(text.value);
+  },
+);
+
 function onBlur(): void {
   if (props.prefilled && text.value.trim().length === 0) text.value = formatNumber(props.modelValue);
 }
