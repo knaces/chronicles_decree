@@ -41,7 +41,7 @@ func (m *Manager) ReferenceLimit(ctx context.Context, connectionID string) (int,
 	if !ok {
 		return 0, nil
 	}
-	if apiRow.Protocol == api.ProtocolComfyUI {
+	if apiRow.Protocol == api.ProtocolComfyUI && len(opts.Workflow) > 0 {
 		return api.WorkflowReferences(opts.Workflow), nil
 	}
 	if m.models == nil {
@@ -66,7 +66,7 @@ func (m *Manager) ReferenceLimit(ctx context.Context, connectionID string) (int,
 // is known about, once per referenceListRetry.
 func (m *Manager) askImageList(apiID, model, protocol string) bool {
 	switch protocol {
-	case api.ProtocolOpenRouter, api.ProtocolNanoGPT, api.ProtocolSwarmUI:
+	case api.ProtocolOpenRouter, api.ProtocolNanoGPT, api.ProtocolSwarmUI, api.ProtocolComfyUI:
 	default:
 		return false
 	}

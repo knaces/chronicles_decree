@@ -135,7 +135,7 @@ func TestWorkflowStaysAsSaved(t *testing.T) {
 	saved := defaultWorkflow()
 	before := fmt.Sprint(saved)
 	req := pictureRequest(map[string]any{"workflow": saved})
-	if _, _, err := (&comfyProtocol{}).prepare(req); err != nil {
+	if _, _, err := (&comfyProtocol{}).prepare(t.Context(), nil, req); err != nil {
 		t.Fatal(err)
 	}
 	if after := fmt.Sprint(saved); after != before {

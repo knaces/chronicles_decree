@@ -16,7 +16,7 @@
 
 ## ComfyUI workflow
 
-Without one of the user's own, a built-in workflow runs any checkpoint and leaves nothing in ComfyUI's output folder. The option `workflow` holds one in API format; the format of ComfyUI's screen is refused with the way to export the right one.
+Without one of the user's own, a built-in workflow runs any checkpoint, or an edit model (below), and leaves nothing in ComfyUI's output folder. The option `workflow` holds one in API format; the format of ComfyUI's screen is refused with the way to export the right one.
 
 - Values are put where they belong by following the links: from the sampler or guider to the texts, the seed, the empty picture and the model loader. `%prompt%`, `%negative_prompt%`, `%width%`, `%height%`, `%steps%`, `%cfg%`, `%seed%`, `%sampler%`, `%scheduler%` and `%model%` in a node place a value by hand and go before that. A workflow in which nothing takes the prompt is refused on save.
 - What is not set keeps the workflow's own value. The model `workflow` keeps the models it names. The seed is always new unless set, because ComfyUI makes nothing for a workflow it has just run.
@@ -28,9 +28,10 @@ Avatars go along (`send_avatars`, [images and media](images-media.md)) only wher
 
 - **SwarmUI:** `promptimages`, for the architectures its model page describes as made for references (`swarmReferences`: Flux Kontext, Flux.2, Flux 3, Qwen Image Edit and 2.1, MiniMax H3). Its model list names the architecture, so every other model takes none; for those SwarmUI uses a prompt picture as a loose hint. Kontext and the first Qwen Image Edit must be marked by hand in SwarmUI.
 - **KoboldCpp:** `extra_images`, at most four. It does not say whether the loaded model paints from references, and with one that does not it starts from the avatar instead (img2img); the help at the switch says so.
-- **ComfyUI:** a workflow of the user's own with a Load Image node: those with "reference" in their title, else the only one. Of several without a title none is used, since one may hold a pose. The pictures are uploaded to ComfyUI's temporary folder and repeat when there are more nodes than avatars. A picture without avatars keeps what the workflow names. The built-in workflow takes none and shows no switch.
+- **ComfyUI, edit models:** for FLUX.1 Kontext (one avatar) and Qwen Image Edit 2509 and 2511 (up to three) the server builds the workflow itself, after ComfyUI's own templates (`comfy_edit.go`). They are known by file name; text encoder and VAE are looked for by the names they are published under, and a missing one is named. The picture has the size asked for, not the avatar's. Kontext keeps CFG 1 and guidance 2.5 whatever is set; for Qwen the templates use CFG 3 to 4 and 20 to 40 steps, to be set on the connection. Not tested with a real program.
+- **ComfyUI, own workflow:** one with a Load Image node: those with "reference" in their title, else the only one. Of several without a title none is used, since one may hold a pose. The pictures are uploaded to ComfyUI's temporary folder and repeat when there are more nodes than avatars. A picture without avatars keeps what the workflow names. Any other model with a built-in workflow takes none, and the picture is made without.
 - **Automatic1111, Forge, SD.Next:** no switch. Starting from a picture (img2img) copies its pose and composition, not a face. Faces need the ControlNet extension with IP-Adapter models in Automatic1111 and Forge, and face models in SD.Next. Forge Neo has edit models, but through img2img, with several pictures in a script of its own, and only while a setting there says so.
 
 ## Tests
 
-Built from the programs' documentation and tested with stand-ins (`internal/api/local_images_test.go`), not with the programs themselves.
+Tested with stand-ins (`internal/api/local_images_test.go`), and on 2026-12-27 by hand with SwarmUI, its ComfyUI and Forge Neo: pictures, progress, cancel. Not tried with a real program: KoboldCpp's pictures, SD.Next, the edit models in ComfyUI and SwarmUI.

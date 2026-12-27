@@ -25,8 +25,8 @@ type comfyProtocol struct{ imageOnly }
 
 func (*comfyProtocol) Name() string { return ProtocolComfyUI }
 
-// prepare fills the workflow of the request, or the built-in one.
-func (p *comfyProtocol) prepare(req *Request) (comfyGraph, comfySlots, error) {
+// prepare fills the workflow of the request, or a built-in one.
+func (p *comfyProtocol) prepare(ctx context.Context, call *imageCall, req *Request) (comfyGraph, comfySlots, error) {
 	source, own := req.Typed["workflow"], true
 	if source == nil {
 		source, own = defaultWorkflow(), false
@@ -34,6 +34,15 @@ func (p *comfyProtocol) prepare(req *Request) (comfyGraph, comfySlots, error) {
 	graph, err := parseWorkflow(source)
 	if err != nil {
 		return nil, comfySlots{}, err
+	}
+	if !own {
+		edit, ok, err := p.editWorkflow(ctx, call, strings.TrimSpace(req.Model), len(req.References))
+		if err != nil {
+			return nil, comfySlots{}, err
+		}
+		if ok {
+			graph = edit
+		}
 	}
 	slots := graph.slots()
 	if err := slots.check(); err != nil {
@@ -72,6 +81,10 @@ func (p *comfyProtocol) prepare(req *Request) (comfyGraph, comfySlots, error) {
 	if values["seed"] = int64(seed); !set || seed < 0 {
 		values["seed"] = rand.Int64N(1 << 53)
 	}
+	// Kontext is made to run without CFG; its own guidance does that work.
+	if family, ok := comfyFamilyOf(model); ok && !own && family.fixedCFG {
+		delete(values, "cfg")
+	}
 	if err := graph.fill(slots, values); err != nil {
 		return nil, comfySlots{}, err
 	}
@@ -79,7 +92,7 @@ func (p *comfyProtocol) prepare(req *Request) (comfyGraph, comfySlots, error) {
 }
 
 func (p *comfyProtocol) makeImage(ctx context.Context, call *imageCall, req *Request) (*ImageResult, error) {
-	graph, _, err := p.prepare(req)
+	graph, _, err := p.prepare(ctx, call, req)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +144,8 @@ func (p *comfyProtocol) makeImage(ctx context.Context, call *imageCall, req *Req
 	return imageBytes(data), nil
 }
 
-// MaxReferences implements ReferenceProtocol. The number that counts is the
-// workflow's, see WorkflowReferences; the built-in one takes none.
+// MaxReferences implements ReferenceProtocol. An own workflow says how many it
+// takes (WorkflowReferences), else the model list; any other model takes none.
 func (*comfyProtocol) MaxReferences() int { return 0 }
 
 // placeReferences uploads the pictures to ComfyUI's temporary folder and names
@@ -492,7 +505,8 @@ var comfyLoaders = []struct{ class, input, kind string }{
 }
 
 // ComfyDiffusionModel marks a file without its text encoder and VAE. Only a
-// workflow that loads those itself can use it.
+// workflow that loads those itself can use it; for some models one is built
+// (ComfyEditModel).
 const ComfyDiffusionModel = "diffusion_model"
 
 func (p *comfyProtocol) imageModels(ctx context.Context, call *imageCall) ([]Model, error) {
@@ -510,7 +524,11 @@ func (p *comfyProtocol) imageModels(ctx context.Context, call *imageCall) ([]Mod
 		}
 		names, _ := info.options(loader.input)
 		for _, name := range names {
-			out = append(out, Model{ID: name, OwnedBy: loader.kind, Mode: "image_generation", MetadataSource: "provider"})
+			model := Model{ID: name, OwnedBy: loader.kind, Mode: "image_generation", MetadataSource: "provider"}
+			if family, ok := comfyFamilyOf(name); ok && loader.kind == ComfyDiffusionModel {
+				model.OwnedBy, model.ReferenceImages = ComfyEditModel, &family.references
+			}
+			out = append(out, model)
 		}
 	}
 	return out, nil
@@ -537,7 +555,7 @@ func (p *comfyProtocol) checkImages(ctx context.Context, call *imageCall, req *R
 	if _, err := call.send(ctx, http.MethodGet, "/system_stats", nil); err != nil {
 		return "", p.explain(err, nil)
 	}
-	graph, slots, err := p.prepare(req)
+	graph, slots, err := p.prepare(ctx, call, req)
 	if err != nil {
 		return "", err
 	}

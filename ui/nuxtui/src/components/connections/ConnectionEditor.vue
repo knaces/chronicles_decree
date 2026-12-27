@@ -480,12 +480,13 @@ const referenceHelp = computed(() => {
     case 'comfyui':
       return hasWorkflow.value
         ? 'They go into the Load Image node of your workflow. With several such nodes, put "reference" in the title of those that take avatars. The workflow must do something with them, for example with Flux Kontext or IP-Adapter.'
-        : '';
+        : 'It works with Flux Kontext (one avatar) and Qwen Image Edit 2509 and 2511 (up to three). For any other model, give a workflow of your own that takes a reference picture.';
     default:
       return '';
   }
 });
-// The built-in ComfyUI workflow loads whole checkpoints only.
+// The built-in ComfyUI workflows load whole checkpoints and the edit models the
+// server builds one for.
 const usableModels = computed(() =>
   pictureProgram.value === 'comfyui' && !hasWorkflow.value
     ? models.value.filter((model) => model.owned_by !== 'diffusion_model')

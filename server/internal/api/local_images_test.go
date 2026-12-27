@@ -396,6 +396,8 @@ type comfy struct {
 	recorder
 	refuse  string
 	history string
+	// files are the required inputs of more classes of nodes.
+	files map[string]string
 	// uploaded is the type, name and content of the last upload.
 	uploaded string
 	queue    func(id string) string
@@ -455,6 +457,8 @@ func (c *comfy) start(t *testing.T) string {
 			_, _ = io.WriteString(w, "picture")
 		case class == "CheckpointLoaderSimple":
 			write(w, 200, `{"CheckpointLoaderSimple":{"input":{"required":{"ckpt_name":[["castle.safetensors"],{}]}}}}`)
+		case c.files[class] != "":
+			write(w, 200, `{"`+class+`":{"input":{"required":{`+c.files[class]+`}}}}`)
 		case class == "UNETLoader":
 			write(w, 200, `{"UNETLoader":{"input":{"required":{"unet_name":["COMBO",{"options":["flux.safetensors"]}]}}}}`)
 		case class == "KSampler":
@@ -751,4 +755,102 @@ func TestSdapiTakesTurns(t *testing.T) {
 	if strings.Join(made, " ") != "one three" || stopped != 1 {
 		t.Fatalf("made %v, stopped %d", made, stopped)
 	}
+}
+
+func editModels() map[string]string {
+	return map[string]string{
+		"UNETLoader":                            `"unet_name":[["flux.safetensors","edit\\Flux1-dev-Kontext_fp8.safetensors","qwen_image_edit_2511_fp8.safetensors"]],"weight_dtype":[["default"]]`,
+		"DualCLIPLoader":                        `"clip_name1":[["clip_l.safetensors","t5xxl_fp16.safetensors","t5xxl_fp8.safetensors"]],"clip_name2":[["clip_l.safetensors","t5xxl_fp16.safetensors","t5xxl_fp8.safetensors"]],"type":[["flux"]]`,
+		"CLIPLoader":                            `"clip_name":[["qwen_2.5_vl_7b_fp8_scaled.safetensors"]],"type":[["qwen_image"]]`,
+		"VAELoader":                             `"vae_name":[["ae.safetensors","qwen_image_vae.safetensors"]]`,
+		"EmptySD3LatentImage":                   `"width":["INT",{}]`,
+		"ConditioningZeroOut":                   `"conditioning":["CONDITIONING"]`,
+		"FluxGuidance":                          `"guidance":["FLOAT",{}]`,
+		"TextEncodeQwenImageEditPlus":           `"prompt":["STRING",{}]`,
+		"ModelSamplingAuraFlow":                 `"shift":["FLOAT",{}]`,
+		"CFGNorm":                               `"strength":["FLOAT",{}]`,
+		"FluxKontextMultiReferenceLatentMethod": `"reference_latents_method":[["index_timestep_zero"]]`,
+	}
+}
+
+func TestComfyEditModels(t *testing.T) {
+	client, ctx := NewClient(Options{}), context.Background()
+	const kontext, qwen = `edit\Flux1-dev-Kontext_fp8.safetensors`, "qwen_image_edit_2511_fp8.safetensors"
+	face := ImageReference{MIME: "image/png", Data: testPicture}
+	run := func(t *testing.T, model string, refs int) func(id string) map[string]any {
+		t.Helper()
+		c := &comfy{history: strings.Replace(comfyDone, `"9":`, `"picture":`, 1), files: editModels()}
+		url := c.start(t)
+		req := pictureRequest(nil)
+		req.Model = model
+		for range refs {
+			req.References = append(req.References, face)
+		}
+		result, err := client.GenerateImage(ctx, localProtocol(t, ProtocolComfyUI), at(url), Auth{}, nil, req)
+		picture(t, result, err)
+		graph := c.body("/prompt")["prompt"].(map[string]any)
+		for id, node := range graph {
+			for input, value := range node.(map[string]any)["inputs"].(map[string]any) {
+				if to, ok := value.([]any); ok && graph[to[0].(string)] == nil {
+					t.Errorf("%s.%s leads to %v, which is not there", id, input, to[0])
+				}
+			}
+		}
+		return func(id string) map[string]any {
+			node, _ := graph[id].(map[string]any)
+			inputs, _ := node["inputs"].(map[string]any)
+			return inputs
+		}
+	}
+	t.Run("Kontext", func(t *testing.T) {
+		node := run(t, kontext, 2)
+		has(t, node("model"), map[string]any{"unet_name": kontext})
+		has(t, node("clip"), map[string]any{"clip_name1": "clip_l.safetensors", "clip_name2": "t5xxl_fp8.safetensors", "type": "flux"})
+		has(t, node("vae"), map[string]any{"vae_name": "ae.safetensors"})
+		has(t, node("text"), map[string]any{"text": "a castle, ink drawing"})
+		has(t, node("size"), map[string]any{"width": 832, "height": 1216})
+		// The connection's CFG would burn the picture.
+		has(t, node("sampler"), map[string]any{"cfg": 1, "steps": 20, "sampler_name": "euler"})
+		has(t, node("reference1"), map[string]any{"image": "up.png [temp]"})
+		if node("reference2") != nil {
+			t.Error("Kontext takes one picture")
+		}
+	})
+	t.Run("Kontext without avatars", func(t *testing.T) {
+		if node := run(t, kontext, 0); node("shown") != nil || node("reference1") != nil {
+			t.Error("a step for a reference is left")
+		}
+	})
+	t.Run("Qwen", func(t *testing.T) {
+		node := run(t, qwen, 2)
+		has(t, node("positive_text"), map[string]any{"prompt": "a castle, ink drawing", "image1": []any{"reference1", 0}, "image2": []any{"reference2", 0}})
+		has(t, node("negative_text"), map[string]any{"prompt": "blurry"})
+		has(t, node("sampler"), map[string]any{"cfg": 5.5})
+	})
+	t.Run("list and check", func(t *testing.T) {
+		c := &comfy{files: editModels()}
+		url, p := c.start(t), localProtocol(t, ProtocolComfyUI)
+		models, err := client.ListModelsFor(ctx, p, at(url), Auth{}, nil, "image")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, model := range models {
+			want := map[string]int{kontext: 1, qwen: 3}[model.ID]
+			if got := model.ReferenceImages; (model.OwnedBy == ComfyEditModel) != (want > 0) || want > 0 && *got != want {
+				t.Errorf("%s: %s, %v", model.ID, model.OwnedBy, got)
+			}
+		}
+		for _, model := range []string{kontext, qwen} {
+			req := pictureRequest(nil)
+			req.Model = model
+			if _, err := client.CheckImages(ctx, p, at(url), Auth{}, nil, req); err != nil {
+				t.Errorf("%s: %v", model, err)
+			}
+		}
+		c.files["VAELoader"] = `"vae_name":[["other.safetensors"]]`
+		req := pictureRequest(nil)
+		req.Model = qwen
+		_, err = client.CheckImages(ctx, p, at(url), Auth{}, nil, req)
+		failsWith(t, err, "Qwen Image Edit needs the VAE", "qwen_image_vae")
+	})
 }

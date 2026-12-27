@@ -115,6 +115,10 @@ func TestPictureProgramReferenceLimit(t *testing.T) {
 			_, _ = io.WriteString(w, `{"session_id":"S"}`)
 		case "/API/ListModels":
 			_, _ = io.WriteString(w, `{"files":[{"name":"plain","architecture":"stable-diffusion-xl-v1-base"},{"name":"edit","architecture":"qwen-image-edit-plus"}]}`)
+		case "/object_info/CheckpointLoaderSimple":
+			_, _ = io.WriteString(w, `{"CheckpointLoaderSimple":{"input":{"required":{"ckpt_name":[["m"]]}}}}`)
+		case "/object_info/UNETLoader":
+			_, _ = io.WriteString(w, `{"UNETLoader":{"input":{"required":{"unet_name":[["flux1-kontext-dev.safetensors"]]}}}}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -131,6 +135,7 @@ func TestPictureProgramReferenceLimit(t *testing.T) {
 		{api.ProtocolKoboldCpp, "m", `{"send_avatars":true}`, 4},
 		{api.ProtocolA1111, "m", `{"send_avatars":true}`, 0},
 		{api.ProtocolComfyUI, "m", `{"send_avatars":true}`, 0},
+		{api.ProtocolComfyUI, "flux1-kontext-dev.safetensors", `{"send_avatars":true}`, 1},
 		{api.ProtocolComfyUI, "m", `{"send_avatars":true,"workflow":{"1":{"class_type":"X","inputs":{"t":"%prompt%"}},"2":{"class_type":"LoadImage","inputs":{"image":"a.png"}}}}`, 1},
 	} {
 		input := validAPIInput()

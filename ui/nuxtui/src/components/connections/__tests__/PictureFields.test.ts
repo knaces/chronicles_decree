@@ -37,7 +37,7 @@ async function open(protocol: string, over: Record<string, unknown> = {}) {
   connHarness.apis.list.mockResolvedValue([apiFixture('api1', { protocol }), apiFixture('api2')]);
   connHarness.connections.list.mockResolvedValue([connectionFixture('conn1', { type: 'image', model: 'm', options: {}, ...over })]);
   connHarness.apis.models.mockResolvedValue({
-    models: [{ id: 'castle' }, { id: 'flux', owned_by: 'diffusion_model' }],
+    models: [{ id: 'castle' }, { id: 'flux', owned_by: 'diffusion_model' }, { id: 'kontext', owned_by: 'edit_model', reference_images: 1 }],
     warnings: [],
   });
   connHarness.apis.imageChoices.mockResolvedValue({
@@ -99,7 +99,7 @@ describe('pictures from a program of the user', () => {
       return (menu(app, '[data-connection-model]').props('items' as never) as Array<{ value: string }>).map((item) => item.value);
     };
     // The built-in workflow cannot load a bare diffusion model.
-    expect(await models()).toEqual(['castle']);
+    expect(await models()).toEqual(['castle', 'kontext']);
     query('[data-connection-workflow] button').click();
     await settle();
     setInput('[data-connection-workflow-text]', '{"nodes": []}');
@@ -112,7 +112,7 @@ describe('pictures from a program of the user', () => {
     clickButton('[data-connection-workflow-use]');
     await settle();
     expect(draft()).toMatchObject({ model: 'workflow', options: { workflow: { 1: { class_type: 'KSampler' } } } });
-    expect(await models()).toEqual(['workflow', 'castle', 'flux']);
+    expect(await models()).toEqual(['workflow', 'castle', 'flux', 'kontext']);
     clickButton('[data-connection-workflow-remove]');
     await settle();
     expect(draft()).toMatchObject({ model: '', options: {} });
@@ -137,7 +137,7 @@ describe('readWorkflow', () => {
   });
 
   it.each([
-    ['openai', {}, 1], ['swarmui', {}, 1], ['koboldcpp', {}, 1], ['a1111', {}, 0], ['comfyui', {}, 0],
+    ['openai', {}, 1], ['swarmui', {}, 1], ['koboldcpp', {}, 1], ['a1111', {}, 0], ['comfyui', {}, 1],
     ['comfyui', { workflow: { 1: { class_type: 'LoadImage', inputs: {} } } }, 1],
   ])('offers avatars as references where the program paints from them: %s %j', async (protocol, options, shown) => {
     await open(protocol, { options });
