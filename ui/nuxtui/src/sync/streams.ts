@@ -72,6 +72,7 @@ const StartEventSchema = z.looseObject({
   action_id: z.string(),
   chat_id: z.string().optional(),
   operation: z.string(),
+  work: z.string().optional(),
   stages: z.array(StageSpecSchema),
   reserved: z.array(ReservedTargetSchema).optional(),
   boundary_id: z.string().optional(),
@@ -215,6 +216,7 @@ export interface StartPayload {
   action_id: string;
   chat_id?: string;
   operation: string;
+  work?: string;
   stages: StartStageSpec[];
   reserved?: StartReservedTarget[];
   boundary_id?: string;
@@ -500,6 +502,8 @@ export interface LiveState {
   actionId?: string;
   operation: string | null;
   kind?: string;
+  /** `JobResponse.work`, named by `start`. */
+  work?: string;
   owner?: ActionOwner;
   stages: LiveStageDoc[];
   artifacts: LiveArtifactDoc[];
@@ -693,6 +697,7 @@ export function applyStreamEvent(
       next.actionId = event.action_id || next.actionId;
       if (event.chat_id !== undefined && event.chat_id !== '') next.chatId = event.chat_id;
       next.kind = next.kind ?? jobKindForOperation(event.operation);
+      next.work = event.work || undefined;
       next.stages = event.stages.map(mapIncomingStage);
       next.extendRowId = event.extend_row_id || undefined;
       next.rewriteRowId = event.rewrite_row_id || undefined;
@@ -1258,6 +1263,7 @@ export class StreamSession {
           chatId: base.chatId ?? chatId,
           chat_id: base.chat_id ?? chatId ?? undefined,
           kind: base.kind || state.kind || jobKindForOperation(state.operation),
+          work: state.work ?? base.work,
           artifacts,
           localUpdatedAt: now,
           updated_at: now,
@@ -1300,6 +1306,7 @@ export class StreamSession {
         chat_id: base.chat_id ?? chatId ?? undefined,
         action_id: state.actionId ?? base.action_id,
         kind: base.kind || state.kind || jobKindForOperation(state.operation),
+        work: state.work ?? base.work,
         artifacts: (state.artifacts.length > 0 ? state.artifacts : base.artifacts)?.filter(
           (artifact) =>
             artifact.kind !== 'image' ||

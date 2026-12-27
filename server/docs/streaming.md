@@ -25,7 +25,7 @@
 
 | Event | Payload | Meaning |
 |---|---|---|
-| `start` | job id, operation, ordered stages, reserved targets/positions, `extend_row_id` or `rewrite_row_id` when the text goes into a committed row | action's work started; stream log begins (no `queued` event) |
+| `start` | job id, operation, `work` where the kind of the job alone would mislead (`party_reply`, `party`, `world`, `message`), ordered stages, reserved targets/positions, `extend_row_id` or `rewrite_row_id` when the text goes into a committed row | action's work started; stream log begins (no `queued` event) |
 | `commit` | canonical chat rows (id, position, parent, role, author, text, meta, turn ordinal) | rows written; replaces provisional state for those rows/positions (user boundary mid-stream, assistant/party rows at settlement; rows restored by a regenerate that committed nothing) |
 | `delta` | stage/slot id, sequence, text | visible text increment; coalesced (~40 ms), flushed before commit/stage end/terminal; events of concurrently running stages interleave |
 | `reasoning` | stage/slot id, sequence, text | provisional raw reasoning increment (never committed/stored/prompted); per-stage sequence independent of `delta`; coalesced (~40 ms), flushed before commit/stage end/terminal |

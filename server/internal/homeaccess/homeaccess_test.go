@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,21 +69,33 @@ func newFakeDuck(t *testing.T) *fakeDuck {
 	t.Cleanup(srv.Close)
 	d.endpoint = srv.URL
 
-	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.dnsAddr = udp.LocalAddr().String()
-	tcp, err := net.Listen("tcp", d.dnsAddr)
-	if err != nil {
-		t.Fatal(err)
-	}
+	tcp, udp := listenDNS(t)
+	d.dnsAddr = tcp.Addr().String()
 	handler := dns.HandlerFunc(d.answer)
 	for _, s := range []*dns.Server{{PacketConn: udp, Handler: handler}, {Listener: tcp, Handler: handler}} {
 		go func() { _ = s.ActivateAndServe() }()
 		t.Cleanup(func() { _ = s.Shutdown() })
 	}
 	return d
+}
+
+// listenDNS opens the same free port for TCP and UDP. The system picks one that
+// is free for TCP only, so another is tried when UDP has it already.
+func listenDNS(t *testing.T) (net.Listener, net.PacketConn) {
+	t.Helper()
+	for range 50 {
+		tcp, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		udp, err := net.ListenPacket("udp", tcp.Addr().String())
+		if err == nil {
+			return tcp, udp
+		}
+		_ = tcp.Close()
+	}
+	t.Fatal("no port is free for both TCP and UDP")
+	return nil, nil
 }
 
 func (d *fakeDuck) answer(w dns.ResponseWriter, req *dns.Msg) {
@@ -211,18 +224,47 @@ func (f *fixture) manager(t *testing.T) *Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { m.Close(context.Background()) })
+	t.Cleanup(func() {
+		m.Close(context.Background())
+		waitCertmagic(t)
+	})
 	return m
 }
 
+// waitCertmagic waits for certificate requests to end. Close cancels them, but
+// certmagic offers no way to wait, and a request that is just ending still
+// writes and removes its lock files in the test's folder.
+func waitCertmagic(t *testing.T) {
+	t.Helper()
+	stacks := make([]byte, 1<<20)
+	deadline := time.Now().Add(20 * time.Second)
+	for bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte("certmagic.(*jobManager).worker")) {
+		if time.Now().After(deadline) {
+			t.Error("a cancelled certificate request does not end")
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// freePort is a port that is free on both addresses the tests serve on.
 func freePort(t *testing.T) int {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 50 {
+		first, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := first.Addr().(*net.TCPAddr).Port
+		second, err := net.Listen("tcp", net.JoinHostPort("127.0.0.2", strconv.Itoa(port)))
+		_ = first.Close()
+		if err == nil {
+			_ = second.Close()
+			return port
+		}
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	t.Fatal("no port is free on both addresses")
+	return 0
 }
 
 func waitState(t *testing.T, m *Manager, want string) Status {

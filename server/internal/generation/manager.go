@@ -466,6 +466,7 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 		rec = &actionRecord{
 			Action:     act,
 			Kind:       spec.Kind,
+			Work:       spec.Work,
 			Priority:   spec.Priority,
 			TextAction: spec.TextAction,
 			IsCancel:   spec.IsCancel,

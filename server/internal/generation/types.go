@@ -69,6 +69,7 @@ type Action struct {
 type actionRecord struct {
 	Action
 	Kind       JobKind    // mapped job kind ("" for cancel)
+	Work       string     // JobView.Work
 	Priority   int        // scheduler priority
 	TextAction bool       // chat text action (reply pipeline)
 	IsCancel   bool       // cancel control action
@@ -90,11 +91,20 @@ const (
 	KindDraft       JobKind = "draft"
 )
 
+// What a job does where its kind alone would be misleading; empty otherwise.
+const (
+	WorkPartyReply = "party_reply" // named members reply
+	WorkParty      = "party"       // the whole party replies again
+	WorkWorld      = "world"       // the universe takes a turn in a party chat
+	WorkMessage    = "message"     // only the user's message is written
+)
+
 // JobView is the read-only job view exposed to transports and state snapshots.
 type JobView struct {
 	ID            string         `json:"id"`
 	ActionID      string         `json:"action_id"`
 	Kind          JobKind        `json:"kind"`
+	Work          string         `json:"work,omitempty"`
 	Priority      int            `json:"priority"`
 	State         string         `json:"state"`
 	Phase         string         `json:"phase"`
@@ -365,6 +375,7 @@ type StartPayload struct {
 	ActionID         string           `json:"action_id"`
 	ChatID           string           `json:"chat_id,omitempty"`
 	Operation        string           `json:"operation"`
+	Work             string           `json:"work,omitempty"` // JobView.Work
 	Stages           []StageSpec      `json:"stages"`
 	Reserved         []ReservedTarget `json:"reserved,omitempty"`
 	BoundaryID       string           `json:"boundary_id,omitempty"`

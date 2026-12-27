@@ -3535,6 +3535,7 @@ Type: `JobResponse`
 | `target_lock` | TargetLock | `*JobTargetLockResponse` | no | nested shape: JobTargetLockResponse |
 | `turn_id` | TurnID | `string` | no | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+| `work` | Work | `string` | no | - |
 
 ## GET /jobs/{jobID}/events
 
@@ -5834,6 +5835,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `target_lock` | TargetLock | `*JobTargetLockResponse` | no | nested shape: JobTargetLockResponse |
 | `turn_id` | TurnID | `string` | no | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+| `work` | Work | `string` | no | - |
 
 ### JobTargetLockResponse
 

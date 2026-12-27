@@ -1426,6 +1426,7 @@ export const JobResponseSchema = z.looseObject({
   target_lock: JobTargetLockResponseSchema.nullable().optional(),
   turn_id: z.string().optional(),
   updated_at: z.number().int(),
+  work: z.string().optional(),
 });
 export type JobResponse = z.infer<typeof JobResponseSchema>;
 

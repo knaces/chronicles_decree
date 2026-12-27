@@ -8,6 +8,7 @@ describe('jobKindFor', () => {
     expect(jobKindFor('continue')).toBe('continue');
     expect(jobKindFor('party')).toBe('regenerate');
     expect(jobKindFor('party', { member_ids: ['1'] })).toBe('reply');
+    expect(jobKindFor('party', { world: true })).toBe('reply');
     expect(jobKindFor('image')).toBe('image');
     expect(jobKindFor('image.regenerate')).toBe('image');
     expect(jobKindFor('image.generate')).toBe('entity_image');

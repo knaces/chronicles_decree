@@ -408,6 +408,7 @@ func (r *replyRun) runPostMessage(text string) jobResult {
 		return jobResult{Err: err}
 	}
 	r.j.setTurnID(row.ID)
+	r.j.setWork(WorkMessage)
 	r.emitStart(chat.StageRunRequest{ChatID: r.chatID, Operation: "send", BoundaryID: row.ID, BoundaryPosition: row.Position}, nil, nil)
 	r.j.emitCommit("", []EventRow{RowToEventRow(row)})
 	return jobResult{Outcome: map[string]any{"row_id": row.ID, "turn_id": row.ID}}
@@ -922,7 +923,7 @@ func (r *replyRun) emitStart(req chat.StageRunRequest, positions map[string]int6
 			Position: positions[plan.Stage],
 		})
 	}
-	r.j.emit("start", StartPayload{
+	r.j.emitStart(StartPayload{
 		JobID:            r.j.jobID(),
 		ActionID:         r.j.actionID(),
 		ChatID:           r.chatID,

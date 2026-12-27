@@ -13,7 +13,7 @@ import type {
 } from '@/stores/jobs-core';
 import { guidedAboutOf, guidedOpeningWords, isGuidedNewHost } from '@/stores/guided-helpers';
 import type { GuidedAbout } from '@/stores/guided-helpers';
-import { isGuidedWork } from '@/shared/jobs';
+import { isGuidedWork, partyWork } from '@/shared/jobs';
 
 /** JobDoc mirror shape exposed through the jobs-core activity item wrapper. */
 export type ActivityJobDoc = ActivityJobItem['job'];
@@ -111,6 +111,14 @@ const ACTION_TITLES = new Map<string, string>([
   ['speech.preview', 'Speech'],
   ['tts', 'Speech'],
   ['cancel', 'Cancel'],
+]);
+
+/** What the server says a job does where its kind alone would mislead. */
+const WORK_TITLES = new Map<string, string>([
+  ['party_reply', 'Party reply'],
+  ['party', 'Party'],
+  ['world', 'World reacts'],
+  ['message', 'Message'],
 ]);
 
 const STATUS_LABELS = new Map<string, string>([
@@ -292,14 +300,18 @@ export function isImageJob(item: ActivityHelperItem): boolean {
 /** Human title for an active/completed activity row (job kind or action type). */
 export function activityKindLabel(item: ActivityHelperItem): string {
   const facts = factsFor(item);
-  if (facts.source === 'action') return actionTitle(facts.actionType ?? facts.kind);
+  if (facts.source === 'action') {
+    const type = facts.actionType ?? facts.kind;
+    const work = type === 'party' ? partyWork(recordValue(facts.action?.payload)) : '';
+    return WORK_TITLES.get(work) ?? actionTitle(type);
+  }
   return facts.job ? jobLabel(facts.job) : jobTitle(facts.kind);
 }
 
 /** A guided job is named by what it writes ("Guided greeting"). */
 function jobLabel(job: ActivityJobDoc): string {
   const kind = isGuidedWork(job.kind, job.owner?.kind) ? guidedKind(job) : '';
-  return kind ? `Guided ${kind.replaceAll('_', ' ')}` : jobTitle(job.kind);
+  return kind ? `Guided ${kind.replaceAll('_', ' ')}` : (WORK_TITLES.get(job.work ?? '') ?? jobTitle(job.kind));
 }
 
 function guidedResult(job: ActivityJobDoc): Record<string, unknown> | null {

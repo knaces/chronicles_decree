@@ -464,7 +464,7 @@ func (r *replyRun) emitPhaseStart(req chat.StageRunRequest, calls []phaseCall) {
 			Position: call.position,
 		})
 	}
-	r.j.emit("start", StartPayload{
+	r.j.emitStart(StartPayload{
 		JobID:            r.j.jobID(),
 		ActionID:         r.j.actionID(),
 		ChatID:           r.chatID,

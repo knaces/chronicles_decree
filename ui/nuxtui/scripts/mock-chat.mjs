@@ -628,6 +628,7 @@ export function jobDto(job) {
     created_at: job.created_at,
     updated_at: job.updated_at,
   };
+  if (job.work) out.work = job.work;
   if (job.phase) out.phase = job.phase;
   if (job.chat_id) out.chat_id = job.chat_id;
   if (job.turn_id) out.turn_id = job.turn_id;
@@ -1614,6 +1615,7 @@ function startPayload(job, action, fields) {
   const out = { job_id: job.id, action_id: action.id };
   if (job.owner.kind === 'chat' && job.owner.id) out.chat_id = job.owner.id;
   out.operation = fields.operation;
+  if (job.work) out.work = job.work;
   out.stages = (fields.stages ?? []).map((s) => {
     const spec = { stage: s.stage };
     if (s.kind) spec.kind = s.kind;
@@ -1818,6 +1820,7 @@ function runTextPlan(job, action, initial) {
       rt.stageStarted = true;
       if (chat.settings.values.chat_type === 'party') {
         // Nobody answers by itself: the client asks who is next.
+        job.work = 'message';
         jobEmit(job, 'start', startPayload(job, action, {
           operation: 'send', stages: [], reserved: [], boundary_id: userRow.id, boundary_position: userRow.position,
           primary_position: rt.primaryPosition, tail_row_id: userRow.id,
@@ -2537,6 +2540,7 @@ function startAction(action) {
     action_type: action.type,
     owner: { ...action.owner },
     kind: spec.kind,
+    work: action.type === 'party' ? (action.payload.world ? 'world' : action.payload.member_ids ? 'party_reply' : 'party') : '',
     priority: spec.priority ?? 0,
     state: 'running',
     phase: '',

@@ -16,6 +16,7 @@ const maxActionTextBytes = 1 << 20 // 1 MiB send text guard
 
 type actionSpecInfo struct {
 	Kind       JobKind
+	Work       string // JobView.Work
 	Priority   int
 	TextAction bool
 	IsCancel   bool
@@ -315,12 +316,15 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 		if err != nil {
 			return actionSpecInfo{}, err
 		}
-		kind := KindRegenerate
-		if len(p.MemberIDs) > 0 {
-			kind = KindReply
+		kind, work := KindRegenerate, WorkParty
+		switch {
+		case len(p.MemberIDs) > 0:
+			kind, work = KindReply, WorkPartyReply
+		case p.World:
+			kind, work = KindReply, WorkWorld
 		}
 		return actionSpecInfo{
-			Kind: kind, Priority: priorityForKind(kind), TextAction: true,
+			Kind: kind, Work: work, Priority: priorityForKind(kind), TextAction: true,
 			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
 		}, nil
 	case "image":

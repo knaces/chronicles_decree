@@ -43,9 +43,12 @@ type ActionResponse struct {
 // JobResponse is GET /jobs/{jobID} and one entry in the chat state snapshot's
 // jobs array.
 type JobResponse struct {
-	ID              string                 `json:"id"`
-	ActionID        string                 `json:"action_id"`
-	Kind            string                 `json:"kind"`
+	ID       string `json:"id"`
+	ActionID string `json:"action_id"`
+	Kind     string `json:"kind"`
+	// Work says what the job does where the kind alone would mislead:
+	// party_reply, party, world, or message.
+	Work            string                 `json:"work,omitempty"`
 	Priority        int                    `json:"priority"`
 	State           string                 `json:"state"`
 	Phase           string                 `json:"phase,omitempty"`
@@ -161,6 +164,7 @@ func jobDTO(view generation.JobView) JobResponse {
 		ID:              view.ID,
 		ActionID:        view.ActionID,
 		Kind:            string(view.Kind),
+		Work:            view.Work,
 		Priority:        view.Priority,
 		State:           view.State,
 		Phase:           view.Phase,

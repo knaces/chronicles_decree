@@ -8273,6 +8273,13 @@
           "type": "int64",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "work",
+          "go": "Work",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },

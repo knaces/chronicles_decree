@@ -102,6 +102,7 @@ type job struct {
 	actionIDValue   string
 	actionTypeValue string
 	kindValue       JobKind
+	work            string // guarded by m.mu
 	ownerValue      Owner
 	chatIDValue     string
 	requestIDValue  string
@@ -164,6 +165,7 @@ func newJob(m *Manager, rec *actionRecord, jobID string, now int64) *job {
 		actionIDValue:   rec.ID,
 		actionTypeValue: rec.Type,
 		kindValue:       rec.Kind,
+		work:            rec.Work,
 		ownerValue:      rec.Owner,
 		payload:         payload,
 		priority:        rec.Priority,
@@ -795,6 +797,20 @@ func (j *job) setPhase(p string) {
 	j.updatedAt = m.nowMs()
 }
 
+func (j *job) setWork(work string) {
+	j.m.mu.Lock()
+	defer j.m.mu.Unlock()
+	j.work = work
+}
+
+// emitStart announces the job's work, naming what it does.
+func (j *job) emitStart(p StartPayload) {
+	j.m.mu.Lock()
+	p.Work = j.work
+	j.m.mu.Unlock()
+	j.emit("start", p)
+}
+
 func (j *job) setTurnID(id string) {
 	m := j.m
 	m.mu.Lock()
@@ -926,6 +942,7 @@ func (m *Manager) jobViewLocked(j *job) JobView {
 		ID:           j.id,
 		ActionID:     j.actionIDValue,
 		Kind:         j.kindValue,
+		Work:         j.work,
 		Priority:     j.priority,
 		State:        j.state,
 		Phase:        j.phase,
@@ -973,7 +990,7 @@ func (m *Manager) executeJob(j *job, rec actionRecord) {
 		if exec == nil {
 			res = jobResult{Err: apperr.NotConfigured("no executor registered for job kind " + string(rec.Kind))}
 		} else {
-			j.emit("start", StartPayload{
+			j.emitStart(StartPayload{
 				JobID:     j.id,
 				ActionID:  j.actionIDValue,
 				ChatID:    j.chatIDValue,

@@ -241,10 +241,16 @@ func (f *e2eFixture) newWorldCard(t *testing.T) string {
 func TestPartyChatWorld(t *testing.T) {
 	f := newE2EFixture(t)
 	chatID, ids := f.newPartyChatIn(t, "World", f.newWorldCard(t), "", "Alice", "Bob")
-	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello"}, "send")
+	if job := f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello"}, "send"); job.Work != "message" {
+		t.Errorf("sending is named %q", job.Work)
+	}
 	run := func(payload map[string]any, text, key string) string {
 		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
-		if job := f.partyFlowJob(t, chatID, "party", payload, key); job.State != "done" {
+		want := "party_reply"
+		if payload["world"] == true {
+			want = "world"
+		}
+		if job := f.partyFlowJob(t, chatID, "party", payload, key); job.State != "done" || job.Work != want || job.Kind != "reply" {
 			t.Fatalf("%s: job = %+v", key, job)
 		}
 		return f.fake.LastRequest().AllMessageText()

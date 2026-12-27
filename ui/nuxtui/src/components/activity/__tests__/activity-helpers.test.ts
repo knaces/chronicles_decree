@@ -188,6 +188,13 @@ describe('activity titles', () => {
       activityKindLabel(actionItem(makeActionRow({ type: 'image.regenerate', kind: 'image' }))),
     ).toBe('Regenerate image');
     expect(activityKindLabel(jobItem(makeJob({ kind: 'mystery' })))).toBe('mystery');
+    // The same name while it waits and once it runs.
+    const party = (payload: object) => activityKindLabel(actionItem(makeActionRow({ type: 'party', kind: 'reply', payload })));
+    const work = (name: string) => activityKindLabel(jobItem(makeJob({ kind: 'reply', work: name })));
+    expect([party({ world: true }), work('world')]).toEqual(['World reacts', 'World reacts']);
+    expect([party({ member_ids: ['1'] }), work('party_reply')]).toEqual(['Party reply', 'Party reply']);
+    expect([party({}), work('party')]).toEqual(['Party', 'Party']);
+    expect(work('message')).toBe('Message');
   });
 });
 
