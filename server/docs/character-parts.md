@@ -6,7 +6,7 @@
 
 - The parts of every character in the party apply, and those of the character the user plays. A muted member's too, since muting only changes who replies ([party.md](party.md)).
 - A character inside a universe card has its parts for the chat it joins; joining copies it into the library.
-- `{{self}}` is the name of the character in all of its parts.
+- `{{self}}` is the name of the character in all of its parts. In a rule it is plain text, also where the name has signs such as `.` or `(`; `{{user}}` likewise.
 
 ## Instructions
 
@@ -56,6 +56,7 @@ The last group follows the chat type, without a setting:
 - A command or `{{= }}` in a character's text means its own values first, then the universe's, then those of the only other character that has them.
 - By hand, or for another one, a name decides: `/store "stats@Mira Vale" hero main get`. A short command that several characters have is refused with the names to choose from.
 - Tags of a picture are looked up in the character's own gallery first ([command-expressions.md](command-expressions.md#finding-a-picture)).
+- A character that joins gets its starting values, those it does not have yet. No other change of the party adds any, so a value the story removed stays away.
 - A character that leaves the party takes its values out of the prompt and the State panel; they stay stored and return with it.
 - `GET /chats/{id}/extensions` names whose definition is whose in `owners`; the State panel puts the name before the title.
 

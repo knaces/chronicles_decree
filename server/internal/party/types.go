@@ -79,9 +79,9 @@ type Hooks struct {
 	// RefreshGreeting runs apply inside the roster transaction and updates the
 	// names in an untouched opening greeting. Nil only runs apply.
 	RefreshGreeting func(ctx context.Context, tx storage.Tx, apply func() error) error
-	// RosterChanged runs inside the roster transaction after a Put. Nil does
-	// nothing.
-	RosterChanged func(ctx context.Context, tx storage.Tx) error
+	// CharactersJoined runs inside the roster transaction after a Put that
+	// brought characters the roster did not have. Nil does nothing.
+	CharactersJoined func(ctx context.Context, tx storage.Tx, ids []string) error
 }
 
 // User is the configured user/persona roster row.

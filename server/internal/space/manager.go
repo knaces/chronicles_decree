@@ -382,9 +382,8 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return partyMgr.Clone(ctx, srcTx, dstTx)
 	})
 	cards := func() chatCards { return chatCards{universes, characters, partyMgr, extMgr} }
-	startValues := func(ctx context.Context, tx storage.Tx) error { return cards().initTx(ctx, tx) }
 	chatOpts.ReplyValues = extMgr
-	chatOpts.UniverseChanged = startValues
+	chatOpts.UniverseChanged = func(ctx context.Context, tx storage.Tx) error { return cards().initTx(ctx, tx) }
 	chatOpts.CloneChat = append(chatOpts.CloneChat, extMgr.Clone)
 	imgBranchHook, imgRollbackHook, imgDeleteHook := imageChatHooks(func() *images.Manager { return imagesMgr })
 	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
@@ -439,7 +438,8 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(speechSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register speech chat settings for %q: %w", accountID, err))
 	}
-	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs, startValues))
+	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs,
+		func(ctx context.Context, tx storage.Tx, ids []string) error { return cards().joinedTx(ctx, tx, ids) }))
 	refScanner := newEntityReferenceScanner(chatManager, partyMgr, profile)
 	universes.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindUniverse))
 	characters.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindCharacter))

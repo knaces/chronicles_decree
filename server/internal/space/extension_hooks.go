@@ -2,6 +2,7 @@ package space
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -73,13 +74,25 @@ func (c chatCards) definitionsTx(ctx context.Context, tx storage.Tx) ([]extensio
 }
 
 // initTx gives a chat the starting values of its cards that it does not have.
-// It runs when the chat is made, changes its universe, or changes its party.
+// It runs when the chat is made or changes its universe.
 func (c chatCards) initTx(ctx context.Context, tx storage.Tx) error {
 	defs, err := c.definitionsTx(ctx, tx)
 	if err != nil || len(defs) == 0 {
 		return err
 	}
 	return c.extensions.InitTx(ctx, tx, defs)
+}
+
+// joinedTx gives a chat the starting values of characters that just joined.
+// Those of everyone else stay as the story left them, also where it removed one.
+func (c chatCards) joinedTx(ctx context.Context, tx storage.Tx, ids []string) error {
+	defs, err := c.definitionsTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return c.extensions.InitTx(ctx, tx, slices.DeleteFunc(defs, func(d extensions.Definition) bool {
+		return !slices.Contains(ids, d.Owner.CharacterID)
+	}))
 }
 
 // extensionStoreHooks wires the /store executor's chat transaction access and

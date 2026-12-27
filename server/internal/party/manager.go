@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -989,6 +990,20 @@ func insertMemberTx(ctx context.Context, tx storage.Tx, position int, mem Member
 	return err
 }
 
+// joinedCharacters lists the characters of the new roster that the old one did
+// not have.
+func joinedCharacters(old, now Party) []string {
+	ids := func(p Party) []string {
+		out := []string{p.User.CharacterID}
+		for _, member := range p.Members {
+			out = append(out, member.CharacterID)
+		}
+		return out
+	}
+	had := ids(old)
+	return slices.DeleteFunc(ids(now), func(id string) bool { return id == "" || slices.Contains(had, id) })
+}
+
 // Put applies a full roster replacement with revision CAS on
 // party_state.revision. A stale revision returns apperr.Conflict carrying the
 // current Party as the conflict detail.
@@ -1098,8 +1113,8 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 		for _, mp := range plan.Members {
 			out.Members = append(out.Members, mp.Member)
 		}
-		if m.hooks.RosterChanged != nil {
-			return m.hooks.RosterChanged(ctx, tx)
+		if joined := joinedCharacters(lp.Party, out); len(joined) > 0 && m.hooks.CharactersJoined != nil {
+			return m.hooks.CharactersJoined(ctx, tx, joined)
 		}
 		return nil
 	}

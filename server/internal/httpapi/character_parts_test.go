@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -112,6 +113,16 @@ func TestCharactersKeepTheirOwnValues(t *testing.T) {
 				t.Helper()
 				f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{"text": text}).expect(t, status)
 			}
+			// A value the story removed stays away when the party only changes.
+			command(`/store "example.condition@Tomas Reed" condition now delete`, http.StatusOK)
+			muted := maps.Clone(members[0])
+			muted["enabled"] = false
+			f.putParty(t, chatID, mode, "grouped", []map[string]any{muted, members[1]})
+			if got := f.conditions(t, chatID); got != strings.Split(played, "; ")[0] {
+				t.Errorf("after muting Mira = %s", got)
+			}
+			f.putParty(t, chatID, mode, "grouped", members)
+			command(`/store "example.condition@Tomas Reed" condition now set {"mood":"proud","stamina":9}`, http.StatusOK)
 			command(`/condition now add {"stamina": -1}`, http.StatusBadRequest)
 			command(`/store "example.condition@Tomas Reed" condition now add {"stamina": -4}`, http.StatusOK)
 			if got := f.conditions(t, chatID); !strings.Contains(got, `"proud","stamina":5`) || !strings.Contains(got, `"angry","stamina":6`) {

@@ -21,7 +21,7 @@ func partyHooks(
 	characters *character.Manager,
 	profile *config.ProfileConfig,
 	defs *defaults.Manager,
-	rosterChanged func(context.Context, storage.Tx) error,
+	charactersJoined func(context.Context, storage.Tx, []string) error,
 ) party.Hooks {
 	return party.Hooks{
 		ChatExists: func(ctx context.Context, chatID string) error {
@@ -56,6 +56,6 @@ func partyHooks(
 		},
 		ConnectionExists: connectionExistsHook(providers),
 		RefreshGreeting:  chatManager.RefreshGreetingTx,
-		RosterChanged:    rosterChanged,
+		CharactersJoined: charactersJoined,
 	}
 }
