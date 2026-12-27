@@ -64,6 +64,8 @@ export const SHORTCUTS: readonly ShortcutEntry[] = Object.freeze([
   { id: 'chat.latestTurn', keys: 'Alt+End', label: 'Jump to latest turn', scope: 'chat' },
   { id: 'chat.prevVariant', keys: 'Alt+ArrowLeft', label: 'Previous version of the last reply', scope: 'chat' },
   { id: 'chat.nextVariant', keys: 'Alt+ArrowRight', label: 'Next version of the last reply', scope: 'chat' },
+  // Ctrl on every system: Alt+Space is the window menu of Windows, Cmd+Space the search of macOS.
+  { id: 'chat.partyPause', keys: 'Ctrl+Space', label: 'Pause or go on (free-form party)', scope: 'chat', allowRepeat: true },
 
   // --- Composer (implemented by the chat composer) ---
   { id: 'composer.send', keys: 'Enter', label: 'Send message', scope: 'composer' },
@@ -141,6 +143,7 @@ const KEY_LABELS: Record<string, string> = {
   arrowright: 'Right',
   enter: 'Enter',
   end: 'End',
+  space: 'Space',
   home: 'Home',
   delete: 'Del',
   ' ': 'Space',

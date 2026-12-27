@@ -40,6 +40,8 @@ import {
 import CommandsHelpDialog from './CommandsHelpDialog.vue';
 import ConnectionPicker from './ConnectionPicker.vue';
 import DraftNotice from './DraftNotice.vue';
+import PartyPauseButton from './PartyPauseButton.vue';
+import PartyPausedTag from './PartyPausedTag.vue';
 import PartyRunBar from './PartyRunBar.vue';
 import ImageJobDialog from './ImageJobDialog.vue';
 import SlashMenu from './SlashMenu.vue';
@@ -1298,6 +1300,7 @@ onMounted(() => {
          IME/slash-aware Enter handling, vendor Enter/queue/status are disabled. -->
     <UChatPrompt class="w-full" :placeholder="placeholder" :submit-on-enter="false">
       <template #body="{ placeholder: bodyPlaceholder }">
+        <PartyPausedTag v-if="chat.isPartyChat" />
         <div
           data-composer-prompt-row
           class="flex w-full min-w-0"
@@ -1427,7 +1430,7 @@ onMounted(() => {
             />
           </UTooltip>
 
-          <span class="inline-flex shrink-0 items-center" data-composer-token>
+          <span v-if="!isNarrow || !chat.isPartyChat" class="inline-flex shrink-0 items-center" data-composer-token>
             <TokenCount
               compact
               :text="chat.draftText"
@@ -1436,6 +1439,7 @@ onMounted(() => {
           </span>
 
           <div class="flex shrink-0 items-center gap-1.5" data-composer-actions>
+            <PartyPauseButton v-if="chat.isPartyChat" :compact="isNarrow" />
             <UButton
               v-if="showSecondaryStop"
               type="button"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The bar of a party chat above the composer: who writes or comes next, the
-// break that is left, and pause, go on and the world's turn. Its settings are
-// what slows the members down.
+// break that is left, and the world's turn. Its settings are what slows the
+// members down. Pause and go on are next to Send (`PartyPauseButton.vue`).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
@@ -20,7 +20,6 @@ const chat = useChatStore();
 const party = usePartyRunStore();
 
 const view = computed(() => party.view);
-const running = computed(() => party.run !== null && party.run.paused === null);
 const failed = computed(() => view.value.state === 'paused' && view.value.reason === 'error');
 
 const avatars = injectViewAvatars();
@@ -67,11 +66,6 @@ const status = computed(() => {
 /** Changes every second: only the rest is announced. */
 const announced = computed(() => (view.value.state === 'gap' ? `${view.value.name} is next` : status.value));
 
-const goLabel = computed(() => {
-  if (view.value.state === 'idle') return 'Start';
-  return view.value.state === 'paused' && view.value.reason === 'your_turn' ? 'Next reply' : 'Go on';
-});
-
 const saveError = ref(false);
 async function set(change: Parameters<typeof party.setBrakes>[0]): Promise<void> {
   saveError.value = !(await party.setBrakes(change));
@@ -116,30 +110,6 @@ onBeforeUnmount(() => {
           variant="ghost"
           class="touch-target"
           @click="party.skipGap()"
-        />
-        <UButton
-          v-if="running"
-          data-party-run-pause
-          label="Pause"
-          :icon="icons.pause"
-          :title="party.brakes.cutOnPause ? 'Cuts off the reply being written' : 'The reply being written finishes, then nobody starts a new one'"
-          size="xs"
-          color="neutral"
-          variant="soft"
-          class="touch-target"
-          @click="party.pause()"
-        />
-        <UButton
-          v-else
-          data-party-run-go
-          :label="goLabel"
-          :icon="icons.play"
-          title="Let the members go on"
-          size="xs"
-          color="primary"
-          variant="soft"
-          class="touch-target"
-          @click="party.resume()"
         />
         <UButton
           data-party-run-world

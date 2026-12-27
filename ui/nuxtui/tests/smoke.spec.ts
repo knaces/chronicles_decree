@@ -1595,11 +1595,32 @@ test('a free-form party talks on its own until it is paused', async ({ page }) =
   await expect(status).toHaveText(/^Mara Vell is next in/);
   await bar.locator('[data-party-run-now]').click();
   await expect(status).toHaveText(/^Dorn the Wanderer is next in/);
-  await bar.locator('[data-party-run-pause]').click();
+  // In the middle of a sentence: the keys and the button leave the text and the cursor alone.
+  const box = page.getByRole('textbox', { name: 'Message text' });
+  const tag = page.locator('[data-party-paused-tag]');
+  const toggle = page.locator('[data-party-run-toggle]');
+  await box.fill('Wait ');
+  await expect(status).toHaveText('Dorn the Wanderer waits while you write');
+  await expect(tag).toHaveCount(0);
+  await page.keyboard.press('Control+Space');
+  await expect(tag).toHaveText('Paused');
+  await expect(toggle).toHaveAccessibleName('Go on');
+  await toggle.click();
+  await expect(tag).toHaveCount(0);
+  await toggle.click();
+  await expect(tag).toHaveText('Paused');
+  await page.keyboard.type('a moment');
+  await expect(box).toHaveValue('Wait a moment');
   await expect(status).toHaveText('Paused. Dorn the Wanderer would be next.');
   await bar.locator('[data-party-run-world]').click();
   await expect(page.getByRole('log')).toContainText('World');
-  await expect(bar.locator('[data-party-run-go]')).toBeVisible();
+  await expect(tag).toHaveText('Paused');
+  await box.focus();
+  await tag.click();
+  await expect(toggle).toHaveAccessibleName('Pause');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('Wait a moment');
+  await box.fill('');
 
   await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   await expect(page.locator('[data-party-member-when]').filter({ hasText: 'Next: waited' })).toHaveCount(1);

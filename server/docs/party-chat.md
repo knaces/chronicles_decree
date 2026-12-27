@@ -35,7 +35,7 @@ The windows that show the chat run it: the sync worker asks for the next speaker
 
 - **One brake:** every reply is followed by a break of its reading time times `party.chat.pace` (1; Slow, Normal and Fast are 2, 1 and 0.5; 0 is none). The composer shows it, and **Now** skips it. While the user is typing, the next one waits.
 - `party.chat.wait_for_me` lets one member reply, then waits. `party.chat.reply_limit` (10) is how many replies follow the user at most.
-- **Pause** lets the reply being written finish and starts no new one; `party.chat.cut_on_pause` cuts it off instead. **Stop** always cuts it off, keeps the text, and pauses.
+- **Pause** lets the reply being written finish and starts no new one; `party.chat.cut_on_pause` cuts it off instead. **Stop** always cuts it off, keeps the text, and pauses. A tag on the message box shows both states, that a pause is coming and that it is there, since the user may be typing and forget. Ctrl+Space switches: Alt+Space belongs to Windows and Cmd+Space to macOS. An input method that takes Ctrl+Space for itself, such as a Chinese one on Windows, leaves the button.
 
 ## The universe
 

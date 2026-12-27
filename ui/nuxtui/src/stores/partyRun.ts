@@ -84,6 +84,10 @@ export const usePartyRunStore = defineStore('partyRun', () => {
     else await sync.partyRun.pause(chatId.value);
   }
 
+  /** Nothing holds the members back; one of them may be writing. */
+  const running = computed(() => run.value !== null && run.value.paused === null);
+  const toggle = (): Promise<void> => (running.value ? pause() : resume());
+
   async function skipGap(): Promise<void> {
     if (chatId.value) await sync.partyRun.skipGap(chatId.value);
   }
@@ -113,5 +117,5 @@ export const usePartyRunStore = defineStore('partyRun', () => {
     return result.ok;
   }
 
-  return { chatId, run, brakes, worldError, worldReacts, view, resume, pause, skipGap, watching, setBrakes };
+  return { chatId, run, brakes, worldError, worldReacts, view, running, resume, pause, toggle, skipGap, watching, setBrakes };
 });

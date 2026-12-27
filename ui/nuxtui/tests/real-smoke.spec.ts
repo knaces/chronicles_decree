@@ -596,7 +596,7 @@ test('a free-form party goes on after a server restart in the middle of a reply'
     await setParty(page, chat.id, ['Ana', 'Ben'], []);
     const note = page.locator('[data-lost-reply]');
     const status = page.locator('[data-party-run-status]');
-    const go = page.locator('[data-party-run-go]');
+    const go = page.locator('[data-party-run-toggle]');
     /** Stop, start, and only then open the chat again. */
     const restartAndOpen = async (): Promise<void> => {
       await page.goto('about:blank');

@@ -50,6 +50,7 @@ export function normalizeEventKey(key: string): string {
   if (lower === 'down') return 'arrowdown';
   if (lower === 'left') return 'arrowleft';
   if (lower === 'right') return 'arrowright';
+  if (lower === 'space') return ' ';
   return lower;
 }
 

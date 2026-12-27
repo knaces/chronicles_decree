@@ -34,6 +34,7 @@ const REGISTRY_IDS = [
   'chat.latestTurn',
   'chat.prevVariant',
   'chat.nextVariant',
+  'chat.partyPause',
   'composer.send',
   'composer.newline',
   'composer.forceSend',
@@ -121,7 +122,7 @@ describe('hotkey registry', () => {
     expect(shortcutsForScope('global').map((entry) => entry.id)).toEqual(
       REGISTRY_IDS.slice(0, 6),
     );
-    expect(shortcutsForScope('chat')).toHaveLength(6);
+    expect(shortcutsForScope('chat')).toHaveLength(7);
     expect(shortcutsForScope('composer')).toHaveLength(4);
     expect(shortcutsForScope('editor')).toHaveLength(2);
     const total =
