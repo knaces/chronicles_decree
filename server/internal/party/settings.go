@@ -25,24 +25,26 @@ func SettingKeys() []chat.SettingKey {
 		{Key: SettingEnabled, Parse: chat.ParseBoolSetting},
 		{Key: SettingResponseConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
 		{Key: SettingGenerationConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
-		{Key: SettingChatPace, Parse: parsePace},
+		{Key: SettingChatPace, Parse: parseWeight},
 		{Key: SettingChatWaitForMe, Parse: chat.ParseBoolSetting},
 		{Key: SettingChatReplyLimit, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: SettingChatCutOnPause, Parse: chat.ParseBoolSetting},
+		{Key: SettingChatMentions, Parse: parseWeight},
+		{Key: SettingChatVariety, Parse: parseWeight},
 		{Key: SettingChatWorld, Parse: chat.ParseBoolSetting},
 		{Key: SettingChatWorldTriggers, Parse: parseWorldTriggers},
 	}
 }
 
-func parsePace(raw json.RawMessage) (any, error) {
-	var pace *float64
-	if err := json.Unmarshal(raw, &pace); err != nil || pace == nil {
+func parseWeight(raw json.RawMessage) (any, error) {
+	var weight *float64
+	if err := json.Unmarshal(raw, &weight); err != nil || weight == nil {
 		return nil, errors.New("must be a number")
 	}
-	if *pace < 0 {
+	if *weight < 0 {
 		return nil, errors.New("must be 0 or more")
 	}
-	return *pace, nil
+	return *weight, nil
 }
 
 func parseWorldTriggers(raw json.RawMessage) (any, error) {

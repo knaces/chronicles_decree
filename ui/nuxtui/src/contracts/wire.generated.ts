@@ -2372,6 +2372,13 @@ export const PartySchema = z.looseObject({
 });
 export type Party = z.infer<typeof PartySchema>;
 
+export const PartyCandidateResponseSchema = z.looseObject({
+  member_id: z.string(),
+  reason: z.string(),
+  waited: z.number().int(),
+});
+export type PartyCandidateResponse = z.infer<typeof PartyCandidateResponseSchema>;
+
 export const PartyMemberInputSchema = z.looseObject({
   character_id: z.string(),
   connection_id: z.string(),
@@ -2422,6 +2429,7 @@ export type PartyNextRequestStrict = z.infer<typeof PartyNextRequestStrictSchema
 
 export const PartyNextResponseSchema = z.looseObject({
   after_row_id: z.string(),
+  line: z.array(PartyCandidateResponseSchema),
   member_id: z.string(),
   name: z.string(),
 });

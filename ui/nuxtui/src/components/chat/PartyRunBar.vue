@@ -37,7 +37,7 @@ const status = computed(() => {
     case 'paused':
       switch (at.reason) {
         case 'user':
-          return 'Paused';
+          return at.name ? `Paused. ${at.name} would be next.` : 'Paused';
         case 'your_turn':
           return at.name ? `Your turn. ${at.name} would be next.` : 'Your turn';
         case 'limit':

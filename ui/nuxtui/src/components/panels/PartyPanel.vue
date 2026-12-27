@@ -22,6 +22,7 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckboxGroup from '@nuxt/ui/components/CheckboxGroup.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
+import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -38,9 +39,10 @@ import { useDraftBinding } from '@/composables/use-draft-binding';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
+import { WORLD_ID, lineText } from '@/shared/party-run';
 import { initials } from '@/shared/initials';
 import type { SurfaceContext } from '@/surfaces/types';
-import { useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
+import { useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
 import { getByPath } from '@/stores/helpers';
 import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
@@ -85,6 +87,7 @@ type PartyViewState = 'unavailable' | 'loading' | 'error' | 'ready';
 const props = defineProps<{ context?: SurfaceContext }>();
 
 const chat = useChatStore();
+const run = usePartyRunStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 const uid = useId();
@@ -199,10 +202,14 @@ const dirty = computed(() => partyDraft.dirty.value || settingsDraft.dirty.value
 const settingsSummary = computed(() =>
   !partyChat.value
     ? partySettingsSummary(draftParty.value, draftSettings.value)
-    : draftSettings.value.responseConnectionId || draftSettings.value.generationConnectionId
-      ? 'Own connections'
-      : 'Same connection as the chat',
+    : [
+        `Names count ${draftSettings.value.mentions}`,
+        `Variety ${draftSettings.value.variety}`,
+        ...(draftSettings.value.responseConnectionId || draftSettings.value.generationConnectionId ? ['Own connections'] : []),
+      ].join('; '),
 );
+/** Where someone stands in the turn order of the newest message, and why. */
+const inLine = (id: string): string => (partyChat.value ? lineText(run.run?.next?.line ?? [], id) : '');
 const worldOwner = computed(() => worldTriggerOwner(draftSettings.value));
 /** Unsaved changes inside the settings section, which may be closed. */
 const settingsUnsaved = computed(() => {
@@ -217,7 +224,9 @@ const settingsUnsaved = computed(() => {
     (own !== null &&
       (own.responseConnectionId !== draftSettings.value.responseConnectionId ||
         own.generationConnectionId !== draftSettings.value.generationConnectionId ||
-        own.worldAdvance !== draftSettings.value.worldAdvance))
+        own.worldAdvance !== draftSettings.value.worldAdvance ||
+        own.mentions !== draftSettings.value.mentions ||
+        own.variety !== draftSettings.value.variety))
   );
 });
 
@@ -682,6 +691,7 @@ onMounted(() => {
             :ask-blocked-reason="askBlockedReason"
             :order="memberOrder"
             :party-chat="partyChat"
+            :in-line="inLine(member.id)"
             @ask="askForReply([member.id])"
             @stop="chat.stop()"
             @now="changeNow(member, $event)"
@@ -774,6 +784,7 @@ onMounted(() => {
               :model-value="draftSettings.world"
               @update:model-value="draftSettings.world = $event === true"
             />
+            <p v-if="inLine(WORLD_ID)" data-party-world-line class="m-0 text-meta text-muted">{{ inLine(WORLD_ID) }}</p>
             <PartyTriggers v-if="draftSettings.world" :member="worldOwner" name="the world" :errors="allErrors" world />
           </div>
           <div v-else class="flex flex-col gap-1">
@@ -867,6 +878,37 @@ onMounted(() => {
                 @update:model-value="draftSettings.worldAdvance = $event"
               />
             </FormField>
+
+            <template v-if="partyChat">
+              <FormField
+                label="How much names count"
+                name="party-chat-mentions"
+                help="Whoever waited longest comes next, and being named moves someone forward: by you more than by others, and less with each repeat. 1 is normal, 0 ignores names."
+              >
+                <UInputNumber
+                  v-model="draftSettings.mentions"
+                  data-party-mentions
+                  :min="0"
+                  :step="0.25"
+                  :step-snapping="false"
+                  class="w-full"
+                />
+              </FormField>
+              <FormField
+                label="Variety"
+                name="party-chat-variety"
+                help="How much chance mixes up the order. 0 is none. From 1 on, someone may now and then speak twice in a row."
+              >
+                <UInputNumber
+                  v-model="draftSettings.variety"
+                  data-party-variety
+                  :min="0"
+                  :step="0.25"
+                  :step-snapping="false"
+                  class="w-full"
+                />
+              </FormField>
+            </template>
 
             <div data-party-settings-connections class="col-span-full flex min-w-0 flex-col gap-3">
               <h4 class="text-sm font-medium text-highlighted">Party connections</h4>

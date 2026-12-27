@@ -2475,6 +2475,7 @@ Type: `PartyNextResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `after_row_id` | AfterRowID | `string` | yes | - |
+| `line` | Line | `[]PartyCandidateResponse` | yes | nested shape: PartyCandidateResponse |
 | `member_id` | MemberID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
 
@@ -5885,6 +5886,14 @@ Nested struct shapes referenced by route request and response field tables.
 | `universe_reaction` | UniverseReaction | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `user` | User | `PartyUser` | yes | nested shape: PartyUser |
+
+### PartyCandidateResponse
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `member_id` | MemberID | `string` | yes | - |
+| `reason` | Reason | `string` | yes | - |
+| `waited` | Waited | `int` | yes | - |
 
 ### PartyMember
 

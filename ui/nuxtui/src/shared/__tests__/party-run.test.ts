@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORLD_ID, askPayload, idleRun, partyBrakes, partyStep, picked, readingMs, runningRun } from '../party-run';
+import { WORLD_ID, askPayload, idleRun, lineText, partyBrakes, partyStep, picked, readingMs, runningRun } from '../party-run';
 import type { PartyBrakes, PartyNext, PartyPause, PartyRun, PartyScene } from '../party-run';
 
 const LONG = Array.from({ length: 120 }, () => 'word').join(' '); // half a minute to read
@@ -48,7 +48,7 @@ function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000) {
         if (step.do === 'save') run = step.run;
         else if (step.do === 'pick') {
           const id = at.next();
-          run = picked(run, id ? { memberId: id, name: id.toUpperCase(), afterRowId: last.id } : null);
+          run = picked(run, id ? { memberId: id, name: id.toUpperCase(), afterRowId: last.id, line: [] } : null);
         } else if (step.do === 'ask') {
           starts.push({ by: step.next.memberId, at: now });
           doneAt = now + writeMs;
@@ -135,7 +135,7 @@ describe('a party chat', () => {
     const chat = room();
     chat.next = () => '';
     expect(chat.pass(1_000)).toBe('quiet');
-    const next: PartyNext = { memberId: 'a', name: 'A', afterRowId: 'r0' };
+    const next: PartyNext = { memberId: 'a', name: 'A', afterRowId: 'r0', line: [] };
     const step = partyStep(
       {
         run: { ...runningRun(undefined), next, asked: { key: 'k', memberId: 'a', afterRowId: 'r0' } },
@@ -161,9 +161,28 @@ describe('a party chat', () => {
     expect(chat.starts).toHaveLength(2);
   });
 
+  it('says where a member stands and why', () => {
+    const line = [
+      { memberId: 'a', reason: 'named_by_user', waited: 1 },
+      { memberId: 'b', reason: 'waited', waited: 3 },
+    ];
+    expect(lineText(line, 'a')).toBe('Next: you named them');
+    expect(lineText(line, 'b')).toBe('2nd: waited 3 messages');
+    expect(lineText(line, 'c')).toBe('');
+  });
+
+  it('looks up who would be next while the user has paused', () => {
+    const chat = room({}, 1_000);
+    chat.pass(500);
+    chat.act({ paused: 'user' });
+    chat.pass(5_000);
+    expect(chat.run()).toMatchObject({ paused: 'user', next: { memberId: 'b' } });
+    expect(chat.starts).toHaveLength(1);
+  });
+
   it('asks for a member or for the world', () => {
-    expect(askPayload({ memberId: 'a', name: 'A', afterRowId: 'r' })).toEqual({ member_ids: ['a'], after_row_id: 'r' });
-    expect(askPayload({ memberId: WORLD_ID, name: '', afterRowId: 'r' })).toEqual({ world: true, after_row_id: 'r' });
+    expect(askPayload({ memberId: 'a', name: 'A', afterRowId: 'r', line: [] })).toEqual({ member_ids: ['a'], after_row_id: 'r' });
+    expect(askPayload({ memberId: WORLD_ID, name: '', afterRowId: 'r', line: [] })).toEqual({ world: true, after_row_id: 'r' });
     expect(idleRun('user').paused).toBe('user');
   });
 });

@@ -75,5 +75,9 @@ func (h *handlers) nextSpeaker(c *Call, req PartyNextRequest) (PartyNextResponse
 	if err != nil {
 		return PartyNextResponse{}, err
 	}
-	return PartyNextResponse{AfterRowID: next.AfterRowID, MemberID: next.MemberID, Name: next.Name}, nil
+	line := make([]PartyCandidateResponse, 0, len(next.Line))
+	for _, one := range next.Line {
+		line = append(line, PartyCandidateResponse{MemberID: one.MemberID, Reason: one.Reason, Waited: one.Waited})
+	}
+	return PartyNextResponse{AfterRowID: next.AfterRowID, MemberID: next.MemberID, Name: next.Name, Line: line}, nil
 }

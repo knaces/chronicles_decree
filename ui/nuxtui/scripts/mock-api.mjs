@@ -7720,7 +7720,7 @@ handlers['chats.party.get'] = (ctx) => {
   return ok({ party: partyDto(chat) });
 };
 
-// Who waited longest, without the server's ranks for names in the messages.
+// Named by the user, then whoever waited longest; the server weighs more.
 handlers['chats.party.next'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const values = chat.settings.values;
@@ -7730,17 +7730,27 @@ handlers['chats.party.next'] = (ctx) => {
   if (!newest) throw bad('nothing to answer yet', 'chat');
   const passed = ctx.body.passed ?? {};
   const members = chat.party.members.filter((member) => member.enabled);
-  const answer = (id, name) => ok({ after_row_id: newest.id, member_id: id, name });
-  const sinceWorld = rows.length - 1 - rows.findLastIndex((row) => row.origin === 'universe');
+  const waited = (index) => rows.length - 1 - index;
+  const last = (member) => rows.findLastIndex((row) => row.member_id === member.id);
+  const line = members
+    .filter((member) => passed[member.id] !== newest.id && waited(last(member)) > 0)
+    .sort((a, b) => last(a) - last(b))
+    .map((member) => ({ member_id: member.id, reason: 'waited', waited: waited(last(member)) }));
+  if (newest.role === 'user') {
+    const named = line.findIndex((one) => {
+      const name = members.find((member) => member.id === one.member_id).name.split(' ')[0].toLowerCase();
+      return newest.text.toLowerCase().includes(name);
+    });
+    if (named >= 0) line.unshift({ ...line.splice(named, 1)[0], reason: 'named_by_user' });
+  }
+  const sinceWorld = waited(rows.findLastIndex((row) => row.origin === 'universe'));
   const every = Number(/^turn:\w+:(\d+)$/.exec(values['party.chat.world_triggers']?.[0] ?? 'turn:any:6')?.[1]);
   if (values['party.chat.world'] === true && sinceWorld >= every && passed.world !== newest.id) {
-    return answer('world', findUniverse(values.universe_id)?.display_name ?? 'World');
+    line.unshift({ member_id: 'world', reason: 'triggered', waited: sinceWorld });
   }
-  const last = (member) => rows.findLastIndex((row) => row.member_id === member.id);
-  const next = members
-    .filter((member) => member.id !== newest.member_id && passed[member.id] !== newest.id)
-    .sort((a, b) => last(a) - last(b))[0];
-  return next ? answer(next.id, next.name) : answer('', '');
+  const next = line[0]?.member_id ?? '';
+  const name = members.find((member) => member.id === next)?.name ?? '';
+  return ok({ after_row_id: newest.id, member_id: next, name, line });
 };
 
 const PARTY_ORDERS = new Set(['roster', 'random']);

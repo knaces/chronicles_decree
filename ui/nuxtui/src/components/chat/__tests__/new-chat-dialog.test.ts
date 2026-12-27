@@ -153,12 +153,15 @@ describe('NewChatDialog', () => {
     const { app } = mountDialog();
     await flushPromises();
 
-    // Nothing but the browser until a universe is picked.
-    expect(app.findAll('label')).toHaveLength(0);
+    // Nothing but the style and the browser until a universe is picked.
+    expect(app.findAll('label').map((label) => label.text().replace(/(The universe|No narrator).*/s, ''))).toEqual([
+      'Narrative',
+      'Free-form party',
+    ]);
     await app.find('[data-universe-card="u1"] button').trigger('click');
     await flushPromises();
     expect(app.find('[data-universe-browser]').exists()).toBe(false);
-    const labels = app.findAll('label').map((label) => label.text());
+    const labels = app.findAll('label').map((label) => label.text()).slice(2);
     expect(labels).toEqual([
       'Scenario',
       'Your persona',

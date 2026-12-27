@@ -1018,6 +1018,7 @@ const rpcMethodHandlers = {
         if (keys.some((key) => GREETING_SETTING_KEYS.has(key))) {
           await rereadMirror(ctx, () => ctx.openChat(chatId));
         }
+        if (keys.some((key) => key.startsWith('party.chat.'))) await repickPartyNext(chatId);
         return res.settings;
       },
       'chats.context.get': async (p, ctx) => {

@@ -1105,6 +1105,8 @@ No test functions.
 - TestGetPutMissingChatAndState
 - TestInitDefaultsAndPersona
 - TestKeywordReadsAsManyMessagesAsSet
+- TestLineUp
+- TestLineUpLongRuns
 - TestMalformedChatIDRejectedBeforeHook
 - TestManagerSelectSkipsMissingCharacterAndIsReadOnly
 - TestMapGroupSections
@@ -1113,7 +1115,6 @@ No test functions.
 - TestOffstageClearPersistsAndClearsNextSelection
 - TestPartyAndUniverseStageSlots
 - TestPartyEnabledDefault
-- TestPickNext
 - TestPromptRosterEmptyNonNil
 - TestPromptRosterOrderNamesAndUserRow
 - TestPublishReleasesChatSessionBeforeNotify

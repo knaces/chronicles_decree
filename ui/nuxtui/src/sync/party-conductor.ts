@@ -83,7 +83,7 @@ function askedState(row: OutboxRow | undefined): PartyScene['asked'] {
 
 async function readScene(chatId: string, now: number): Promise<PartyScene | null> {
   const run = await getMeta<PartyRun>(partyRunKey(chatId));
-  if (!run || (run.paused !== null && !run.asked)) return null;
+  if (!run || (run.paused !== null && run.paused !== 'user' && !run.asked)) return null;
   const chat = await db.chats.get(chatId);
   if (!chat || !isPartyChat(chat.settings.values)) return null;
   const turn = await db.outbox.where('group').equals(`chat:${chatId}:turn`).toArray();
@@ -162,12 +162,13 @@ export function createPartyConductor({ pick, queued }: PartyConductorOptions): P
     );
     await changeRun(chatId, (current) => {
       const now = current ?? idleRun('user');
-      if (now.paused !== null) return now;
+      if (now.paused !== null && (now.paused !== 'user' || 'error' in answer || !answer.next.member_id)) return now;
       if ('error' in answer) return { ...now, paused: 'error', error: answer.error };
       const { member_id: memberId, name, after_row_id: afterRowId } = answer.next;
       // The mirror lacks that message yet: its arrival looks again, a write here would loop.
       if (memberId && now.next?.memberId === memberId && now.next.afterRowId === afterRowId) return now;
-      return picked(now, memberId ? { memberId, name, afterRowId } : null);
+      const line = answer.next.line.map((one) => ({ memberId: one.member_id, reason: one.reason, waited: one.waited }));
+      return picked(now, memberId ? { memberId, name, afterRowId, line } : null);
     });
   }
 

@@ -8864,6 +8864,33 @@
         }
       ]
     },
+    "PartyCandidateResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "member_id",
+          "go": "MemberID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reason",
+          "go": "Reason",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "waited",
+          "go": "Waited",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "PartyMember": {
       "custom": false,
       "empty": false,
@@ -9130,6 +9157,15 @@
           "type": "string",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "line",
+          "go": "Line",
+          "type": "[]PartyCandidateResponse",
+          "required": true,
+          "nested": [
+            "PartyCandidateResponse"
+          ]
         },
         {
           "json": "member_id",

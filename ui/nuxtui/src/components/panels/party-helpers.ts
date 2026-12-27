@@ -82,8 +82,11 @@ export function emptyPartyDraft(): PartyDraft {
   };
 }
 
+/** What the server uses for a turn order that was never set. */
+const ORDER_DEFAULTS = { mentions: 1, variety: 0.5 };
+
 export function emptyPartySettingsDraft(): PartySettingsDraft {
-  return { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none', world: false, worldTriggers: [] };
+  return { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none', world: false, worldTriggers: [], ...ORDER_DEFAULTS };
 }
 
 export interface PartyDraftUser {
@@ -150,6 +153,9 @@ export interface PartySettingsDraft {
   /** Party chat: the universe takes turns when one of its triggers fires. */
   world: boolean;
   worldTriggers: string[];
+  /** Free-form party: how much being named counts, and how much chance does. */
+  mentions: number;
+  variety: number;
 }
 
 export interface PartySettingsPatchPlan {
@@ -164,6 +170,8 @@ export const PARTY_SETTING_KEYS = {
   worldAdvance: 'party.world_advance',
   world: WORLD_SETTINGS.on,
   worldTriggers: WORLD_SETTINGS.triggers,
+  mentions: 'party.chat.mentions',
+  variety: 'party.chat.variety',
 } as const;
 
 /** What the server uses for a world whose triggers were never set. */
@@ -416,6 +424,8 @@ export function buildPartySettingsDraft(
   const values = settings && isRecord(settings.values) ? settings.values : {};
   const rawEnabled = values[PARTY_SETTING_KEYS.enabled];
   const triggers = values[PARTY_SETTING_KEYS.worldTriggers];
+  const weight = (key: string, fallback: number): number =>
+    typeof values[key] === 'number' ? values[key] : fallback;
   return {
     enabled: typeof rawEnabled === 'boolean' ? rawEnabled : true,
     responseConnectionId: settingConnectionString(
@@ -431,6 +441,8 @@ export function buildPartySettingsDraft(
     ),
     world: values[PARTY_SETTING_KEYS.world] === true,
     worldTriggers: Array.isArray(triggers) ? triggers.map(stringValue) : [...WORLD_DEFAULT_TRIGGERS],
+    mentions: weight(PARTY_SETTING_KEYS.mentions, ORDER_DEFAULTS.mentions),
+    variety: weight(PARTY_SETTING_KEYS.variety, ORDER_DEFAULTS.variety),
   };
 }
 
@@ -456,6 +468,9 @@ export function buildPartySettingsPatch(
   }
   if (draft.worldAdvance !== baseline.worldAdvance) {
     patch[PARTY_SETTING_KEYS.worldAdvance] = draft.worldAdvance;
+  }
+  for (const key of ['mentions', 'variety'] as const) {
+    if (draft[key] !== baseline[key]) patch[PARTY_SETTING_KEYS[key]] = draft[key];
   }
   if (draft.world !== baseline.world) patch[PARTY_SETTING_KEYS.world] = draft.world;
   if (!jsonEqual(draft.worldTriggers, baseline.worldTriggers)) {

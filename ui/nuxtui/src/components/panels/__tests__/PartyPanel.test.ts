@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   chat: null as any,
   settings: null as any,
   collections: null as any,
+  run: null as any,
   library: { error: null as any, addUniverseCharacters: vi.fn() },
 }));
 
@@ -45,6 +46,7 @@ vi.mock('@/stores', async () => {
       mocks.chat.error = null;
     }),
   });
+  mocks.run = makeReactive({ run: null as any });
   mocks.settings = makeReactive({
     loaded: true,
     loading: false,
@@ -66,6 +68,7 @@ vi.mock('@/stores', async () => {
   return {
     draftKey,
     useDraftsStore,
+    usePartyRunStore: () => mocks.run,
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
@@ -790,6 +793,25 @@ describe('PartyPanel', () => {
       { 'party.world_advance': 'half_beat' },
       { expectedRevision: 11 },
     );
+  });
+
+  it('shows a free-form party its own settings and who is likely next', async () => {
+    resetMocks({ settings: makeSettings({ 'party.chat.variety': 0.25 }, 11) });
+    mocks.chat.isPartyChat = true;
+    const [first] = mocks.chat.party.members;
+    mocks.run.run = { next: { line: [{ memberId: first.id, reason: 'named_by_user', waited: 2 }] } };
+    const wrapper = mountPanel();
+    await flush();
+    expect(wrapper.find('[data-party-member-when]').text()).toBe('Next: you named them');
+    expect(wrapper.find('[data-party-world-advance]').exists()).toBe(false);
+    expect(wrapper.find('[data-party-universe-reaction]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Names count 1; Variety 0.25');
+
+    await wrapper.find('[data-party-world-on]').trigger('click');
+    await clickSave(wrapper);
+    expect(mocks.chat.updateSettings).toHaveBeenCalledWith({ 'party.chat.world': true }, { expectedRevision: 11 });
+    mocks.chat.isPartyChat = false;
+    mocks.run.run = null;
   });
 
   it('submits both party and settings when both are dirty', async () => {

@@ -1705,6 +1705,8 @@ export const CHAT_SETTING_SPECS = new Map([
   ['party.chat.wait_for_me', { type: 'bool' }],
   ['party.chat.reply_limit', { type: 'int', min: 1 }],
   ['party.chat.cut_on_pause', { type: 'bool' }],
+  ['party.chat.mentions', { type: 'float' }],
+  ['party.chat.variety', { type: 'float' }],
   ['party.chat.world', { type: 'bool' }],
   ['party.chat.world_triggers', { type: 'string-array' }],
   ['party.response_connection_id', { type: 'string', ref: 'chat' }],

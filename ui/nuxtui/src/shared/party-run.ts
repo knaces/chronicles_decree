@@ -15,6 +15,29 @@ export interface PartyNext {
   name: string;
   /** The message they answer. */
   afterRowId: string;
+  /** Everyone who could write, the likeliest first. */
+  line: PartyCandidate[];
+}
+
+/** One who could write next, and what speaks most for it. */
+export interface PartyCandidate {
+  memberId: string;
+  reason: string;
+  waited: number;
+}
+
+/** Why someone stands where they do, for the party panel. */
+export function lineText(line: readonly PartyCandidate[], memberId: string): string {
+  const index = line.findIndex((one) => one.memberId === memberId);
+  const one = line[index];
+  if (!one) return '';
+  const place = index === 0 ? 'Next' : index === 1 ? '2nd' : index === 2 ? '3rd' : `${index + 1}th`;
+  const why: Record<string, string> = {
+    named_by_user: 'you named them',
+    named: 'was named',
+    triggered: 'its trigger fired',
+  };
+  return `${place}: ${why[one.reason] ?? `waited ${one.waited} ${one.waited === 1 ? 'message' : 'messages'}`}`;
 }
 
 export interface PartyRun {
@@ -138,7 +161,11 @@ export function partyStep(scene: PartyScene, now: number): PartyStep {
   const pause = (paused: PartyPause, error: string | null = null): PartyStep => save({ paused, error });
 
   if (run.asked) return scene.asked?.state === 'open' ? WAIT : save(settled(scene));
-  if (run.paused !== null) return WAIT;
+  if (run.paused !== null) {
+    // Whoever thinks about an answer meanwhile sees who would be next.
+    const known = !newest || run.next?.afterRowId === newest.rowId;
+    return run.paused === 'user' && scene.lane === 'free' && !known ? { do: 'pick' } : WAIT;
+  }
   if (scene.lane === 'failed') return pause('error', 'An action failed.');
   if (scene.lane === 'busy' || !newest) return WAIT;
   if (!run.go && newest.text !== null && run.gap?.rowId !== newest.rowId) {

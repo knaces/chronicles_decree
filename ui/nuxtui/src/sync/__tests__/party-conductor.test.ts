@@ -18,7 +18,7 @@ async function addRow(position: number, change: Record<string, unknown>): Promis
 const pick = vi.fn(async () => {
   const newest = (await db.rows.where('chatId').equals('c1').sortBy('position')).at(-1)!;
   const id = newest.member_id === 'a' ? 'b' : 'a';
-  return { after_row_id: newest.id, member_id: id, name: id.toUpperCase() };
+  return { after_row_id: newest.id, member_id: id, name: id.toUpperCase(), line: [] };
 });
 
 /** The queue as the worker drains it: the reply lands, then its record settles. */

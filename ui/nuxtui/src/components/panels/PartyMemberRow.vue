@@ -47,6 +47,8 @@ const props = defineProps<{
   order: DragOrder;
   /** Everyone speaks when it is their turn: no triggers, only the mute switch. */
   partyChat?: boolean;
+  /** Party chat: the place in the turn order and why. */
+  inLine?: string;
 }>();
 const emit = defineEmits<{
   ask: [];
@@ -59,7 +61,7 @@ const emit = defineEmits<{
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 
-const when = computed(() => (props.partyChat ? 'Takes part' : memberRepliesWhen(props.member)));
+const when = computed(() => (props.partyChat ? props.inLine || 'Takes part' : memberRepliesWhen(props.member)));
 const busy = computed(() => props.activity?.state === 'writing' || props.activity?.state === 'waiting');
 const status = computed(() => {
   switch (props.activity?.state) {
@@ -157,7 +159,12 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         :title="`Replies every turn while in the scene. Send ${props.name} out`"
         @click="emit('now', { present: false })"
       />
-      <span v-else-if="props.partyChat" data-party-member-when class="text-meta text-muted">
+      <span
+        v-else-if="props.partyChat"
+        data-party-member-when
+        class="text-meta"
+        :class="props.member.enabled && props.inLine?.startsWith('Next') ? 'text-primary' : 'text-muted'"
+      >
         {{ props.member.enabled ? when : 'Muted' }}
       </span>
       <button

@@ -1572,6 +1572,37 @@ test('party members reply when asked, alone and together', async ({ page }) => {
 // overlay, tab move + collapse keep the visited body, and the narrow drawer
 // spot-check keeps a single Close panel. Seeded c1 carries 2 party members,
 // starred note sn1, chat lorebook entry cen1, and image img1.
+test('a free-form party talks on its own until it is paused', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  await expect(page.getByRole('radio', { name: /^Narrative/ })).toBeChecked();
+  await page.locator('[data-new-chat-type]').getByText('Free-form party', { exact: true }).click();
+  await page.locator('[data-universe-card] button').first().click();
+  await page.locator('[data-new-chat-characters]').click();
+  for (const name of ['Mara Vell', 'Dorn the Wanderer']) await page.getByRole('option', { name }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Create chat' }).click();
+
+  const bar = page.locator('[data-party-run]');
+  const status = bar.locator('[data-party-run-status]');
+  await expect(status).toContainText('Write something');
+  await page.getByRole('textbox', { name: 'Message text' }).fill('Dorn, what did you see?');
+  await page.keyboard.press('Enter');
+  // The one named answers, and after a break the other goes on without the user.
+  await expect(status).toHaveText(/^Mara Vell is next in/);
+  await bar.locator('[data-party-run-now]').click();
+  await expect(status).toHaveText(/^Dorn the Wanderer is next in/);
+  await bar.locator('[data-party-run-pause]').click();
+  await expect(status).toHaveText('Paused. Dorn the Wanderer would be next.');
+  await bar.locator('[data-party-run-world]').click();
+  await expect(page.getByRole('log')).toContainText('World');
+  await expect(bar.locator('[data-party-run-go]')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
+  await expect(page.locator('[data-party-member-when]').filter({ hasText: 'Next: waited' })).toHaveCount(1);
+});
+
 test('side panels: bodies render, move/collapse survival, narrow drawer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 720 });
   await login(page);
