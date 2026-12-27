@@ -107,6 +107,7 @@ function setText(key: string, value: unknown): void {
       label="Browser narrator voice"
       help="Voice for text outside quotes. Applies at once, kept in this browser."
       placeholder="From Settings"
+      class="[&_[data-slot=labelWrapper]]:min-h-6 [&_[data-slot=labelWrapper]]:items-center"
     />
   </div>
 </template>

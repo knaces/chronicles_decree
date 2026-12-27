@@ -707,7 +707,7 @@ onMounted(() => {
         >
           No sessions reported.
         </p>
-        <ul v-else class="m-0 flex list-none flex-col gap-2 p-0">
+        <ul v-else class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-2 p-0">
           <li
             v-for="entry in sessions"
             :key="entry.id"

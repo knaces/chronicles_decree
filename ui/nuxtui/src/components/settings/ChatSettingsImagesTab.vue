@@ -176,6 +176,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           @clear="emit('clear-value', def.key)"
         />
       </div>
+      <div class="flex min-w-0 flex-wrap">
       <FieldGroup title="Automatic pictures" :hint="autoSummary" :fields="autoDefs.length + 1">
         <ChatSettingsNumberField
           v-for="def in autoDefs"
@@ -204,6 +205,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           />
         </ChatSettingsField>
       </FieldGroup>
+      </div>
     </section>
   </div>
 </template>

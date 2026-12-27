@@ -32,7 +32,7 @@ useSectionField(() => ({ changed: props.def.copied ? differs.value : props.overr
 // Fixed label-row height: marking a field as overridden never moves its control.
 const fieldUi = {
   root: 'min-w-0',
-  labelWrapper: 'min-h-6 items-center gap-2',
+  labelWrapper: 'relative min-h-6 items-center justify-start gap-2',
   help: 'mt-1 text-meta',
 } as const;
 </script>

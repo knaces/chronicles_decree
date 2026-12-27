@@ -229,6 +229,12 @@ function onCharacterSelect(value: unknown): void {
   form.setField(partyUserDef.path, selected);
 }
 
+/** Every text by name would be a line nobody reads. */
+const guidedSummary = computed(() => {
+  const changed = guidedDefs.filter((def) => form.canResetField(def.path)).length;
+  return changed === 0 ? 'All original' : `${changed} of ${guidedDefs.length} changed`;
+});
+
 function retryCharacters(): void {
   void collections.refresh('characters');
 }
@@ -388,6 +394,7 @@ function retryCharacters(): void {
       <!-- Guided overrides -->
       <FormSection
         title="Guided overrides" closed
+        :summary="guidedSummary"
         heading-id="defaults-guided-heading"
         aria-labelledby="defaults-guided-heading"
         form

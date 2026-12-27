@@ -71,20 +71,21 @@ const featureRows = computed(() => {
         <p v-if="!capabilities" data-about-unavailable class="m-0 text-sm text-muted">
           Waiting for the server.
         </p>
-        <ul v-else data-about-features class="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+        <ul v-else data-about-features class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-x-6 gap-y-2 p-0 text-sm">
           <li
             v-for="feature in featureRows"
             :key="feature.key"
             :data-about-feature="feature.key"
-            class="flex items-center justify-between gap-2"
+            class="flex items-center gap-2"
           >
-            <span class="break-words text-default">{{ feature.label }}</span>
             <UBadge
               :label="feature.enabled ? 'enabled' : 'disabled'"
               :color="feature.enabled ? 'success' : 'neutral'"
               variant="subtle"
               size="sm"
+              class="shrink-0"
             />
+            <span class="min-w-0 wrap-anywhere text-default">{{ feature.label }}</span>
           </li>
         </ul>
       </div>

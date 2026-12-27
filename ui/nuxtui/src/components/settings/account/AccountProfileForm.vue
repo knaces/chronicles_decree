@@ -67,16 +67,14 @@ function reset(): void {
       <FormField
         label="Display name"
         help="Shown next to your user name in the list of accounts. Never sent to the AI."
-        orientation="horizontal"
+        class="min-w-0 max-w-56 flex-1 basis-56"
       >
-        <UInput v-model="name" data-account-display-name :maxlength="64" class="w-56" />
+        <UInput v-model="name" data-account-display-name :maxlength="64" class="w-full" />
       </FormField>
       <FormField
         label="Note"
         help="For yourself and the administrators. Never sent to the AI."
-        orientation="horizontal"
-        class="min-w-0 flex-1 basis-80 justify-start"
-        :ui="{ container: 'min-w-0 flex-1' }"
+        class="min-w-0 max-w-xl flex-1 basis-64"
       >
         <UTextarea
           v-model="note"
@@ -84,7 +82,7 @@ function reset(): void {
           :maxlength="2000"
           :rows="1"
           autoresize
-          class="w-full max-w-xl"
+          class="w-full"
         />
       </FormField>
     </div>
