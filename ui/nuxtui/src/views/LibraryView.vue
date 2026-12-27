@@ -136,7 +136,7 @@ async function onTab(id: string): Promise<void> {
   const saved = library.viewFor(nextKind).selectedId;
   const exists =
     saved !== null &&
-    findLibraryEntity(nextKind, libraryEntitiesForKind(nextKind, collections), saved) !== null;
+    findLibraryEntity(libraryEntitiesForKind(nextKind, collections), saved) !== null;
   await navigateLibrary(nextKind, exists ? saved : null);
 }
 

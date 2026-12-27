@@ -136,3 +136,26 @@ func TestOwnPicturesOfACharacterUseTheAppearance(t *testing.T) {
 		}
 	}
 }
+
+// The model that writes the prompt has to name the characters, or no avatar
+// would go along with a picture nobody wrote a prompt for.
+func TestPromptWriterNamesCharactersWithAvatars(t *testing.T) {
+	for limit, want := range map[int]bool{0: false, 1: true} {
+		env := newTestEnv(t)
+		env.mgr.deps.ReferenceLimit = func(context.Context, string) (int, error) { return limit, nil }
+		env.entities["char1"] = EntityDetails{Name: "Tom"}
+		if _, err := env.mediaMgr.Add(env.ctx, "character", "char1", testPNG, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		snap := looksSnapshot("Mira opens the door.")
+		snap.Party.Members[2].CharacterID = "char1"
+		snap.Characters["char1"] = snap.Characters["tom"]
+		got, err := env.mgr.writerCharacters(env.ctx, snap, "conn-img", nil)
+		if err != nil || !strings.HasPrefix(got, writerLooksIntro) || strings.HasSuffix(got, "\n"+writerNames+"Hero, Tom, Mira.") != want {
+			t.Errorf("limit %d: %q, %v", limit, got, err)
+		}
+		if got, _ := env.mgr.writerCharacters(env.ctx, snap, "conn-img", []string{"character:char1"}); strings.Contains(got, writerNames) {
+			t.Errorf("asks for names although no avatar goes along: %q", got)
+		}
+	}
+}

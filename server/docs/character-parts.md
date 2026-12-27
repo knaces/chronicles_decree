@@ -16,7 +16,7 @@
 | A member's reply | that member; one call for several members gets those of each |
 | The universe's reaction | the members it reacts to |
 
-- Each text stands under a heading with the character's name. In a member's or reaction call they stand near the end, because these calls share the prefix.
+- Each text stands under a heading with the character's name. In the story's reply they stand in the cached prefix; in a member's or reaction call near the end. So as soon as a character has `instructions`, these calls no longer share the prefix of the story's reply and pay for one of their own. `post_instructions` stand near the end everywhere and do not split it.
 - `scope`, `default_toggle` and `required` work as on a universe card. A chat switches one off by the name `<character id>/<name>`.
 
 ## Whose messages a rule reads

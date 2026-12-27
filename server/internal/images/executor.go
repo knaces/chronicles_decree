@@ -695,7 +695,10 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if row.Background {
 		snap.ImagePrompts.Focus, full.ImagePrompts.Focus = admit.Focus, admit.Focus
 	} else {
-		snap.ImagePrompts.Characters = writerLooks(snap)
+		snap.ImagePrompts.Characters, err = m.writerCharacters(ctx, snap, admit.ConnectionID, row.WithoutAvatars)
+		if err != nil {
+			return "", err
+		}
 		full.ImagePrompts.Characters = snap.ImagePrompts.Characters
 	}
 	win := scroll.Window{

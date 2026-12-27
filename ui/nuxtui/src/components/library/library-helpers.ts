@@ -470,7 +470,6 @@ export function libraryListItems(
 }
 
 export function findLibraryEntity(
-  kind: LibraryRouteKind,
   entities: readonly LibraryEntity[],
   id: string | null | undefined,
 ): LibraryEntity | null {

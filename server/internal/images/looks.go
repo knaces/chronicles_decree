@@ -2,6 +2,7 @@ package images
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/lore"
@@ -73,6 +74,11 @@ func chatLooks(snap scroll.Snapshot) []CharacterLook {
 // looksFor picks the characters with a look that text names, and with onStage
 // also those who are there anyway.
 func looksFor(looks []CharacterLook, text string, onStage bool) []CharacterLook {
+	return slices.DeleteFunc(shownIn(looks, text, onStage), func(look CharacterLook) bool { return look.Text == "" })
+}
+
+// shownIn is looksFor with those who have no look too.
+func shownIn(looks []CharacterLook, text string, onStage bool) []CharacterLook {
 	names := make([]string, len(looks))
 	for i, look := range looks {
 		names[i] = look.Name
@@ -80,7 +86,7 @@ func looksFor(looks []CharacterLook, text string, onStage bool) []CharacterLook 
 	named := lore.NamesIn(text, names)
 	var out []CharacterLook
 	for i, look := range looks {
-		if look.Text != "" && (named[i] || (onStage && look.OnStage)) {
+		if named[i] || (onStage && look.OnStage) {
 			out = append(out, look)
 		}
 	}
@@ -95,19 +101,36 @@ func lookLines(looks []CharacterLook) string {
 	return strings.Join(lines, "\n")
 }
 
-// writerLooks is the block for the model that writes the picture prompt from
-// the story rows it reads.
-func writerLooks(snap scroll.Snapshot) string {
+// writerNames heads the names of the characters when avatars can go along: the
+// picture request takes only those of characters its prompt names.
+const writerNames = "Call these characters by name where they are in the picture: "
+
+// writerCharacters is the block for the model that writes the picture prompt
+// from the story rows it reads: how the characters look, and to name them when
+// the image connection can send their avatars.
+func (m *Manager) writerCharacters(ctx context.Context, snap scroll.Snapshot, connectionID string, without []string) (string, error) {
 	var story strings.Builder
 	for _, row := range snap.Rows {
 		story.WriteString(row.Text)
 		story.WriteString("\n")
 	}
-	looks := looksFor(chatLooks(snap), story.String(), true)
-	if len(looks) == 0 {
-		return ""
+	var parts []string
+	shown := shownIn(chatLooks(snap), story.String(), true)
+	if looks := looksFor(shown, story.String(), true); len(looks) > 0 {
+		parts = append(parts, writerLooksIntro+"\n"+lookLines(looks))
 	}
-	return writerLooksIntro + "\n" + lookLines(looks)
+	refs, err := m.references(ctx, connectionID, "", shown, nil, without)
+	if err != nil {
+		return "", err
+	}
+	if len(refs) > 0 {
+		names := make([]string, len(shown))
+		for i, look := range shown {
+			names[i] = look.Name
+		}
+		parts = append(parts, writerNames+strings.Join(names, ", ")+".")
+	}
+	return strings.Join(parts, "\n"), nil
 }
 
 // withLooks adds looks to a prompt nobody rewrites, one line for each
