@@ -7,7 +7,7 @@ Chronicles Decree is a chat app for long stories and roleplay with language mode
 ## Why Chronicles Decree?
 
 - **One card for any size of story.** A universe card holds a single character, a scene or a whole world: instructions, scenarios with their own greetings, whole characters, lore, rules, pictures and tracked values. SillyTavern cards can be imported.
-- **Long chats stay affordable.** Many providers charge less for a prompt start they have seen before. The app keeps the start of the prompt the same from turn to turn and rebuilds only the end, so lore, tracked values and instructions stay fresh without giving up that discount.
+- **Long chats stay affordable.** Many providers charge less for a prompt start they have seen before (prompt caching). The app keeps the start of the prompt the same from turn to turn and rebuilds only the end, so lore, tracked values and instructions stay fresh without giving up that discount.
 - **Long chats keep their memory.** Recent turns are sent in full, older ones compressed or as summaries, shared out over the context size you set.
 - **A cast, not one voice.** Party characters can answer beside a narrator, or you chat with them as equals without one. Each can use its own model.
 - **One app instead of many add-ons.** Lorebooks, regex rules, commands, pictures, speech, guided writing, search and backups come with it and work on the same data.
@@ -39,7 +39,7 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 ### Lorebooks
 
 - **Triggers:** an entry can be always on, or fire by keyword, by relevance to the text, every few turns, or by chance, and entries can trigger each other. Each entry says where it may appear: the story, the party, or the universe.
-- **Relevance:** word statistics find what keywords miss; a model that compares meaning can be added.
+- **Relevance:** word statistics find what keywords miss (BM25); a model that compares meaning can be added (embeddings).
 - **Limits:** lore has a cap as a share of the context. Entries marked "ignore budget" always go in when they trigger.
 - **Starred notes:** quick notes for one chat, built on the same entries ([lore](server/docs/prompting-lore.md)).
 
@@ -70,7 +70,7 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 
 - **Made for reading:** several color sets, each light and dark.
 - **Simple first:** common controls are in view, and every other setting stays reachable.
-- **Browsers:** any current one works; outdated browsers aren't supported.
+- **Browsers:** older browsers that no longer get updates aren't supported by the default UI (it needs SharedWorker).
 
 ---
 
@@ -109,16 +109,16 @@ The first visit from another device asks for a setup code, which is in the progr
 
 ### Optional: compression helper
 
-Older turns can be shortened by a small helper program that needs Node.js: run `install_companion.cmd` (Windows) or `install_companion.sh` (Linux) in the app's folder ([setup](companion/docs/setup.md)). The browser or a model of your choice can do the same if you turn that on. With none of them, older turns are sent in full or as summaries.
+Older turns can be shortened by a small helper program (LLMLingua-2) that needs Node.js 20 or newer: run `install_companion.cmd` (Windows) or `install_companion.sh` (Linux) in the app's folder ([setup](companion/docs/setup.md)). The browser or a model of your choice can do the same if you turn that on. With none of them, older turns are sent in full or as summaries.
 
 ---
 
 ## Privacy and remote access
 
 - **Your data stays with you.** Chats, cards and pictures are in the app's data folder. Story content is sent only to the providers and programs you connect. The app also downloads public lists of models and prices.
-- **Keys are encrypted** and never shown again after you save them. Backups contain what is needed to read them, so keep backups private.
+- **Keys are encrypted** (AES-256) and never shown again after you save them. Backups contain what is needed to read them, so keep backups private.
 - **One person or several.** By default the app is for one person and needs no password. With accounts turned on, everyone has their own chats, cards and keys.
-- **Only this computer can open the app** until you change that. For a phone or another computer, set a password and use Settings > Admin > Other devices. It sets up a secure address with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).
+- **Only this computer can open the app** (`127.0.0.1:8080`) until you change that. For a phone or another computer, set a password and use Settings > Admin > Other devices. It sets up a secure address (HTTPS) with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).
 - **Your own proxy or tunnel** works too. Set a password first, because a proxy on the same computer can make every visitor look local, and name the proxy in `http.trusted_proxies` ([security](server/docs/security.md), [configuration](server/docs/configuration.md)).
 
 ---
