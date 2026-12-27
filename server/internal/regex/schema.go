@@ -131,8 +131,9 @@ type Rule struct {
 	Targets []string `json:"targets,omitempty"`
 
 	// BoundaryBegin/BoundaryEnd are optional regexes for response rules.
-	// They capture the streamed span that Find runs inside. No boundary means
-	// Find runs once on the whole reply at finish.
+	// They only mark the part of the stream that is held back and buffered; Find
+	// then runs inside it and does the exact matching. Flag i applies to them
+	// too. No boundary means Find runs once on the whole reply at finish.
 	BoundaryBegin string `json:"boundary_begin,omitempty"`
 	BoundaryEnd   string `json:"boundary_end,omitempty"`
 

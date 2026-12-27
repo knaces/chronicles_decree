@@ -193,11 +193,16 @@ func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
 	}
 	var begin, end *regexp.Regexp
 	if section == SectionResponse && strings.TrimSpace(r.BoundaryBegin) != "" {
-		begin, err = regexp.Compile(r.BoundaryBegin)
+		// The markers only pick the part to buffer; of the flags they follow i.
+		fold := ""
+		if strings.Contains(r.Flags, "i") {
+			fold = "(?i)"
+		}
+		begin, err = regexp.Compile(fold + r.BoundaryBegin)
 		if err != nil {
 			return nil, fmt.Errorf("regex rule %q: boundary_begin: %w", label, err)
 		}
-		end, err = regexp.Compile(r.BoundaryEnd)
+		end, err = regexp.Compile(fold + r.BoundaryEnd)
 		if err != nil {
 			return nil, fmt.Errorf("regex rule %q: boundary_end: %w", label, err)
 		}
