@@ -339,6 +339,7 @@ No test functions.
 - TestPromptSourceCarriesProfileLorePreservingOrderAndFields
 - TestPromptSourceDisplayNameDerivation
 - TestPromptSourceExtensionsNilVersusCallback
+- TestPromptSourceKeepsReactionsTheUniverses
 - TestPromptSourceRequiresManagerAndResolver
 - TestPromptSourceSingleReadTxNoNestedDeadlock
 - TestPromptSourceSkipsSystemRowsFromPromptHistory
@@ -819,6 +820,7 @@ No test functions.
 - TestExtensionRouteRegistrationMetadata
 - TestFailedPartyCallKeepsTheOthers
 - TestFailedRegenerateAnnouncesLaterAsked
+- TestFailedRegenerateKeepsTheCachedPrompt
 - TestFavoritesAndBulkGalleryRoutes
 - TestFirstSetupThroughContainerPort
 - TestForwardedClientCannotClaimLoopback
@@ -932,6 +934,9 @@ No test functions.
 - TestRegenerateOrderAskedBeforeMain
 - TestRegeneratePartyNeedsMainReply
 - TestReorderQuickReplies
+- TestReplyCommandsRunOnce
+- TestReplyNowTwiceInOneTurn
+- TestRequestsOfEveryCall
 - TestRewriteKeepsAndRestoresValues
 - TestRewriteLeavesResponseChain
 - TestRewriteLoreIgnoresOldText
@@ -1093,6 +1098,7 @@ No test functions.
 - TestProbabilityGateFiltersOtherTriggers
 - TestProbabilityGateHoldsInRecursion
 - TestProbabilityRules
+- TestReactionsAreNoTurnsOfTheirOwn
 - TestRecursion
 - TestRelevanceAcrossLanguages
 - TestRelevanceFindsWhatNoKeywordNamed
@@ -1486,6 +1492,7 @@ No test functions.
 - TestPromptReportsItsHistory
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRandomChatsKeepPromptRules
+- TestReactionsKeepTheHistoryWhateverWhoSpoke
 - TestRebuildHintCountsOnlyRoom
 - TestRebuildPredicateClockRBTAndPending
 - TestRecallDropsAQuoteAtTheTopOfTheTail
