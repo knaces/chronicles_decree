@@ -12,10 +12,10 @@ type ShareInput struct {
 }
 
 // ShareIsCheaper reports whether the reusing prompt costs less. It is false
-// when cached tokens bill in full, a price is unknown, or the prefix has
-// probably left the cache.
+// when cached tokens bill in full, a price is unknown, or the prefix is
+// too short for the cache or has probably left it.
 func ShareIsCheaper(in ShareInput) bool {
-	if in.BillingMode != BillingPayG {
+	if in.BillingMode != BillingPayG || in.CachedTokens < in.Policy.MinCacheTokens {
 		return false
 	}
 	if _, band, ok := selectBand(in.Policy.Bands, in.IdleSecs); ok && band.Action == ActionCompact {

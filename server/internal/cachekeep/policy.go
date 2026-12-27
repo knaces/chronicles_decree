@@ -17,6 +17,7 @@ type Policy struct {
 	Bands            []Band
 	Capabilities     Capabilities
 	BlockTokens      int64
+	MinCacheTokens   int64
 	Economics        Economics
 	Pricing          Pricing
 	CatalogProviders []string
@@ -95,6 +96,7 @@ func Resolve(in ResolveInput) (Policy, error) {
 		Bands:            cloneBands(selected.Bands),
 		Capabilities:     cloneCapabilities(selected.Capabilities),
 		BlockTokens:      selected.BlockTokens,
+		MinCacheTokens:   selected.MinCacheTokens,
 		Economics:        cloneEconomics(selected.Economics),
 		Pricing:          in.Pricing,
 		CatalogProviders: cloneStrings(selected.CatalogProviders),
@@ -110,6 +112,10 @@ func Resolve(in ResolveInput) (Policy, error) {
 
 	if err := validatePricing(policy.Pricing); err != nil {
 		return Policy{}, err
+	}
+	if input, ok := positiveInput(policy.Pricing); ok && policy.Pricing.CacheCreationInputCostPerToken == nil && selected.WriteMultiplier > 0 {
+		write := input * selected.WriteMultiplier
+		policy.Pricing.CacheCreationInputCostPerToken = &write
 	}
 	if err := validateBands(policy.Bands); err != nil {
 		return Policy{}, fmt.Errorf("cachekeep: profile %q: %w", policy.ProfileID, err)

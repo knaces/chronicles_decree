@@ -249,14 +249,19 @@ func (p Pricing) merge(over *Pricing) Pricing {
 // economics defaults, and the modelinfo provider slugs used for pricing
 // lookup. Profiles are data, never Go literals.
 type Profile struct {
-	ID               string       `json:"id"`
-	Match            *Matcher     `json:"match,omitempty"`
-	Mechanism        Mechanism    `json:"mechanism"`
-	Bands            []Band       `json:"bands,omitempty"`
-	Capabilities     Capabilities `json:"capabilities,omitempty"`
-	BlockTokens      int64        `json:"block_tokens,omitempty"`
-	Economics        Economics    `json:"economics,omitempty"`
-	CatalogProviders []string     `json:"catalog_providers,omitempty"`
+	ID           string       `json:"id"`
+	Match        *Matcher     `json:"match,omitempty"`
+	Mechanism    Mechanism    `json:"mechanism"`
+	Bands        []Band       `json:"bands,omitempty"`
+	Capabilities Capabilities `json:"capabilities,omitempty"`
+	BlockTokens  int64        `json:"block_tokens,omitempty"`
+	// MinCacheTokens is the shortest prompt start the provider caches.
+	MinCacheTokens int64 `json:"min_cache_tokens,omitempty"`
+	// WriteMultiplier is the price of writing to the cache relative to plain
+	// input, for a model whose own details do not state it.
+	WriteMultiplier  float64   `json:"write_multiplier,omitempty"`
+	Economics        Economics `json:"economics,omitempty"`
+	CatalogProviders []string  `json:"catalog_providers,omitempty"`
 }
 
 // Catalog is the ordered reference profile set plus the fallback profile id.

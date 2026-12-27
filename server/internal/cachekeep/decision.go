@@ -205,6 +205,9 @@ func refreshDenial(econ econCaps, in DecideInput, d Decision) string {
 	if !in.Policy.Capabilities.RefreshEnabled() {
 		return "refresh not capable"
 	}
+	if in.PrefixTokens < in.Policy.MinCacheTokens {
+		return fmt.Sprintf("prefix tokens %d below min_cache_tokens %d", in.PrefixTokens, in.Policy.MinCacheTokens)
+	}
 	if !d.DiscountKnown {
 		return "pricing unknown (input or cache-read missing/non-positive)"
 	}
@@ -229,6 +232,9 @@ func refreshDenial(econ econCaps, in DecideInput, d Decision) string {
 func probeDenial(econ econCaps, in DecideInput, d Decision) string {
 	if !in.Policy.Capabilities.ProbeEnabled() {
 		return "probe not capable"
+	}
+	if in.BaseTokens < in.Policy.MinCacheTokens {
+		return fmt.Sprintf("base tokens %d below min_cache_tokens %d", in.BaseTokens, in.Policy.MinCacheTokens)
 	}
 	probeMax := in.Policy.Capabilities.ProbeMaxTokensOrDefault(DefaultProbeMaxTokens)
 	if in.BaseTokens > probeMax {

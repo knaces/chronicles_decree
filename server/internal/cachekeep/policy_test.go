@@ -180,3 +180,28 @@ func TestGoneAfterSecs(t *testing.T) {
 		}
 	}
 }
+
+// The reference's write price counts only where the model's details state none.
+func TestReferenceWritePrice(t *testing.T) {
+	catalog := Catalog{Profiles: []Profile{{ID: "a", Mechanism: MechanismAutoPrefix, WriteMultiplier: 1.25}}, Fallback: "a"}
+	for name, tc := range map[string]struct {
+		pricing Pricing
+		want    float64
+	}{
+		"from the reference": {Pricing{InputCostPerToken: ptrFloat64(4)}, 5},
+		"from the model":     {Pricing{InputCostPerToken: ptrFloat64(4), CacheCreationInputCostPerToken: ptrFloat64(8)}, 8},
+	} {
+		policy, err := Resolve(ResolveInput{Catalog: catalog, Pricing: tc.pricing})
+		if err != nil || policy.Pricing.CacheCreationInputCostPerToken == nil || *policy.Pricing.CacheCreationInputCostPerToken != tc.want {
+			t.Errorf("%s: %+v, %v", name, policy.Pricing, err)
+		}
+	}
+}
+
+func TestRefreshNeedsACacheablePrefix(t *testing.T) {
+	policy := mimoPolicy(t)
+	policy.MinCacheTokens = 1 << 40
+	if d := decideFor(policy, 300, nil); d.Action != ActionNone {
+		t.Fatalf("decision = %+v", d)
+	}
+}

@@ -13,10 +13,11 @@ func TestShareIsCheaper(t *testing.T) {
 		t.Fatal("a cheap cached prefix was not shared")
 	}
 	for name, change := range map[string]func(*ShareInput){
-		"long prefix":   func(in *ShareInput) { in.CachedTokens = 31000 },
-		"idle too long": func(in *ShareInput) { in.IdleSecs = 301 },
-		"subscription":  func(in *ShareInput) { in.BillingMode = BillingSubscription },
-		"no read price": func(in *ShareInput) { in.Policy.Pricing.CacheReadInputCostPerToken = nil },
+		"long prefix":            func(in *ShareInput) { in.CachedTokens = 31000 },
+		"idle too long":          func(in *ShareInput) { in.IdleSecs = 301 },
+		"subscription":           func(in *ShareInput) { in.BillingMode = BillingSubscription },
+		"too short to be cached": func(in *ShareInput) { in.Policy.MinCacheTokens = 20001 },
+		"no read price":          func(in *ShareInput) { in.Policy.Pricing.CacheReadInputCostPerToken = nil },
 	} {
 		in := base
 		change(&in)

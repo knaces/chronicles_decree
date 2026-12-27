@@ -215,6 +215,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPresenceCoordinatorActivePeerRules
 - TestPresenceCoordinatorClear
 - TestPresenceCoordinatorExpiry
+- TestReferenceWritePrice
+- TestRefreshNeedsACacheablePrefix
 - TestResolveInvalidCatalog
 - TestResolvePrecedence
 - TestShareIsCheaper
@@ -1616,6 +1618,7 @@ No test functions.
 - TestJobPinBlocksDeleteAndSweep
 - TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
+- TestLocalModelsHaveNoCachePolicy
 - TestLoreFromEverySourceIsSentOnce
 - TestLorebookSwitch
 - TestNormalChatRoleDefaultOverrideClearAndMissing

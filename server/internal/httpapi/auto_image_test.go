@@ -109,7 +109,8 @@ func (f *e2eFixture) newestReply(t *testing.T, chatID string) chat.Row {
 func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 	f := newAutoImageFixture(t, cachePrices(0.01))
 	chatID := f.newChat(t, "auto")
-	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "One."}, "s1")
+	// Long enough for a provider to cache it.
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "One." + strings.Repeat(" The road goes on.", 400)}, "s1")
 	if got := f.fake.RequestCount(); got != 1 {
 		t.Fatalf("requests after the first reply = %d, want no picture yet", got)
 	}

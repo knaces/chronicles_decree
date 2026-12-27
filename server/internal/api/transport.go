@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -101,6 +102,12 @@ func localHost(host string) bool {
 		}
 	}
 	return !strings.Contains(host, ".")
+}
+
+// LocalEndpoint reports an API address on the user's own machine or network.
+func LocalEndpoint(baseURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	return err == nil && u.Hostname() != "" && localHost(u.Hostname())
 }
 
 // sharedAddresses is the range VPNs such as Tailscale give their machines.

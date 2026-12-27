@@ -83,6 +83,9 @@ func validateProfile(p *Profile) error {
 	if err := validateEconomics(p.Economics); err != nil {
 		return err
 	}
+	if p.MinCacheTokens < 0 || p.WriteMultiplier < 0 {
+		return fmt.Errorf("min_cache_tokens and write_multiplier must not be negative")
+	}
 	for i, id := range p.CatalogProviders {
 		if id == "" {
 			return fmt.Errorf("catalog_providers[%d] is empty", i)
@@ -203,6 +206,9 @@ func cloneProfile(p *Profile) Profile {
 		Mechanism:   p.Mechanism,
 		Bands:       nil,
 		BlockTokens: p.BlockTokens,
+
+		MinCacheTokens:  p.MinCacheTokens,
+		WriteMultiplier: p.WriteMultiplier,
 	}
 	if p.Match != nil {
 		m := *p.Match

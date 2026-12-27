@@ -310,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "10", "profile": "22", "scroll": "8", "cache": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "10", "profile": "22", "scroll": "8", "cache": "3"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -451,10 +451,10 @@ func TestLoadShippedDefaults(t *testing.T) {
 	}
 	assertPathValue(t, cache.Values, "fallback", "generic-memory")
 	profiles, ok := cache.Values["profiles"].([]any)
-	if !ok || len(profiles) != 5 {
-		t.Fatalf("cache profiles = %#v, want 5", cache.Values["profiles"])
+	if !ok || len(profiles) != 8 {
+		t.Fatalf("cache profiles = %#v, want 8", cache.Values["profiles"])
 	}
-	wantProfileIDs := []string{"breakpoint-5m", "breakpoint-1h", "deepseek-disk", "mimo-hybrid", "generic-memory"}
+	wantProfileIDs := []string{"breakpoint-5m", "breakpoint-1h", "deepseek-disk", "openai-30m", "kimi-5m", "gemini-implicit", "mimo-hybrid", "generic-memory"}
 	for i, raw := range profiles {
 		p, _ := raw.(map[string]any)
 		if p["id"] != wantProfileIDs[i] {
@@ -465,15 +465,11 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if !ok {
 		t.Fatal("CacheCatalog missing")
 	}
-	if parsedCache.Fallback != "generic-memory" || len(parsedCache.Profiles) != 5 ||
+	if parsedCache.Fallback != "generic-memory" || len(parsedCache.Profiles) != 8 ||
 		parsedCache.Profiles[2].ID != "deepseek-disk" || parsedCache.Profiles[2].Mechanism != "disk-prefix" ||
-		parsedCache.Profiles[4].Bands[2].UntilSecs != nil {
+		parsedCache.Profiles[7].Bands[1].UntilSecs != nil {
 		t.Fatalf("parsed cache catalog = %+v", parsedCache)
 	}
-	if parsedCache.Profiles[4].Bands[0].FromSecs != 0 || parsedCache.Profiles[4].Bands[2].FromSecs != 480 {
-		t.Fatalf("generic-memory bands = %+v", parsedCache.Profiles[4].Bands)
-	}
-
 	assertPathValue(t, profile.Values, "compression.keep_turns", float64(8))
 	// Browser compression downloads a large model, so it ships opt-in.
 	engines := profile.Values["compression"].(map[string]any)["engines"]
@@ -1813,46 +1809,35 @@ func TestShippedCacheCatalogDecisions(t *testing.T) {
 		}
 	}
 
-	// generic-memory (fallback): probe band (240-480s) passes the probe gate
-	// at a 20k/2k prefix/base ratio (proves max_probe_cost_ratio 0.5).
-	generic := resolve(desc("https://example.test/v1", "some-model"))
-	if generic.ProfileID != "generic-memory" {
-		t.Fatalf("fallback profile = %q", generic.ProfileID)
-	}
-	if got := decide(generic, 300, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionProbe {
-		t.Fatalf("generic 300s decision = %q reason %q denied %v", got.Action, got.Reason, got.Denied)
-	}
-	if got := decide(generic, 100, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionNone {
-		t.Fatalf("generic 100s decision = %q, want none", got.Action)
-	}
-	if got := decide(generic, 600, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionCompact {
-		t.Fatalf("generic 600s decision = %q, want compact", got.Action)
-	}
-
-	// deepseek-disk: probe in its 3600-86400s band, compact beyond, never
-	// refresh (no refresh band/capability). The endpoint is the normalized
-	// host the matcher globs against.
-	deepseek := resolve(desc("api.deepseek.com", "deepseek-chat"))
-	if deepseek.ProfileID != "deepseek-disk" {
-		t.Fatalf("deepseek profile = %q", deepseek.ProfileID)
-	}
-	if got := decide(deepseek, 1800, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionNone {
-		t.Fatalf("deepseek 1800s decision = %q, want none", got.Action)
-	}
-	if got := decide(deepseek, 7200, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionProbe {
-		t.Fatalf("deepseek 7200s decision = %q reason %q denied %v", got.Action, got.Reason, got.Denied)
-	}
-	if got := decide(deepseek, 90000, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionCompact {
-		t.Fatalf("deepseek 90000s decision = %q, want compact", got.Action)
-	}
-	for _, idle := range []int64{1800, 7200, 90000} {
-		if got := decide(deepseek, idle, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action == cachekeep.ActionRefresh {
-			t.Fatalf("deepseek refresh at %ds: refresh must never resolve", idle)
+	// A row per provider or model: the prompt counts as kept, then it is built
+	// anew. No row sends a probe or, without a refresh band, any paid call.
+	for _, tc := range []struct {
+		endpoint, model, profile string
+		gone                     int64
+	}{
+		{"api.deepseek.com/v1", "deepseek-chat", "deepseek-disk", 86400},
+		{"openrouter.ai/api/v1", "deepseek/deepseek-v4.1-flash", "generic-memory", 480},
+		{"api.openai.com/v1", "gpt-5.6-luna", "openai-30m", 1800},
+		{"api.nano-gpt.com/api/v1", "openai/gpt-5.6-luna", "openai-30m", 1800},
+		{"api.nano-gpt.com/api/v1", "openai/gpt-5.5", "generic-memory", 480},
+		{"openrouter.ai/api/v1", "moonshotai/kimi-k3.2-flash", "kimi-5m", 300},
+		{"openrouter.ai/api/v1", "google/gemini-3.7-flash", "gemini-implicit", 480},
+		{"api.x.ai/v1", "grok-4.3", "generic-memory", 480},
+		{"example.test/v1", "some-model", "generic-memory", 480},
+	} {
+		policy := resolve(desc(tc.endpoint, tc.model))
+		if policy.ProfileID != tc.profile || policy.GoneAfterSecs() != tc.gone {
+			t.Errorf("%s %s: %q gone after %d s, want %q %d", tc.endpoint, tc.model, policy.ProfileID, policy.GoneAfterSecs(), tc.profile, tc.gone)
+		}
+		for idle, want := range map[int64]cachekeep.Action{0: cachekeep.ActionNone, tc.gone - 1: cachekeep.ActionNone, tc.gone: cachekeep.ActionCompact} {
+			if got := decide(policy, idle, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != want {
+				t.Errorf("%s at %d s = %q, want %q", tc.model, idle, got.Action, want)
+			}
 		}
 	}
 
-	// Subscription billing turns probe/refresh bands into compact; keepalive
-	// off yields none.
+	// Subscription billing turns a refresh band into compact; keepalive off
+	// yields none.
 	if got := decide(mimo, 500, 2000, 20000, cachekeep.BillingSubscription, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionCompact {
 		t.Fatalf("mimo subscription decision = %q, want compact", got.Action)
 	}

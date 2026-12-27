@@ -1,12 +1,14 @@
-// Cache reference catalog: ordered provider cache behavior profiles plus the
-// fallback profile id (pure data; provider names live here, never in Go).
-// First match wins in order; unknown/unmatched descriptors behave as the
-// fallback profile. Values shape is owned by server/internal/cachekeep
-// (ParseCatalog/Validate); overrides use the same bands/capabilities/pricing/
-// economics shapes via scroll.connection.cache.override.
+// Cache reference: how long providers keep a prompt, how short a prompt they
+// still cache, and what writing costs. The one place for these values; how to
+// check and update them: server/docs/cache-keepalive.md#updating-the-reference.
+// First match wins in order; whatever matches no row uses the fallback. Each
+// row names its source and the date it was checked. Models on the user's own
+// machine or network never use this file. Values shape is owned by
+// server/internal/cachekeep; overrides use the same bands/capabilities/
+// pricing/economics shapes via scroll.connection.cache.override.
 {
   "id": "cache",
-  "version": "2",
+  "version": "3",
   "scope": "reference",
   "schema": {
     "type": "object",
@@ -61,6 +63,8 @@
               }
             },
             "block_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+            "min_cache_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+            "write_multiplier": { "type": "number", "optional": true, "minimum": 0 },
             "economics": {
               "type": "object",
               "optional": true,
@@ -84,27 +88,28 @@
     }
   },
   // Caps are tunable data, not policy. With the landed economics formulas:
-  // max_probe_cost_ratio 0.5 = probe may cost up to 50% of the miss it avoids
-  // (typical probeCost/probeSavings ~ (base/prefix)/discount ~ 0.1 at a 10:1
-  // prefix ratio and 90% discount; lower caps deny nearly every probe).
-  // max_warm_cost_ratio 1.0 on generic/deepseek denies refresh when there is
-  // no cache-creation price (refreshCost == missSavings there, ratio ~1.11),
-  // while mimo-hybrid's 2.0 allows paying a write premium to stay warm.
-  // economics.max_probe_tokens caps the refresh PREFIX size (mimo-hybrid
-  // seeds 100000 so a realistic RP prefix is not silently denied);
-  // capabilities.probe_max_tokens caps the probe BASE size (1k-2k).
+  // mimo-hybrid's max_warm_cost_ratio 2.0 allows paying for a refresh whose
+  // cost is a little above the miss it avoids (ratio ~1.11 at a 90% discount).
+  // economics.max_probe_tokens caps the refresh PREFIX size (100000 there, so
+  // a realistic RP prefix is not silently denied).
+  // No row probes: a short request with the top of the prompt says too little
+  // about the rest (measured 2026-12-27, see cache-keepalive.md).
   // The breakpoint profiles come first and match the TTL the connection
   // actually sends, so their bands end just inside that TTL. A read renews an
-  // entry for its full TTL. Probe stays off: it would renew only the static
-  // prefix while the entry counts as warm.
+  // entry for its full TTL.
   "values": {
     "profiles": [
+      // Claude. Minimum 512 tokens on the Claude 5 generation; older models up
+      // to 4,096 (Opus 4.5/4.6, Haiku 4.5). A write costs 1.25x input.
+      // platform.claude.com/docs/en/build-with-claude/prompt-caching, 2026-12-27
       {
         "id": "breakpoint-5m",
         "match": {
           "breakpoint_ttls": ["5m"]
         },
         "mechanism": "explicit-breakpoint",
+        "min_cache_tokens": 512,
+        "write_multiplier": 1.25,
         "bands": [
           { "from_secs": 0, "until_secs": 240, "action": "none" },
           { "from_secs": 240, "until_secs": 290, "action": "refresh" },
@@ -126,12 +131,17 @@
         },
         "catalog_providers": ["openrouter", "anthropic"]
       },
+      // Claude. Minimum 512 tokens on the Claude 5 generation; older models up
+      // to 4,096 (Opus 4.5/4.6, Haiku 4.5). A write costs 2x input.
+      // platform.claude.com/docs/en/build-with-claude/prompt-caching, 2026-12-27
       {
         "id": "breakpoint-1h",
         "match": {
           "breakpoint_ttls": ["1h"]
         },
         "mechanism": "explicit-breakpoint",
+        "min_cache_tokens": 512,
+        "write_multiplier": 2.0,
         "bands": [
           { "from_secs": 0, "until_secs": 3000, "action": "none" },
           { "from_secs": 3000, "until_secs": 3540, "action": "refresh" },
@@ -153,37 +163,93 @@
         },
         "catalog_providers": ["openrouter", "anthropic"]
       },
+      // DeepSeek's own API: kept on disk for "a few hours to a few days", in
+      // units of 64 tokens, writes at the input price. Behind a router the
+      // upstream decides, so DeepSeek models there use the fallback.
+      // api-docs.deepseek.com/guides/kv_cache, 2026-12-27
       {
         "id": "deepseek-disk",
         "match": {
-          "host_patterns": ["api.deepseek.com", "deepseek*"],
+          "host_patterns": ["api.deepseek.com*"],
           "model_patterns": ["deepseek*"]
         },
         "mechanism": "disk-prefix",
         "block_tokens": 64,
         "bands": [
-          { "from_secs": 0, "until_secs": 3600, "action": "none" },
-          { "from_secs": 3600, "until_secs": 86400, "action": "probe" },
+          { "from_secs": 0, "until_secs": 86400, "action": "none" },
           { "from_secs": 86400, "action": "compact" }
         ],
         "capabilities": {
-          "probe": true,
+          "probe": false,
           "refresh": false,
-          "probe_max_tokens": 2000,
           "usage_hit_signal": true
-        },
-        "economics": {
-          "min_refresh_discount": 0.5,
-          "max_refresh_write_multiplier": 2.0,
-          "max_warm_cost_ratio": 1.0,
-          "max_probe_cost_ratio": 0.5,
-          "max_probe_tokens": 2000,
-          "min_interval_secs": 300,
-          "miss_cooldown_secs": 1800,
-          "max_calls_per_hour": 12
         },
         "catalog_providers": ["deepseek"]
       },
+      // OpenAI from GPT-5.6: at least 30 minutes after the last use, minimum
+      // 1,024 tokens, a write costs 1.25x input. Older models: fallback.
+      // developers.openai.com/api/docs/guides/prompt-caching, 2026-12-27;
+      // measured through NanoGPT: cached after 330 s
+      {
+        "id": "openai-30m",
+        "match": {
+          "model_patterns": ["*gpt-5.6*", "*gpt-5.7*", "*gpt-5.8*", "*gpt-5.9*", "*gpt-6*"]
+        },
+        "mechanism": "auto-prefix",
+        "block_tokens": 128,
+        "min_cache_tokens": 1024,
+        "write_multiplier": 1.25,
+        "bands": [
+          { "from_secs": 0, "until_secs": 1800, "action": "none" },
+          { "from_secs": 1800, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": false,
+          "refresh": false,
+          "usage_hit_signal": true
+        }
+      },
+      // Kimi K3: 5 minutes after the last use; the write is part of the input
+      // price. platform.kimi.ai/docs/guide/context-caching, 2026-12-27;
+      // measured through NanoGPT: all cached after 225 s, half after 330 s
+      {
+        "id": "kimi-5m",
+        "match": {
+          "model_patterns": ["*kimi-k3*"]
+        },
+        "mechanism": "auto-prefix",
+        "bands": [
+          { "from_secs": 0, "until_secs": 300, "action": "none" },
+          { "from_secs": 300, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": false,
+          "refresh": false,
+          "usage_hit_signal": true
+        }
+      },
+      // Gemini: minimum 4,096 tokens (1,024 on 2.5 Flash), no promised
+      // lifetime; from 2027-01-12 Gemini 4 keeps a prompt for 5 minutes and
+      // charges 1.25x for a write, so check this row then.
+      // ai.google.dev/gemini-api/docs/caching, 2026-12-27
+      {
+        "id": "gemini-implicit",
+        "match": {
+          "model_patterns": ["*gemini*"]
+        },
+        "mechanism": "auto-prefix",
+        "min_cache_tokens": 4096,
+        "bands": [
+          { "from_secs": 0, "until_secs": 480, "action": "none" },
+          { "from_secs": 480, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": false,
+          "refresh": false,
+          "usage_hit_signal": true
+        }
+      },
+      // MiMo: no documented lifetime found; the times are an estimate.
       {
         "id": "mimo-hybrid",
         "match": {
@@ -193,12 +259,11 @@
         "bands": [
           { "from_secs": 0, "until_secs": 240, "action": "none" },
           { "from_secs": 240, "until_secs": 900, "action": "refresh" },
-          { "from_secs": 900, "action": "probe" }
+          { "from_secs": 900, "action": "compact" }
         ],
         "capabilities": {
-          "probe": true,
+          "probe": false,
           "refresh": true,
-          "probe_max_tokens": 2000,
           "usage_hit_signal": true,
           "requires_prompt_cache_key": true
         },
@@ -206,36 +271,31 @@
           "min_refresh_discount": 0.5,
           "max_refresh_write_multiplier": 2.0,
           "max_warm_cost_ratio": 2.0,
-          "max_probe_cost_ratio": 0.5,
           "max_probe_tokens": 100000,
           "min_interval_secs": 300,
           "miss_cooldown_secs": 1800,
           "max_calls_per_hour": 12
         }
       },
+      // Everything else: Grok, GLM, Qwen, MiniMax, older GPT, DeepSeek behind a
+      // router. None promises a time for its automatic cache. Under 4 minutes a
+      // prompt counts as kept (the owner's number; measured 2026-12-27 through
+      // NanoGPT: GLM and DeepSeek still cached after 225 s, mixed after 330 s).
+      // Up to 8 minutes it may be, so prompts still append; after that they are
+      // built anew. Grok: docs.x.ai/developers/advanced-api-usage/prompt-caching
+      // GLM: docs.z.ai/guides/capabilities/cache
       {
         "id": "generic-memory",
         "mechanism": "auto-prefix",
+        "min_cache_tokens": 1024,
         "bands": [
-          { "from_secs": 0, "until_secs": 240, "action": "none" },
-          { "from_secs": 240, "until_secs": 480, "action": "probe" },
+          { "from_secs": 0, "until_secs": 480, "action": "none" },
           { "from_secs": 480, "action": "compact" }
         ],
         "capabilities": {
-          "probe": true,
+          "probe": false,
           "refresh": false,
-          "probe_max_tokens": 2000,
           "usage_hit_signal": true
-        },
-        "economics": {
-          "min_refresh_discount": 0.5,
-          "max_refresh_write_multiplier": 2.0,
-          "max_warm_cost_ratio": 1.0,
-          "max_probe_cost_ratio": 0.5,
-          "max_probe_tokens": 2000,
-          "min_interval_secs": 300,
-          "miss_cooldown_secs": 1800,
-          "max_calls_per_hour": 12
         }
       }
     ],

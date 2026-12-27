@@ -203,3 +203,21 @@ func TestCacheKeeperCompactMarksEntryCold(t *testing.T) {
 		t.Fatal("keeper called the provider for a missing scroll entry")
 	}
 }
+
+func TestLocalModelsHaveNoCachePolicy(t *testing.T) {
+	catalog := cachekeep.Catalog{Profiles: []cachekeep.Profile{{
+		ID: "any", Mechanism: cachekeep.MechanismAutoPrefix, Bands: []cachekeep.Band{{Action: cachekeep.ActionCompact}},
+	}}, Fallback: "any"}
+	for base, want := range map[string]int{
+		"http://127.0.0.1:5001/v1": 0, "http://192.168.1.5:8080": 0, "https://api.example.com/v1": 1, "": 1,
+	} {
+		snap := provider.ConnectionSnapshot{Endpoint: api.Endpoint{BaseURL: base}}
+		policy, err := cachePolicy(catalog, nil, snap, nil, scroll.BreakpointPolicy{})
+		if err != nil || len(policy.Bands) != want {
+			t.Errorf("%q: %+v, %v", base, policy, err)
+		}
+		if policy, _ := cachePolicy(catalog, nil, snap, &cachekeep.Override{Profile: "any"}, scroll.BreakpointPolicy{}); len(policy.Bands) != 1 {
+			t.Errorf("%q: the connection's own setting was ignored", base)
+		}
+	}
+}

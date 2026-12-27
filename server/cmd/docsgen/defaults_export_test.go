@@ -70,7 +70,7 @@ func TestGenerateDefaultsJSONSnapshot(t *testing.T) {
 		t.Fatalf("catalog ids = %v", ids)
 	}
 	for _, cat := range snap.Catalogs {
-		if cat.ID == "cache" && (cat.Version != "2" || cat.Values["fallback"] != "generic-memory") {
+		if cat.ID == "cache" && (cat.Version != "3" || cat.Values["fallback"] != "generic-memory") {
 			t.Fatalf("cache catalog = %q/%#v", cat.Version, cat.Values["fallback"])
 		}
 	}

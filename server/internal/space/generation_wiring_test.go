@@ -160,6 +160,14 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
 	apiID := seedProviderAPIInternal(t, sp)
+	apiRow, err := sp.Providers.GetAPI(ctx, apiID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosted := "https://api.example.test/v1" // the cache reference leaves local models out
+	if _, err := sp.Providers.UpdateAPI(ctx, apiID, apiRow.Revision, provider.APIPatch{BaseURL: &hosted}); err != nil {
+		t.Fatal(err)
+	}
 	connA := createConnectionInternal(t, sp, apiID, "chat-a", 8192)
 	connB, err := sp.Providers.CreateConnection(ctx, provider.ConnectionInput{
 		Name: "other-b", Type: "chat", APIID: apiID, Model: "gpt-other",

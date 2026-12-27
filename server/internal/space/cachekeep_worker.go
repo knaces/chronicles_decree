@@ -271,7 +271,9 @@ func (k *cacheKeeper) callsThisHour(bucket string, now int64) int64 {
 
 // cachePolicy resolves the reference policy of a connection with its prices.
 // The matched profile's catalog providers select the modelinfo row, so the
-// prices are resolved after the match.
+// prices are resolved after the match. A model on the user's own machine or
+// network keeps its prompt without a time limit, so it gets no policy unless
+// the connection sets one. A known price there means a proxy to a provider.
 func cachePolicy(catalog cachekeep.Catalog, modelInfo *modelinfo.Service, snap provider.ConnectionSnapshot, override *cachekeep.Override, breakpoints scroll.BreakpointPolicy) (cachekeep.Policy, error) {
 	in := cachekeep.ResolveInput{Descriptor: descriptorFor(snap), Override: override, Catalog: catalog}
 	in.Descriptor.BreakpointTTL = provider.CacheBreakpointTTL(snap, breakpoints)
@@ -281,6 +283,9 @@ func cachePolicy(catalog cachekeep.Catalog, modelInfo *modelinfo.Service, snap p
 	}
 	in.Pricing = pricingFor(modelInfo, snap, policy, in.Descriptor.Model)
 	if in.Pricing == (cachekeep.Pricing{}) {
+		if override == nil && api.LocalEndpoint(snap.Endpoint.BaseURL) {
+			return cachekeep.Policy{}, nil
+		}
 		return policy, nil
 	}
 	return cachekeep.Resolve(in)
