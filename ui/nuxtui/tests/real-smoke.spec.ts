@@ -879,6 +879,7 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     await expect(shown).toContainText(short);
     await expect.poll(async () => (await body.boundingBox())!.height).toBeLessThan(tall / 3);
     await page.screenshot({ path: testInfo.outputPath('short.png') });
+    await expect(message.getByRole('button', { name: 'Next version' })).toBeEnabled();
     await page.reload();
     await expect(shown).toContainText(short);
 
@@ -914,6 +915,8 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     await swipe(-320);
     await expect(shown).toContainText('Second opening.');
     await expect(page.getByRole('tab', { name: 'Greeting 2 of 2' })).toHaveAttribute('aria-selected', 'true');
+    // The page turns a moment before the choice is stored; the arrows wait until it is saved.
+    await expect(message.getByRole('button', { name: 'Previous greeting' })).toBeEnabled();
     await page.reload();
     await expect(shown).toContainText('Second opening.');
   });
