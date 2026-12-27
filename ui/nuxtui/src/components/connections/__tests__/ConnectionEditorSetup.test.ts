@@ -151,6 +151,34 @@ describe('ConnectionEditor model discovery', () => {
     expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });
   });
 
+  it('sets the billing mode with a model the subscription pays for, and takes it back', async () => {
+    connHarness.apis.models.mockResolvedValue({
+      models: [
+        { id: 'b-plan', subscription_included: true },
+        { id: 'c-plan', subscription_included: true },
+        { id: 'a-paid', subscription_included: false },
+      ],
+      warnings: [],
+      plan_pays: true,
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    const pick = async (id: string) => {
+      modelMenu(app).vm.$emit('update:modelValue', id);
+      await settle();
+      return (draftValue().scroll as { cache?: Record<string, unknown> }).cache?.billing_mode;
+    };
+    expect(await pick('b-plan')).toBe('subscription');
+    expect(document.body.textContent).toContain('your subscription includes b-plan');
+    expect(await pick('c-plan')).toBe('subscription');
+    expect(await pick('a-paid')).toBeUndefined();
+    // A choice made by hand stays.
+    await chooseSelect(app, 'data-connection-billing-mode', 'payg');
+    expect(await pick('b-plan')).toBe('payg');
+  });
+
   it('shows what models cost and orders and filters by it, only where the list says', async () => {
     connHarness.apis.models.mockResolvedValue({
       models: [

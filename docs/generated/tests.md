@@ -1291,6 +1291,7 @@ No test functions.
 - TestListedContextGoesBeforeCatalog
 - TestManagerNotifierPostCommit
 - TestManagerNotifierSkipsFailedDeletes
+- TestModelListSaysWhetherAPlanPays
 - TestNanoGPTProviderAvailabilityPreserved
 - TestOpenChatCacheBreakpointsExactRequestJSON
 - TestOpenChatInvalidOverrideRejected

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -266,6 +267,12 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		return ModelsResult{}, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
 	}
 	result := ModelsResult{Models: make([]ModelInfo, 0, len(models)), Warnings: []string{}}
+	if slices.ContainsFunc(models, func(model ModelInfo) bool {
+		return model.SubscriptionIncluded != nil && *model.SubscriptionIncluded
+	}) {
+		// It only fills in a setting, so the list does not fail with it.
+		result.PlanPays, _ = m.client.PlanPays(ctx, protocol, m.endpointFor(apiRow), auth, apiRow.ExtraHeaders)
+	}
 	if m.models == nil {
 		result.Warnings = append(result.Warnings, "model catalog unavailable")
 	} else if statusErr := m.models.Status().Error; statusErr != "" {

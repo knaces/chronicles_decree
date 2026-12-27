@@ -129,6 +129,7 @@ watch(
     contextSizeFilled = null;
     contextFollowsMax = false;
     contextNote.value = '';
+    billingFilled.value = '';
     contextSizeField.reset();
   },
   { flush: 'sync' },
@@ -223,6 +224,8 @@ let contextSizeFilled: number | null = null;
 let contextFollowsMax = false;
 /** What happened to the size on its own; gone once it is set by hand. */
 const contextNote = ref('');
+// The model whose subscription filled in the billing mode; empty once it is set by hand.
+const billingFilled = ref('');
 const maxConcurrencyField = useConnectionNumberField({
   value: () => value.value?.max_concurrency ?? null,
   set: (next) => {
@@ -454,6 +457,8 @@ const models = ref<ModelInfoDTO[]>([]);
 const modelsLoading = ref(false);
 const modelsStatus = ref('');
 const modelsError = ref('');
+// The service charges the models its subscription includes to it at the moment.
+const planPays = ref(false);
 // Typed since the list opened: opening shows every model again, so another one
 // can be picked.
 const modelSearch = ref('');
@@ -605,6 +610,7 @@ const modelsEmptyText = computed(() => {
 function resetModels(): void {
   modelsRequest += 1;
   models.value = [];
+  planPays.value = false;
   modelsIncluded.value = false;
   modelsLoading.value = false;
   modelsStatus.value = '';
@@ -625,6 +631,7 @@ watch(
   },
   () => {
     resetModels();
+    clearFilledBillingMode();
     if (modelsWanted) void fetchModels();
   },
   { flush: 'sync' },
@@ -655,6 +662,7 @@ async function fetchModels(): Promise<void> {
     return;
   }
   models.value = result.value.models;
+  planPays.value = result.value.plan_pays === true;
   // Unsaved changes were made without this list. Opening it changes nothing.
   if (draft.dirty.value) draft.update((prev) => withListedContext(prev, prev));
   // An id typed before the list was there is a picked model too.
@@ -700,7 +708,26 @@ function fillContextSize(modelId: string, known: number): void {
 
 function fillFromList(modelId: string): void {
   const model = listedModel(modelId);
-  if (model) fillContextSize(model.id, model.context_window ?? 0);
+  if (!model) return;
+  fillContextSize(model.id, model.context_window ?? 0);
+  fillBillingMode(model);
+}
+
+/**
+ * A model the subscription pays for bills cached tokens in full. Fills that in
+ * where nothing was chosen, and takes it back for a model outside the plan.
+ */
+function fillBillingMode(model: ModelInfoDTO): void {
+  const included = planPays.value && model.subscription_included === true;
+  if (!included) return clearFilledBillingMode();
+  if (!billingFilled.value && connectionScrollCacheValue(value.value?.scroll, 'billing_mode')) return;
+  writeBillingMode('subscription');
+  billingFilled.value = model.id;
+}
+function clearFilledBillingMode(): void {
+  if (!billingFilled.value) return;
+  writeBillingMode('');
+  billingFilled.value = '';
 }
 
 /** Model max: the size of the chosen model, now and for the next one picked here. */
@@ -738,6 +765,11 @@ const billingModeItems = [
     value: mode,
   })),
 ];
+const billingHelp = computed(() =>
+  billingFilled.value
+    ? `Set because your subscription includes ${billingFilled.value}. It counts cached tokens in full, so nothing is spent on keeping the cache alive.`
+    : 'How this plan charges. A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off.',
+);
 const keepaliveItems = [
   { label: 'Same as Settings', value: SCROLL_CACHE_UNSET_VALUE },
   ...CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES.map((mode) => ({
@@ -763,9 +795,13 @@ function cacheModeDraftValue(next: unknown): string {
   return text === SCROLL_CACHE_UNSET_VALUE ? '' : text;
 }
 function setBillingMode(next: unknown): void {
+  billingFilled.value = '';
+  writeBillingMode(cacheModeDraftValue(next));
+}
+function writeBillingMode(mode: string): void {
   updateDraft((prev) => ({
     ...prev,
-    scroll: setConnectionScrollCacheValue(prev.scroll, 'billing_mode', cacheModeDraftValue(next)),
+    scroll: setConnectionScrollCacheValue(prev.scroll, 'billing_mode', mode),
   }));
 }
 function setKeepaliveMode(next: unknown): void {
@@ -1668,7 +1704,7 @@ const deleteMessage = computed(() => {
               <FormField
                 label="Billing mode"
                 name="scroll.cache.billing_mode"
-                help="How this plan charges. A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off."
+                :help="billingHelp"
                 :error="fieldError('scroll.cache.billing_mode') || undefined">
                 <USelect
                   data-connection-billing-mode

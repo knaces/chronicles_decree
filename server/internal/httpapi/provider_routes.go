@@ -239,7 +239,7 @@ func (h *handlers) listAPIModels(c *Call, _ NoRequest) (ModelsResponse, error) {
 	if warnings == nil {
 		warnings = []string{}
 	}
-	return ModelsResponse{Models: models, Warnings: warnings}, nil
+	return ModelsResponse{Models: models, Warnings: warnings, PlanPays: result.PlanPays}, nil
 }
 
 func (h *handlers) listAPIProviders(c *Call, _ NoRequest) (ProvidersResponse, error) {

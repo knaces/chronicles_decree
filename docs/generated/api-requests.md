@@ -965,6 +965,7 @@ Type: `ModelsResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `models` | Models | `[]ModelInfoDTO` | yes | nested shape: ModelInfoDTO |
+| `plan_pays` | PlanPays | `bool` | no | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
 ## GET /apis/{id}/providers

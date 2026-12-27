@@ -252,6 +252,9 @@ type ModelInfo = api.Model
 type ModelsResult struct {
 	Models   []ModelInfo
 	Warnings []string
+	// PlanPays says that calls of the models a subscription includes are
+	// charged to it now. False also when the service did not tell.
+	PlanPays bool
 }
 
 // HealthResult is the TestConnection response payload.

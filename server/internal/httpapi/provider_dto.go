@@ -257,6 +257,8 @@ type ModelInfoDTO struct {
 type ModelsResponse struct {
 	Models   []ModelInfoDTO `json:"models"`
 	Warnings []string       `json:"warnings"`
+	// PlanPays: calls of the models the subscription includes are charged to it now.
+	PlanPays bool `json:"plan_pays,omitempty"`
 }
 
 // ProviderInfoDTO is one upstream provider row.

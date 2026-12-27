@@ -2831,7 +2831,7 @@ handlers['apis.models.list'] = (ctx) => {
       ...m.cost,
       metadata_source: 'catalog',
     }));
-  return ok({ models, warnings: [] });
+  return ok({ models, warnings: [], ...(models.some((m) => m.subscription_included) ? { plan_pays: true } : {}) });
 };
 
 handlers['apis.providers.list'] = (ctx) => {

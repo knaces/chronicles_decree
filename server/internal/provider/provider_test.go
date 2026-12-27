@@ -1540,3 +1540,53 @@ func TestTestAPIHealthAndConfigErrors(t *testing.T) {
 		t.Fatalf("missing api test err = %v, want not_found", err)
 	}
 }
+
+// A NanoGPT key with a plan says so with the model list, and only when the
+// service recommends the plan; a failed question leaves the list whole.
+func TestModelListSaysWhetherAPlanPays(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		included, answer string
+		want             bool
+		asked            int32
+	}{
+		"quota left":       {"true", `{"active":true,"routing":{"recommendedMode":"subscription"}}`, true, 1},
+		"quota used up":    {"true", `{"active":true,"routing":{"recommendedMode":"paygo"}}`, false, 1},
+		"no answer":        {"true", "", false, 1},
+		"nothing included": {"false", `{"routing":{"recommendedMode":"subscription"}}`, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/api/subscription/v1/usage":
+					asked.Add(1)
+					if tc.answer == "" {
+						w.WriteHeader(http.StatusBadGateway)
+						return
+					}
+					_, _ = io.WriteString(w, tc.answer)
+				case strings.HasSuffix(r.URL.Path, "/models"):
+					_, _ = io.WriteString(w, `{"data":[{"id":"a","subscription":{"included":`+tc.included+`}}]}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			input := validAPIInput()
+			input.Name = name
+			input.Protocol = api.ProtocolNanoGPT
+			input.BaseURL = srv.URL + "/api/v1"
+			row, err := env.m.CreateAPI(ctx, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			list, err := env.m.ListAPIModels(ctx, row.ID, "chat")
+			if err != nil || len(list.Models) != 1 || list.PlanPays != tc.want || asked.Load() != tc.asked {
+				t.Fatalf("list = %+v, asked %d, err %v", list, asked.Load(), err)
+			}
+		})
+	}
+}

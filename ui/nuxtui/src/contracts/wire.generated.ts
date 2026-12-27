@@ -2621,6 +2621,7 @@ export type ModelInfoDTO = z.infer<typeof ModelInfoDTOSchema>;
 
 export const ModelsResponseSchema = z.looseObject({
   models: z.array(ModelInfoDTOSchema),
+  plan_pays: z.boolean().optional(),
   warnings: z.array(z.string()),
 });
 export type ModelsResponse = z.infer<typeof ModelsResponseSchema>;

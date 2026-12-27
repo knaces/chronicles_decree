@@ -9804,6 +9804,13 @@
           ]
         },
         {
+          "json": "plan_pays",
+          "go": "PlanPays",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "warnings",
           "go": "Warnings",
           "type": "[]string",
