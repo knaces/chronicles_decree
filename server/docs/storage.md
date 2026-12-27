@@ -16,7 +16,7 @@
 
 - One account = one profile space directory; every path addresses ids inside that space; cross-tier references are explicit ids, never joins.
 - Each tier owns its schema version. A fresh install creates the baseline schema; every later change is an appended migration. Versions escalate independently; opening a newer schema than the binary knows fails loudly.
-- Until 1.0 stored content is not converted when its shape changes. `oldestReadable` in `storage` names the version from which a tier's data has the shape the server reads (profile 17, chat 14). `storage.Open` refuses an older file before writing to it, requests answer 503 `not_configured` with a plain message, and a backup with such a file is not restored.
+- Until 1.0 stored content is not converted when its shape changes. `oldestReadable` in `storage` names the version from which a tier's data has the shape the server reads (profile 20, chat 14). `storage.Open` refuses an older file before writing to it, requests answer 503 `not_configured` with a plain message, and a backup with such a file is not restored. A profile stores every shipped setting, so removing one or taking a value away from it counts too: docsgen compares the settings with the committed `defaults.json` and fails until the profile version is raised.
 - `storage` is the only package importing `database/sql`. Repositories serve the owning manager; no other package reaches around an owner.
 
 ## Handles and transactions

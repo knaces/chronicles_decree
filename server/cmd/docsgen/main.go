@@ -62,6 +62,9 @@ func run(args []string) error {
 		}
 		return lintDocs(absRoot)
 	}
+	if err := checkStoredShape(filepath.Join(genDir, "defaults.json"), files["defaults.json"]); err != nil {
+		return err
+	}
 	return writeFiles(genDir, names, files)
 }
 

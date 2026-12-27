@@ -14,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 	"chronicles-decree/server/internal/values"
 )
@@ -23,6 +24,7 @@ type defaultsExport struct {
 	GeneratedBy     string                `json:"generated_by"`
 	CatalogHash     string                `json:"catalog_hash"`
 	Catalogs        []defaults.Catalog    `json:"catalogs"`
+	ProfileDataFrom int64                 `json:"profile_data_from"`
 	ProfileSchema   defaults.Schema       `json:"profile_schema"`
 	ProfileValues   map[string]any        `json:"profile_values"`
 	ProfileUnits    []defaults.Unit       `json:"profile_units"`
@@ -144,15 +146,16 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 		appValues = values.CloneJSONMap(app.Values)
 	}
 	export := defaultsExport{
-		Version:       1,
-		GeneratedBy:   "server/cmd/docsgen",
-		CatalogHash:   m.CatalogHash(),
-		Catalogs:      m.Catalogs(),
-		ProfileSchema: m.ProfileSchema(),
-		ProfileValues: m.ProfileValues(),
-		ProfileUnits:  m.ProfileUnits(),
-		Defines:       defines,
-		Promptbook:    promptbookExport{Version: pbVersion, Seeds: pbSeeds},
+		Version:         1,
+		GeneratedBy:     "server/cmd/docsgen",
+		CatalogHash:     m.CatalogHash(),
+		Catalogs:        m.Catalogs(),
+		ProfileDataFrom: storage.OldestReadable(storage.Profile),
+		ProfileSchema:   m.ProfileSchema(),
+		ProfileValues:   m.ProfileValues(),
+		ProfileUnits:    m.ProfileUnits(),
+		Defines:         defines,
+		Promptbook:      promptbookExport{Version: pbVersion, Seeds: pbSeeds},
 		Guided: guidedExport{
 			CatalogVersion: strings.Join(versionList, ","),
 			Kinds:          guidedKinds,

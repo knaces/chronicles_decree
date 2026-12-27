@@ -852,6 +852,11 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE connection DROP COLUMN type_v18`,
 			},
 		},
+		{
+			// v20: the numbered pacing list left the profile settings. Every
+			// profile stores it, so older data is refused, see oldestReadable.
+			version: 20,
+		},
 	},
 	Chat: {
 		{
@@ -1024,8 +1029,14 @@ FROM party_state_v11`,
 
 // oldestReadable is the version from which a tier's stored data has the shape
 // this binary reads. Data from before it is refused untouched: until 1.0 stored
-// entries are not converted. A tier without one takes every older version.
-var oldestReadable = map[Tier]int64{Profile: 17, Chat: 14}
+// entries are not converted. A tier without one takes every older version. A
+// profile stores all shipped settings, so removing or narrowing one of them
+// raises the profile's; docsgen fails until it is.
+var oldestReadable = map[Tier]int64{Profile: 20, Chat: 14}
+
+// OldestReadable is the oldest version of a tier's data this binary reads; 0 is
+// every version.
+func OldestReadable(tier Tier) int64 { return oldestReadable[tier] }
 
 // checkNotTooOld refuses a database file from before oldestReadable, without
 // writing to it. A new or still empty file passes.

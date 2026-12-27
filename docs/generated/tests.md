@@ -19,6 +19,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestAPIShapeRendering
 - TestCheckASCIIRejectsNonASCII
 - TestCheckAndWriteFiles
+- TestCheckStoredShape
 - TestDefaultsJSONCheckedIntoGeneratedDir
 - TestEntityMediaUploadRequestRendering
 - TestGenerateDefaultsJSONSnapshot
