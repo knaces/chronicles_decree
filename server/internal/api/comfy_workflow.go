@@ -34,6 +34,7 @@ const comfyDefault = `{
 
 type comfyNode struct {
 	class  string
+	title  string
 	inputs map[string]any
 }
 
@@ -80,7 +81,9 @@ func parseWorkflow(value any) (comfyGraph, error) {
 		if inputs == nil {
 			inputs = map[string]any{}
 		}
-		graph[id] = comfyNode{class: class, inputs: inputs}
+		meta, _ := row["_meta"].(map[string]any)
+		title, _ := meta["title"].(string)
+		graph[id] = comfyNode{class: class, title: title, inputs: inputs}
 	}
 	return graph, nil
 }
@@ -357,6 +360,35 @@ func fillMarks(text string, values map[string]any) any {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
+// references are the Load Image nodes that take reference pictures: those with
+// "reference" in their title, else the only one there is. Of several without
+// such a title none is taken, since one may hold a pose or a mask.
+func (g comfyGraph) references() []string {
+	var all, titled []string
+	for _, id := range g.ids() {
+		if g[id].class != "LoadImage" {
+			continue
+		}
+		all = append(all, id)
+		if strings.Contains(strings.ToLower(g[id].title), "reference") {
+			titled = append(titled, id)
+		}
+	}
+	if len(titled) > 0 || len(all) != 1 {
+		return titled
+	}
+	return all
+}
+
+// WorkflowReferences is how many reference pictures a workflow takes.
+func WorkflowReferences(workflow map[string]any) int {
+	graph, err := parseWorkflow(workflow)
+	if err != nil {
+		return 0
+	}
+	return len(graph.references())
+}
+
 func (g comfyGraph) wire() map[string]any {
 	out := make(map[string]any, len(g))
 	for id, node := range g {
@@ -393,6 +425,9 @@ func (g comfyGraph) note(slots comfySlots) string {
 		}
 	}
 	text := "Filled in: " + strings.Join(parts, "; ") + "."
+	if nodes := g.references(); len(nodes) > 0 {
+		text += " Reference pictures, when avatars are sent along: node " + strings.Join(nodes, ", node ") + "."
+	}
 	if len(missing) > 0 {
 		text += " Not found, so the workflow's own is used: " + strings.Join(missing, ", ") + "."
 	}

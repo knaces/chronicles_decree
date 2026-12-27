@@ -135,4 +135,12 @@ describe('readWorkflow', () => {
     expect(readWorkflow('{}').error).toContain('no workflow');
     expect(readWorkflow('{"1": {}}')).toEqual({ workflow: { 1: {} }, error: '' });
   });
+
+  it.each([
+    ['openai', {}, 1], ['swarmui', {}, 1], ['koboldcpp', {}, 1], ['a1111', {}, 0], ['comfyui', {}, 0],
+    ['comfyui', { workflow: { 1: { class_type: 'LoadImage', inputs: {} } } }, 1],
+  ])('offers avatars as references where the program paints from them: %s %j', async (protocol, options, shown) => {
+    await open(protocol, { options });
+    expect(queryAll('[data-connection-send-avatars]')).toHaveLength(shown);
+  });
 });

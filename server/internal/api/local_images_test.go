@@ -40,7 +40,9 @@ func (r *recorder) serve(t *testing.T, answer func(w http.ResponseWriter, req *h
 			return
 		}
 		var body map[string]any
-		_ = json.NewDecoder(req.Body).Decode(&body)
+		if !strings.HasPrefix(req.Header.Get("Content-Type"), "multipart/") {
+			_ = json.NewDecoder(req.Body).Decode(&body)
+		}
 		r.Lock()
 		r.paths = append(r.paths, req.Method+" "+req.URL.Path)
 		if body != nil {
@@ -286,7 +288,8 @@ func swarm(t *testing.T, calls *recorder, frames ...string) (url string, asked c
 		case "/API/GetNewSession":
 			write(w, 200, `{"session_id":"S1","user_id":"local"}`)
 		case "/API/ListModels":
-			write(w, 200, `{"folders":[],"files":[{"name":"castle.safetensors","standard_width":1024,"standard_height":768}]}`)
+			write(w, 200, `{"folders":[],"files":[{"name":"castle.safetensors","architecture":"stable-diffusion-xl-v1-base","standard_width":1024,"standard_height":768},
+				{"name":"edit.safetensors","architecture":"Flux.1-dev/kontext","standard_width":1024,"standard_height":1024}]}`)
 		case "/API/ListT2IParams":
 			write(w, 200, `{"list":[{"id":"sampler","values":["euler","dpmpp_2m"],"value_names":["Euler","DPM++ 2M"]},
 				{"id":"scheduler","values":["normal///Normal"]},{"id":"steps"}]}`)
@@ -370,7 +373,8 @@ func TestSwarmUI(t *testing.T) {
 		var calls recorder
 		url, _ := swarm(t, &calls)
 		models, err := client.ListModelsFor(ctx, p, at(url), Auth{}, nil, "image")
-		if err != nil || len(models) != 1 || models[0].ID != "castle.safetensors" {
+		if err != nil || len(models) != 2 || models[0].ID != "castle.safetensors" ||
+			*models[0].ReferenceImages != 0 || *models[1].ReferenceImages != 1 {
 			t.Fatalf("models = %+v, %v", models, err)
 		}
 		choices, err := client.ListImageChoices(ctx, p, at(url), Auth{}, nil, "castle.safetensors")
@@ -392,9 +396,11 @@ type comfy struct {
 	recorder
 	refuse  string
 	history string
-	queue   func(id string) string
-	queued  chan struct{}
-	frames  []string
+	// uploaded is the type, name and content of the last upload.
+	uploaded string
+	queue    func(id string) string
+	queued   chan struct{}
+	frames   []string
 }
 
 const comfyDone = `{"outputs":{"8":{"images":[{"filename":"t.png","subfolder":"","type":"temp"}]},
@@ -418,6 +424,15 @@ func (c *comfy) start(t *testing.T) string {
 				}
 				_, _ = io.Copy(io.Discard, ws)
 			}).ServeHTTP(w, r)
+		case r.URL.Path == "/upload/image":
+			file, header, err := r.FormFile("image")
+			if err != nil {
+				w.WriteHeader(400)
+				return
+			}
+			data, _ := io.ReadAll(file)
+			c.uploaded = r.FormValue("type") + " " + header.Filename + " " + string(data)
+			write(w, 200, `{"name":"up.png","subfolder":"","type":"temp"}`)
 		case r.URL.Path == "/prompt" && c.refuse != "":
 			write(w, 400, c.refuse)
 		case r.URL.Path == "/prompt":
@@ -594,4 +609,71 @@ func TestComfyListsAndCheck(t *testing.T) {
 	own["10"] = map[string]any{"class_type": "FancyNode", "inputs": map[string]any{}}
 	_, err = check(req)
 	failsWith(t, err, "FancyNode")
+}
+
+func TestReferencePictures(t *testing.T) {
+	client, ctx := NewClient(Options{}), context.Background()
+	face := ImageReference{MIME: "image/png", Data: testPicture}
+	t.Run("KoboldCpp", func(t *testing.T) {
+		var calls recorder
+		url := calls.serve(t, func(w http.ResponseWriter, r *http.Request, _ map[string]any) {
+			write(w, 200, `{"images":["`+testPicture+`"]}`)
+		})
+		req := pictureRequest(nil)
+		req.References = []ImageReference{face, face}
+		result, err := client.GenerateImage(ctx, localProtocol(t, ProtocolKoboldCpp), at(url), Auth{}, nil, req)
+		picture(t, result, err)
+		has(t, calls.body("/sdapi/v1/txt2img"), map[string]any{"extra_images": []string{face.DataURL(), face.DataURL()}})
+	})
+	t.Run("SwarmUI", func(t *testing.T) {
+		var calls recorder
+		url, asked := swarm(t, &calls, `{"image":"data:image/png;base64,`+testPicture+`"}`)
+		req := pictureRequest(nil)
+		req.References = []ImageReference{face, face}
+		result, err := client.GenerateImage(ctx, localProtocol(t, ProtocolSwarmUI), at(url), Auth{}, nil, req)
+		picture(t, result, err)
+		has(t, <-asked, map[string]any{"promptimages": face.DataURL() + "|" + face.DataURL()})
+	})
+	t.Run("ComfyUI", func(t *testing.T) {
+		workflow := map[string]any{}
+		if err := json.Unmarshal([]byte(`{"1":{"class_type":"Any","inputs":{"text":"%prompt%"}},
+			"2":{"class_type":"LoadImage","inputs":{"image":"a.png"},"_meta":{"title":"Reference 1"}},
+			"3":{"class_type":"LoadImage","inputs":{"image":"pose.png"},"_meta":{"title":"Pose"}},
+			"4":{"class_type":"LoadImage","inputs":{"image":"b.png"},"_meta":{"title":"My reference"}},
+			"9":{"class_type":"SaveImage","inputs":{}}}`), &workflow); err != nil {
+			t.Fatal(err)
+		}
+		if n := WorkflowReferences(workflow); n != 2 {
+			t.Fatalf("references = %d", n)
+		}
+		c := &comfy{history: comfyDone}
+		url := c.start(t)
+		req := pictureRequest(map[string]any{"workflow": workflow})
+		req.References = []ImageReference{face}
+		// A content type of the user's own must not break the upload.
+		result, err := client.GenerateImage(ctx, localProtocol(t, ProtocolComfyUI), at(url), Auth{}, map[string]string{"content-type": "application/json"}, req)
+		picture(t, result, err)
+		if !strings.HasPrefix(c.uploaded, "temp chronicles-") || !strings.HasSuffix(c.uploaded, ".png picture") {
+			t.Fatalf("uploaded = %q", c.uploaded)
+		}
+		graph := c.body("/prompt")["prompt"].(map[string]any)
+		for id, want := range map[string]string{"2": "up.png [temp]", "3": "pose.png", "4": "up.png [temp]"} {
+			if got := graph[id].(map[string]any)["inputs"].(map[string]any)["image"]; got != want {
+				t.Errorf("node %s = %v, want %s", id, got, want)
+			}
+		}
+	})
+	t.Run("which nodes", func(t *testing.T) {
+		load := func(title string) map[string]any {
+			return map[string]any{"class_type": "LoadImage", "inputs": map[string]any{"image": "a.png"}, "_meta": map[string]any{"title": title}}
+		}
+		for want, workflow := range map[int]map[string]any{0: {"1": load("Load Image"), "2": load("Pose")}, 1: {"1": load("Load Image")}} {
+			if got := WorkflowReferences(workflow); got != want {
+				t.Errorf("%d references, want %d", got, want)
+			}
+		}
+		if WorkflowReferences(nil) != 0 {
+			t.Error("the built-in workflow takes none")
+		}
+	})
 }

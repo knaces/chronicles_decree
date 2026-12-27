@@ -15,6 +15,10 @@ type koboldProtocol struct{ sdImages }
 
 func (p *koboldProtocol) Name() string { return ProtocolKoboldCpp }
 
+// MaxReferences implements ReferenceProtocol: what KoboldCpp reads of
+// extra_images. It does not say whether the loaded model paints from them.
+func (p *koboldProtocol) MaxReferences() int { return 4 }
+
 func (p *koboldProtocol) ChatPath(req *Request) (string, error) {
 	if req != nil && req.Stream {
 		return "/api/extra/generate/stream", nil

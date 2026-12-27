@@ -41,6 +41,9 @@ func (m *Manager) ReferenceLimit(ctx context.Context, connectionID string) (int,
 	if !ok {
 		return 0, nil
 	}
+	if apiRow.Protocol == api.ProtocolComfyUI {
+		return api.WorkflowReferences(opts.Workflow), nil
+	}
 	if m.models == nil {
 		return takes.MaxReferences(), nil
 	}
@@ -59,10 +62,12 @@ func (m *Manager) ReferenceLimit(ctx context.Context, connectionID string) (int,
 	return takes.MaxReferences(), nil
 }
 
-// askImageList says whether to read a router's image list for a model nothing
+// askImageList says whether to read the image list of a service that states it for a model nothing
 // is known about, once per referenceListRetry.
 func (m *Manager) askImageList(apiID, model, protocol string) bool {
-	if protocol != api.ProtocolOpenRouter && protocol != api.ProtocolNanoGPT {
+	switch protocol {
+	case api.ProtocolOpenRouter, api.ProtocolNanoGPT, api.ProtocolSwarmUI:
+	default:
 		return false
 	}
 	key := apiID + "\x00" + strings.TrimSpace(model)

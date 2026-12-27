@@ -65,6 +65,13 @@ func (p sdImages) makeImage(ctx context.Context, call *imageCall, req *Request) 
 		// KoboldCpp answers progress and interrupt only to the picture's own key.
 		key = "KCPP" + uuid.NewString()[:8]
 		body["genkey"] = key
+		if len(req.References) > 0 {
+			images := make([]string, 0, len(req.References))
+			for _, ref := range req.References {
+				images = append(images, ref.DataURL())
+			}
+			body["extra_images"] = images
+		}
 	} else {
 		// Left loaded afterwards: changing back would load a model twice per picture.
 		body["override_settings"] = map[string]any{"sd_model_checkpoint": req.Model}

@@ -459,6 +459,24 @@ const modelsIncluded = ref(false);
 let modelsRequest = 0;
 
 const hasWorkflow = computed(() => Boolean(value.value?.options.workflow));
+// What to know about avatars as references; empty where a face would not be kept
+// and the switch does not show (server/docs/picture-programs.md).
+const referenceHelp = computed(() => {
+  switch (pictureProgram.value) {
+    case null:
+      return 'The avatars go to the provider, and may cost extra. How many a model takes, if any, stands in the model list.';
+    case 'swarmui':
+      return 'It works with models made for it, such as Flux Kontext, Flux.2 and Qwen Image Edit. How many a model takes, if any, stands in the model list.';
+    case 'koboldcpp':
+      return 'KoboldCpp must have loaded a model made for it, such as Flux Kontext, Flux.2 or Qwen Image Edit. With any other model leave this off: it would paint over the avatar instead.';
+    case 'comfyui':
+      return hasWorkflow.value
+        ? 'They go into the Load Image node of your workflow. With several such nodes, put "reference" in the title of those that take avatars. The workflow must do something with them, for example with Flux Kontext or IP-Adapter.'
+        : '';
+    default:
+      return '';
+  }
+});
 // The built-in ComfyUI workflow loads whole checkpoints only.
 const usableModels = computed(() =>
   pictureProgram.value === 'comfyui' && !hasWorkflow.value
@@ -1435,10 +1453,10 @@ const deleteMessage = computed(() => {
               </p>
             </FormField>
             <FormField
-              v-if="!pictureProgram"
+              v-if="referenceHelp"
               label="Reference pictures"
               name="send_avatars"
-              help="Sends the avatars of the characters a prompt names along with it, so they look like themselves in every picture. The avatars go to the provider, and may cost extra. How many a model takes, if any, stands in the model list. The dialog for a picture shows whose avatars go along and lets you leave some out."
+              :help="`Sends the avatars of the characters a prompt names along with it, so they look like themselves in every picture. ${referenceHelp} The dialog for a picture shows whose avatars go along and lets you leave some out.`"
             >
               <USwitch
                 data-connection-send-avatars

@@ -1,12 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"slices"
 	"strings"
@@ -118,7 +120,40 @@ func (k *imageCall) send(ctx context.Context, method, path string, body any) ([]
 			return nil, fmt.Errorf("api: encode request: %w", err)
 		}
 	}
-	res, err := k.c.do(ctx, k.protocol, k.ep, k.auth, k.headers, method, path, payload, "application/json, image/*")
+	return k.sendRaw(ctx, method, path, payload, k.headers)
+}
+
+// upload sends one file with the fields of a form.
+func (k *imageCall) upload(ctx context.Context, path, field, name string, data []byte, fields map[string]string) ([]byte, error) {
+	var payload bytes.Buffer
+	form := multipart.NewWriter(&payload)
+	part, err := form.CreateFormFile(field, name)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := part.Write(data); err != nil {
+		return nil, err
+	}
+	for name, value := range fields {
+		if err := form.WriteField(name, value); err != nil {
+			return nil, err
+		}
+	}
+	if err := form.Close(); err != nil {
+		return nil, err
+	}
+	headers := map[string]string{}
+	for name, value := range k.headers {
+		if !strings.EqualFold(name, "Content-Type") {
+			headers[name] = value
+		}
+	}
+	headers["Content-Type"] = form.FormDataContentType()
+	return k.sendRaw(ctx, http.MethodPost, path, payload.Bytes(), headers)
+}
+
+func (k *imageCall) sendRaw(ctx context.Context, method, path string, payload []byte, headers map[string]string) ([]byte, error) {
+	res, err := k.c.do(ctx, k.protocol, k.ep, k.auth, headers, method, path, payload, "application/json, image/*")
 	if err != nil {
 		return nil, err
 	}

@@ -73,6 +73,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestProviderTextIsBounded
 - TestProviderTextRemovesCredentials
 - TestReasoningOutsideCompletionIsOutput
+- TestReferencePictures
 - TestRegistryClosedAndDefaults
 - TestRetryAfterBodyAndPastDate
 - TestRoutingFieldsInTheBody
@@ -1248,6 +1249,7 @@ No test functions.
 - TestOpenChatProviderStreamingAndBody
 - TestOpenChatWithoutOverrideKeepsStoredOptions
 - TestPictureProgramConnection
+- TestPictureProgramReferenceLimit
 - TestProviderIdentityKey
 - TestReplyFit
 - TestScrollConnectionSnapshotCacheKeepaliveFields

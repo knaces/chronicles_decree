@@ -92,3 +92,49 @@ func TestPictureProgramConnection(t *testing.T) {
 		t.Errorf("own workflow: %v", err)
 	}
 }
+
+// Avatars go only where the program's model or workflow paints from them.
+func TestPictureProgramReferenceLimit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/API/GetNewSession":
+			_, _ = io.WriteString(w, `{"session_id":"S"}`)
+		case "/API/ListModels":
+			_, _ = io.WriteString(w, `{"files":[{"name":"plain","architecture":"stable-diffusion-xl-v1-base"},{"name":"edit","architecture":"qwen-image-edit-plus"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	env := newTestEnv(t, nil)
+	for _, tc := range []struct {
+		protocol, model, options string
+		want                     int
+	}{
+		{api.ProtocolSwarmUI, "edit", `{"send_avatars":true}`, 3},
+		{api.ProtocolSwarmUI, "plain", `{"send_avatars":true}`, 0},
+		{api.ProtocolSwarmUI, "edit", `{}`, 0},
+		{api.ProtocolKoboldCpp, "m", `{"send_avatars":true}`, 4},
+		{api.ProtocolA1111, "m", `{"send_avatars":true}`, 0},
+		{api.ProtocolComfyUI, "m", `{"send_avatars":true}`, 0},
+		{api.ProtocolComfyUI, "m", `{"send_avatars":true,"workflow":{"1":{"class_type":"X","inputs":{"t":"%prompt%"}},"2":{"class_type":"LoadImage","inputs":{"image":"a.png"}}}}`, 1},
+	} {
+		input := validAPIInput()
+		input.Name, input.Protocol, input.BaseURL = tc.protocol+tc.model+tc.options, tc.protocol, srv.URL
+		row, err := env.m.CreateAPI(ctx, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn := validConnectionInput(row.ID)
+		conn.Name, conn.Type, conn.Model, conn.Tokenizer, conn.Options = input.Name, "image", tc.model, "rune", json.RawMessage(tc.options)
+		created, err := env.m.CreateConnection(ctx, conn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := env.m.ReferenceLimit(ctx, created.ID); err != nil || got != tc.want {
+			t.Errorf("%s %s %s = %d, %v, want %d", tc.protocol, tc.model, tc.options, got, err, tc.want)
+		}
+	}
+}

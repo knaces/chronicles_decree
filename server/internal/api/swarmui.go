@@ -100,6 +100,13 @@ func (p *swarmProtocol) makeImage(ctx context.Context, call *imageCall, req *Req
 			body[key] = text
 		}
 	}
+	if len(req.References) > 0 {
+		images := make([]string, 0, len(req.References))
+		for _, ref := range req.References {
+			images = append(images, ref.DataURL())
+		}
+		body["promptimages"] = strings.Join(images, "|")
+	}
 	for key, value := range req.Params {
 		body[key] = value
 	}
@@ -183,10 +190,23 @@ func (p *swarmProtocol) follow(ctx context.Context, call *imageCall, body map[st
 }
 
 type swarmModel struct {
-	Name   string `json:"name"`
-	Width  int    `json:"standard_width"`
-	Height int    `json:"standard_height"`
+	Name         string `json:"name"`
+	Architecture string `json:"architecture"`
+	Width        int    `json:"standard_width"`
+	Height       int    `json:"standard_height"`
 }
+
+// swarmReferences are the architectures that paint from reference pictures, and
+// how many SwarmUI's model page gives them. For other models SwarmUI uses a
+// prompt picture as a loose hint, which does not keep a face.
+var swarmReferences = map[string]int{
+	"flux.1-dev/kontext": 1, "flux.2-dev": 6, "flux.2-klein-4b": 6, "flux.2-klein-9b": 6, "flux-3-image-klein": 10,
+	"qwen-image-edit": 1, "qwen-image-edit-plus": 3, "qwen-image-2.1": 10, "minimax-h3-image": 16,
+}
+
+// MaxReferences implements ReferenceProtocol: a model SwarmUI does not list
+// takes none.
+func (*swarmProtocol) MaxReferences() int { return 0 }
 
 func (p *swarmProtocol) files(ctx context.Context, call *imageCall, session string) ([]swarmModel, error) {
 	var answer struct {
@@ -210,7 +230,8 @@ func (p *swarmProtocol) imageModels(ctx context.Context, call *imageCall) ([]Mod
 	out := []Model{}
 	for _, file := range files {
 		if file.Name != "" {
-			out = append(out, Model{ID: file.Name, Mode: "image_generation", MetadataSource: "provider"})
+			references := swarmReferences[strings.ToLower(file.Architecture)]
+			out = append(out, Model{ID: file.Name, Mode: "image_generation", MetadataSource: "provider", ReferenceImages: &references})
 		}
 	}
 	return out, nil

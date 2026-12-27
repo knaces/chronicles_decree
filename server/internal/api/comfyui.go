@@ -3,6 +3,8 @@ package api
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,6 +83,9 @@ func (p *comfyProtocol) makeImage(ctx context.Context, call *imageCall, req *Req
 	if err != nil {
 		return nil, err
 	}
+	if err := p.placeReferences(ctx, call, graph, req.References); err != nil {
+		return nil, p.explain(err, graph)
+	}
 	client, id := uuid.NewString(), uuid.NewString()
 	body := map[string]any{"prompt": graph.wire(), "client_id": client, "prompt_id": id}
 	for key, value := range req.Params {
@@ -124,6 +129,44 @@ func (p *comfyProtocol) makeImage(ctx context.Context, call *imageCall, req *Req
 		return nil, err
 	}
 	return imageBytes(data), nil
+}
+
+// MaxReferences implements ReferenceProtocol. The number that counts is the
+// workflow's, see WorkflowReferences; the built-in one takes none.
+func (*comfyProtocol) MaxReferences() int { return 0 }
+
+// placeReferences uploads the pictures to ComfyUI's temporary folder and names
+// them in the nodes that take them. With fewer pictures than nodes they repeat,
+// so that no face of the workflow's own example comes in.
+func (p *comfyProtocol) placeReferences(ctx context.Context, call *imageCall, graph comfyGraph, refs []ImageReference) error {
+	nodes := graph.references()
+	if len(refs) == 0 || len(nodes) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(refs))
+	for _, ref := range refs[:min(len(refs), len(nodes))] {
+		data, err := base64.StdEncoding.DecodeString(ref.Data)
+		if err != nil {
+			return workflowError("A reference picture cannot be read")
+		}
+		// Named by content: ComfyUI keeps one file for a picture sent again.
+		name := fmt.Sprintf("chronicles-%x.%s", sha256.Sum256(data), strings.TrimPrefix(ref.MIME, "image/"))
+		answer, err := call.upload(ctx, "/upload/image", "image", name, data, map[string]string{"type": "temp"})
+		if err != nil {
+			return err
+		}
+		var file struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(answer, &file) != nil || file.Name == "" {
+			return listError("ComfyUI did not take a reference picture")
+		}
+		names = append(names, file.Name+" [temp]")
+	}
+	for i, id := range nodes {
+		graph[id].inputs["image"] = names[i%len(names)]
+	}
+	return nil
 }
 
 // cancel takes the picture out of the queue, or stops it when it is being made.
