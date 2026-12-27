@@ -203,6 +203,9 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		partyMember.Grouping != "" || partyMember.Specialize || partyMember.Scroll.ID != connA.ID {
 		t.Fatalf("default party member resolution = %+v", partyMember)
 	}
+	if partyMember.Scroll.CacheGoneSecs != 480 || scene.Scroll.CacheGoneSecs != 0 {
+		t.Fatalf("cache gone after %d s, story %d", partyMember.Scroll.CacheGoneSecs, scene.Scroll.CacheGoneSecs)
+	}
 	universeUser, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
 		ChatID: created.ID, CallKind: generation.CallUniverseUser,
 	})

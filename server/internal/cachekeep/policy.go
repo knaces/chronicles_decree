@@ -135,3 +135,14 @@ func fallbackProfile(c Catalog) Profile {
 	p, _ := c.Profile(c.Fallback)
 	return p
 }
+
+// GoneAfterSecs is the idle time after which the provider's cache counts as
+// gone: where the open-ended compact band starts. 0 means it never does.
+func (p Policy) GoneAfterSecs() int64 {
+	for _, band := range p.Bands {
+		if band.Action == ActionCompact && band.UntilSecs == nil {
+			return band.FromSecs
+		}
+	}
+	return 0
+}

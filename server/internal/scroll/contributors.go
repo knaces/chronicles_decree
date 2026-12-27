@@ -138,10 +138,51 @@ func addStaticBlock(out []Block, section Section, source Source, name, role, tex
 	})
 }
 
-// buildStaticBeforeLore builds the static contributors before baked lore:
-// card instructions -> card example -> promptbook instructions -> scenario
-// instruction -> chat define -> party cast.
+// buildStaticBeforeLore builds the static contributors before baked lore. A
+// party or universe call starts with those of the story's reply, so it reads
+// the prompt that reply already sent; what it needs on top stands in its tail
+// (tailInstructions).
 func buildStaticBeforeLore(snap Snapshot, surface promptscope.Surface, count func(string) int) []Block {
+	if startsWithStory(snap, surface) {
+		surface = promptscope.User
+	}
+	return surfaceStatic(snap, surface, count)
+}
+
+// startsWithStory reports whether a call of this surface can send the story's
+// static section as it is. It cannot while an instruction there is scoped away
+// from it. The instructions of characters do not count: each stands under its
+// character's name.
+func startsWithStory(snap Snapshot, surface promptscope.Surface) bool {
+	snap.Characters = nil
+	return !slices.ContainsFunc(surfaceStatic(snap, promptscope.User, nil), func(b Block) bool {
+		return !b.Scope.Includes(surface)
+	})
+}
+
+// tailInstructions is what a party or universe call adds to the static section
+// it starts with: instructions the story does not get, then those of the
+// characters it writes for or answers. The latter are repeated on purpose where
+// the story's part lists them among everyone's.
+func tailInstructions(snap Snapshot, profile ProfileKind, surface promptscope.Surface, count func(string) int) []Block {
+	if surface == promptscope.User {
+		return nil
+	}
+	var out []Block
+	if profileIncludesStaticPrefix(profile) && startsWithStory(snap, surface) {
+		for _, b := range surfaceStatic(snap, surface, count) {
+			if !b.Scope.Includes(promptscope.User) {
+				out = addStaticBlock(out, SectionVolatile, b.Source, b.Name, b.Role, snap.state.fill(b.Text), b.Scope, count)
+			}
+		}
+	}
+	return append(out, characterInstructions(snap, surface, SectionVolatile, false, count)...)
+}
+
+// surfaceStatic lists the static contributors of one surface: card
+// instructions -> card example -> characters' instructions (story only) ->
+// promptbook instructions -> scenario instruction -> chat define -> party cast.
+func surfaceStatic(snap Snapshot, surface promptscope.Surface, count func(string) int) []Block {
 	var out []Block
 	self := cardSelf(snap)
 
@@ -281,11 +322,6 @@ func buildPostBlocks(snap Snapshot, surface promptscope.Surface, count func(stri
 			text := snap.state.fill(macros.ExpandSelf(ins.Text, self))
 			cardPost = addStaticBlock(cardPost, SectionVolatile, SourceCardPostInstruction, ins.Name, "system", text, ins.Scope, count)
 		}
-	}
-	// The main story has the instructions in its prefix. Other calls share a
-	// prefix between members, so what concerns one of them stands here.
-	if surface != promptscope.User {
-		cardPost = append(cardPost, characterInstructions(snap, surface, SectionVolatile, false, count)...)
 	}
 	cardPost = append(cardPost, characterInstructions(snap, surface, SectionVolatile, true, count)...)
 	if snap.Scenario != nil && strings.TrimSpace(snap.Scenario.PostInstruction) != "" {
@@ -995,6 +1031,7 @@ func profileTailBlocks(snap Snapshot, entry *entryState, profile ProfileKind, su
 	default:
 		plan = ProfilePlan{Kind: profile, Surface: surface, PostInstructions: postInstructions, PromptbookPost: pbPost, ActionWriter: action}
 	}
+	plan.Instructions = tailInstructions(snap, profile, surface, count)
 	blocks := plan.Blocks()
 	for i := range blocks {
 		if blocks[i].Tokens <= 0 && strings.TrimSpace(blocks[i].Text) != "" {

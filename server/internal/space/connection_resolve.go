@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
@@ -60,6 +61,24 @@ func (r *connectionResolver) resolveSnapshot(ctx context.Context, connID string)
 		return provider.ConnectionSnapshot{}, scroll.ConnectionSnapshot{}, err
 	}
 	return snap, sc, nil
+}
+
+// cacheGoneSecs is when the connection's provider has dropped an unused prompt,
+// from the cache reference the cache keeper uses. With keepalive off, idle time
+// changes nothing, as for the story.
+func (r *connectionResolver) cacheGoneSecs(snap provider.ConnectionSnapshot, sc scroll.ConnectionSnapshot) int {
+	if r.defs == nil || sc.Scroll == nil || sc.Scroll.Cache.Keepalive != cachekeep.KeepaliveAuto {
+		return 0
+	}
+	catalog, ok := r.defs.CacheCatalog()
+	if !ok {
+		return 0
+	}
+	policy, err := cachePolicy(catalog, nil, snap, sc.Scroll.Cache.Override, sc.Breakpoints())
+	if err != nil {
+		return 0
+	}
+	return int(policy.GoneAfterSecs())
 }
 
 func connectionSettingString(values map[string]any, key string) string {
@@ -188,6 +207,7 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 			sameIdentity = true
 		}
 	}
+	sc.CacheGoneSecs = r.cacheGoneSecs(snap, sc)
 	specialize := partyBehavior(snap)
 	piggyback := !specialize && sameIdentity && snap.ProviderIdentityKey != ""
 	universe := q.CallKind == generation.CallUniverseIndividual ||

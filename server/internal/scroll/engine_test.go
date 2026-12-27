@@ -3,6 +3,7 @@ package scroll
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -614,8 +615,25 @@ func TestPrefixHashBoundariesAndExclusions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("static party: %v", err)
 	}
+	if u2.PrefixHash != p2.PrefixHash {
+		t.Fatal("an instruction only the party gets belongs in its tail")
+	}
+	last := p2.Blocks[len(p2.Blocks)-1]
+	if at := slices.IndexFunc(p2.Blocks, func(b Block) bool { return b.Text == "Party only" }); at < 0 || p2.Blocks[at].Section != SectionVolatile {
+		t.Fatalf("party instruction missing from the tail, last block %+v", last)
+	}
+	scopedStatic.Card.Instructions[len(scopedStatic.Card.Instructions)-1].Scope = promptscope.Set{promptscope.User}
+	src.snap = scopedStatic
+	u2, err = eng.Pull(ctx, src, PullRequest{Window: Window{ChatID: "chat4", Surface: promptscope.User, Profile: ProfileScene}, Connection: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err = eng.Pull(ctx, src, PullRequest{Window: Window{ChatID: "chat4", Surface: promptscope.Party, Profile: ProfileScene}, Connection: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if u2.PrefixHash == p2.PrefixHash {
-		t.Fatal("scoped static instruction did not split prefix")
+		t.Fatal("an instruction scoped away from the party reached it")
 	}
 
 	// Required cannot be chat-disabled and never crosses a surface.

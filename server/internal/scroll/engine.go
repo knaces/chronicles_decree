@@ -249,6 +249,27 @@ func refreshLifecycle(e *entryState, cacheCfg resolvedCache, now int64) {
 	}
 }
 
+// dropGone marks a party or universe entry for a rebuild when the provider can
+// no longer have its prefix. A member on a connection of its own may pause for
+// many turns, and the cache keeper looks at the story's entry only. Any call of
+// the chat that sent the same prefix kept it alive. The caller holds the lock.
+func (e *ScrollEngine) dropGone(entry *entryState, res pullContext, conn ConnectionSnapshot) {
+	if conn.CacheGoneSecs <= 0 || !entry.built || !profileMainInHistory(res.profile) {
+		return
+	}
+	last := entry.cacheActivity
+	for key, other := range e.entries {
+		if key.ChatID == res.key.ChatID && key.ProviderIdentity == res.key.ProviderIdentity && other.prefixHash == entry.prefixHash {
+			last = max(last, other.cacheActivity)
+		}
+	}
+	if last > 0 && res.now-last > int64(conn.CacheGoneSecs)*1000 {
+		entry.markStale(BuildExpired)
+		entry.built = false
+		entry.response = ResponseChain{}
+	}
+}
+
 func (e *ScrollEngine) pruneDeadLocked(now int64) {
 	for key, entry := range e.entries {
 		if entry.deathAt > 0 && now > entry.deathAt {
@@ -362,6 +383,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		entry = &entryState{key: res.key, dirty: true}
 		e.entries[res.key] = entry
 	}
+	e.dropGone(entry, res, req.Connection)
 	refreshLifecycle(entry, res.cacheCfg, res.now)
 	e.sharePrefix(entry, res, req.Connection)
 	scope := cooldownScope{chatID: res.key.ChatID, surface: res.surface}
@@ -450,6 +472,7 @@ func (e *ScrollEngine) predictEntry(res pullContext, conn ConnectionSnapshot) *e
 	if existing, ok := e.entries[res.key]; ok {
 		entry = cloneEntry(existing)
 	}
+	e.dropGone(entry, res, conn)
 	refreshLifecycle(entry, res.cacheCfg, res.now)
 	e.sharePrefix(entry, res, conn)
 	return entry
@@ -1778,6 +1801,7 @@ func (e *ScrollEngine) buildPayload(
 	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
 		universeProfileBlocks(snap, surface, count)
 
+	plan.Instructions = tailInstructions(snap, profile, surface, count)
 	switch profile.Normalized() {
 	case ProfileScene:
 		plan.Prefix = prefix

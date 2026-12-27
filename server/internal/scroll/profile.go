@@ -31,6 +31,7 @@ type ProfilePlan struct {
 	Profile          []Block
 	MemberInfo       *Block
 	Example          *Block
+	Instructions     []Block // tailInstructions
 	PostInstructions []Block
 	PromptbookPost   []Block
 
@@ -76,6 +77,7 @@ func (p ProfilePlan) Blocks() []Block {
 				blocks = append(blocks, profileUniverseUserBlock("party-post", p.PartyPost))
 			}
 		}
+		blocks = append(blocks, p.Instructions...)
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
 		blocks = appendProfileCOT(blocks, p.COT)
@@ -91,6 +93,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.ActionWriter...)
 		blocks = append(blocks, p.Transient...)
 		blocks = append(blocks, p.Extension...)
+		blocks = append(blocks, p.Instructions...)
 		blocks = appendProfilePartyPre(blocks, p.Pre)
 		blocks = appendOptionalBlock(blocks, p.Example)
 		blocks = appendOptionalBlock(blocks, p.MemberInfo)
@@ -110,6 +113,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.ActionWriter...)
 		blocks = append(blocks, p.Transient...)
 		blocks = append(blocks, p.Extension...)
+		blocks = append(blocks, p.Instructions...)
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
 		blocks = appendProfileCOT(blocks, p.COT)
@@ -123,6 +127,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.ActionWriter...)
 		blocks = append(blocks, p.Transient...)
 		blocks = append(blocks, p.Extension...)
+		blocks = append(blocks, p.Instructions...)
 		blocks = appendProfileReactions(blocks, p)
 		blocks = appendProfilePacing(blocks, p.Pacing)
 		if strings.TrimSpace(p.Post) != "" {
@@ -141,6 +146,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.ActionWriter...)
 		blocks = append(blocks, p.Transient...)
 		blocks = append(blocks, p.Extension...)
+		blocks = append(blocks, p.Instructions...)
 		blocks = appendProfileReactions(blocks, p)
 		blocks = appendProfilePacing(blocks, p.Pacing)
 		if strings.TrimSpace(p.Post) != "" {

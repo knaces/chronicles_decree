@@ -607,7 +607,14 @@ type ConnectionSnapshot struct {
 	InputLimit       int // the model's window less the reply buffer (0 = not known)
 	Tokenizer        Tokenizer
 	Scroll           *ConnectionScroll
+	// CacheGoneSecs is the idle time after which the provider has dropped a
+	// cached prompt for certain (0 = not known). The next prompt of a party or
+	// universe call is then built anew, which costs nothing extra.
+	CacheGoneSecs int
 }
+
+// Breakpoints is the connection's resolved cache marker setting.
+func (c ConnectionSnapshot) Breakpoints() BreakpointPolicy { return resolveCacheConfig(c).Breakpoints }
 
 // ConnectionScroll is the connection's scroll override block (nil = shipped
 // fallback from the scroll catalog).

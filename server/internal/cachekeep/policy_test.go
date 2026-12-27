@@ -164,3 +164,19 @@ func TestResolveInvalidCatalog(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestGoneAfterSecs(t *testing.T) {
+	until := int64(480)
+	for _, tc := range []struct {
+		bands []Band
+		want  int64
+	}{
+		{[]Band{{Action: ActionNone, UntilSecs: &until}, {FromSecs: 480, Action: ActionCompact}}, 480},
+		{[]Band{{Action: ActionNone, UntilSecs: &until}, {FromSecs: 480, Action: ActionProbe}}, 0},
+		{nil, 0},
+	} {
+		if got := (Policy{Bands: tc.bands}).GoneAfterSecs(); got != tc.want {
+			t.Errorf("%+v = %d, want %d", tc.bands, got, tc.want)
+		}
+	}
+}
