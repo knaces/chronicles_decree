@@ -28,6 +28,10 @@ A rule whose search finds nothing changes nothing.
 - By a rule it happens only while the chat has `image.scene_backgrounds` on (off by default, copied from the profile). It shares the limit of automatic pictures; while there is no room, the newest request waits. By hand it always works and is not limited.
 - A place already being made is not made twice.
 
+## Display
+
+The page color lies between the picture and the messages, so at most 10% of the picture shows under text, and quiet text uses a stronger color. The composer is opaque. A new picture replaces the old one once it is loaded. Backgrounds are listed in the Media panel, not under turns; the composer's menu makes a new one.
+
 ## Ownership
 
 | Concern | Owner |
