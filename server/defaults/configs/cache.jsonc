@@ -340,14 +340,14 @@
         }
       },
       // MiMo: no documented lifetime. Measured through NanoGPT on 2026-12-27:
-      // kept after 10 minutes, gone after 20. The step is 256 tokens.
+      // kept after 10 minutes, gone after 20. No block_tokens: the step was 256
+      // at Xiaomi and 32 at DeepInfra.
       {
         "id": "mimo-hybrid",
         "match": {
           "model_patterns": ["*mimo*"]
         },
         "mechanism": "auto-prefix",
-        "block_tokens": 256,
         "bands": [
           { "from_secs": 0, "until_secs": 600, "action": "none" },
           { "from_secs": 600, "until_secs": 900, "action": "refresh" },
