@@ -67,3 +67,12 @@ export function isGuidedWork(kind: string | null | undefined, ownerKind: string 
 export function isTextJobKind(kind: string): boolean {
   return (TEXT_JOB_KINDS as readonly string[]).includes(kind);
 }
+
+/**
+ * The party member a stage writes for; empty for every other stage. One seen
+ * first after a reconnect has only its name.
+ */
+export function stageMemberId(stage: { id: string; kind?: string; member_id?: string }): string {
+  if (stage.member_id && (stage.kind || stage.id).startsWith('party')) return stage.member_id;
+  return /^party:(?!group$)(.+)$/.exec(stage.id)?.[1] ?? '';
+}

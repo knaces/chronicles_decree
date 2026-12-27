@@ -76,6 +76,29 @@ it('says why when a reply fails', async () => {
   await vi.waitFor(async () => expect(await run()).toMatchObject({ paused: 'error', error: 'No credit left' }));
 });
 
+it('pauses without an error when the server stopped, and Go on asks again', async () => {
+  await conductor.start();
+  await startPartyRun('c1');
+  await answer('', { kind: 'error', code: 'job_lost', error: 'lost' });
+  await vi.waitFor(async () => expect(await run()).toMatchObject({ paused: 'user', error: null, next: { memberId: 'a' } }));
+  await startPartyRun('c1');
+  await vi.waitFor(async () => expect(await asked()).toHaveLength(2));
+});
+
+it('is not held by a refused ask once it goes on', async () => {
+  await conductor.start();
+  await startPartyRun('c1');
+  const row = await vi.waitFor(async () => {
+    const [one] = await asked();
+    if (!one) throw new Error('nothing asked');
+    return one;
+  });
+  await db.outbox.update(row.seq!, { state: 'failed', error: { name: 'ApiError', message: 'No member', code: 'validation' } as never });
+  await vi.waitFor(async () => expect(await run()).toMatchObject({ paused: 'error', error: 'No member' }));
+  await startPartyRun('c1');
+  await vi.waitFor(async () => expect((await asked()).map((one) => one.state)).toEqual(['pending']));
+});
+
 it('does not go on by itself after the app was closed', async () => {
   await startPartyRun('c1');
   const stored = (await db.meta.get(partyRunKey('c1')))!;

@@ -7,7 +7,8 @@ import type {
   CapabilitiesResponse,
 } from '../contracts/wire.generated';
 import { errorMessage } from '../shared/errors';
-import { jobKindFor } from '../shared/jobs';
+import { isTextAction, isTextJobKind, jobKindFor } from '../shared/jobs';
+import { LOST_REPLY, lostReplyRetry, sendWasWritten } from './lost-reply';
 import { INACTIVE_AFTER_MS } from '../shared/page-visibility';
 import {
   META_ACCOUNT,
@@ -27,8 +28,10 @@ import {
   isLiveJobState,
   jobChatKey,
   jobCursorKey,
+  jobMembersKey,
   setMeta,
 } from './db';
+import type { RowDoc } from './db';
 import {
   ApiError,
   ContractError,
@@ -403,29 +406,50 @@ async function cleanupLiveForJob(jobId: string): Promise<void> {
   });
 }
 
+const chatRows = (chatId: string): Promise<RowDoc[]> =>
+  db.rows.where('[chatId+position]').between([chatId, -Infinity], [chatId, Infinity]).toArray();
+
+/** The server stopped while it worked on this job. Leaves a note and how to go on. */
 async function handleJobLost(
   jobId: string,
   chatId: string | null,
   error: ApiError,
 ): Promise<void> {
-  await db.transaction('rw', [db.live, db.jobs, db.meta], async () => {
+  if (chatId) await resyncChat(chatId);
+  const members = (await getMeta<string[]>(jobMembersKey(jobId))) ?? [];
+  const rows = chatId ? await chatRows(chatId) : [];
+  const now = Date.now();
+  await db.transaction('rw', [db.live, db.jobs, db.meta, db.outbox], async () => {
     await db.live.delete(jobId);
-    const job = await db.jobs.get(jobId);
-    if (job) {
-      await db.jobs.put({
-        ...job,
-        state: 'error',
-        error: error.message,
-        code: error.code,
-        localUpdatedAt: Date.now(),
-      });
-    }
     await db.meta.delete(jobCursorKey(jobId));
     await db.meta.delete(jobChatKey(jobId));
+    await db.meta.delete(jobMembersKey(jobId));
+    const action = await db.outbox.filter((row) => row.jobId === jobId).first();
+    const job = await db.jobs.get(jobId);
+    const text = chatId !== null && isTextAction(action?.actionType);
+    if (!job && !text) return;
+    await db.jobs.put({
+      // The snapshot dropped the job; the note needs it.
+      ...(job ?? {
+        id: jobId,
+        action_id: action?.actionId ?? '',
+        kind: jobKindFor(action?.actionType ?? '', action?.payload),
+        priority: 0,
+        owner: { kind: 'chat', id: chatId ?? '' },
+        chatId,
+        chat_id: chatId ?? undefined,
+        created_at: action?.createdAt ?? now,
+      }),
+      state: 'error',
+      error: text || (job && isTextJobKind(job.kind)) ? LOST_REPLY : error.message,
+      code: 'job_lost',
+      // Found once: a second look no longer knows the members.
+      retry: job?.retry ?? (text && action ? lostReplyRetry(action, jobId, rows, members) : null),
+      updated_at: now,
+      localUpdatedAt: now,
+      finished_at: now,
+    });
   });
-  if (chatId) {
-    await resyncChat(chatId);
-  }
 }
 
 function isJobLostError(err: unknown): err is ApiError {
@@ -601,6 +625,21 @@ async function attachOnceForOutbox(
   jobTasks.set(jobId, task);
   const result = await promise;
   return unwrapTaskResult(result);
+}
+
+/** Follow a job to its end. One the server lost ends like a failed one: nothing waits behind it. */
+async function attachedResult(
+  jobId: string,
+  chatId: string | null,
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  try {
+    return terminalResult(await attachOnceForOutbox(jobId, chatId, signal));
+  } catch (err) {
+    if (!isJobLostError(err)) throw err;
+    await handleJobLost(jobId, chatId, err);
+    return terminalResult({ kind: 'error', jobId, error: LOST_REPLY, code: 'job_lost' });
+  }
 }
 
 function stopAllJobTasks(): void {
@@ -794,8 +833,7 @@ async function executeStreamAction(
         actionType,
         kind: jobKind,
       });
-      const terminal = await attachOnceForOutbox(row.jobId, chatId, controller.signal);
-      return { result: terminalResult(terminal) };
+      return { result: await attachedResult(row.jobId, chatId, controller.signal) };
     }
     const submission = await startActionStreamByPath(
       actionPath,
@@ -817,13 +855,11 @@ async function executeStreamAction(
         maybeReconcileDestructiveJob(row.messageKey, chatId, {
           actionType,
         });
-        const terminal = await attachOnceForOutbox(
-          action.job_id,
-          chatId,
-          controller.signal,
-        );
         return {
-          result: { ...terminalResult(terminal), actionId: action.id },
+          result: {
+            ...(await attachedResult(action.job_id, chatId, controller.signal)),
+            actionId: action.id,
+          },
         };
       }
       return { result: action };
@@ -870,6 +906,21 @@ async function executeStreamAction(
             retryable: false,
             network: false,
           });
+        }
+        if (jobId === null && actionType === 'send' && chatId && event.event === 'snapshot' && event.code === 'job_lost') {
+          // The server stopped before this window heard of the reply; the chat
+          // tells whether the message got into it.
+          await resyncChat(chatId);
+          if (!sendWasWritten(await chatRows(chatId), row.payload?.text)) {
+            await outboxCtx.setLastEventId(parsed.seq ?? 1);
+            throw new ApiError({
+              status: 0,
+              code: 'job_lost',
+              message: 'The server stopped before it took the message.',
+              retryable: false,
+              network: false,
+            });
+          }
         }
         const eventJobId = extractEventJobId(event);
         const nextJobId =
@@ -937,6 +988,13 @@ async function executeStreamAction(
           await outboxCtx.setLastEventId(parsed.seq);
         }
         if (applied.terminal) {
+          if (applied.terminal.code === 'job_lost') {
+            await handleJobLost(
+              nextJobId,
+              chatId,
+              new ApiError({ status: 410, code: 'job_lost', message: applied.terminal.error ?? 'job lost' }),
+            );
+          }
           await reconcileEndedJob(nextJobId, chatId);
           deferred.resolve({ kind: 'terminal', terminal: applied.terminal });
           return { result: terminalResult(applied.terminal) };
@@ -1083,12 +1141,6 @@ const outboxExecutor: OutboxExecutor = {
     return { result };
   },
   onConflict: async (row, error) => resolveUiStateConflictRow(row, error),
-  onJobLost: async (row, error) => {
-    const job = row.jobId ? await db.jobs.get(row.jobId) : undefined;
-    const chatId = row.chatId ?? job?.chatId ?? null;
-    if (row.jobId) await handleJobLost(row.jobId, chatId, error);
-    else if (chatId) await resyncChat(chatId);
-  },
   onSettled: async (event) => {
     await convergeUiStateSettled(event);
   },

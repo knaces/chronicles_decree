@@ -507,6 +507,130 @@ test('a server restart shows one connection bar over the open pages, then clears
   });
 });
 
+/** A script that writes something and then waits for good. */
+const unfinished = (text: string) => ({ steps: [{ kind: 'text' as const, text }, { kind: 'hold' as const }] });
+const said = (text: string) => ({ steps: [{ kind: 'text' as const, text }, { kind: 'done' as const }] });
+const rowTexts = async (page: Page, chatId: string): Promise<string[]> =>
+  (await getChatRows(page, chatId)).map((row) => row.text);
+
+async function setParty(page: Page, chatId: string, names: string[], triggers: string[]): Promise<void> {
+  const members = [];
+  for (const name of names) {
+    const sheet = await apiOk<{ character: { id: string } }>(page, 'POST', '/characters', { body: { name } });
+    members.push({
+      id: '', name, character_id: sheet.character.id, enabled: true, present: true, trigger_mode: 'normal', triggers,
+      toggles: {}, toggle_state: {}, overrides: {},
+    });
+  }
+  const { party } = await apiOk<{ party: { revision: number } }>(page, 'GET', `/chats/${chatId}/party`);
+  await apiOk(page, 'PUT', `/chats/${chatId}/party`, {
+    body: {
+      expected_revision: party.revision, user: { name: 'Tester', character_id: '' }, members,
+      order: 'roster', response_mode: 'sequential', universe_reaction: 'off',
+    },
+  });
+}
+
+test('a server stopped in the middle of a reply leaves one note, and Retry asks for the rest', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin, stopServer }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const note = page.locator('[data-lost-reply]');
+    const restart = async (): Promise<void> => {
+      const startServer = await stopServer();
+      await startServer();
+      await expect(note).toHaveCount(1, { timeout: 40_000 });
+      await expect(note).toContainText('interrupted because the server stopped');
+      await expect(page.locator('.turn-errors [role="alert"]')).toHaveCount(0);
+    };
+    await gotoChat(page, origin, world.chatId);
+
+    // The reply itself is lost, the message is not.
+    stub.enqueue(unfinished('Half a'));
+    await sendChatMessage(page, 'Tell me');
+    await expect(page.getByRole('log')).toContainText('Half a');
+    await restart();
+    expect(await rowTexts(page, world.chatId)).toEqual(['Tell me']);
+    stub.enqueue(said('A whole reply.'));
+    await note.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByRole('log')).toContainText('A whole reply.');
+    await expect(note).toHaveCount(0);
+
+    // The next message is not held up by a note nobody answered.
+    stub.enqueue(unfinished('Lost'));
+    await sendChatMessage(page, 'More');
+    await expect(page.getByRole('log')).toContainText('Lost');
+    await restart();
+    stub.enqueue(said('Still here.'));
+    await sendChatMessage(page, 'Never mind');
+    await expect(page.getByRole('log')).toContainText('Still here.');
+    await expect(note).toHaveCount(0);
+
+    // A party reply is lost, the main reply and the first member stay.
+    await setParty(page, world.chatId, ['Ana', 'Ben'], ['always']);
+    await page.reload();
+    stub.enqueue(said('Main reply.'), said('Ana speaks.'), unfinished('Ben be'));
+    await sendChatMessage(page, 'Everyone?');
+    await expect(page.getByRole('log')).toContainText('Ben be');
+    await restart();
+    const before = await rowTexts(page, world.chatId);
+    expect(before.slice(-3)).toEqual(['Everyone?', 'Main reply.', 'Ana speaks.']);
+    stub.enqueue(said('Ben speaks.'));
+    await note.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByRole('log')).toContainText('Ben speaks.');
+    await expect(note).toHaveCount(0);
+    expect(await rowTexts(page, world.chatId)).toEqual([...before, 'Ben speaks.']);
+  });
+});
+
+test('a free-form party goes on after a server restart in the middle of a reply', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin, stopServer }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const { chat } = await apiOk<{ chat: ChatSummary }>(page, 'POST', '/chats', {
+      body: {
+        type: 'party', name: 'Round table', universe_id: world.universeId, scenario: '',
+        connection_id: world.connectionId, promptbook_refs: [],
+      },
+    });
+    await setParty(page, chat.id, ['Ana', 'Ben'], []);
+    const note = page.locator('[data-lost-reply]');
+    const status = page.locator('[data-party-run-status]');
+    const go = page.locator('[data-party-run-go]');
+    /** Stop, start, and only then open the chat again. */
+    const restartAndOpen = async (): Promise<void> => {
+      await page.goto('about:blank');
+      const startServer = await stopServer();
+      await startServer();
+      await gotoChat(page, origin, chat.id);
+      await expect(note).toHaveCount(1, { timeout: 40_000 });
+      await expect(status).toHaveText(/^Paused\. (Ana|Ben) would be next\.$/);
+      await expect(page.locator('.turn-errors [role="alert"]')).toHaveCount(0);
+    };
+
+    await gotoChat(page, origin, chat.id);
+    stub.enqueue(unfinished('Well, I'));
+    await sendChatMessage(page, 'Hello you two');
+    await expect(page.getByRole('log')).toContainText('Well, I');
+    await restartAndOpen();
+    expect(await rowTexts(page, chat.id)).toEqual(['Hello you two']);
+
+    stub.enqueue(said('First.'), unfinished('Second, h'));
+    await go.click();
+    await expect(note).toHaveCount(0);
+    await expect(page.getByRole('log')).toContainText('First.');
+    await page.locator('[data-party-run-now]').click();
+    await expect(page.getByRole('log')).toContainText('Second, h');
+    await restartAndOpen();
+
+    stub.enqueue(said('Second, whole.'));
+    await note.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByRole('log')).toContainText('Second, whole.');
+    await expect(note).toHaveCount(0);
+    expect(await rowTexts(page, chat.id)).toEqual(['Hello you two', 'First.', 'Second, whole.']);
+  });
+});
+
 for (const password of [SMOKE_PASSWORD, '']) {
   const how = password ? 'asks for the password' : 'signs in by itself without a password';
   test(`an update reloads every open window once, ${how} and keeps typed text`, async ({

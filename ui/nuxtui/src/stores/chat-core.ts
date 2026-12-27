@@ -1,5 +1,5 @@
 import { deriveTurns } from '@/shared/turns';
-import { isTextAction } from '@/shared/jobs';
+import { isTextAction, stageMemberId } from '@/shared/jobs';
 import type { LiveDoc, LiveStageDoc, OutboxRow, StageState } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import type {
@@ -317,11 +317,6 @@ export interface PartyMemberActivity {
   message?: string;
 }
 
-/** The member of a stage; a stage seen first after a reconnect has only its name. */
-function stageMemberId(stage: LiveStageDoc): string {
-  if (stage.member_id && isPartyKind(stageKindOf(stage))) return stage.member_id;
-  return /^party:(?!group$)(.+)$/.exec(stage.id)?.[1] ?? '';
-}
 
 /**
  * Activity by member id. A consolidated call names its members only as it

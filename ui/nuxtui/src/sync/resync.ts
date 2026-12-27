@@ -1,3 +1,4 @@
+import { stageMemberId } from '../shared/jobs';
 import { requestRoute } from './transport';
 import type {
   Chat,
@@ -24,6 +25,7 @@ import {
   db,
   isLiveJobState,
   jobChatKey,
+  jobMembersKey,
   jobCursorKey,
   mirrorTables,
 } from './db';
@@ -165,6 +167,11 @@ export async function replaceChatFromSnapshot(
       const staleLiveIds = liveDocs
         .filter((doc) => !activeIds.has(doc.jobId))
         .map((doc) => doc.jobId);
+      for (const doc of liveDocs) {
+        const members = doc.stages.map(stageMemberId).filter(Boolean);
+        if (activeIds.has(doc.jobId) || members.length === 0) continue;
+        await db.meta.put({ key: jobMembersKey(doc.jobId), value: members, updatedAt: now });
+      }
       if (staleLiveIds.length > 0) await db.live.bulkDelete(staleLiveIds);
       const staleJobIds = new Set([...staleActiveJobIds, ...staleLiveIds]);
       for (const staleJobId of staleJobIds) {

@@ -41,7 +41,16 @@ function changeRun(chatId: string, change: (run: PartyRun | undefined) => PartyR
 }
 
 /** The user wrote or pressed Resume. */
-export const startPartyRun = (chatId: string): Promise<void> => changeRun(chatId, runningRun);
+export const startPartyRun = (chatId: string): Promise<void> =>
+  db.transaction('rw', [db.meta, db.outbox], async () => {
+    // The members are asked anew, so a refused ask no longer holds the queue.
+    await db.outbox
+      .where('group')
+      .equals(`chat:${chatId}:turn`)
+      .filter((row) => row.state === 'failed' && row.actionType === 'party')
+      .delete();
+    await changeRun(chatId, runningRun);
+  });
 
 export const pausePartyRun = (chatId: string): Promise<void> =>
   changeRun(chatId, (run) => ({ ...(run ?? idleRun('user')), paused: 'user', error: null }));
@@ -74,6 +83,7 @@ function askedState(row: OutboxRow | undefined): PartyScene['asked'] {
   if (row.state === 'failed' || result.kind === 'error') {
     const code = row.error?.code ?? result.code;
     if (code === 'conflict') return { state: 'overtaken' };
+    if (code === 'job_lost') return { state: 'lost' };
     return { state: 'failed', error: row.error?.message ?? result.error };
   }
   if (result.kind === 'cancelled') return { state: 'cancelled' };

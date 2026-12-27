@@ -71,7 +71,10 @@ export const usePartyRunStore = defineStore('partyRun', () => {
 
   /** Let the members go on: the count of replies starts again. */
   async function resume(): Promise<void> {
-    if (chatId.value) await sync.partyRun.start(chatId.value);
+    if (!chatId.value) return;
+    chat.dismissJobError();
+    chat.clearActionError();
+    await sync.partyRun.start(chatId.value);
   }
 
   /** The reply being written finishes unless the chat says Pause cuts it off. */

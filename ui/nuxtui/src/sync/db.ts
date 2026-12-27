@@ -115,6 +115,11 @@ export interface LiveDoc {
 }
 
 /** Job mirror: generated JobResponse plus local chat mapping/artifacts. */
+export interface RetryAction {
+  type: 'regenerate' | 'continue' | 'party';
+  payload: JsonObject;
+}
+
 export type JobDoc = JobResponse & {
   chatId: string | null;
   localUpdatedAt: number;
@@ -123,6 +128,8 @@ export type JobDoc = JobResponse & {
   outcome?: Record<string, unknown> | null;
   /** What the window that asked for it said it is for. */
   about?: JsonObject;
+  /** The action that writes what a stopped server left unwritten; null when nothing does. */
+  retry?: RetryAction | null;
 };
 
 export interface DraftDoc {
@@ -237,6 +244,8 @@ export function jobCursorKey(jobId: string): string {
 export function jobChatKey(jobId: string): string {
   return `jobChat:${jobId}`;
 }
+/** Party members a job had announced when a snapshot dropped its live text. */
+export const jobMembersKey = (jobId: string): string => `job:${jobId}:members`;
 
 export function chatLastSeqKey(chatId: string): string {
   return `chatLastSeq:${chatId}`;

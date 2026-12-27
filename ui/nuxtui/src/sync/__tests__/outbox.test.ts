@@ -731,35 +731,6 @@ describe('drainOutbox state machine', () => {
     expect(row?.state).toBe('done');
   });
 
-  it('classifies 410 job_lost as permanent failure and calls onJobLost', async () => {
-    await enqueueIntent({
-      messageKey: 'send',
-      group: 'chat:c1:turn',
-      intentKind: 'action-stream',
-      method: 'POST',
-      path: '/chats/c1/actions',
-      actionType: 'send',
-      payload: { text: 'hi' },
-      chatId: 'c1',
-      jobId: 'j1',
-    });
-    let lost = 0;
-    const executor: OutboxExecutor = {
-      execute: async () => {
-        throw new ApiError({ status: 410, code: 'job_lost', message: 'job lost' });
-      },
-      onJobLost: async () => {
-        lost++;
-      },
-    };
-    const result = await drainOutbox(executor);
-    expect(result.failed).toBe(1);
-    expect(lost).toBe(1);
-    const row = await db.outbox.where('messageKey').equals('send').first();
-    expect(row?.state).toBe('failed');
-    expect(row?.error?.code).toBe('job_lost');
-  });
-
   it('classifies 403 step_up_required as a permanent failure that pauses its group', async () => {
     const first = await enqueueIntent({
       messageKey: 'ui:ui.prefs:theme:ui',

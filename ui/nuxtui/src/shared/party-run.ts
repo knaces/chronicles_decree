@@ -141,7 +141,7 @@ export interface PartyScene {
   /** What the chat's queue does: a failed action waits for the user. */
   lane: 'free' | 'busy' | 'failed';
   /** The reply in `run.asked`; null when its record is gone. */
-  asked: { state: 'open' | 'replied' | 'cancelled' | 'failed' | 'overtaken'; error?: string } | null;
+  asked: { state: 'open' | 'replied' | 'cancelled' | 'failed' | 'overtaken' | 'lost'; error?: string } | null;
   /** The user has text in the message box. */
   typing: boolean;
   watched: boolean;
@@ -198,6 +198,8 @@ function settled({ run, newest, asked }: PartyScene): Partial<PartyRun> {
         gap: { rowId: last.afterRowId, from: 0, readMs: 0 },
         passed: { ...run.passed, [last.memberId]: last.afterRowId },
       };
+    // The chat's own note says that the server stopped.
+    case 'lost':
     case 'cancelled':
       return { ...done, paused: 'user' };
     case 'overtaken':

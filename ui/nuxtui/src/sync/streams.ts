@@ -14,6 +14,7 @@ import {
   db,
   jobChatKey,
   jobCursorKey,
+  jobMembersKey,
   jobKindForOperation,
 } from './db';
 import { noteChatChange } from './chat-changes';
@@ -1286,6 +1287,7 @@ export class StreamSession {
         await db.jobs.put(nextJob);
         await db.live.delete(jobId);
         await db.meta.delete(jobCursorKey(jobId));
+        if (terminal.code !== 'job_lost') await db.meta.delete(jobMembersKey(jobId));
         if (chatId) {
           await db.meta.put({
             key: chatLastSeqKey(chatId),

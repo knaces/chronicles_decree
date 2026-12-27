@@ -532,7 +532,6 @@ export interface OutboxExecutor {
     error: ApiError,
     ctx: OutboxExecutionContext,
   ): Promise<ConflictResolution>;
-  onJobLost?(row: OutboxRow, error: ApiError): Promise<void>;
   onSettled?(event: OutboxSettledEvent): Promise<void>;
   /** Report explicit lease loss (the row was not written by this execution). */
   onLeaseLost?(event: OutboxLeaseLostEvent): Promise<void> | void;
@@ -564,12 +563,11 @@ export interface DrainOptions {
   onRowEnd?: () => void;
 }
 
-function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; jobLost: boolean } {
+function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape } {
   if (err instanceof ApiError) {
     return {
       error: err,
       shape: err.toShape(),
-      jobLost: err.code === 'job_lost' || err.status === 410,
     };
   }
   if (err instanceof ContractError) {
@@ -582,7 +580,6 @@ function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; j
         network: false,
       }),
       shape: err.toShape(),
-      jobLost: false,
     };
   }
   const shape = errorToShape(err);
@@ -592,7 +589,6 @@ function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; j
       return {
         error: api,
         shape,
-        jobLost: api.code === 'job_lost' || api.status === 410,
       };
     }
   }
@@ -605,7 +601,6 @@ function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; j
       network: false,
     }),
     shape,
-    jobLost: false,
   };
 }
 
@@ -1089,9 +1084,6 @@ async function handleExecutionError(
     lease.stop();
     counts.failed++;
     await executor.onSettled?.({ row: updated, outcome: 'failed' });
-    if (classified.jobLost && executor.onJobLost) {
-      await executor.onJobLost(updated, error);
-    }
   } else {
     await reportLostUpdate();
   }

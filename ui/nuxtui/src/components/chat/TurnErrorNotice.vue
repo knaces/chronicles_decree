@@ -13,7 +13,13 @@ import { isBusyActionError } from '@/stores/chat-core';
 
 const chat = useChatStore();
 
-const jobError = computed(() => chat.jobErrorNotice);
+const jobError = computed(() =>
+  chat.jobErrorNotice?.code === 'job_lost' ? null : chat.jobErrorNotice,
+);
+/** The server stopped in the middle of a reply: nothing is wrong with the chat. */
+const lostReply = computed(() =>
+  chat.jobErrorNotice?.code === 'job_lost' ? chat.jobErrorNotice : null,
+);
 
 const busyError = computed(() => {
   const err = chat.actionError;
@@ -235,6 +241,32 @@ onBeforeUnmount(() => {
         />
       </template>
     </UAlert>
+
+    <div
+      v-if="lostReply"
+      data-lost-reply
+      class="chat-column flex flex-wrap items-center gap-2 text-sm text-muted"
+    >
+      <span class="break-words">{{ lostReply.message }}</span>
+      <UButton
+        v-if="lostReply.job.retry"
+        :icon="icons.refreshCw"
+        label="Retry"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        :disabled="chat.isGenerating"
+        @click="chat.retryLostReply()"
+      />
+      <UButton
+        label="Dismiss"
+        aria-label="Dismiss the note about the interrupted reply"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        @click="dismissJobError"
+      />
+    </div>
 
     <div
       v-if="silent"

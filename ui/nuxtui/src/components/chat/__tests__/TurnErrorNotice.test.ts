@@ -24,6 +24,7 @@ vi.mock('@/stores', async () => {
     discardFailedAction: vi.fn(async () => true),
     resyncChat: vi.fn(async () => null),
     dismissJobError: vi.fn(),
+    retryLostReply: vi.fn(async () => ({ ok: true })),
     clearActionError: vi.fn(),
   });
   mocks.chat = chat;
@@ -93,6 +94,19 @@ beforeEach(() => {
 });
 
 describe('TurnErrorNotice silent replies', () => {
+  it('shows one plain note for a reply lost with the server', async () => {
+    mocks.chat.jobErrorNotice = { jobId: 'j1', message: 'The reply was interrupted.', code: 'job_lost', attemptErrors: [], job: { retry: { type: 'party', payload: {} } } };
+    const wrapper = mountNotice();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    const note = wrapper.get('[data-lost-reply]');
+    expect(note.text()).toContain('The reply was interrupted.');
+    await note.findAll('button')[0]!.trigger('click');
+    expect(mocks.chat.retryLostReply).toHaveBeenCalled();
+    mocks.chat.jobErrorNotice.job.retry = null;
+    await nextTick();
+    expect(note.findAll('button').map((button) => button.text())).toEqual(['Dismiss']);
+  });
+
   it('names the silent members, asks them again, and can be dismissed', async () => {
     const wrapper = mountNotice();
     expect(wrapper.find('[data-silent-reply]').exists()).toBe(false);

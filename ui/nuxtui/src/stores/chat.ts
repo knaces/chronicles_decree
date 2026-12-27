@@ -747,6 +747,16 @@ export const useChatStore = defineStore('chat', () => {
     derivePartyActivity(party.value?.members ?? [], liveDocs.value, rows.value, newestTextJob.value),
   );
 
+  /** Ask again for a reply the server lost, as a new action. */
+  async function retryLostReply(): Promise<ActionResult<string>> {
+    const retry = jobErrorNotice.value?.job.retry;
+    if (!retry) return { ok: false, reason: 'Nothing to retry' };
+    const submit = { regenerate: sync.regenerateChat, continue: sync.continueChat, party: sync.partyChat }[retry.type];
+    const result = await submitChatAction((id, options) => submit(id, retry.payload, options), retry.type);
+    if (result.ok) dismissJobError();
+    return result;
+  }
+
   function dismissJobError(jobId?: string): void {
     const chatId = activeChatId.value;
     const id = jobId ?? jobErrorNotice.value?.jobId;
@@ -2292,6 +2302,7 @@ export const useChatStore = defineStore('chat', () => {
     setRowHidden,
     jobErrorNotice,
     dismissJobError,
+    retryLostReply,
     silentReplyNotice,
     partyActivity,
     // greeting
