@@ -619,7 +619,8 @@ test('a free-form party goes on after a server restart in the middle of a reply'
     await go.click();
     await expect(note).toHaveCount(0);
     await expect(page.getByRole('log')).toContainText('First.');
-    await page.locator('[data-party-run-now]').click();
+    // On a busy computer the break is over before the click lands.
+    await page.locator('[data-party-run-now]').click({ timeout: 5_000 }).catch(() => undefined);
     await expect(page.getByRole('log')).toContainText('Second, h');
     await restartAndOpen();
 

@@ -1585,8 +1585,8 @@ test('a free-form party talks on its own until it is paused', async ({ page }) =
   await world.getByRole('switch', { name: 'The world takes turns' }).click();
   await expect(world.locator('[data-section-summary]')).toHaveText('Auto 1x: once per round of the party');
   await world.locator('[data-section-toggle]').click();
-  await world.locator('[data-party-trigger-every] input').fill('9');
-  await world.locator('[data-party-trigger-every] input').press('Tab');
+  await world.getByRole('spinbutton').fill('9');
+  await world.getByRole('spinbutton').press('Tab');
   await world.locator('[data-section-toggle]').click();
   await page.locator('[data-new-chat-characters]').click();
   for (const name of ['Mara Vell', 'Dorn the Wanderer']) await page.getByRole('option', { name }).click();
