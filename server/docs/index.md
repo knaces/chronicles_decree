@@ -23,6 +23,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [chat-styles.md](chat-styles.md) | Narrative and Free-form party: how they differ, what makes a universe suit one or both, shipped universes |
 | [party-chat.md](party-chat.md) | Free-form party: a chat of equals, turn order, pace and pause, the world's turns |
 | [party.md](party.md) | Party roster, triggers, response modes, stages, reactions, positions |
+| [character-parts.md](character-parts.md) | Instructions, rules and stored values of characters: whose messages, in which order, whose values |
 | [card-format.md](card-format.md) | Card files by hand: commented examples of every field, storage commands, a worked inventory |
 | [extensions.md](extensions.md) | Card extension definitions, extension-store chat data, command extraction, transient prompt injection, display |
 | [chat-reply.md](chat-reply.md) | Reply pipeline, stream gate, settlement, stop |

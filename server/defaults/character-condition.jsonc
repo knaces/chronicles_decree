@@ -78,6 +78,7 @@ When either changes, write a tag on its own line right after the words about {{s
             ],
             "commands": [{ "name": "condition", "target": "condition" }],
             "init": { "condition": { "now": { "mood": "calm", "stamina": 10 } } },
+            "displays": [{ "name": "condition", "label": "Condition", "data": "condition" }],
             // The post instruction already tells the model.
             "prompt": { "enabled": false }
           }
@@ -144,6 +145,7 @@ When either changes, write a tag on its own line right after the words about {{s
             ],
             "commands": [{ "name": "condition", "target": "condition" }],
             "init": { "condition": { "now": { "mood": "calm", "stamina": 10 } } },
+            "displays": [{ "name": "condition", "label": "Condition", "data": "condition" }],
             "prompt": { "enabled": false }
           }
         ]

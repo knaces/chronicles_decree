@@ -11,17 +11,17 @@
 - Import takes these files as they are, `.json` or `.jsonc`: `//` and `/* */` comments, a comma after the last item, and text between `<<<` and `>>>`. The plain copies are generated (`scripts/docs.ps1`).
 - Text between `<<<` and `>>>` is taken literally, over any number of lines, with no escapes. It ends at the first `>>>`, so text that ends in `>` or contains `>>>` needs normal quotes. Inside quotes the marks mean nothing.
 - In plain JSON nothing changes: it is read exactly as before.
-- In the app, the Advanced tab of the character and universe editors shows the same `data` as JSON. A universe's regex rules have a form on its Regex tab, and its storage on Stored data: tables, fields, starting entries and displays with a preview. Schemas, short commands and the prompt order of storage are JSON only.
+- In the app, the Advanced tab of the character and universe editors shows the same `data` as JSON. Regex rules have a form on the Regex tab, and storage on Stored data: tables, fields, starting entries and displays with a preview. Schemas, short commands and the prompt order of storage are JSON only.
 
 ## What each card can define
 
 | | Character | Universe |
 |---|---|---|
 | Text and lore for the model | yes | yes |
-| Regex rules, storage, short commands | no | yes |
+| Instructions, regex rules, storage, short commands | yes | yes |
 | Whole characters that come with it | no | yes |
 
-- The universe card defines the storage and its starting values. Each chat keeps its own values, shared by the whole party.
+- A card defines its storage and starting values; each chat keeps its own. Those of a universe are shared by the whole party, those of a character are its own ([character-parts](character-parts.md)).
 - A character in `data.characters` is a full character sheet plus a `key`, which stays the same when it is renamed. It does nothing until it joins a chat's party, which copies it into the library.
 - `characters_default_on` and `lorebook_default_off` set what a new chat starts with; the chat can choose otherwise.
 - `appearance` of a character holds only what a picture can show. It also goes into every picture the character is in. More: [images-media](images-media.md).
@@ -90,6 +90,10 @@ A card works in a narrative chat and in a free-form party ([party-chat.md](party
 3. The field `look` has the type `image`, and the display draws it.
 
 Add the pictures in the galleries after the import; a JSON file has none. Every picture has an id, such as `angry-2`, which you can change in the gallery; an archive (`.tar.zst`) keeps ids and tags. [How the search works](command-expressions.md#finding-a-picture).
+
+## Worked example: two characters
+
+[character-condition.jsonc](../defaults/character-condition.jsonc) has two characters with the same instruction, rules and storage. Each keeps a mood and stamina of its own, with a call for each or one for both. Import the file, add both to a party, and copy the parts to a character of your own.
 
 ## Worked example: RP stats
 

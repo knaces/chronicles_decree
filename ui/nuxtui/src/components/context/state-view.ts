@@ -185,9 +185,10 @@ export function picturePlaces(
   owners: readonly ExtensionOwnerView[] = [],
 ): PicturePlace[] {
   const definitions = parseExtensionDefinitions(rawDefinitions);
-  return (records ?? []).flatMap((record) => {
+  const at = (record: ExtensionRecordView): number => definitions.findIndex((item) => item.extUid === record.ext_uid);
+  return [...(records ?? [])].sort((a, b) => at(a) - at(b)).flatMap((record) => {
     if (!plainObject(record.value)) return [];
-    const namespace = namespaceForDefinition(definitionForExtUid(definitions, record.ext_uid), record.namespace);
+    const namespace = namespaceForDefinition(definitions[at(record)], record.namespace);
     const owner = owners.find((item) => item.ext_uid === record.ext_uid);
     return (namespace?.fields ?? [])
       .filter((field) => field.type === 'image' || field.type === 'images')
