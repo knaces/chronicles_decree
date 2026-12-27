@@ -213,6 +213,20 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
   });
 
+  it('switches relevance, which alone keeps the keyword trigger on, and brings it back', async () => {
+    const { editor } = mountEditor({
+      value: { key: 'Entry', spec: { description: 'x', match: { relevance: true } } },
+    });
+    await flush();
+    const tier = () => editor.find('[data-trigger-step="keywords"]').text();
+    expect(tier()).toContain('by relevance');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Joins when the recent messages are about it.');
+    await step(editor, 'keywords');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Always on: it joins every turn.');
+    await step(editor, 'keywords');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Joins when the recent messages are about it.');
+  });
+
   it('applies variant defaults: character-block notes and starred quick notes', async () => {
     const notes = mountEditor({
       variant: 'character-block',
@@ -489,7 +503,7 @@ describe('EntryEditor', () => {
       priority: 1000,
       ignore_budget: false,
       surfaces: [],
-      turn_type: 'user',
+      turn_type: 'any',
       scope: {
         chat: true,
         instructions: false,

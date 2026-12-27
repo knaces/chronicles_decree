@@ -60,7 +60,7 @@ describe('lorebook helpers', () => {
     const spec = defaultNewEntrySpec('Entry');
     expect(spec.description.trim().length).toBeGreaterThan(0);
     expect(spec.enabled).toBe(true);
-    expect(spec.turn_type).toBe('user');
+    expect(spec.turn_type).toBe('any');
     expect(nextLorebookEntryPosition([])).toBe(0);
     expect(
       nextLorebookEntryPosition([entry('e1', 'A', 0), entry('e2', 'B', 5)]),

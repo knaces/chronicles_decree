@@ -40,7 +40,7 @@ describe('entry-form variant defaults', () => {
       priority: DEFAULT_PRIORITY,
       ignore_budget: false,
       surfaces: [],
-      turn_type: 'user',
+      turn_type: 'any',
       scope: {
         chat: true,
         instructions: false,
@@ -113,7 +113,7 @@ describe('entry-form variant defaults', () => {
     expect(starred.ignore_budget).toBe(true);
     expect(starred.priority).toBe(1000);
     expect(starred.surfaces).toEqual([]);
-    expect(starred.turn_type).toBe('user');
+    expect(starred.turn_type).toBe('any');
     expect(starred.scope).toEqual({
       chat: true,
       instructions: false,
@@ -162,7 +162,7 @@ describe('normalizeLoreSpec', () => {
       priority: 1000,
       ignore_budget: false,
       surfaces: [],
-      turn_type: 'user',
+      turn_type: 'any',
       scope: { chat: false, instructions: false, active_party: true, lorebooks: false },
       match: {
         match_turns: 4,
@@ -227,7 +227,7 @@ describe('normalizeLoreSpec', () => {
     expect(normalized.surfaces).toEqual(['user', 'party', 'universe']);
     expect(normalized.turn_type).toBe('universe');
     const fallback = normalizeLoreSpec({ description: 'x', turn_type: 'later' }, 'lorebook');
-    expect(fallback.turn_type).toBe('user');
+    expect(fallback.turn_type).toBe('any');
   });
 
   it('preserves explicit probability 0 and on_turn_count 0 while omitting unset optional fields', () => {
@@ -685,5 +685,15 @@ describe('entryJoinSentence', () => {
     ['Joins when "storm" comes up. Then it stays for 1 more turn, and after that stays out for 2 turns.', { transient: true, sticky: 1, cooldown: 2, ...keyword('storm') }],
   ])('%s', (sentence, spec) => {
     expect(entryJoinSentence(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(sentence);
+  });
+});
+
+describe('entry-form relevance', () => {
+  it('keeps relevance only when it is on, and says so in the join sentence', () => {
+    const off = normalizeLoreSpec({ description: 'x', match: { relevance: false } }, 'lorebook');
+    expect('relevance' in off.match).toBe(false);
+    const on = normalizeLoreSpec({ description: 'x', match: { relevance: true } }, 'lorebook');
+    expect(on.match.relevance).toBe(true);
+    expect(entryJoinSentence(on)).toBe('Joins when the recent messages are about it.');
   });
 });

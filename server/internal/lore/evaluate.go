@@ -14,11 +14,11 @@ type scopeKey struct {
 	chat, instructions, activeParty, lorebooks bool
 	matchTurns, matchTokenWindow               int
 	turnType                                   string
-	corpus                                     string
+	joined                                     int // entries scanned so far
 	usedThrough                                int
 }
 
-func (e Entry) scopeKey(ctx Context, corpus string) scopeKey {
+func (e Entry) scopeKey(ctx Context, corpus []string) scopeKey {
 	key := scopeKey{
 		chat: e.Scope.Chat, instructions: e.Scope.Instructions,
 		activeParty: e.Scope.ActiveParty, lorebooks: e.Scope.Lorebooks,
@@ -26,20 +26,20 @@ func (e Entry) scopeKey(ctx Context, corpus string) scopeKey {
 		turnType: e.TurnType, usedThrough: e.usedThrough(ctx),
 	}
 	if e.Scope.Lorebooks {
-		key.corpus = corpus
+		key.joined = len(corpus)
 	}
 	return key
 }
 
 // trigger evaluates the entry's conditions in order for one pull: cadence,
-// keyword, then probability. Conditions are OR'd and the first
+// keyword, then probability. Relevance comes after all of them, in Evaluate. Conditions are OR'd and the first
 // satisfied condition triggers, so later methods are never consulted.
 //
 // recursion asks only for the keyword method. Cadence and probability are
 // pull-level facts settled in pass 0.
 // allowProbability is false once this pull has already rolled the entry or in
 // a recursion pass, so probability is never duplicated.
-func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*preparedText, recursion, allowProbability bool) (matched, roll bool) {
+func (e Entry) trigger(ctx Context, corpus []string, cache map[scopeKey]*preparedText, recursion, allowProbability bool) (matched, roll bool) {
 	if !e.Enabled {
 		return false, false
 	}
@@ -71,7 +71,7 @@ func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*preparedT
 	}
 	// No method configured at all: always-on (the deliberate default). A
 	// configured method that missed must not fall through to here.
-	return e.TurnCount <= 0 && len(e.Keywords) == 0, false
+	return e.TurnCount <= 0 && len(e.Keywords) == 0 && !e.Relevance, false
 }
 
 // throughOthers is the entry as a recursion pass scans it. One that joins only
@@ -86,25 +86,14 @@ func (e Entry) throughOthers() Entry {
 
 // keywordMatch applies the keyword method, in a recursion pass when chained is
 // set. Callers only reach it with a keyword list.
-func (e Entry) keywordMatch(ctx Context, corpus string, cache map[scopeKey]*preparedText, chained bool) bool {
-	var prepared *preparedText
-	if cache == nil {
-		p := prepareText(e.scopedText(ctx, corpus))
-		prepared = &p
-	} else {
-		key := e.scopeKey(ctx, corpus)
-		cached, ok := cache[key]
-		if !ok {
-			p := prepareText(e.scopedText(ctx, corpus))
-			cache[key] = &p
-			cached = &p
-		}
-		prepared = cached
+func (e Entry) keywordMatch(ctx Context, corpus []string, cache map[scopeKey]*preparedText, chained bool) bool {
+	key := e.scopeKey(ctx, corpus)
+	prepared, ok := cache[key]
+	if !ok {
+		prepared = prepareText(e.scopedText(ctx, corpus)...)
+		cache[key] = prepared
 	}
-	if prepared.Empty() {
-		return false
-	}
-	return prepared.Keywords(e.triggerKeywords(), e.Fuzzy, e.WordOrder, chained)
+	return !prepared.Empty() && prepared.Keywords(e.triggerKeywords(), e.Fuzzy, e.WordOrder, chained)
 }
 
 // turnCondition reports whether on_turn_count cadence fires. CurrentTurn is
@@ -117,33 +106,39 @@ func (e Entry) turnCondition(ctx Context) bool {
 	return ctx.CurrentTurn%e.TurnCount == 0
 }
 
-func (e Entry) scopedText(ctx Context, loreCorpus string) string {
-	var b strings.Builder
-	if e.Scope.Chat {
-		window := windowTurns(ctx.Chat, e.MatchTurns, e.MatchTokenWindow)
-		if fresh := turnsAfter(ctx.Chat, e.usedThrough(ctx)); len(fresh) < len(window) {
-			window = fresh
+// scannedTurns are the chat messages the entry reads.
+func (e Entry) scannedTurns(ctx Context, window []Turn) []Turn {
+	if fresh := turnsAfter(ctx.Chat, e.usedThrough(ctx)); len(fresh) < len(window) {
+		window = fresh
+	}
+	out := make([]Turn, 0, len(window))
+	for _, t := range window {
+		if turnMatches(t, e.TurnType) {
+			out = append(out, t)
 		}
-		for _, t := range window {
-			if !turnMatches(t, e.TurnType) {
-				continue
-			}
-			b.WriteString(t.Text)
-			b.WriteString("\n")
+	}
+	return out
+}
+
+// scopedText is the text the entry's keywords are looked for in, one segment
+// per message or block.
+func (e Entry) scopedText(ctx Context, joined []string) []string {
+	var out []string
+	if e.Scope.Chat {
+		for _, t := range e.scannedTurns(ctx, windowTurns(ctx.Chat, e.MatchTurns, e.MatchTokenWindow)) {
+			out = append(out, t.Text)
 		}
 	}
 	if e.Scope.Instructions {
-		b.WriteString(ctx.Instructions)
-		b.WriteString("\n")
+		out = append(out, ctx.Instructions)
 	}
 	if e.Scope.ActiveParty {
-		b.WriteString(ctx.ActiveParty)
-		b.WriteString("\n")
+		out = append(out, ctx.ActiveParty)
 	}
 	if e.Scope.Lorebooks {
-		b.WriteString(loreCorpus)
+		out = append(out, joined...)
 	}
-	return strings.TrimSpace(b.String())
+	return out
 }
 
 func turnMatches(t Turn, turnType string) bool {
@@ -337,7 +332,7 @@ func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
 // Evaluate triggers entries against the context. Regular matches place baked;
 // entries marked transient and probability hits place transient.
 //
-// Pass 0 evaluates every configured method. Further passes exist only for
+// Pass 0 evaluates cadence, keywords and probability. Further passes exist only for
 // keyword recursion: the text of entries chosen so far feeds the scanned
 // corpus for the next pass, and entries that may recurse are re-tested on
 // keywords alone. Cadence and probability are pull-level facts settled in pass
@@ -360,7 +355,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 	// The text of the entries that joined so far, which is all that
 	// Scope.Lorebooks scans: an entry that is off, did not join, or is the one
 	// being tested never counts. Each pass appends for the next.
-	corpus := ""
+	var corpus []string
 	prepared := map[scopeKey]*preparedText{}
 	rolled := make(map[string]bool) // probability already rolled in this pull
 	for level := 0; level <= maxLevel; level++ {
@@ -368,7 +363,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 		// Text activated in this pass feeds the next one only. Growing the
 		// corpus mid-pass would make results depend on entry order and let
 		// pass 0 recurse silently.
-		var passText strings.Builder
+		var passText []string
 		for _, e := range entries {
 			tag := e.Tag()
 			if _, ok := chosen[tag]; ok {
@@ -376,8 +371,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 			}
 			if level == 0 && e.Staying {
 				chosen[tag] = Match{Entry: e, Placement: PlacementTransient}
-				passText.WriteString(e.triggerDescription())
-				passText.WriteString("\n")
+				passText = append(passText, e.triggerDescription())
 				added = true
 				continue
 			}
@@ -408,8 +402,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 				rolled[tag] = true
 				if rand() < e.Probability/100 {
 					chosen[tag] = Match{Entry: e, Placement: PlacementTransient}
-					passText.WriteString(e.triggerDescription())
-					passText.WriteString("\n")
+					passText = append(passText, e.triggerDescription())
 					added = true
 					continue
 				}
@@ -425,8 +418,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 					continue
 				}
 				chosen[tag] = Match{Entry: e, Placement: PlacementTransient}
-				passText.WriteString(e.triggerDescription())
-				passText.WriteString("\n")
+				passText = append(passText, e.triggerDescription())
 				added = true
 				continue
 			}
@@ -438,17 +430,11 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 				placement = PlacementTransient
 			}
 			chosen[tag] = Match{Entry: e, Placement: placement}
-			passText.WriteString(e.triggerDescription())
-			passText.WriteString("\n")
+			passText = append(passText, e.triggerDescription())
 			added = true
 		}
 		// The next pass scans the text this pass activated.
-		if passText.Len() > 0 {
-			if corpus != "" && !strings.HasSuffix(corpus, "\n") {
-				corpus += "\n"
-			}
-			corpus += passText.String()
-		}
+		corpus = append(corpus, passText...)
 		if !added {
 			break
 		}
@@ -457,13 +443,14 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 	for _, m := range chosen {
 		out = append(out, m)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i].Entry, out[j].Entry
-		if a.Priority != b.Priority {
-			return a.Priority < b.Priority
+	sort.SliceStable(out, func(i, j int) bool { return pickLess(out[i].Entry, out[j].Entry) })
+	for _, e := range relevant(entries, chosen, ctx) {
+		placement := PlacementBaked
+		if e.Transient {
+			placement = PlacementTransient
 		}
-		return ReadOrderLess(a, b)
-	})
+		out = append(out, Match{Entry: e, Placement: placement})
+	}
 	return out
 }
 

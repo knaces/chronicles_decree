@@ -72,7 +72,7 @@ export const WORD_ORDER_OPTIONS: { label: string; value: LoreWordOrder }[] = [
 ];
 export const WORD_ORDER_LABEL = 'Multi-word match';
 export const WORD_ORDER_HELP =
-  'How a keyword such as "iron sword" is found. All words, any order: both words are somewhere in the searched text. In this order: iron comes before sword, and other words may stand between. Exact phrase: only "iron sword". Small words such as "the" and "of" count only in an exact phrase. One keyword of the list is always enough.';
+  'How a keyword such as "iron sword" is found. All words, any order: both words are somewhere in one message. In this order: iron comes before sword, and other words may stand between. Exact phrase: only "iron sword". Small words such as "the" and "of" count only in an exact phrase. One keyword of the list is always enough.';
 
 /** The word order as the server reads it: any order when nothing valid is set. */
 export function readWordOrder(value: unknown): LoreWordOrder {
@@ -83,6 +83,8 @@ export interface LoreMatchValue {
   match_turns: number;
   match_token_window: number;
   keyword: LoreKeywordValue;
+  /** Also joins when the recent messages are about the entry; omitted when off. */
+  relevance?: boolean;
   [extra: string]: unknown;
 }
 
@@ -152,7 +154,7 @@ const SCOPE_KEYS = new Set([
   'recursion_max',
   'recursion_only',
 ]);
-const MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword']);
+const MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword', 'relevance']);
 const KEYWORD_KEYS = new Set(['list', 'fuzzy', 'word_order']);
 const SURFACE_SET = new Set<string>(LORE_SURFACES);
 const TURN_TYPE_SET = new Set<string>(LORE_TURN_TYPES);
@@ -258,6 +260,7 @@ function normalizeMatch(raw: unknown, defaults: LoreMatchValue): LoreMatchValue 
   const matchTokenWindow = readFiniteNumber(raw.match_token_window);
   if (matchTokenWindow !== undefined) out.match_token_window = matchTokenWindow;
   out.keyword = normalizeKeyword(raw.keyword, defaults.keyword);
+  if (raw.relevance === true) out.relevance = true;
   copyUnknown(out, raw, MATCH_KEYS);
   return out;
 }
@@ -328,7 +331,7 @@ export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecVa
       ignore_budget: true,
       surfaces: [],
       scope: { ...scope },
-      turn_type: 'user',
+      turn_type: 'any',
       match: baseMatch([]),
     };
   }
@@ -340,7 +343,7 @@ export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecVa
     ignore_budget: false,
     surfaces: [],
     scope: { ...scope },
-    turn_type: 'user',
+    turn_type: 'any',
     match: baseMatch([]),
   };
 }
@@ -545,6 +548,10 @@ function validateSpecObject(
     }
   }
 
+  if (match.relevance !== undefined && match.relevance !== null && typeof match.relevance !== 'boolean') {
+    errors['match.relevance'] = 'Relevance must be true or false';
+  }
+
   const keywordRaw = match.keyword;
   if (keywordRaw !== undefined && keywordRaw !== null && !isPlainObject(keywordRaw)) {
     errors['match.keyword'] = 'Keyword settings must be a JSON object';
@@ -717,8 +724,9 @@ export function entryJoinSentence(spec: LoreSpecValue): string {
   const turns = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
   const words = spec.match.keyword.list;
   const mention = words.length > 0 ? `when ${quotedKeywords(words)} comes up` : '';
+  const about = spec.match.relevance === true ? 'when the recent messages are about it' : '';
   // Staying longer says nothing about an entry that joins every turn anyway.
-  const everyTurn = every === 1 || (every === 0 && !mention && !probability);
+  const everyTurn = every === 1 || (every === 0 && !mention && !about && !probability);
   const after = [
     sticky > 0 && !(everyTurn && cooldown === 0) ? `stays for ${turns(sticky).replace(' ', ' more ')}` : '',
     cooldown > 0 ? `stays out for ${turns(cooldown)}` : '',
@@ -732,7 +740,7 @@ export function entryJoinSentence(spec: LoreSpecValue): string {
   const cadence = every === 1 ? 'every turn' : every > 0 ? `every ${every} turns` : '';
   const chance = !gate && probability ? `by a ${probability}% chance` : '';
   // Joining every turn leaves nothing for the triggers after it.
-  const ways = every === 1 ? [cadence] : [cadence, mention, chance].filter(Boolean);
+  const ways = every === 1 ? [cadence] : [cadence, mention, chance, about].filter(Boolean);
   if (gate) {
     return ways.length > 0
       ? `Rolls a ${probability}% chance first. If it passes, joins ${joinWords(ways)}.${rest}`

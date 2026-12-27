@@ -93,12 +93,15 @@ type Keyword struct {
 }
 
 // MatchSpec groups the matching configuration. The match window only applies
-// when a keyword matcher scans text; an entry with no keyword method
-// never scans it.
+// when keywords or relevance scan the chat; an entry with neither never reads
+// it.
 type MatchSpec struct {
 	MatchTurns       *int     `json:"match_turns,omitempty"`
 	MatchTokenWindow *int     `json:"match_token_window,omitempty"`
 	Keyword          *Keyword `json:"keyword,omitempty"`
+	// Relevance also lets the entry join when the recent messages are about
+	// what it says, after every other method and into the room left over.
+	Relevance *bool `json:"relevance,omitempty"`
 }
 
 // Spec is the on-disk/HTTP shape. Nil fields take documented defaults.
@@ -157,12 +160,16 @@ type Entry struct {
 	TurnCount        int
 	Keywords         []string
 	Fuzzy            bool
-	WordOrder        string
-	Probability      float64
-	ProbabilitySet   bool
-	ProbabilityGate  bool
-	Sticky           int
-	Cooldown         int
+	Relevance        bool
+	// Rank is the place among the entries Evaluate found by relevance, from 1;
+	// 0 is an entry another method brought in.
+	Rank            int
+	WordOrder       string
+	Probability     float64
+	ProbabilitySet  bool
+	ProbabilityGate bool
+	Sticky          int
+	Cooldown        int
 	// Staying marks an entry that Evaluate kept by Sticky, not by a trigger.
 	Staying bool
 	// Once uses up the text of a match even without a cooldown. Party members
@@ -306,7 +313,9 @@ func Normalize(name string, s Spec) (Entry, error) {
 	}
 	matchTurns, matchTokens := DefaultMatchTurns, DefaultMatchTokenWindow
 	keyword := &Keyword{}
+	relevance := false
 	if s.Match != nil {
+		relevance = boolValue(s.Match.Relevance, false)
 		matchTurns = intValue(s.Match.MatchTurns, matchTurns)
 		matchTokens = intValue(s.Match.MatchTokenWindow, matchTokens)
 		if s.Match.Keyword != nil {
@@ -315,7 +324,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 	}
 	turnType := strings.TrimSpace(s.TurnType)
 	if turnType == "" {
-		turnType = TurnUser
+		turnType = TurnAny
 	}
 	switch turnType {
 	case TurnUser, TurnUniverse, TurnAny:
@@ -416,6 +425,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		Keywords:         keywords,
 		Fuzzy:            boolValue(keyword.Fuzzy, true),
 		WordOrder:        wordOrder,
+		Relevance:        relevance,
 		Probability:      probability,
 		ProbabilitySet:   s.Probability != nil,
 		ProbabilityGate:  gate,

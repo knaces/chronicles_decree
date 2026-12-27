@@ -13308,6 +13308,13 @@
           "type": "*int",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "relevance",
+          "go": "Relevance",
+          "type": "*bool",
+          "required": false,
+          "nested": []
         }
       ]
     },

@@ -19,6 +19,8 @@ type picker struct {
 	groups   map[string]bool
 	tokens   int
 	measured bool
+	// ranked lets the entries found by relevance in.
+	ranked bool
 }
 
 func newPicker(entries []Entry, render func([]Entry) string, header string, grouped bool, count CountFunc) *picker {
@@ -78,7 +80,7 @@ func (p *picker) all() {
 
 func (p *picker) fill(limit int) {
 	for i := range p.entries {
-		if p.picked[i] {
+		if p.picked[i] || p.entries[i].Rank > 0 && !p.ranked {
 			continue
 		}
 		cost := p.cost(i)

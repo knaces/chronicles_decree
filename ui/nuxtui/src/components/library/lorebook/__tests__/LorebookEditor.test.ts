@@ -721,6 +721,25 @@ describe('LorebookEditor', () => {
     expect(app.find('[data-entry-editor-stub]').attributes('data-stub-key')).toBe('Entry 2');
   });
 
+  it('switches relevance on and off for every selected entry', async () => {
+    const server = makeServer([entryFixture('e1', 'Alpha', 0), entryFixture('e2', 'Beta', 1)]);
+    const { app } = mountEditor({});
+    await settle();
+    await app.find('[data-lorebook-select-shown]').trigger('click');
+    await settle();
+    expect(app.find('[data-lorebook-selected-count]').text()).toContain('2 selected');
+    await app.find('[data-lorebook-bulk-relevance-on]').trigger('click');
+    await settle();
+    const relevance = () =>
+      server.server.entries.map((entry) => (entry.spec as { match?: { relevance?: boolean } }).match?.relevance === true);
+    expect(relevance()).toEqual([true, true]);
+    expect(app.find('[data-lorebook-selected-count]').exists()).toBe(false);
+    await app.find('[data-lorebook-select-shown]').trigger('click');
+    await app.find('[data-lorebook-bulk-relevance-off]').trigger('click');
+    await settle();
+    expect(relevance()).toEqual([false, false]);
+  });
+
   it('loops bulk delete (cap, progress, partial-failure summary + Retry remaining) and single delete confirm', async () => {
     const server = makeServer([
       entryFixture('e1', 'Alpha', 0),

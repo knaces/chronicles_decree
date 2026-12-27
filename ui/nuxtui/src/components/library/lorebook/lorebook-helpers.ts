@@ -18,6 +18,7 @@ import { entityDisplayName } from '@/shared/entities';
 import {
   variantDefaults,
 } from '@/composables/entry-form';
+import { normalizeLoreSpec } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 import { draftKey, sortEntryRecords } from '@/stores';
 import type { DraftEcho } from '@/stores';
@@ -97,6 +98,22 @@ export function buildEntryToggleBody(
   enabled: boolean,
 ): LorebookEntryUpdateRequestStrict {
   return buildEntryToggleUpdateBody(entry, enabled) as LorebookEntryUpdateRequestStrict;
+}
+
+/** Whether the entry is also found by relevance. */
+export function isEntryRelevance(entry: Pick<EntryRecord, 'spec'>): boolean {
+  return normalizeLoreSpec(entry.spec, 'lorebook').match.relevance === true;
+}
+
+/** Full PUT body that only switches "Also find by relevance". */
+export function buildEntryRelevanceBody(
+  entry: EntryRecord,
+  relevance: boolean,
+): LorebookEntryUpdateRequestStrict {
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  if (relevance) spec.match.relevance = true;
+  else delete spec.match.relevance;
+  return { expected_revision: entry.revision, key: entry.key, spec };
 }
 
 /** Full PUT body from an EntryEditor output with per-entry revision CAS. */

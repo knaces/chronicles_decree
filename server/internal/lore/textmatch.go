@@ -7,67 +7,275 @@ import (
 	"unicode/utf8"
 )
 
-// preparedText is a reusable lowercase/token view of one scoped text. Many
-// entries share the same scan text, so evaluation prepares it once.
+// preparedText is a reusable view of one scoped text. Its segments are read on
+// their own (one chat message, one instruction block, one joined entry), so
+// the words of a keyword never come together across two of them. Many entries
+// share the same scan text, so evaluation prepares it once.
 type preparedText struct {
-	lower     string
-	words     []string
-	tokenized bool
+	segments []string   // folded, blank ones left out
+	words    [][]string // words of each segment
+	vocab    map[string]bool
+	byFirst  map[rune][]string
+	forms    map[formKey]map[string]bool
 }
 
-func prepareText(text string) preparedText {
-	return preparedText{lower: strings.ToLower(text)}
+type formKey struct {
+	term  string
+	fuzzy bool
 }
 
-func (p preparedText) Empty() bool {
-	return strings.TrimSpace(p.lower) == ""
-}
-
-func (p *preparedText) Words() []string {
-	if !p.tokenized {
-		p.words = wordsOf(p.lower)
-		p.tokenized = true
+func prepareText(segments ...string) *preparedText {
+	p := &preparedText{}
+	for _, s := range segments {
+		if strings.TrimSpace(s) != "" {
+			p.segments = append(p.segments, fold(s))
+		}
 	}
-	return p.words
+	return p
 }
 
-// Keywords reports whether any keyword occurs in the prepared text, whatever
-// its case. A keyword matches as the phrase it is, or by its meaningful terms
-// (stop words excluded) as wordOrder says; one shared word never matches a
-// phrase. Fuzzy accepts close spellings of each word and changes no order.
+func (p *preparedText) Empty() bool { return len(p.segments) == 0 }
+
+// fold is the form text and keywords are compared in: lower case, with one
+// kind of apostrophe.
+func fold(s string) string {
+	return strings.ReplaceAll(strings.ToLower(s), "\u2019", "'")
+}
+
+func (p *preparedText) tokenize() {
+	if p.vocab != nil {
+		return
+	}
+	p.vocab, p.byFirst, p.forms = map[string]bool{}, map[rune][]string{}, map[formKey]map[string]bool{}
+	p.words = make([][]string, len(p.segments))
+	for i, segment := range p.segments {
+		p.words[i] = wordsOf(segment)
+		for _, w := range p.words[i] {
+			if !p.vocab[w] {
+				p.vocab[w] = true
+				first, _ := utf8.DecodeRuneInString(w)
+				p.byFirst[first] = append(p.byFirst[first], w)
+			}
+		}
+	}
+}
+
+// matching lists the words of the text that stand for term: itself, its plural
+// or singular, in Korean the word with a particle after it, and with fuzzy a
+// close spelling.
+func (p *preparedText) matching(term string, fuzzy bool) map[string]bool {
+	key := formKey{term, fuzzy}
+	if found, ok := p.forms[key]; ok {
+		return found
+	}
+	found := map[string]bool{}
+	for _, form := range wordForms(term) {
+		if p.vocab[form] {
+			found[form] = true
+		}
+	}
+	particles := hasHangul(term)
+	if edits := allowedEdits(term); particles || fuzzy && edits > 0 {
+		first, _ := utf8.DecodeRuneInString(term)
+		length := utf8.RuneCountInString(term)
+		// A close spelling keeps the first letter: "words" is not "sword",
+		// and "mouse" is not "house".
+		for _, w := range p.byFirst[first] {
+			if particles && strings.HasPrefix(w, term) {
+				found[w] = true
+				continue
+			}
+			n := utf8.RuneCountInString(w)
+			if fuzzy && n >= 4 && max(n, length)-min(n, length) <= edits && levenshtein(w, term) <= edits {
+				found[w] = true
+			}
+		}
+	}
+	p.forms[key] = found
+	return found
+}
+
+// allowedEdits is how many wrong letters a close spelling of term may have.
+// Short words are too easily another word, so they have none.
+func allowedEdits(term string) int {
+	switch n := utf8.RuneCountInString(term); {
+	case n >= 10:
+		return 2
+	case n >= 5:
+		return 1
+	}
+	return 0
+}
+
+// wordForms is term with its plural and singular spellings (the English
+// endings; other languages list their forms as keywords).
+func wordForms(term string) []string {
+	forms := []string{term}
+	for _, plural := range []string{term + "s", term + "es", cut(term, "y") + "ies", cut(term, "f") + "ves", cut(term, "fe") + "ves"} {
+		if isPlural(term, plural) {
+			forms = append(forms, plural)
+		}
+	}
+	for _, single := range []string{cut(term, "s"), cut(term, "es"), cut(term, "ies") + "y", cut(term, "ves") + "f", cut(term, "ves") + "fe"} {
+		if isPlural(single, term) {
+			forms = append(forms, single)
+		}
+	}
+	return forms
+}
+
+// cut removes suffix, or gives nothing usable when word does not end with it.
+func cut(word, suffix string) string {
+	if stem, ok := strings.CutSuffix(word, suffix); ok {
+		return stem
+	}
+	return "\x00"
+}
+
+func isPlural(single, plural string) bool {
+	if utf8.RuneCountInString(single) < 3 || strings.Contains(single, "\x00") || strings.Contains(plural, "\x00") {
+		return false
+	}
+	switch {
+	case plural == single+"s":
+		return true
+	case plural == single+"es":
+		return hasAnySuffix(single, "s", "x", "z", "ch", "sh", "o")
+	case plural == cut(single, "y")+"ies":
+		return !hasAnySuffix(single, "ay", "ey", "oy", "uy")
+	}
+	return plural == cut(single, "f")+"ves" || plural == cut(single, "fe")+"ves"
+}
+
+func hasAnySuffix(s string, suffixes ...string) bool {
+	return slices.ContainsFunc(suffixes, func(suffix string) bool { return strings.HasSuffix(s, suffix) })
+}
+
+// Keywords reports whether any keyword occurs in one segment of the prepared
+// text, whatever its case. A keyword matches whole words: as the phrase it is,
+// or by its meaningful terms (stop words excluded) as wordOrder says; one
+// shared word never matches a phrase. Fuzzy accepts close spellings of each
+// word and changes no order.
 //
 // chained is a recursion pass, which reads all entries that joined at once.
 // Loose words are found in that much text by accident, so there only the
 // phrase counts.
 func (p *preparedText) Keywords(keywords []string, fuzzy bool, wordOrder string, chained bool) bool {
-	same := func(word, term string) bool { return word == term || fuzzy && nearWord(word, term) }
+	if chained {
+		wordOrder = WordsPhrase
+	}
 	for _, raw := range keywords {
-		kw := strings.ToLower(strings.TrimSpace(raw))
-		if kw == "" {
-			continue
-		}
-		if strings.Contains(p.lower, kw) {
-			return true
-		}
-		words := wordsOf(kw)
-		if fuzzy && containsPhrase(p.Words(), words, same) {
-			return true
-		}
-		if chained {
-			continue
-		}
-		switch wordOrder {
-		case WordsInOrder:
-			if containsInOrder(p.Words(), meaningfulTerms(words), same) {
+		kw := fold(strings.TrimSpace(raw))
+		switch {
+		case kw == "":
+		case hasUnspacedScript(kw):
+			if p.containsText(kw, wordOrder) {
 				return true
 			}
-		case WordsAnyOrder:
-			if containsAll(p.Words(), meaningfulTerms(words), same) {
+		case !plainWords(kw):
+			// "C++" or "#42" is meant letter for letter.
+			if slices.ContainsFunc(p.segments, func(s string) bool { return containsBounded(s, kw) }) {
+				return true
+			}
+		default:
+			if p.containsWords(wordsOf(kw), fuzzy, wordOrder) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func (p *preparedText) containsWords(words []string, fuzzy bool, wordOrder string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	p.tokenize()
+	terms := meaningfulTerms(words)
+	if wordOrder == WordsPhrase {
+		terms = words
+	}
+	found := make(map[string]map[string]bool, len(words))
+	for _, term := range terms {
+		if found[term] = p.matching(term, fuzzy); len(found[term]) == 0 {
+			return false
+		}
+	}
+	phrase := true // the stop words count only here
+	for _, word := range words {
+		if _, ok := found[word]; !ok {
+			found[word] = p.matching(word, fuzzy)
+			phrase = phrase && len(found[word]) > 0
+		}
+	}
+	same := func(word, term string) bool { return found[term][word] }
+	for _, segment := range p.words {
+		if phrase && containsPhrase(segment, words, same) {
+			return true
+		}
+		switch wordOrder {
+		case WordsInOrder:
+			if containsInOrder(segment, terms, same) {
+				return true
+			}
+		case WordsAnyOrder:
+			if containsAll(segment, terms, same) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// containsText finds a keyword in a script written without spaces: it stands
+// wherever its characters do. Parts the writer separated by spaces follow
+// wordOrder.
+func (p *preparedText) containsText(kw, wordOrder string) bool {
+	parts := strings.Fields(kw)
+	return slices.ContainsFunc(p.segments, func(segment string) bool {
+		if strings.Contains(segment, kw) {
+			return true
+		}
+		if wordOrder == WordsPhrase {
+			return false
+		}
+		rest := segment
+		for _, part := range parts {
+			i := strings.Index(rest, part)
+			if i < 0 {
+				return false
+			}
+			if wordOrder == WordsInOrder {
+				rest = rest[i+len(part):]
+			}
+		}
+		return true
+	})
+}
+
+func plainWords(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return !isWordRune(r) && !unicode.IsSpace(r) && !strings.ContainsRune("'-.,", r)
+	})
+}
+
+// containsBounded finds kw where it does not run on into a longer word.
+func containsBounded(text, kw string) bool {
+	first, _ := utf8.DecodeRuneInString(kw)
+	last, _ := utf8.DecodeLastRuneInString(kw)
+	for from := 0; ; {
+		i := strings.Index(text[from:], kw)
+		if i < 0 {
+			return false
+		}
+		start := from + i
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[start+len(kw):])
+		if !(isWordRune(first) && isWordRune(before)) && !(isWordRune(last) && isWordRune(after)) {
+			return true
+		}
+		from = start + 1
+	}
 }
 
 func indexWord(words []string, term string, same func(word, term string) bool) int {
@@ -103,8 +311,8 @@ func containsAll(words, terms []string, same func(word, term string) bool) bool 
 	return len(terms) > 0
 }
 
-// nearWord reports whether word is a close spelling of term. Short words are
-// too easily another word, so they never are.
+// nearWord reports whether word is a close spelling of term in a name, which is
+// stricter than in a keyword.
 func nearWord(word, term string) bool {
 	if len(term) < 5 || len(word) < 4 {
 		return false
@@ -166,33 +374,47 @@ func fuzzyHit(text, keyword string) bool {
 	return false
 }
 
-// wordsOf tokenizes an already-lowercased string. Any Unicode letter or digit
-// is a token character. Scripts written without spaces (Han/Kana) are split
-// per rune so a query term can still match.
+// wordsOf tokenizes folded text. A word is a run of letters, digits and marks
+// with apostrophes inside it, without a possessive "'s"; a hyphen separates
+// words. Scripts written without spaces give one word per character.
 func wordsOf(s string) []string {
-	fields := strings.FieldsFunc(s, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' && r != '-'
-	})
-	out := make([]string, 0, len(fields))
-	for _, field := range fields {
-		if !hasUnspacedScript(field) {
-			out = append(out, field)
-			continue
+	var out []string
+	start := -1
+	end := func(i int) {
+		if start < 0 {
+			return
 		}
-		for _, r := range field {
+		word := strings.TrimSuffix(strings.Trim(s[start:i], "'"), "'s")
+		if word != "" {
+			out = append(out, word)
+		}
+		start = -1
+	}
+	for i, r := range s {
+		switch {
+		case isUnspaced(r):
+			end(i)
 			out = append(out, string(r))
+		case isWordRune(r) || r == '\'':
+			if start < 0 {
+				start = i
+			}
+		default:
+			end(i)
 		}
 	}
+	end(len(s))
 	return out
 }
 
-func hasUnspacedScript(s string) bool {
-	for _, r := range s {
-		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) {
-			return true
-		}
-	}
-	return false
+func isUnspaced(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
+}
+
+func hasUnspacedScript(s string) bool { return strings.ContainsFunc(s, isUnspaced) }
+
+func hasHangul(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Hangul, r) })
 }
 
 func tokenSet(words []string) map[string]bool {

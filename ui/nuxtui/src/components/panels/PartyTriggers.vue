@@ -162,7 +162,7 @@ function removeToggle(toggle: PartyDraftToggle): void {
             @update:model-value="props.member.wordOrder = readWordOrder($event)"
           />
         </FormField>
-        <FormField label="Fuzzy matching" help="Also accepts near spellings of a keyword, in words of five letters or more.">
+        <FormField label="Fuzzy matching" help="Also accepts a keyword misspelled by one letter, from five letters on, and by two from ten. The first letter must be right.">
           <USwitch
             data-party-member-fuzzy
             aria-label="Fuzzy matching"

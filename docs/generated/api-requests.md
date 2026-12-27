@@ -6298,6 +6298,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `keyword` | Keyword | `*lore.Keyword` | no | nested shape: lore.Keyword |
 | `match_token_window` | MatchTokenWindow | `*int` | no | - |
 | `match_turns` | MatchTurns | `*int` | no | - |
+| `relevance` | Relevance | `*bool` | no | - |
 
 ### lore.ScopeSpec
 

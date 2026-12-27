@@ -49,7 +49,7 @@ func TestNormalizeDefaultsAndValidation(t *testing.T) {
 	if !e.Enabled || e.Priority != lore.DefaultPriority ||
 		e.MatchTurns != lore.DefaultMatchTurns ||
 		e.MatchTokenWindow != lore.DefaultMatchTokenWindow ||
-		e.TurnType != lore.TurnUser || e.Transient || e.IgnoreBudget || !e.Fuzzy ||
+		e.TurnType != lore.TurnAny || e.Transient || e.IgnoreBudget || !e.Fuzzy ||
 		e.WordOrder != lore.WordsAnyOrder || e.ProbabilitySet || e.Probability != 0 {
 		t.Fatalf("defaults wrong: %+v", e)
 	}

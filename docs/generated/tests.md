@@ -995,6 +995,7 @@ No test functions.
 - TestEnabledFalseAbsolute
 - TestGateAndCooldownValidation
 - TestKeywordFuzzyAndScoreFallback
+- TestKeywordsMatchWholeWords
 - TestLoreBudgetFor
 - TestLoreScanReadsOnlyJoinedEntries
 - TestMalformedStoredEntrySkipped
@@ -1002,10 +1003,16 @@ No test functions.
 - TestNamesIn
 - TestNormalizeDefaultsAndValidation
 - TestOnlyThroughOthers
+- TestPassagesOverlap
 - TestProbabilityGateFiltersOtherTriggers
 - TestProbabilityGateHoldsInRecursion
 - TestProbabilityRules
 - TestRecursion
+- TestRelevanceAcrossLanguages
+- TestRelevanceFindsWhatNoKeywordNamed
+- TestRelevanceReadsLongEntriesByTheirBestPassage
+- TestRelevanceSetsOffNoRecursion
+- TestRelevanceTakesOnlyTheRoomLeftOver
 - TestRendering
 - TestScopeScanningAndTurnFiltering
 - TestSelectMatchesCountingTheWholeBlock
@@ -1023,6 +1030,7 @@ No test functions.
 - TestWordOrder
 - TestWordOrderAmongEntries
 - TestWordOrderWithCloseSpellings
+- TestWordsOfAKeywordStandInOneMessage
 
 ## internal/lorebook
 

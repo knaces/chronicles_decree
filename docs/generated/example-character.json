@@ -28,7 +28,8 @@
                   "word_order": "any_order"
                 },
                 "match_token_window": 2000,
-                "match_turns": 4
+                "match_turns": 4,
+                "relevance": false
               },
               "on_turn_count": 0,
               "priority": 1000,
@@ -49,7 +50,7 @@
                 "universe"
               ],
               "transient": false,
-              "turn_type": "user"
+              "turn_type": "any"
             }
           }
         ],

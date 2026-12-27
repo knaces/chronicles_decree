@@ -46,6 +46,8 @@ import {
   isEntryEnabled,
   nextLorebookEntryPosition,
   uniqueEntryKey,
+  buildEntryRelevanceBody,
+  isEntryRelevance,
 } from './lorebook-helpers';
 import type { EntryEnabledFilter } from './lorebook-helpers';
 
@@ -148,8 +150,12 @@ const {
 } = deletion;
 const deleting = computed<boolean>(() => deleteBusy.value || retrying.value);
 
+/** How far "Also find by relevance" got over the selected entries. */
+const relevanceProgress = ref<{ current: number; total: number } | null>(null);
+
 const controlsLocked = computed(
   () =>
+    relevanceProgress.value !== null ||
     reordering.value ||
     togglingId.value !== null ||
     deleting.value ||
@@ -172,7 +178,7 @@ const conflict = computed(() => library.conflict);
 const operationError = computed(() =>
   library.error && !library.conflict ? library.error.message : null,
 );
-useOutcomeToasts({ failed: () => operationError.value });
+const toasts = useOutcomeToasts({ failed: () => operationError.value });
 const loadErrorMessage = computed(() => props.loadError);
 const canRetryReorder = computed(
   () => conflict.value?.action === 'reorder' && lastReorder.value !== null,
@@ -256,6 +262,53 @@ function dismissError(): void {
   localError.value = null;
   deletion.clearError();
   library.clearError();
+}
+
+// --- Relevance on many entries at once --------------------------------------
+
+function selectShown(): void {
+  if (controlsLocked.value) return;
+  checkedIds.value = [...new Set([...checkedIds.value, ...visibleEntries.value.map((entry) => entry.id)])];
+}
+
+function clearSelection(): void {
+  checkedIds.value = [];
+}
+
+async function setRelevanceOnSelected(relevance: boolean): Promise<void> {
+  if (controlsLocked.value || checkedIds.value.length === 0) return;
+  if (!(await leaveCurrentDraft())) return;
+  const ids = [...checkedIds.value];
+  let changed = 0;
+  let failed = 0;
+  localError.value = null;
+  library.clearError();
+  try {
+    for (const [index, id] of ids.entries()) {
+      relevanceProgress.value = { current: index + 1, total: ids.length };
+      const entry = props.entries.find((candidate) => candidate.id === id);
+      if (!entry) continue;
+      if (isEntryRelevance(entry) === relevance) {
+        removeChecked(id);
+        continue;
+      }
+      if (await library.updateLorebookEntry(props.bookId, id, buildEntryRelevanceBody(entry, relevance))) {
+        changed += 1;
+        removeChecked(id);
+      } else {
+        failed += 1;
+      }
+    }
+  } finally {
+    relevanceProgress.value = null;
+  }
+  const state = relevance ? 'on' : 'off';
+  if (failed > 0) {
+    localError.value = `Relevance was not switched ${state} on ${failed} of ${ids.length} entries. They are still selected.`;
+    toasts.failed(localError.value);
+  } else {
+    toasts.done(`Relevance ${state}: ${changed} ${changed === 1 ? 'entry' : 'entries'} changed`);
+  }
 }
 
 // --- Entry selection (draft-guarded) ---------------------------------------
@@ -764,10 +817,7 @@ watch(
             :context-size="contextSize"
           />
 
-          <div
-            v-if="visibleEntries.length !== entries.length || checkedCount > 0"
-            class="flex flex-wrap items-center justify-between gap-2"
-          >
+          <div v-if="entries.length > 0" class="flex flex-wrap items-center justify-between gap-2">
             <p
               v-if="visibleEntries.length !== entries.length"
               data-lorebook-entries-summary
@@ -775,10 +825,52 @@ watch(
             >
               {{ summaryText }}
             </p>
-            <div v-if="checkedCount > 0" class="flex shrink-0 items-center gap-2">
+            <UButton
+              data-lorebook-select-shown
+              :label="visibleEntries.length === entries.length ? 'Select all' : 'Select all shown'"
+              size="xs"
+              color="neutral"
+              variant="link"
+              class="touch-target px-0"
+              :disabled="controlsLocked || visibleEntries.length === 0"
+              @click="selectShown"
+            />
+            <div v-if="checkedCount > 0" class="flex w-full flex-wrap items-center gap-2">
               <span data-lorebook-selected-count class="text-xs text-muted">
                 {{ checkedCount }} selected
               </span>
+              <UButton
+                data-lorebook-bulk-relevance-on
+                label="Relevance on"
+                title="Switch Also find by relevance on for the selected entries"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                class="touch-target touch-square"
+                :disabled="controlsLocked"
+                @click="setRelevanceOnSelected(true)"
+              />
+              <UButton
+                data-lorebook-bulk-relevance-off
+                label="Relevance off"
+                title="Switch Also find by relevance off for the selected entries"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                class="touch-target touch-square"
+                :disabled="controlsLocked"
+                @click="setRelevanceOnSelected(false)"
+              />
+              <UButton
+                data-lorebook-clear-selection
+                label="Clear"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                class="touch-target touch-square"
+                :disabled="controlsLocked"
+                @click="clearSelection"
+              />
               <UButton
                 data-lorebook-bulk-delete
                 label="Delete selected"
@@ -794,10 +886,17 @@ watch(
           <p
             v-if="overCap"
             data-lorebook-bulk-cap
-            class="text-xs text-error"
-            role="alert"
+            class="text-xs text-muted"
           >
-            {{ bulkDeleteCapMessage(deleteCap) }}
+            To delete: {{ bulkDeleteCapMessage(deleteCap) }}
+          </p>
+          <p
+            v-if="relevanceProgress"
+            data-lorebook-relevance-progress
+            class="text-xs text-muted"
+            aria-live="polite"
+          >
+            Switching {{ relevanceProgress.current }}/{{ relevanceProgress.total }}
           </p>
           <p
             v-if="deleteProgress"

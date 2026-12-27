@@ -152,6 +152,24 @@ func sortBaked(entries []Entry) []Entry {
 	return ordered
 }
 
+// pickLess is the order entries are chosen in when room runs out: by priority,
+// and those found by relevance after all others, best first.
+func pickLess(a, b Entry) bool {
+	if a.Rank != b.Rank {
+		return a.Rank == 0 || b.Rank != 0 && a.Rank < b.Rank
+	}
+	if a.Priority != b.Priority {
+		return a.Priority < b.Priority
+	}
+	return ReadOrderLess(a, b)
+}
+
+func sortForPick(entries []Entry) []Entry {
+	ordered := append([]Entry(nil), entries...)
+	sort.SliceStable(ordered, func(i, j int) bool { return pickLess(ordered[i], ordered[j]) })
+	return ordered
+}
+
 func sortByPriority(entries []Entry) []Entry {
 	ordered := append([]Entry(nil), entries...)
 	sort.SliceStable(ordered, func(i, j int) bool {

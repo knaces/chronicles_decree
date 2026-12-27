@@ -60,10 +60,11 @@ She says "twice is once, and once is never.">>> // [model]
               "on_turn_count": 0,      // every N turns; 1 = always, 0 = off
               "match": {
                 "match_turns": 4,           // how many turns back to look for keywords
+                "relevance": false,         // also when the recent messages are about the text
                 "match_token_window": 2000, // look back at least this many tokens
                 "keyword": {
                   "list": ["map", "tunnel"], // default: empty
-                  "fuzzy": true,             // also accept near spellings
+                  "fuzzy": true,             // also accept one wrong letter from 5 letters, two from 10
                   "word_order": "any_order"  // several words: phrase, in_order, any_order
                 }
               },
@@ -72,7 +73,7 @@ She says "twice is once, and once is never.">>> // [model]
               "sticky": 0,              // turns to stay after it triggered; only with transient or a chance
               "cooldown": 0,            // turns before it can trigger again, on new text; same condition
 
-              "turn_type": "user",      // whose messages are searched: user, universe, any
+              "turn_type": "any",       // whose messages are searched: user, universe, any
               "scope": {                // what is searched for keywords
                 "chat": true,
                 "instructions": false,

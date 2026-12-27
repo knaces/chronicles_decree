@@ -167,7 +167,8 @@ func AppendCapFor(cfg BudgetConfig, ceiling, regularBaked, regularTransient int)
 //
 // IgnoreBudget entries are pulled first in every placement, never trimmed, and
 // exempt from the ceiling; they still count toward LB and are bounded only by
-// MCW (scroll handles the MCW hard error). Without overage, regular baked and
+// MCW (scroll handles the MCW hard error). Entries found by relevance are
+// chosen last. Without overage, regular baked and
 // transient share the ceiling pool: baked fills its soft share first, transient
 // takes the remaining room (possibly exceeding its own soft share), and any
 // leftover returns to baked. AllowOverage or a zero ceiling trims nothing.
@@ -187,13 +188,17 @@ func Select(in SelectionInput) Selection {
 	ignoreTransient, regularTransient := splitIgnoreBudget(in.Transient)
 	// Entries are chosen by priority in every placement; only the rendered
 	// baked block is grouped by book.
-	baked := newPicker(sortByPriority(regularBaked), RenderBaked, BakedHeader, true, count)
-	transient := newPicker(sortByPriority(regularTransient), RenderTransient, TransientHeader, false, count)
+	baked := newPicker(sortForPick(regularBaked), RenderBaked, BakedHeader, true, count)
+	transient := newPicker(sortForPick(regularTransient), RenderTransient, TransientHeader, false, count)
 	if finite && !cfg.AllowOverage {
 		transientPercent := clampInt(cfg.TransientPercent, 0, 100)
 		baked.fill(out.Ceiling * (100 - transientPercent) / 100)
 		transient.fill(out.Ceiling - baked.used())
 		baked.fill(out.Ceiling - transient.used())
+		// What relevance found takes only the room that is left.
+		baked.ranked, transient.ranked = true, true
+		baked.fill(out.Ceiling - transient.used())
+		transient.fill(out.Ceiling - baked.used())
 	} else {
 		baked.all()
 		transient.all()

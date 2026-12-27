@@ -109,12 +109,14 @@ const HELP = {
     'Which replies get the entry: the one written for you, those of party members, or the universe reacting to them. Nothing ticked means all.',
   cadence: 'Joins every so many universe replies, whatever is said. The greeting counts as the first.',
   every: '1 is every turn. 3 is the greeting and then every third reply.',
-  keywords: 'Joins when any one of the keywords comes up in the scanned text.',
+  keywords: 'Joins when any one of the keywords comes up in a scanned message, as a whole word. Plurals count too: "sword" finds "swords".',
+  relevance:
+    'Also joins when the last few messages are about what the entry says, even if no keyword is written there. It needs two telling words in common with them, or one from the name or keywords, and only takes lore room that other entries left.',
   scan: 'Where the keywords are looked for. Chat is the usual choice.',
   turnType: 'Whose chat messages are scanned.',
   matchTurns: 'How many of the latest messages are scanned. More finds older mentions, and keeps the entry in longer.',
   matchTokens: 'When those messages are shorter than this, the scan goes further back until it has read this many tokens.',
-  fuzzy: 'Also accepts near spellings of a keyword, in words of five letters or more.',
+  fuzzy: 'Also accepts a keyword misspelled by one letter, from five letters on, and by two from ten. The first letter must be right.',
   probability: 'Joins by chance, rolled once each turn. An entry that joins this way is transient.',
   chance: '100 always joins, 0 never joins by chance.',
   gate:
@@ -227,12 +229,15 @@ const gated = computed(() => effectiveSpec.value.probability_gate === true);
 /** Sticky and cooldown have no say on ordinary lore, so they show only on the rest. */
 const comesAndGoes = computed(() => entryComesAndGoes(effectiveSpec.value));
 const onlyByRecursion = computed(() => effectiveSpec.value.scope.recursion_only > 0);
+const byRelevance = computed(() => effectiveSpec.value.match.relevance === true);
+/** What switching the keyword trigger off took away of relevance. */
+const removedRelevance = ref(false);
 
 const on = computed(() => {
   const { on_turn_count: every, probability, scope, sticky, cooldown } = effectiveSpec.value;
   return {
     cadence: Boolean(every),
-    keywords: keywords.value.length > 0 || keywordsStarted.value,
+    keywords: keywords.value.length > 0 || byRelevance.value || keywordsStarted.value,
     probability: probability !== undefined,
     // Without other entries among the scanned text there is nothing to recurse into.
     recursion: scope.recursion_max > 0 && (scope.lorebooks || onlyByRecursion.value),
@@ -262,13 +267,14 @@ const summaries = computed(() => {
   const { on_turn_count: every = 0, probability, scope, sticky = 0, cooldown = 0 } = effectiveSpec.value;
   return {
     cadence: !on.value.cadence ? 'Off' : every === 1 ? 'Every turn' : `Every ${every} turns`,
-    keywords:
-      keywords.value.join(', ') ||
-      (on.value.keywords
-        ? 'No keywords yet, so this does nothing'
-        : removedKeywords.value.length > 0
-          ? `Off. Saving removes: ${removedKeywords.value.join(', ')}`
-          : 'Off'),
+    keywords: byRelevance.value
+      ? [keywords.value.join(', '), 'by relevance'].filter(Boolean).join(', also ')
+      : keywords.value.join(', ') ||
+        (on.value.keywords
+          ? 'No keywords yet, so this does nothing'
+          : removedKeywords.value.length > 0
+            ? `Off. Saving removes: ${removedKeywords.value.join(', ')}`
+            : 'Off'),
     probability: !on.value.probability ? 'Off' : `${probability}%${gated.value ? ', rolled first' : ''}`,
     recursion: on.value.recursion
       ? `Depth ${scope.recursion_max}${onlyByRecursion.value ? ', only by recursion' : ''}`
@@ -312,6 +318,7 @@ function adopt(value: EntryEditorValue): void {
   compressing.value = false;
   keywordsStarted.value = false;
   removedKeywords.value = [];
+  removedRelevance.value = false;
   if (mode.value === 'json') jsonText.value = specToJson(spec);
 }
 
@@ -524,14 +531,27 @@ function setKeywords(list: string[]): void {
   });
 }
 
+function setRelevance(value: unknown): void {
+  // The trigger stays open while one of its two ways is switched.
+  keywordsStarted.value = true;
+  patchSpec((next) => {
+    if (value === true) next.match.relevance = true;
+    else delete next.match.relevance;
+  });
+}
+
 function switchKeywords(enabled: boolean): void {
   if (enabled) {
     setKeywords(removedKeywords.value);
+    if (removedRelevance.value) setRelevance(true);
     removedKeywords.value = [];
+    removedRelevance.value = false;
     return;
   }
   removedKeywords.value = [...keywords.value];
+  removedRelevance.value = byRelevance.value;
   setKeywords([]);
+  setRelevance(false);
   keywordsStarted.value = false;
 }
 
@@ -922,6 +942,21 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 :model-value="effectiveSpec.match.keyword.fuzzy"
                 :disabled="isReadonly"
                 @update:model-value="setFuzzy"
+              />
+            </FormField>
+            <FormField
+              v-if="!onlyByRecursion"
+              label="Also find by relevance"
+              name="relevance"
+              :error="err('match.relevance')"
+              :help="HELP.relevance"
+            >
+              <USwitch
+                data-entry-relevance
+                aria-label="Also find by relevance"
+                :model-value="byRelevance"
+                :disabled="isReadonly"
+                @update:model-value="setRelevance"
               />
             </FormField>
             <FormField v-if="!onlyByRecursion" label="Scan" :help="HELP.scan" class="col-span-full">
