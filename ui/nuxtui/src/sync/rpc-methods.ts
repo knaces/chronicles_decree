@@ -1032,6 +1032,8 @@ const rpcMethodHandlers = {
         requestRoute<import('../contracts/wire.generated').UsageDetail>('chats.usage.call', {
           params: { id: reqString(p, 'chatId'), call: reqString(p, 'callId') },
         }),
+      'profile.vectors': async () =>
+        requestRoute<import('../contracts/wire.generated').VectorStatus>('profile.vectors'),
       'publicLinks.list': async () =>
         requestRoute<import('../contracts/wire.generated').PublicLinksResponse>('publicLinks.list'),
       'publicLinks.create': async (p) =>

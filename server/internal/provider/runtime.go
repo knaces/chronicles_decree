@@ -348,13 +348,19 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 	if err != nil {
 		return HealthResult{}, err
 	}
-	if conn.Type != "chat" {
+	ask := m.askForWord
+	if conn.Type == "embedding" {
+		ask = func(ctx context.Context, id string) error {
+			_, err := m.Embed(ctx, id, []string{"ready"})
+			return err
+		}
+	} else if conn.Type != "chat" {
 		return m.probeAPI(ctx, apiRow, mergedHeaders(apiRow, &conn)), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, testPatience)
 	defer cancel()
 	start := time.Now()
-	err = m.askForWord(ctx, id)
+	err = ask(ctx, id)
 	result := HealthResult{OK: err == nil, LatencyMS: time.Since(start).Milliseconds()}
 	switch {
 	case err == nil:

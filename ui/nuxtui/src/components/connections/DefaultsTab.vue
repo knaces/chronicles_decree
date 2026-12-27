@@ -53,6 +53,7 @@ import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import AdvancedConfigJson from './AdvancedConfigJson.vue';
 import RoleDefaultRow from './RoleDefaultRow.vue';
+import VectorStatusLine from './VectorStatusLine.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 
@@ -248,6 +249,7 @@ function retryCharacters(): void {
           :form="form"
           :def="def"
         />
+        <VectorStatusLine :connection-id="defaultText('vectors.connection_id')" />
         <div
           data-role-universe-reaction
           :data-role-source="reaction.source"

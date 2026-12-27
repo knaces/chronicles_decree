@@ -30,9 +30,11 @@ import (
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/syscontrol"
 	"chronicles-decree/server/internal/tokenizer"
+	"chronicles-decree/server/internal/vectors"
 )
 
 type harnessOptions struct {
+	vectors          bool // allow matching lore by meaning
 	overrides        map[string]any
 	systemConfig     map[string]any
 	trustedProxy     httpapi.ProxyTrust
@@ -142,6 +144,15 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	if opts.compression {
 		spaceOpts.AppValues = func(ctx context.Context) (map[string]any, error) {
 			return resolver.Application(ctx)
+		}
+	}
+	if opts.vectors {
+		spaceOpts.Vectors = vectors.NewService(t.TempDir(), clock)
+		t.Cleanup(spaceOpts.Vectors.Close)
+		spaceOpts.AppValues = func(ctx context.Context) (map[string]any, error) {
+			values, err := resolver.Application(ctx)
+			values["vectors"] = map[string]any{"allowed": true}
+			return values, err
 		}
 	}
 	spaces := space.NewManager(dataDir, defs, clock, spaceOpts)

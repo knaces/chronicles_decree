@@ -358,7 +358,12 @@ type e2eFixture struct {
 
 func newE2EFixture(t *testing.T) *e2eFixture {
 	t.Helper()
-	h := newHarness(t, harnessOptions{})
+	return newE2EFixtureWith(t, harnessOptions{})
+}
+
+func newE2EFixtureWith(t *testing.T, opts harnessOptions) *e2eFixture {
+	t.Helper()
+	h := newHarness(t, opts)
 	client := newJarClient(t)
 	sess := h.setupAdmin(t, client)
 	sp := chatTestSpace(t, h, sess.Account.ID)

@@ -323,8 +323,6 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | speech.read | string | yes | enum: ["all", "dialogue"] |
 | vectors | object | yes | additionalProperties: false |
 | vectors.connection_id | string | yes | - |
-| vectors.min_similarity | number | yes | minimum: 0, maximum: 1 |
-| vectors.source | string | yes | enum: ["companion", "connection"] |
 
 ### Shipped values
 
@@ -435,8 +433,6 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | speech.narrator_voice | "" |
 | speech.read | "all" |
 | vectors.connection_id | "" |
-| vectors.min_similarity | 0.4 |
-| vectors.source | "companion" |
 
 ## Catalog: scroll
 
@@ -599,7 +595,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | party | 21 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
 | prompting | 21 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | speech | 21 | speech.connection_id, speech.narrator_voice, speech.read |
-| vectors | 21 | vectors.connection_id, vectors.min_similarity, vectors.source |
+| vectors | 21 | vectors.connection_id |
 | scroll | 8 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
 
 ## Defines

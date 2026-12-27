@@ -66,6 +66,7 @@ const DEFAULT_PATHS = [
   'speech.connection_id',
   'speech.read',
   'speech.narrator_voice',
+  'vectors.connection_id',
   'prompting.promptbook',
   'prompting.lorebook',
   'guided.universe.template',
@@ -206,7 +207,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(56);
+    expect(defaults).toHaveLength(57);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(26);
@@ -215,7 +216,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(56 + 12 + 17 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(57 + 12 + 17 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

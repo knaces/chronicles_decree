@@ -42,6 +42,8 @@
 - Passthrough extension params are explicit and validated; unknown keys are never silently merged into provider bodies.
 - Configured headers never set `Host`, `Content-Length`, or hop-by-hop headers, and never contain control characters (`api.ValidateHeaders`).
 
+An `embedding` connection turns text into vectors (`POST /embeddings`, the OpenAI shape) for [lore matching by meaning](prompting-lore.md#matching-by-meaning). Its options are `min_similarity` and `extra_params`; its test embeds one word.
+
 ## Tokenizer and model catalog
 
 - Tokenizer: explicit connection choice -> model-name inference -> default BPE set -> rune-count fallback. The tables of all four BPE encodings are in the binary (`tokenizer/tables/`, checked against the SHA-256 sums tiktoken pins when read); counting never uses the network or the temp folder, and a new encoding ships its table (`tableSums`). BPE tables cache per encoding and load at the first count, never while a connection is resolved (the scheduler resolves one under the lock every action of the profile needs); the server starts loading the default table when it starts. Failure degrades to rune counts. Counts are connection-specific.

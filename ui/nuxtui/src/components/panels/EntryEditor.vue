@@ -111,7 +111,7 @@ const HELP = {
   every: '1 is every turn. 3 is the greeting and then every third reply.',
   keywords: 'Joins when any one of the keywords comes up in a scanned message, as a whole word. Plurals count too: "sword" finds "swords".',
   relevance:
-    'Also joins when the last few messages are about what the entry says, even if no keyword is written there. It needs two telling words in common with them, or one from the name or keywords, and only takes lore room that other entries left.',
+    'Also joins when the last few messages are about what the entry says, even if no keyword is written there. It needs two telling words in common with them, or one from the name or keywords, and only takes lore room that other entries left. Where matching by meaning is set up, other words for the same thing count too.',
   scan: 'Where the keywords are looked for. Chat is the usual choice.',
   turnType: 'Whose chat messages are scanned.',
   matchTurns: 'How many of the latest messages are scanned. More finds older mentions, and keeps the entry in longer.',

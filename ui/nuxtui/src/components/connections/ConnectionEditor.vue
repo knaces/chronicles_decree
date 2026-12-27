@@ -318,9 +318,19 @@ function setType(next: unknown): void {
     ...prev,
     type,
     // Speech has no context window, but every connection stores a size.
-    context_size: type === 'tts' ? prev.context_size || DEFAULT_CONTEXT_SIZE : prev.context_size,
+    context_size: hasNoContext(type) ? prev.context_size || DEFAULT_CONTEXT_SIZE : prev.context_size,
   }));
 }
+
+/** Speech and embedding have no context window. */
+function hasNoContext(type: string | undefined): boolean {
+  return type === 'tts' || type === 'embedding';
+}
+
+const minSimilarity = computed(() => {
+  const lowest = value.value?.options.min_similarity;
+  return typeof lowest === 'number' ? lowest : null;
+});
 
 // Typed options write into `options`; emptying one takes its key out.
 const AUDIO_FORMAT_ITEMS = ['mp3', 'opus', 'aac', 'flac', 'wav'].map((format) => ({
@@ -337,7 +347,7 @@ function speechOption(key: 'voice' | 'response_format' | 'instructions'): string
 }
 
 function setOption(
-  key: 'voice' | 'response_format' | 'speed' | 'instructions' | 'max_tokens',
+  key: 'voice' | 'response_format' | 'speed' | 'instructions' | 'max_tokens' | 'min_similarity',
   next: string | number | null,
 ): void {
   if (!value.value) return;
@@ -410,7 +420,7 @@ const catalog = ref({ key: '', window: 0 });
 const catalogKey = computed(() => {
   const draftValue = value.value;
   const model = draftValue?.model.trim() ?? '';
-  if (!draftValue || !model || draftValue.type === 'tts' || chosenModel.value) return '';
+  if (!draftValue || !model || hasNoContext(draftValue.type) || chosenModel.value) return '';
   if (draftValue.listed_context) return '';
   if (savedModel(draftValue) && draftValue.listed_context === undefined) return '';
   const protocol = settings.apis.find((api) => api.id === draftValue.api_id.trim())?.protocol;
@@ -434,7 +444,7 @@ watch(
 );
 const contextSizeField = useConnectionNumberField({
   value: () => value.value?.context_size ?? null,
-  max: () => (value.value?.type === 'tts' ? 0 : modelLimits.value.window),
+  max: () => (hasNoContext(value.value?.type) ? 0 : modelLimits.value.window),
   set: (next) => {
     if (!value.value) return;
     contextSizeTyped = true;
@@ -558,7 +568,7 @@ async function fetchModels(): Promise<void> {
  * new connection and sizes filled here change; one set by hand or saved stays.
  */
 function fillContextSize(modelId: string, known: number): void {
-  if (isSpeech.value) return;
+  if (noContext.value) return;
   const current = value.value?.context_size ?? null;
   const own =
     !contextSizeTyped &&
@@ -697,8 +707,11 @@ const typeItems = [
   { label: 'Chat', value: 'chat' },
   { label: 'Image', value: 'image' },
   { label: 'Speech', value: 'tts' },
+  { label: 'Embedding', value: 'embedding' },
 ];
 const isSpeech = computed(() => value.value?.type === 'tts');
+const isEmbedding = computed(() => value.value?.type === 'embedding');
+const noContext = computed(() => hasNoContext(value.value?.type));
 const typeLabel = computed(
   () => typeItems.find((item) => item.value === value.value?.type)?.label ?? 'Chat',
 );
@@ -712,6 +725,7 @@ const IMAGE_OPTION_KEYS =
 const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
 const optionKeys = computed(() => {
   if (isSpeech.value) return SPEECH_OPTION_KEYS;
+  if (isEmbedding.value) return 'min_similarity, extra_params';
   return value.value?.type === 'image' ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS;
 });
 const optionsHelp = computed(
@@ -1192,7 +1206,7 @@ const deleteMessage = computed(() => {
           </FormSection>
 
           <FormSection
-            v-if="!isSpeech"
+            v-if="!noContext"
             title="Context"
             data-connection-context
             body-class="@container flex min-w-0 flex-col gap-3"
@@ -1271,6 +1285,32 @@ const deleteMessage = computed(() => {
                 <span>Lore and recall sizes belong to the chat.</span>
               </div>
             </ScrollBudgetFields>
+          </FormSection>
+
+          <FormSection
+            v-if="isEmbedding"
+            title="Embedding"
+            data-connection-embedding
+            body-class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3"
+          >
+            <FormField
+              label="Lowest similarity"
+              name="min_similarity"
+              help="How alike a message and a lore entry must be, from 0 to 1. Raise it when unrelated lore appears, lower it when lore is missed. Empty uses 0.4."
+            >
+              <UInputNumber
+                data-connection-min-similarity
+                :model-value="minSimilarity"
+                :min="0"
+                :max="1"
+                :step="0.01"
+                :step-snapping="false"
+                placeholder="0.4"
+                aria-label="Lowest similarity"
+                class="w-full max-w-40"
+                @update:model-value="(next) => setOption('min_similarity', next ?? null)"
+              />
+            </FormField>
           </FormSection>
 
           <FormSection
@@ -1415,7 +1455,7 @@ const deleteMessage = computed(() => {
               </div>
 
             <FormField
-              v-if="!isSpeech"
+              v-if="!noContext"
               label="Tokenizer"
               name="tokenizer"
               help="Counts tokens for the budget. Blank picks one for the model."
@@ -1504,7 +1544,7 @@ const deleteMessage = computed(() => {
               </ConfigField>
             </FieldGroup>
 
-            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
+            <div v-if="!noContext" class="flex min-w-0 flex-col gap-1">
               <FormField
                 label="Party (JSON)"
                 name="party"

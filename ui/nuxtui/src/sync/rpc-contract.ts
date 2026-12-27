@@ -186,6 +186,7 @@ export const RPC_METHOD_IDS = [
   'providers.secrets.delete',
   'providers.secrets.list',
   'providers.secrets.put',
+  'profile.vectors',
   'publicLinks.create',
   'publicLinks.list',
   'publicLinks.revoke',

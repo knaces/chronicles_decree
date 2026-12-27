@@ -175,12 +175,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          // Where this profile's vectors come from when the administrator
-          // allows matching lore by meaning.
-          "source": { "type": "string", "enum": ["companion", "connection"] },
-          "connection_id": { "type": "string" },
-          // Lowest similarity that counts for a connection's model.
-          "min_similarity": { "type": "number", "minimum": 0, "maximum": 1 }
+          // An embedding connection that matches lore by meaning, instead of
+          // the companion's model. The administrator has to allow either.
+          "connection_id": { "type": "string" }
         }
       },
       "compression": {
@@ -478,9 +475,7 @@
       "lore_entry": { "template": "", "schema": "" }
     },
     "vectors": {
-      "source": "companion",
-      "connection_id": "",
-      "min_similarity": 0.4
+      "connection_id": ""
     },
     "compression": {
       "keep_turns": 8,

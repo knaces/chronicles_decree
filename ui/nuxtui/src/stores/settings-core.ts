@@ -17,6 +17,7 @@ export const CONNECTION_ROLE_KEYS = [
   'image.text_connection_id',
   'guided.connection_id',
   'speech.connection_id',
+  'vectors.connection_id',
 ] as const;
 export type ConnectionRoleKey = (typeof CONNECTION_ROLE_KEYS)[number];
 
@@ -28,6 +29,7 @@ export const EDITABLE_ROLE_KINDS = [
   'image.text',
   'guided',
   'speech',
+  'vectors',
 ] as const;
 export type EditableRoleKind = (typeof EDITABLE_ROLE_KINDS)[number];
 
@@ -98,6 +100,13 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
     label: 'Reading aloud',
     description: 'The speech service that reads messages aloud. Without one, the voices of the browser are used.',
     connectionType: 'tts',
+  },
+  {
+    kind: 'vectors',
+    key: 'vectors.connection_id',
+    label: 'Lore by meaning',
+    description: 'The embedding model that finds lore by meaning. Without one, the small model of the compression program is used.',
+    connectionType: 'embedding',
   },
 ];
 

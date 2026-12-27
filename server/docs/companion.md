@@ -36,6 +36,10 @@ An alternative to LLMLingua, off by default, best with a cheap or local model. I
 - **Calls** run one at a time as auxiliary calls inside the connection's limits, are dropped while there is no room, and appear in the chat's usage as `compression`.
 - **On request:** a preview always uses `trim`, whatever `mode` says, because a reference text must keep its facts. Its failures are shown to the user and do not pause the engine; its cost is under `other` in the [usage list](usage.md), as the text belongs to no chat.
 
+## Embeddings
+
+The same sidecar embeds text for [lore matching by meaning](prompting-lore.md#matching-by-meaning) (`POST /embed`); `/health` says `embed: true` when its build can. A model is loaded and downloaded on the first request for it, and the request answers 503 until it is ready. A running sidecar without the route is older than the server and needs a restart (a repository checkout also needs `npm run build` in `companion/`).
+
 ## Stored text
 
 - Only chat history is compressed, in the background, never while a message is sent; instructions, cards, and lore are not ([prompting-lore.md](prompting-lore.md)). How a prompt uses the text is decided by [prompting-scroll.md](prompting-scroll.md) alone.

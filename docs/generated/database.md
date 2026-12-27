@@ -210,9 +210,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 18
+Schema version: 19
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
 
 ### Tables
 
@@ -306,8 +306,8 @@ No foreign keys.
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | max_concurrency | INTEGER | yes | 0 | - |
-| type | TEXT | yes | 'chat' | - |
 | listed_context | INTEGER | yes | 0 | - |
+| type | TEXT | yes | 'chat' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

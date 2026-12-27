@@ -3623,6 +3623,14 @@ export const UsageSummaryResponseSchema = z.looseObject({
 });
 export type UsageSummaryResponse = z.infer<typeof UsageSummaryResponseSchema>;
 
+export const VectorStatusSchema = z.looseObject({
+  allowed: z.boolean(),
+  ready: z.boolean(),
+  reason: z.string().optional(),
+  source: z.string(),
+});
+export type VectorStatus = z.infer<typeof VectorStatusSchema>;
+
 export const VoiceDTOSchema = z.looseObject({
   id: z.string(),
   name: z.string().optional(),

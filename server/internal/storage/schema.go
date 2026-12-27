@@ -842,6 +842,16 @@ var tierMigrations = map[Tier][]migration{
 			version:    18,
 			statements: []string{`UPDATE chat SET preview_at = 0`},
 		},
+		{
+			// v19: embedding connections.
+			version: 19,
+			statements: []string{
+				`ALTER TABLE connection RENAME COLUMN type TO type_v18`,
+				`ALTER TABLE connection ADD COLUMN type TEXT NOT NULL DEFAULT 'chat' CHECK (type IN ('chat', 'image', 'tts', 'embedding'))`,
+				`UPDATE connection SET type = type_v18`,
+				`ALTER TABLE connection DROP COLUMN type_v18`,
+			},
+		},
 	},
 	Chat: {
 		{

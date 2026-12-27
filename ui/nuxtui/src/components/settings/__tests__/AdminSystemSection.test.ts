@@ -86,6 +86,7 @@ describe('AdminSystemSection', () => {
       'Accounts and sign-in',
       'Address and limits',
       'Sharing',
+      'Lore by meaning',
     ]);
     expect(app.find('[data-system-restart-note]').text()).toContain('restart');
     expect(

@@ -45,7 +45,7 @@ function connection(
 }
 
 describe('connection role catalog', () => {
-  it('exports the exact six profile role keys and editable kinds', () => {
+  it('exports the exact profile role keys and editable kinds', () => {
     expect(CONNECTION_ROLE_KEYS).toEqual([
       'chat.connection_id',
       'party.role.response_connection_id',
@@ -54,6 +54,7 @@ describe('connection role catalog', () => {
       'image.text_connection_id',
       'guided.connection_id',
       'speech.connection_id',
+      'vectors.connection_id',
     ]);
     expect(EDITABLE_ROLE_KINDS).toEqual([
       'chat',
@@ -63,6 +64,7 @@ describe('connection role catalog', () => {
       'image.text',
       'guided',
       'speech',
+      'vectors',
     ]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.key)).toEqual([...CONNECTION_ROLE_KEYS]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.kind)).toEqual([...EDITABLE_ROLE_KINDS]);
@@ -76,7 +78,7 @@ describe('connection role catalog', () => {
     expect(UNIVERSE_REACTION_ROLE.kind).toBe('universe.reaction');
     expect(UNIVERSE_REACTION_ROLE.resolvesFromKey).toBe('party.role.generation_connection_id');
     expect(UNIVERSE_REACTION_ROLE.connectionType).toBe('chat');
-    // No invented profile key: resolvesFromKey is one of the six real keys.
+    // No invented profile key: resolvesFromKey is one of the real keys.
     expect(CONNECTION_ROLE_KEYS).toContain(UNIVERSE_REACTION_ROLE.resolvesFromKey);
   });
 });

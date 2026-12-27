@@ -39,7 +39,7 @@ export type EndpointMode = (typeof ENDPOINT_MODES)[number];
 export const AUTH_MODES = ['bearer', 'x-api-key', 'header'] as const;
 export type AuthMode = (typeof AUTH_MODES)[number];
 
-export const CONNECTION_TYPES = ['chat', 'image', 'tts'] as const;
+export const CONNECTION_TYPES = ['chat', 'image', 'tts', 'embedding'] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
 
 /** A connection type as the user reads it. */

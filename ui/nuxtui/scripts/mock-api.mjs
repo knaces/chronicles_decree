@@ -8061,6 +8061,9 @@ function linkedPicture({ kind, owner_id, media_id }) {
 const publicLinkLives = (link) =>
   (link.dto.expires_at === 0 || link.dto.expires_at > Date.now()) && linkedPicture(link.dto)?._bytes === link.bytes;
 
+handlers['profile.vectors'] = () =>
+  ok({ allowed: false, source: 'companion', ready: false, reason: 'The administrator has not allowed matching by meaning.' });
+
 handlers['publicLinks.list'] = (ctx) => {
   state.publicLinks = state.publicLinks.filter(publicLinkLives);
   const own = state.publicLinks.filter((l) => l.account_id === ctx.auth.account.id);

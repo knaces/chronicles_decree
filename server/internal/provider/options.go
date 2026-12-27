@@ -115,10 +115,17 @@ func parseConnectionOptions(connType string, raw json.RawMessage) (map[string]an
 		if err := validateExtraParams(opts.ExtraParams); err != nil {
 			return nil, err
 		}
-		if len(opts.ExtraParams) == 0 {
-			return map[string]any{}, nil
+		out := map[string]any{}
+		if v := opts.MinSimilarity; v != nil {
+			if *v < 0 || *v > 1 {
+				return nil, apperr.Validation("invalid options", "min_similarity must be from 0 to 1")
+			}
+			out["min_similarity"] = *v
 		}
-		return map[string]any{"extra_params": opts.ExtraParams}, nil
+		if len(opts.ExtraParams) > 0 {
+			out["extra_params"] = opts.ExtraParams
+		}
+		return out, nil
 	default:
 		return nil, validateConnectionType(connType)
 	}

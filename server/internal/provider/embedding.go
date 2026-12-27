@@ -13,7 +13,20 @@ import (
 
 // EmbeddingOptions are the options of an embedding connection.
 type EmbeddingOptions struct {
-	ExtraParams map[string]any `json:"extra_params,omitempty"`
+	// MinSimilarity is the lowest similarity that counts as being about the
+	// same; models spread their scores differently.
+	MinSimilarity *float64       `json:"min_similarity,omitempty"`
+	ExtraParams   map[string]any `json:"extra_params,omitempty"`
+}
+
+const defaultMinSimilarity = 0.4
+
+// MinSimilarity is the connection's own, or the default.
+func MinSimilarity(conn Connection) float64 {
+	if v, ok := connectionOptionsMap(conn.Options)["min_similarity"].(float64); ok {
+		return v
+	}
+	return defaultMinSimilarity
 }
 
 // Embed turns texts into one vector each on an embedding connection.

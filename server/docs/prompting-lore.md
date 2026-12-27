@@ -42,6 +42,18 @@
 - Recursion: keyword-only passes scan text activated by prior passes; `recursion_only` entries read only that text, whatever their scan scope says (a keyword in the chat is not another entry), require keywords, and cannot combine probability/cadence; later passes never re-test chosen entries; max recursion is bounded by config.
 - Scan scope is explicit: chat rows plus the message being sent (`MainText`, scanned as the newest user turn on rebuild and append, so a send and a later regenerate trigger the same lore; never added to history) (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, joined lore. Joined lore (`lorebooks`, "Other lore entries" in the editor) is the text of the entries that joined earlier in the same pull, so it is read by recursion passes only; an entry that is off or stayed out, and the entry's own text, never count.
 
+### Matching by meaning
+
+For entries with relevance on, a model can add a second ranking. It is off until the administrator allows it (app `vectors.allowed`).
+
+- The model is the profile's embedding connection (`vectors.connection_id`), else the companion's (app `vectors.model`: `small-english` or `small-multilingual`).
+- The last two messages the entry scans and the entry's passages (name, then text) are compared by cosine. An entry qualifies when its closest pair reaches the model's threshold: the connection's `min_similarity` (default 0.4), or the companion model's fixed one.
+- BM25 and meaning are joined by reciprocal rank, `1/(60+rank)` summed over both; an entry either ranking has can join.
+- Vectors are made before the engine locks a pull and kept per model in `<data>/vectors`, keyed by a hash of the text. Up to 16 new passages are embedded in the pull; more are embedded in the background and count from a later pull.
+- A model that fails or takes more than 4 seconds is left alone for 30 seconds, and matching goes on with keywords and BM25. `GET /profile/vectors` says whether it works and what is missing.
+
+The companion thresholds (0.35 English, 0.83 multilingual) are estimates that have not been measured on real chats.
+
 ## Placement and rendering
 
 - An entry renders as its tag line (`[G1,R4]`) then its text, so an update can name the entry it replaces. Character entries carry no tag line: the `Character / Name:` heading identifies them, and their tag is a storage id.

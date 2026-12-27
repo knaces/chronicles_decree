@@ -10,16 +10,13 @@ import (
 )
 
 // Matching lore by meaning needs a model. The administrator allows it at all
-// (app vectors.allowed) and names the companion's model; a profile says where
-// its vectors come from.
+// (app vectors.allowed) and names the companion's model; a profile that names
+// an embedding connection uses that instead.
 
 const (
-	vectorsAllowed        = "vectors.allowed"
-	vectorsModel          = "vectors.model"
-	vectorsSource         = "vectors.source"
-	vectorsConnectionID   = "vectors.connection_id"
-	vectorsMinSimilarity  = "vectors.min_similarity"
-	vectorsFromConnection = "connection"
+	vectorsAllowed      = "vectors.allowed"
+	vectorsModel        = "vectors.model"
+	vectorsConnectionID = "vectors.connection_id"
 )
 
 // connectionEmbedder embeds on one of the profile's embedding connections.
@@ -67,25 +64,14 @@ func (m *Manager) embedder(ctx context.Context, profile *config.ProfileConfig, p
 		status.Reason = err.Error()
 		return nil, status
 	}
-	if imageProfileString(values, vectorsSource) == vectorsFromConnection {
-		status.Source = vectorsFromConnection
-		id := imageProfileString(values, vectorsConnectionID)
-		if id == "" {
-			status.Reason = "Choose an embedding connection."
-			return nil, status
-		}
+	if id := imageProfileString(values, vectorsConnectionID); id != "" {
+		status.Source = "connection"
 		conn, err := prov.GetConnection(ctx, id)
 		if err != nil || conn.Type != "embedding" {
 			status.Reason = "The chosen connection is gone or is not an embedding connection."
 			return nil, status
 		}
-		threshold := 0.4
-		if raw, ok := config.GetPath(values, vectorsMinSimilarity); ok {
-			if v, ok := raw.(float64); ok {
-				threshold = v
-			}
-		}
-		return connectionEmbedder{provider: prov, id: id, model: conn.Model, threshold: threshold}, status
+		return connectionEmbedder{provider: prov, id: id, model: conn.Model, threshold: provider.MinSimilarity(conn)}, status
 	}
 	if m.opts.Companion == nil {
 		status.Reason = "The companion is not configured."

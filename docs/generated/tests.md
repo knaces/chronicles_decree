@@ -813,6 +813,7 @@ No test functions.
 - TestLibraryRoutesForEveryKind
 - TestLockoutGuardsAndAccountDeletionHTTP
 - TestLoopbackRequiresLocalHost
+- TestLoreIsFoundByMeaning
 - TestLorebookEntriesReorderHTTP
 - TestLorebookSizes
 - TestMemberRemovedWhileReplying

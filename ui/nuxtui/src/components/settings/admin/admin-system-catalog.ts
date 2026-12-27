@@ -19,6 +19,7 @@ export type SystemGroupId =
   | 'authentication'
   | 'server-limits'
   | 'sharing'
+  | 'vectors'
   | 'policy'
   | 'limits'
   | 'scope'
@@ -216,6 +217,28 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     help: 'Lets accounts make links that show one picture to anyone who has the address. Off stops every link.',
     type: 'boolean',
     defaultValue: false,
+  },
+  {
+    path: 'vectors.allowed',
+    section: 'system',
+    group: 'vectors',
+    label: 'Allow matching lore by meaning',
+    help: 'Lets lore be found by what it is about, with an embedding model. Off, only words are matched.',
+    type: 'boolean',
+    defaultValue: false,
+  },
+  {
+    path: 'vectors.model',
+    section: 'system',
+    group: 'vectors',
+    label: 'Companion model',
+    help: 'Used when a profile has no embedding connection. It is downloaded the first time it is needed.',
+    type: 'string',
+    options: [
+      { label: 'Small, English (about 23 MB)', value: 'small-english' },
+      { label: 'Small, many languages (about 135 MB)', value: 'small-multilingual' },
+    ],
+    defaultValue: 'small-english',
   },
 ];
 
@@ -442,6 +465,7 @@ const SYSTEM_GROUPS: readonly { id: SystemGroupId; label: string; closed?: boole
   { id: 'authentication', label: 'Accounts and sign-in' },
   { id: 'server-limits', label: 'Address and limits' },
   { id: 'sharing', label: 'Sharing' },
+  { id: 'vectors', label: 'Lore by meaning' },
 ];
 
 const COMPRESSION_SERVER_GROUPS: readonly { id: SystemGroupId; label: string; closed?: boolean }[] = [

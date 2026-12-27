@@ -142,6 +142,7 @@ const filterItems = computed(() => {
     { label: 'Chat', value: 'chat' },
     { label: 'Image', value: 'image' },
     { label: 'Speech', value: 'tts' },
+    { label: 'Embedding', value: 'embedding' },
   ];
   const current = filter.value;
   if (current && !items.some((item) => item.value === current)) {

@@ -26,6 +26,7 @@ import type {
   PublicLinkCreateRequestStrict,
   PublicLinkCreatedResponse,
   PublicLinksResponse,
+  VectorStatus,
   CharacterUpdateRequestStrict,
   ClearPasswordRequestStrict,
   Chat,
@@ -1479,6 +1480,11 @@ const accountApi = {
   },
 };
 
+const vectorsApi = {
+  /** Whether lore is matched by meaning now; asks the model, so read on demand. */
+  status: (): Promise<VectorStatus> => rpc('profile.vectors', {}),
+};
+
 const publicLinksApi = {
   list: (): Promise<PublicLinksResponse> => rpc('publicLinks.list', {}),
   create: (body: PublicLinkCreateRequestStrict): Promise<PublicLinkCreatedResponse> =>
@@ -1757,6 +1763,7 @@ export const sync = {
   auth: authApi,
   account: accountApi,
   publicLinks: publicLinksApi,
+  vectors: vectorsApi,
 
   // chats
   ...chatsApi,
