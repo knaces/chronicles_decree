@@ -266,7 +266,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 
 	// queued -> generating
 	if !inPlace {
-		generatingRow, matched, err := m.transitionStatus(ctx, chatID, created.ID, StatusQueued, StatusGenerating)
+		generatingRow, matched, err := m.changeImage(ctx, chatID, created.ID, `'queued'`, `status = 'generating'`)
 		if err != nil {
 			return nil, err
 		}
@@ -435,31 +435,11 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		return m.commitInPlace(settleCtx, job, chatID, row, replacedPath)
 	}
 
-	var ready Image
-	readyMatched := false
-	readyErr := m.deps.Chat.WriteTx(settleCtx, chatID, func(tx storage.Tx) error {
-		now := m.nowMs()
-		ok, uerr := storage.ExecCAS(settleCtx, tx,
-			`UPDATE chat_image SET status = 'ready', prompt = ?, negative = ?, focus = ?, width = ?,
-			 height = ?, seed = ?, steps = ?, cfg = ?, provider = ?, model = ?,
-			 storage_path = ?, mime = ?, error = '', updated_at = ?, revision = revision + 1
-			 WHERE id = ? AND status = 'generating'`,
-			row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed, row.Steps, row.Cfg,
-			row.Provider, row.Model, row.StoragePath, row.MIME, now, row.ID)
-		if uerr != nil {
-			return uerr
-		}
-		if !ok {
-			return nil
-		}
-		readyMatched = true
-		img, gerr := getImageTx(settleCtx, tx, row.ID)
-		if gerr != nil {
-			return gerr
-		}
-		ready = img
-		return nil
-	})
+	ready, readyMatched, readyErr := m.changeImage(settleCtx, chatID, row.ID, whileGenerating,
+		`status = 'ready', prompt = ?, negative = ?, focus = ?, width = ?, height = ?, seed = ?, steps = ?, cfg = ?,
+		 provider = ?, model = ?, storage_path = ?, mime = ?, error = ''`,
+		row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed, row.Steps, row.Cfg,
+		row.Provider, row.Model, row.StoragePath, row.MIME)
 	if readyErr != nil {
 		_ = m.deps.Store.Delete(settleCtx, rel)
 		return nil, readyErr
@@ -565,31 +545,29 @@ func firstPositiveFloat(v, fallback float64) float64 {
 	return fallback
 }
 
-func (m *Manager) transitionStatus(ctx context.Context, chatID, id, from, to string) (Image, bool, error) {
-	settleCtx := context.WithoutCancel(ctx)
-	var updated Image
-	matched := false
-	err := m.deps.Chat.WriteTx(settleCtx, chatID, func(tx storage.Tx) error {
-		now := m.nowMs()
-		ok, uerr := storage.ExecCAS(settleCtx, tx,
-			`UPDATE chat_image SET status = ?, updated_at = ?, revision = revision + 1
-			 WHERE id = ? AND status = ?`, to, now, id, from)
-		if uerr != nil {
-			return uerr
-		}
-		if !ok {
-			return nil
+// changeImage updates a picture row that is still in one of the given states
+// and returns it. matched is false when it is in another state or gone. The
+// write outlives a cancelled job, so a row never stays in a running state.
+func (m *Manager) changeImage(ctx context.Context, chatID, id, states, set string, args ...any) (updated Image, matched bool, err error) {
+	ctx = context.WithoutCancel(ctx)
+	err = m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
+		ok, err := storage.ExecCAS(ctx, tx,
+			`UPDATE chat_image SET `+set+`, updated_at = ?, revision = revision + 1
+			 WHERE id = ? AND status IN (`+states+`)`, append(args, m.nowMs(), id)...)
+		if err != nil || !ok {
+			return err
 		}
 		matched = true
-		img, gerr := getImageTx(settleCtx, tx, id)
-		if gerr != nil {
-			return gerr
-		}
-		updated = img
-		return nil
+		updated, err = getImageTx(ctx, tx, id)
+		return err
 	})
 	return updated, matched, err
 }
+
+const (
+	whileGenerating = `'generating'`
+	whileActive     = `'queued', 'generating'`
+)
 
 func (m *Manager) transitionMiss(ctx context.Context, chatID, id string) error {
 	settleCtx := context.WithoutCancel(ctx)
@@ -610,58 +588,15 @@ func (m *Manager) transitionMiss(ctx context.Context, chatID, id string) error {
 }
 
 func (m *Manager) persistResolved(ctx context.Context, chatID string, row Image) (Image, bool, error) {
-	settleCtx := context.WithoutCancel(ctx)
-	var updated Image
-	matched := false
-	err := m.deps.Chat.WriteTx(settleCtx, chatID, func(tx storage.Tx) error {
-		now := m.nowMs()
-		ok, uerr := storage.ExecCAS(settleCtx, tx,
-			`UPDATE chat_image SET prompt = ?, negative = ?, focus = ?, width = ?, height = ?, seed = ?,
-			 steps = ?, cfg = ?, provider = ?, model = ?, updated_at = ?, revision = revision + 1
-			 WHERE id = ? AND status = 'generating'`,
-			row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed,
-			row.Steps, row.Cfg, row.Provider, row.Model, now, row.ID)
-		if uerr != nil {
-			return uerr
-		}
-		if !ok {
-			return nil
-		}
-		matched = true
-		img, gerr := getImageTx(settleCtx, tx, row.ID)
-		if gerr != nil {
-			return gerr
-		}
-		updated = img
-		return nil
-	})
-	return updated, matched, err
+	return m.changeImage(ctx, chatID, row.ID, whileGenerating,
+		`prompt = ?, negative = ?, focus = ?, width = ?, height = ?, seed = ?, steps = ?, cfg = ?, provider = ?, model = ?`,
+		row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed, row.Steps, row.Cfg, row.Provider, row.Model)
 }
 
 func (m *Manager) failImage(ctx context.Context, chatID, id string, cause error, job *generation.JobHandle) (map[string]any, error) {
 	code, msg := errorCodeMessage(cause)
 	settleCtx := context.WithoutCancel(ctx)
-	var updated Image
-	matched := false
-	err := m.deps.Chat.WriteTx(settleCtx, chatID, func(tx storage.Tx) error {
-		now := m.nowMs()
-		ok, uerr := storage.ExecCAS(settleCtx, tx,
-			`UPDATE chat_image SET status = 'error', error = ?, updated_at = ?, revision = revision + 1
-			 WHERE id = ? AND status IN ('queued', 'generating')`, msg, now, id)
-		if uerr != nil {
-			return uerr
-		}
-		if !ok {
-			return nil
-		}
-		matched = true
-		img, gerr := getImageTx(settleCtx, tx, id)
-		if gerr != nil {
-			return gerr
-		}
-		updated = img
-		return nil
-	})
+	updated, matched, err := m.changeImage(ctx, chatID, id, whileActive, `status = 'error', error = ?`, msg)
 	if err != nil {
 		return nil, err
 	}
@@ -684,28 +619,7 @@ func (m *Manager) failImage(ctx context.Context, chatID, id string, cause error,
 }
 
 func (m *Manager) cancelImage(ctx context.Context, chatID, id string, job *generation.JobHandle) error {
-	settleCtx := context.WithoutCancel(ctx)
-	var updated Image
-	matched := false
-	err := m.deps.Chat.WriteTx(settleCtx, chatID, func(tx storage.Tx) error {
-		now := m.nowMs()
-		ok, uerr := storage.ExecCAS(settleCtx, tx,
-			`UPDATE chat_image SET status = 'cancelled', error = '', updated_at = ?, revision = revision + 1
-			 WHERE id = ? AND status IN ('queued', 'generating')`, now, id)
-		if uerr != nil {
-			return uerr
-		}
-		if !ok {
-			return nil
-		}
-		matched = true
-		img, gerr := getImageTx(settleCtx, tx, id)
-		if gerr != nil {
-			return gerr
-		}
-		updated = img
-		return nil
-	})
+	updated, matched, err := m.changeImage(ctx, chatID, id, whileActive, `status = 'cancelled', error = ''`)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
@@ -859,52 +773,12 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	return trimmed, nil
 }
 
-func imageRosterNames(roster scroll.PartyRoster) ([]string, bool) {
-	names := make([]string, 0, len(roster.Members))
-	hasUser := false
-	for i, member := range roster.Members {
-		name := strings.TrimSpace(roster.Names[member.ID])
-		if name == "" {
-			name = strings.TrimSpace(member.Name)
-		}
-		names = append(names, name)
-		if i == 0 && member.IsUser {
-			hasUser = true
-		}
-	}
-	return names, hasUser
-}
-
-func cloneStringMap(in map[string]string) map[string]string {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
-}
-
+// imageRenderRules are the rules of a scene without a request target: a picture
+// prompt is no message of anyone.
 func imageRenderRules(snap scroll.Snapshot) scroll.RenderRules {
-	user := strings.TrimSpace(snap.Settings.UserDisplayName)
-	universe := strings.TrimSpace(snap.Settings.UniverseDisplayName)
-	if universe == "" && snap.Card != nil {
-		universe = strings.TrimSpace(snap.Card.Name)
-	}
-	roster, hasUser := imageRosterNames(snap.Party)
-	engine := scroll.CompileRules(snap, user, universe)
-	return scroll.RenderRules{
-		User:       user,
-		Universe:   universe,
-		Self:       "",
-		ImageModel: snap.ImageModel,
-		Roster:     roster,
-		HasUser:    hasUser,
-		FinalRole:  snap.FinalRole,
-		Regex:      engine,
-		Names:      cloneStringMap(snap.Party.Names),
-	}
+	rules := scroll.RuntimeRenderRules(snap, scroll.ProfileImageTextgen)
+	rules.Party, rules.Target = "", ""
+	return rules
 }
 
 // --- entity image flow ---

@@ -7,6 +7,7 @@ package generation
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"strings"
 
@@ -54,35 +55,6 @@ func universeDisplayName(snap scroll.Snapshot) string {
 	return ""
 }
 
-// rosterNames returns the ordered display names and whether the first member
-// is the user row (positional, never name matched).
-func rosterNames(roster scroll.PartyRoster) ([]string, bool) {
-	names := make([]string, 0, len(roster.Members))
-	hasUser := false
-	for i, member := range roster.Members {
-		name := strings.TrimSpace(roster.Names[member.ID])
-		if name == "" {
-			name = strings.TrimSpace(member.Name)
-		}
-		names = append(names, name)
-		if i == 0 && member.IsUser {
-			hasUser = true
-		}
-	}
-	return names, hasUser
-}
-
-func cloneNames(in map[string]string) map[string]string {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
-}
-
 // compileRules compiles the snapshot's scoped card/profile regex rule sets
 // with the chat's user and card/universe self names. Invalid rules are skipped.
 func compileRules(snap scroll.Snapshot) *regex.Engine {
@@ -91,7 +63,7 @@ func compileRules(snap scroll.Snapshot) *regex.Engine {
 
 // buildRenderRules builds the single scroll.RenderRules context for one call.
 func buildRenderRules(snap scroll.Snapshot, engine *regex.Engine, partyText, target string) scroll.RenderRules {
-	roster, hasUser := rosterNames(snap.Party)
+	roster, hasUser := snap.Party.DisplayNames()
 	return scroll.RenderRules{
 		User:       snapshotUser(snap),
 		Universe:   snapshotUniverse(snap),
@@ -103,7 +75,7 @@ func buildRenderRules(snap scroll.Snapshot, engine *regex.Engine, partyText, tar
 		FinalRole:  snap.FinalRole,
 		Regex:      engine,
 		Target:     target,
-		Names:      cloneNames(snap.Party.Names),
+		Names:      maps.Clone(snap.Party.Names),
 	}
 }
 
@@ -112,7 +84,7 @@ func buildRenderRules(snap scroll.Snapshot, engine *regex.Engine, partyText, tar
 // so ExpandCommand leaves their tokens literal.
 func commandMacroValues(snap scroll.Snapshot, partyText string) map[string]string {
 	universe := snapshotUniverse(snap)
-	roster, hasUser := rosterNames(snap.Party)
+	roster, hasUser := snap.Party.DisplayNames()
 	return macros.Values(macros.Context{
 		User: snapshotUser(snap), Universe: universe, Self: universe,
 		Party: partyText, ImageModel: snap.ImageModel, Roster: roster, HasUser: hasUser,

@@ -56,7 +56,7 @@ func chatLooks(snap scroll.Snapshot) []CharacterLook {
 			out[at].Avatars = append(out[at].Avatars, avatar)
 		}
 	}
-	names, _ := imageRosterNames(snap.Party)
+	names, _ := snap.Party.DisplayNames()
 	for i, member := range snap.Party.Members {
 		look := SheetLook(names[i], snap.Characters[member.CharacterID])
 		look.OnStage = member.IsUser || member.Present

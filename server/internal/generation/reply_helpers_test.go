@@ -271,7 +271,7 @@ func TestPromptMacroValuesAndCommandExpansion(t *testing.T) {
 	if got != "Knace Eldoria Mira Mira, Bram {{unknown}}" {
 		t.Fatalf("expanded = %q", got)
 	}
-	roster, hasUser := rosterNames(snap.Party)
+	roster, hasUser := snap.Party.DisplayNames()
 	if !hasUser || strings.Join(roster, ",") != "Knace,Mira,Bram" {
 		t.Fatalf("roster names = %v hasUser=%v", roster, hasUser)
 	}

@@ -6,6 +6,7 @@
 package scroll
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -305,6 +306,16 @@ type PartyMember struct {
 type PartyRoster struct {
 	Members []PartyMember     `json:"members,omitempty"`
 	Names   map[string]string `json:"names,omitempty"`
+}
+
+// DisplayNames lists the names in roster order, and whether the first one is
+// the user (by place, never matched by name).
+func (r PartyRoster) DisplayNames() (names []string, hasUser bool) {
+	names = make([]string, 0, len(r.Members))
+	for _, member := range r.Members {
+		names = append(names, cmp.Or(strings.TrimSpace(r.Names[member.ID]), strings.TrimSpace(member.Name)))
+	}
+	return names, len(r.Members) > 0 && r.Members[0].IsUser
 }
 
 // CharacterIDs lists the characters of the roster in its order, the user's

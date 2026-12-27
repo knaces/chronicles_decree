@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -171,32 +172,12 @@ func RuntimeRenderRules(snap Snapshot, profile ProfileKind) RenderRules {
 	if universe == "" && snap.Card != nil {
 		universe = strings.TrimSpace(snap.Card.Name)
 	}
-	roster := make([]string, 0, len(snap.Party.Members))
-	hasUser := false
-	for i, member := range snap.Party.Members {
-		name := strings.TrimSpace(member.Name)
-		if snap.Party.Names != nil {
-			if n := strings.TrimSpace(snap.Party.Names[member.ID]); n != "" {
-				name = n
-			}
-		}
-		roster = append(roster, name)
-		if i == 0 && member.IsUser {
-			hasUser = true
-		}
-	}
+	roster, hasUser := snap.Party.DisplayNames()
 	engine := CompileRules(snap, user, universe)
 	target := regex.TargetUserMessage
 	switch profile.Normalized() {
 	case ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty, ProfileUniverseShort:
 		target = regex.TargetPartyGenerationRequest
-	}
-	names := map[string]string(nil)
-	if len(snap.Party.Names) > 0 {
-		names = make(map[string]string, len(snap.Party.Names))
-		for k, v := range snap.Party.Names {
-			names[k] = v
-		}
 	}
 	return RenderRules{
 		User:       user,
@@ -209,7 +190,7 @@ func RuntimeRenderRules(snap Snapshot, profile ProfileKind) RenderRules {
 		FinalRole:  snap.FinalRole,
 		Regex:      engine,
 		Target:     target,
-		Names:      names,
+		Names:      maps.Clone(snap.Party.Names),
 	}
 }
 
