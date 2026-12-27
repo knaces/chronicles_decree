@@ -1577,7 +1577,7 @@ const deleteMessage = computed(() => {
             <FormField
               label="Requests at once"
               name="max_concurrency"
-              help="The most requests sent at the same time on this connection. Empty sets no limit: the app slows down by itself when the service refuses."
+              help="The most requests sent at the same time on this connection. Empty sets no limit: the app slows down by itself when the service refuses. With 1, party members reply in order and each sees the replies before it."
               :error="fieldError('max_concurrency') || undefined">
               <UInput
                 data-connection-max-concurrency

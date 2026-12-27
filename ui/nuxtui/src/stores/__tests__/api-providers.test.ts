@@ -71,8 +71,14 @@ describe('API providers', () => {
     expect(choose('anthropic', { auth_mode: 'header', auth_header: 'X' }).auth_mode).toBe('header');
   });
 
-  it('leaves how many requests run at once to the user, also for a picture program', () => {
-    expect(choose('comfyui')).toMatchObject({ base_url: 'http://my-computer:8188', max_concurrency: null });
+  it('starts every local program with one request at once, and takes that back', () => {
+    for (const local of API_PROVIDERS.filter((each) => each.group === 'local')) {
+      expect(choose(local.id).max_concurrency, local.id).toBe(1);
+    }
+    const comfy = choose('comfyui');
+    expect(applyApiProvider(comfy, apiProvider('ollama')).max_concurrency).toBe(1);
+    expect(applyApiProvider(comfy, apiProvider('nanogpt')).max_concurrency).toBeNull();
+    expect(choose('openrouter').max_concurrency).toBeNull();
     expect(choose('comfyui', { max_concurrency: 3 }).max_concurrency).toBe(3);
   });
 

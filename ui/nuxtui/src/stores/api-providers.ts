@@ -256,6 +256,21 @@ function withProtocolPath(url: string, from: string, to: string): string {
 }
 
 /**
+ * One request at a time for a program on the user's own computer or network:
+ * its single graphics card shares speed and memory between requests, so many at
+ * once overload it. The user's decision of 2026-12-27; hosted services start
+ * without a limit. A number the user typed stays; the next hosted provider
+ * takes the 1 back.
+ */
+const LOCAL_REQUESTS_AT_ONCE = 1;
+
+function requestsAtOnce(draft: ApiDraftValue, provider: ApiProvider): number | null {
+  const own = draft.max_concurrency || null;
+  if (provider.group === 'local') return own ?? LOCAL_REQUESTS_AT_ONCE;
+  return own === LOCAL_REQUESTS_AT_ONCE && providerFor(draft).group === 'local' ? null : own;
+}
+
+/**
  * The draft after choosing a provider. Name, address and port follow only while
  * they are empty or another provider's own; the key stays. A hosted provider
  * always gets its address: the caller keeps the one the user gave at hand. A
@@ -270,6 +285,7 @@ export function applyApiProvider(draft: ApiDraftValue, provider: ApiProvider): A
       provider === OTHER || (name.length > 0 && !API_PROVIDERS.some((each) => each.label === name))
         ? draft.name
         : provider.label,
+    max_concurrency: requestsAtOnce(draft, provider),
   };
   if (draft.auth_mode === apiProviderAuth(providerFor(draft))) next.auth_mode = apiProviderAuth(provider);
   if (onPlan(draft.protocol) !== onPlan(provider.protocol)) next.secret_name = '';
