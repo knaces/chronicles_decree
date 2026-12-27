@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -204,20 +205,22 @@ func recordValues(defs []Definition, records []Record, character string) (map[st
 		}
 		child(child(all, rec.ExtUID), rec.Namespace)[rec.Entry] = value
 	}
+	names := map[string]any{}
 	for _, def := range ownFirst(defs, character) {
+		own := child(all, def.ExtUID)
 		if def.owned() {
-			own := child(all, def.ExtUID)
-			all[def.named()] = own
-			if _, taken := all[def.CardUID]; !taken || def.Owner.CharacterID == character {
-				all[def.CardUID] = own
-			}
+			names[def.named()] = own
+		}
+		if _, taken := names[def.CardUID]; !taken {
+			names[def.CardUID] = own
 		}
 		for _, ns := range def.Namespaces {
 			if _, taken := out[ns.Name]; !taken {
-				out[ns.Name] = child(child(all, def.ExtUID), ns.Name)
+				out[ns.Name] = child(own, ns.Name)
 			}
 		}
 	}
+	maps.Copy(all, names) // only now: a short name may be the ext_uid of another card
 	out["store"] = all
 	return out, nil
 }
