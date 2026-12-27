@@ -1,14 +1,17 @@
 <script setup lang="ts">
 // Versions of one thing side by side, a swipe apart: replies, greetings,
-// pictures. Nuxt UI's Carousel does the gesture. The owner keeps the page that
-// counts: a finished swipe asks it through `show`, and slides back when it says
-// no. A swipe only reaches pages that exist, so it can never make a new one.
+// pictures. Nuxt UI's Carousel brings the gesture, the arrows and the dots. The
+// owner keeps the page that counts: a swipe, arrow or dot asks it through `show`,
+// and the carousel slides back when it says no. A swipe or dot only reaches pages
+// that exist; a new one is only made by the button that `more` puts after the last.
 // Only the page shown and its neighbours are built, and in a text the page shown
 // alone gives the height. A mouse drags only with `mouse`; on text it selects.
 import { computed, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { usePreferredReducedMotion } from '@vueuse/core';
+import UButton from '@nuxt/ui/components/Button.vue';
 import UCarousel from '@nuxt/ui/components/Carousel.vue';
+import { icons } from '@/design/icons';
 
 const props = defineProps<{
   index: number;
@@ -17,13 +20,30 @@ const props = defineProps<{
   label: string;
   /** Asked after a swipe; false slides back. */
   show: (index: number) => unknown;
-  /** Not to be swiped now. */
+  /** One page, for the arrows: "Next version". */
+  noun: string;
+  /** One page, for its dot: "Reply 3 of 7"; the noun without it. */
+  dot?: string;
+  /** `row`: arrows and dots in a line below. `sides`: an arrow left and right. */
+  controls?: 'row' | 'sides';
+  /** The arrows go round at the ends. */
+  wrap?: boolean;
+  /** Next on the last page asks for a new one. */
+  more?: boolean;
+  /** No page can be picked now. */
+  busy?: boolean;
+  /** Not to be dragged now; the arrows still work. */
   locked?: boolean;
   mouse?: boolean;
   /** Pages fill the height they are given instead of bringing their own. */
   fill?: boolean;
 }>();
-defineSlots<{ default?: (scope: { index: number; active: boolean }) => unknown }>();
+const emit = defineEmits<{ more: [] }>();
+defineSlots<{
+  default?: (scope: { index: number; active: boolean }) => unknown;
+  /** After the row of arrows and dots. */
+  extra?: () => unknown;
+}>();
 
 /** Pulled this far, a page turns however slowly. */
 const TURN_PX = 160;
@@ -43,12 +63,14 @@ const carousel = ref<ComponentPublicInstance<{ emblaApi?: CarouselApi }> | null>
 const api = computed(() => carousel.value?.emblaApi);
 /** Ahead of `index` while the owner is still switching. */
 const shown = ref(props.index);
-const startIndex = props.index;
+const startIndex = ref(props.index);
 const motion = usePreferredReducedMotion();
 
 const pages = computed(() => Array.from({ length: props.total }, (_, index) => ({ index })));
 
 watch(() => props.index, (index) => (shown.value = index));
+// The carousel comes with the second page.
+watch(() => props.total > 1, () => (startIndex.value = props.index));
 watch(shown, (index, before) =>
   api.value?.scrollTo(index, motion.value === 'reduce' || Math.abs(index - before) > 1),
 );
@@ -83,7 +105,92 @@ function pulled(embla: CarouselApi): -1 | 0 | 1 {
 async function ask(index: number): Promise<void> {
   if (index === shown.value) return;
   shown.value = index;
-  if ((await props.show(index)) === false && shown.value === index) shown.value = props.index;
+  if ((await props.show(index)) !== false || shown.value !== index) return;
+  shown.value = props.index;
+  // An answer within the same moment changes nothing to watch.
+  api.value?.scrollTo(shown.value);
+}
+
+const blocked = computed(() => props.busy || shown.value !== props.index);
+const atEnd = computed(() => shown.value >= props.total - 1);
+
+function step(delta: -1 | 1): void {
+  if (blocked.value) return;
+  const index = shown.value + delta;
+  if (props.wrap) void ask((index + props.total) % props.total);
+  else if (index >= 0 && index < props.total) void ask(index);
+}
+
+/** The second click of a double click was meant for the arrow that was here. */
+function writeNew(event: MouseEvent): void {
+  if (props.more && !blocked.value && event.detail < 2) emit('more');
+}
+
+const ARROW = {
+  size: 'xs',
+  color: 'neutral',
+  variant: 'ghost',
+  square: true,
+} as const;
+
+const prev = computed(() => ({
+  ...ARROW,
+  icon: icons.chevronLeft,
+  'aria-label': `Previous ${props.noun}`,
+  title: `Previous ${props.noun}`,
+  'data-focus-field': 'variant-prev',
+  disabled: blocked.value || (!props.wrap && shown.value <= 0),
+  onClick: () => step(-1),
+}));
+const writeButton = computed(() => ({
+  ...ARROW,
+  color: 'primary' as const,
+  variant: 'soft' as const,
+  icon: icons.newReply,
+  'aria-label': `Write a new ${props.noun}`,
+  title: `Write a new ${props.noun}`,
+  'data-focus-field': 'variant-next',
+  disabled: blocked.value || !props.more,
+  onClick: writeNew,
+}));
+const next = computed(() =>
+  props.more && atEnd.value
+    ? writeButton.value
+    : {
+        ...ARROW,
+        icon: icons.chevronRight,
+        'aria-label': `Next ${props.noun}`,
+        title: `Next ${props.noun}`,
+        'data-focus-field': 'variant-next',
+        disabled: blocked.value || (!props.wrap && atEnd.value),
+        onClick: () => step(1),
+      },
+);
+
+// The carousel's dots take no names, cannot be switched off and scroll without
+// asking, so their buttons are named here and their clicks are taken first.
+function dots(): HTMLElement[] {
+  const root = carousel.value?.$el as HTMLElement | undefined;
+  return root ? [...root.querySelectorAll<HTMLElement>(':scope > [data-slot="controls"] [data-slot="dot"]')] : [];
+}
+
+function nameDots(): void {
+  const noun = props.dot ?? props.noun.charAt(0).toUpperCase() + props.noun.slice(1);
+  dots().forEach((dot, index) => {
+    const name = `${noun} ${index + 1} of ${props.total}`;
+    dot.setAttribute('aria-label', name);
+    dot.title = name;
+    dot.setAttribute('aria-disabled', String(blocked.value));
+  });
+}
+watch([blocked, () => props.total, () => props.noun, () => props.dot], nameDots, { flush: 'post' });
+
+function pickDot(event: MouseEvent): void {
+  const dot = (event.target as Element).closest<HTMLElement>('[data-slot="dot"]');
+  const index = dot ? dots().indexOf(dot) : -1;
+  if (index < 0) return;
+  event.stopPropagation();
+  if (!blocked.value) void ask(index);
 }
 
 /** Wide code and tables scroll sideways themselves. */
@@ -95,7 +202,7 @@ function scrollsSideways(target: EventTarget | null, root: Element): boolean {
 }
 
 function mayDrag(embla: CarouselApi, event: MouseEvent | TouchEvent): boolean {
-  if (props.locked || shown.value !== props.index) return false;
+  if (props.locked || blocked.value) return false;
   if (event.type === 'mousedown' ? !props.mouse : (event as TouchEvent).touches.length > 1) return false;
   return !scrollsSideways(event.target, embla.rootNode());
 }
@@ -108,39 +215,70 @@ function passKeys(event: KeyboardEvent): void {
   if (above?.dispatchEvent(new KeyboardEvent('keydown', event)) === false) event.preventDefault();
 }
 
-const ui = computed(() =>
-  props.fill
-    ? { viewport: 'h-full', container: 'h-full', item: 'h-full' }
-    : {},
-);
+// The carousel's own box steps aside (`contents`), so that pages, arrows and dots
+// are laid out by the one around it.
+const ARROW_PLACE = 'hit-target relative inset-auto sm:start-auto sm:end-auto translate-y-0 shrink-0 size-7 justify-center';
+const LARGE = 'md:size-10 md:[&>svg]:size-6 md:[&>span]:size-6';
+const ui = computed(() => {
+  const height = props.fill ? 'h-full' : '';
+  const sides = props.controls === 'sides';
+  const large = sides && props.fill && LARGE;
+  return {
+    viewport: ['min-w-0', height, sides ? 'order-2 flex-1' : 'basis-full'],
+    container: height,
+    item: height,
+    controls: sides ? 'contents' : 'flex min-w-0 items-center gap-1 max-md:gap-3',
+    arrows: 'contents',
+    prev: [ARROW_PLACE, large, 'order-1'],
+    dots: 'swipe-dots relative inset-auto order-2 min-w-0 justify-start px-1.5',
+    dot: ['bg-transparent text-muted ring-1 ring-inset ring-current', blocked.value && 'cursor-default opacity-60'],
+    next: [ARROW_PLACE, large, 'order-3'],
+  };
+});
+const frame = computed(() => [
+  props.fill && 'h-full',
+  props.controls === 'row' && 'flex flex-wrap items-center gap-x-1 gap-y-2 max-md:gap-x-3',
+  props.controls === 'sides' && props.total > 1 && 'flex items-center gap-1',
+]);
 </script>
 
 <template>
-  <div v-if="props.total <= 1" class="min-w-0" :class="props.fill && 'h-full'">
-    <slot :index="props.index" :active="true" />
-  </div>
-  <UCarousel
-    v-else
-    ref="carousel"
-    v-slot="{ index }"
-    data-swipe-pages
-    :items="pages"
-    :start-index="startIndex"
-    :watch-drag="mayDrag"
-    :ui="ui"
-    class="min-w-0"
-    :class="props.fill && 'h-full'"
-    :aria-label="props.label"
-    :tabindex="undefined"
-    @keydown.capture="passKeys"
-  >
-    <div
-      :inert="index !== shown"
-      :data-swipe-page="index === shown ? 'shown' : 'near'"
-      class="min-w-0"
-      :class="props.fill ? 'h-full' : index !== shown && 'h-0'"
+  <div data-swipe-pages class="min-w-0" :class="frame">
+    <template v-if="props.total <= 1">
+      <div class="min-w-0" :class="[props.fill && 'h-full', props.controls === 'row' && 'basis-full']">
+        <slot :index="props.index" :active="true" />
+      </div>
+      <UButton v-if="props.controls === 'row'" v-bind="writeButton" class="hit-target size-7 justify-center rounded-full" />
+    </template>
+    <UCarousel
+      v-else
+      ref="carousel"
+      v-slot="{ index }"
+      :items="pages"
+      :start-index="startIndex"
+      :watch-drag="mayDrag"
+      :arrows="props.controls !== undefined"
+      :dots="props.controls === 'row'"
+      :prev="prev"
+      :next="next"
+      :ui="ui"
+      class="contents"
+      :aria-label="props.label"
+      :tabindex="undefined"
+      @keydown.capture="passKeys"
+      @click.capture="pickDot"
+      @vue:mounted="nameDots"
+      @vue:updated="nameDots"
     >
-      <slot v-if="Math.abs(index - shown) <= 1" :index="index" :active="index === shown" />
-    </div>
-  </UCarousel>
+      <div
+        :inert="index !== shown"
+        :data-swipe-page="index === shown ? 'shown' : 'near'"
+        class="min-w-0"
+        :class="props.fill ? 'h-full' : index !== shown && 'h-0'"
+      >
+        <slot v-if="Math.abs(index - shown) <= 1" :index="index" :active="index === shown" />
+      </div>
+    </UCarousel>
+    <slot name="extra" />
+  </div>
 </template>

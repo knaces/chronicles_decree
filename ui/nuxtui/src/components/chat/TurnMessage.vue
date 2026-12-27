@@ -52,7 +52,6 @@ import { injectViewMacros } from '@/composables/view-macros';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 import ScrollPane from '@/components/container/ScrollPane.vue';
 import SwipePages from '@/components/container/SwipePages.vue';
-import VariantPager from './VariantPager.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -505,21 +504,10 @@ const asksFirst = computed(() => {
   return replaced.length > 1 && replaced[0]?.id === props.row.id;
 });
 
-async function stepVariant(delta: -1 | 1): Promise<void> {
-  const info = props.variantInfo;
-  if (!info || variantBusy.value) return;
-  const id = chatId.value;
-  const rowId = props.row.id;
-  if (delta === 1 && asksFirst.value && info.index === info.total - 1) {
-    emit('regenerate');
-    return;
-  }
-  if (delta === 1 && canSwipe.value) {
-    await writeVersion();
-    return;
-  }
-  const next = chat.nextVariantIndex(rowId, delta);
-  if (next !== null) await showVariant(next);
+/** Next at the last version. */
+function askForNew(): void {
+  if (asksFirst.value) emit('regenerate');
+  else if (canSwipe.value) void writeVersion();
 }
 
 async function showVariant(index: number): Promise<boolean> {
@@ -535,16 +523,21 @@ async function showVariant(index: number): Promise<boolean> {
   return ok;
 }
 
-/** Versions a swipe leads to. A new one is only written by the button or its key. */
+/** The versions that can be shown here; none while the message is being written. */
 const pages = computed<MessagePages | null>(() => {
+  if (props.continuation) return null;
   if (props.pages) return props.pages;
   const info = props.variantInfo;
-  if (!info || info.total < 2) return null;
+  if (!info) return null;
   return {
     index: info.index,
-    texts: props.row.variants.map((text, index) => (index === info.index ? props.row.text : text)),
+    texts:
+      info.total > 1
+        ? props.row.variants.map((text, index) => (index === info.index ? props.row.text : text))
+        : [props.row.text],
+    noun: 'version',
     show: showVariant,
-    locked: variantBusy.value,
+    busy: variantBusy.value,
   };
 });
 
@@ -788,27 +781,42 @@ onBeforeUnmount(() => {
             :speaker="speaker"
             :items="feelingItems"
           />
-          <ChatProse
-            v-if="!pages || props.continuation"
-            class="flex-1"
-            :text="bodyText"
-            :target="displayTarget"
-            :streaming="props.continuation !== null"
-          />
           <SwipePages
-            v-else
-            v-slot="{ index }"
             class="flex-1"
-            :index="pages.index"
-            :total="pages.texts.length"
+            :controls="pages ? 'row' : undefined"
+            :index="pages?.index ?? 0"
+            :total="pages?.texts.length ?? 1"
             :label="`Versions of the message from ${speaker}`"
-            :show="pages.show"
-            :locked="pages.locked"
+            :noun="pages?.noun ?? 'version'"
+            :dot="pages?.noun === 'greeting' ? 'Greeting' : 'Reply'"
+            :show="(index) => pages?.show(index)"
+            :busy="pages?.busy"
+            :more="canSwipe || asksFirst"
+            @more="askForNew"
           >
-            <ChatProse
-              :text="pages.texts[index] ?? ''"
-              :target="displayTarget"
-            />
+            <template #default="{ index }">
+              <ChatProse
+                :text="pages?.texts[index] ?? bodyText"
+                :target="displayTarget"
+                :streaming="props.continuation !== null"
+              />
+            </template>
+            <template #extra>
+              <UButton
+                v-if="pages && props.variantInfo && props.variantInfo.total > 1"
+                :icon="icons.trash"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                square
+                class="hit-target size-7 justify-center"
+                aria-label="Delete this version"
+                title="Delete this version"
+                data-focus-field="variant-remove"
+                :disabled="variantBusy"
+                @click="removeVariant"
+              />
+            </template>
           </SwipePages>
         </div>
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
@@ -835,31 +843,6 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <slot name="pager" />
-        <VariantPager
-          v-if="props.variantInfo"
-          noun="version"
-          :index="props.variantInfo.index"
-          :total="props.variantInfo.total"
-          :busy="variantBusy"
-          :more="canSwipe || asksFirst"
-          @step="stepVariant"
-        >
-          <UButton
-            v-if="props.variantInfo.total > 1"
-            :icon="icons.trash"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            class="hit-target size-7 justify-center"
-            aria-label="Delete this version"
-            title="Delete this version"
-            data-focus-field="variant-remove"
-            :disabled="variantBusy"
-            @click="removeVariant"
-          />
-        </VariantPager>
         <UAlert
           v-if="rowError"
           color="error"

@@ -58,7 +58,7 @@ vi.mock('@/stores', async () => {
     selectVariant: vi.fn(async () => true),
     removeVariant: vi.fn(async () => true),
     setRowHidden: vi.fn(async () => true),
-    stepGreeting: vi.fn(async () => true),
+    setGreetingIndex: vi.fn(async () => true),
     resyncChat: vi.fn(async () => null),
   });
   h_mocks.chat = chat;
@@ -222,7 +222,7 @@ beforeEach(() => {
   h_mocks.chat.greetingIndex = 0;
   h_mocks.chat.activeChatId = 'c1';
   h_mocks.chat.branchFrom = vi.fn(async () => null);
-  h_mocks.chat.stepGreeting = vi.fn(async () => true);
+  h_mocks.chat.setGreetingIndex = vi.fn(async () => true);
   h_mocks.chat.resyncChat = vi.fn(async () => null);
 });
 
@@ -848,7 +848,7 @@ describe('TurnCard wrapper landmarks', () => {
 
   it('shows greeting switch errors inline while mounted', async () => {
     h_mocks.chat.greetingVariants = ['g1', 'g2'];
-    h_mocks.chat.stepGreeting = vi.fn(async () => false);
+    h_mocks.chat.setGreetingIndex = vi.fn(async () => false);
     h_mocks.chat.error = { message: 'Greeting not found' };
     const greetingBoundary = makeRow({ id: 'greet-error', position: 1, origin: 'greeting' });
     const { child } = mountInAppReactive(TurnCard, {
@@ -871,7 +871,7 @@ describe('TurnCard wrapper landmarks', () => {
 describe('TurnMessage variant swipe', () => {
   const group = { stage: 'main', rowIds: ['row-swipe'], candidates: ['a', 'b'], selectedIndex: 1 };
   const info = { group, rowIds: group.rowIds, candidates: group.candidates, index: 1, total: 2 };
-  const row = makeRow({ id: 'row-swipe', position: 2 });
+  const row = makeRow({ id: 'row-swipe', position: 2, variants: ['a', 'b'], variant_index: 1 });
 
   afterEach(() => {
     delete h_mocks.chat.canSwipeVariant;

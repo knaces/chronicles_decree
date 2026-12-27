@@ -517,12 +517,6 @@ export function clampGreetingIndex(index: number | null | undefined, total: numb
   return Math.min(total - 1, Math.max(0, value));
 }
 
-export function stepGreetingIndex(current: number, total: number, delta: -1 | 1): number {
-  if (total <= 0) return 0;
-  const next = (current + delta + total) % total;
-  return next;
-}
-
 /**
  * True when a turn's boundary is a scenario greeting. Greeting rows are swipe
  * variants (`greetings`/`greeting_index` settings), never regenerate/party

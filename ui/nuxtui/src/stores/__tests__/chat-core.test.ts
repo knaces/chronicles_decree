@@ -34,7 +34,6 @@ import {
   projectTurns,
   rowVariants,
   searchQueryParams,
-  stepGreetingIndex,
   stepVariantIndex,
 } from '../chat-core';
 
@@ -312,16 +311,13 @@ describe('variants + greeting helpers', () => {
     expect(stage({ operation: 'party' }).beforeAsked).toBeUndefined();
   });
 
-  it('reads greetings from chat settings values and clamps/wraps index', () => {
+  it('reads greetings from chat settings values and clamps the index', () => {
     expect(greetingVariants(makeSettings({ greetings: ['a', 'b'] }))).toEqual(['a', 'b']);
     expect(greetingVariants(makeSettings({ greetings: ['a', 2, null] }))).toEqual(['a']);
     expect(greetingVariants(null)).toEqual([]);
     expect(clampGreetingIndex(5, 2)).toBe(1);
     expect(clampGreetingIndex(-1, 2)).toBe(0);
     expect(clampGreetingIndex(0, 0)).toBe(0);
-    expect(stepGreetingIndex(0, 2, 1)).toBe(1);
-    expect(stepGreetingIndex(1, 2, 1)).toBe(0);
-    expect(stepGreetingIndex(0, 2, -1)).toBe(1);
   });
 
   it('never targets greeting turns for regenerate or party actions', () => {

@@ -460,7 +460,8 @@ export function compareConfirmCounts(
 export interface MessagePages {
   index: number;
   texts: readonly string[];
-  /** Asked for after a swipe; false when it could not be switched. */
+  noun: 'version' | 'greeting';
+  /** False when it could not be switched. */
   show: (index: number) => Promise<boolean>;
-  locked: boolean;
+  busy: boolean;
 }

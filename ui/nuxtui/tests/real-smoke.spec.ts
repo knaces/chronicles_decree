@@ -660,7 +660,8 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     await sendChatMessage(page, 'Tell me');
     const [, reply] = await waitForRows(page, world.chatId, 2);
     const row = page.locator(`[data-row-id="${reply.id}"]`);
-    const pager = row.getByRole('group', { name: 'Versions' });
+    const pager = row.locator('[data-swipe-pages]');
+    const picked = pager.locator('[data-slot="dot"][data-state="active"]');
     await expectCommittedRowText(page, reply.id, 'First part.');
 
     // A stopped continue keeps what was written as a swipe of its own.
@@ -668,10 +669,10 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     await expect.poll(async () => normalizeText(await row.innerText())).toContain('Stopped part');
     await clickStop(page);
     await expect(row.locator('[data-continuing]')).toHaveCount(0);
-    await expect(pager).toContainText('2 / 2');
+    await expect(picked).toHaveAccessibleName('Reply 2 of 2');
     await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
     await pager.getByRole('button', { name: 'Previous version' }).click();
-    await expect(pager).toContainText('1 / 2');
+    await expect(picked).toHaveAccessibleName('Reply 1 of 2');
     await expectCommittedRowText(page, reply.id, 'First part.');
 
     // Continue from the original: it streams in place and the row is unchanged
@@ -687,16 +688,18 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     stub.releaseAll();
 
     await expect(row.locator('[data-continuing]')).toHaveCount(0);
-    await expect(pager).toContainText('3 / 3');
+    await expect(picked).toHaveAccessibleName('Reply 3 of 3');
     await expectCommittedRowText(page, reply.id, 'First part. Second part.');
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(pager).toContainText('3 / 3');
+    await expect(picked).toHaveAccessibleName('Reply 3 of 3');
     await pager.getByRole('button', { name: 'Previous version' }).click();
     await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
     await pager.getByRole('button', { name: 'Previous version' }).click();
     await expectCommittedRowText(page, reply.id, 'First part.');
+    // The arrows wait until the choice is saved.
+    await expect(pager.getByRole('button', { name: 'Next version' })).toBeEnabled();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(pager).toContainText('1 / 3');
+    await expect(picked).toHaveAccessibleName('Reply 1 of 3');
     await expectCommittedRowText(page, reply.id, 'First part.');
   });
 });
@@ -763,6 +766,16 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     await page.mouse.up();
     expect(await page.evaluate(() => String(getSelection()))).not.toBe('');
     await expect(shown).toContainText(short);
+
+    // Dots and arrows only move; what writes a new version is another button.
+    const dot = (name: string) => message.getByRole('tab', { name, exact: true });
+    await expect(message.getByRole('button', { name: 'Write a new version' })).toHaveCount(0);
+    await dot('Reply 2 of 2').click();
+    await expect(shown).toContainText('Paragraph 12');
+    await expect(dot('Reply 2 of 2')).toHaveAttribute('aria-selected', 'true');
+    await expect(message.getByRole('button', { name: 'Next version' })).toHaveCount(0);
+    await message.getByRole('button', { name: 'Previous version' }).click();
+    await expect(shown).toContainText(short);
     expect(requests()).toBe(written);
 
     // Greetings go the same way, until the first message.
@@ -776,7 +789,7 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     await expect(shown).toContainText('First opening.');
     await swipe(-320);
     await expect(shown).toContainText('Second opening.');
-    await expect(page.locator('[data-variant-pager]')).toContainText('2 / 2');
+    await expect(page.getByRole('tab', { name: 'Greeting 2 of 2' })).toHaveAttribute('aria-selected', 'true');
     await page.reload();
     await expect(shown).toContainText('Second opening.');
   });

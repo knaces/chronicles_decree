@@ -16,7 +16,6 @@ import TurnActions from './TurnActions.vue';
 import TurnChoices from './TurnChoices.vue';
 import TurnImages from './TurnImages.vue';
 import TurnMessage from './TurnMessage.vue';
-import VariantPager from './VariantPager.vue';
 import type { MessagePages } from './helpers';
 
 const props = withDefaults(
@@ -119,14 +118,14 @@ const greetingPages = computed(
   () => greetingTurn.value && greetingTotal.value > 1 && props.turn.isTail,
 );
 
-async function switchGreeting(run: () => Promise<boolean>): Promise<boolean> {
+async function switchGreeting(index: number): Promise<boolean> {
   if (chat.isGenerating || chat.loading) return false;
   const id = chatId.value;
   const turnKey = props.turn.key;
   rowUi.setGreetingError(id, turnKey, '');
   rowUi.setGreetingPending(id, turnKey, true);
   try {
-    const ok = await run();
+    const ok = await chat.setGreetingIndex(index);
     if (guard.disposed) return ok;
     if (!ok) {
       rowUi.setGreetingError(
@@ -158,8 +157,9 @@ const greetingVersions = computed<MessagePages | null>(() => {
     texts: chat.greetingVariants.map((text, at) =>
       at === index && !pending ? (props.turn.boundary?.text ?? text) : text,
     ),
-    show: (next) => switchGreeting(() => chat.setGreetingIndex(next)),
-    locked: pending || chat.isGenerating || chat.loading,
+    noun: 'greeting',
+    show: switchGreeting,
+    busy: pending || chat.isGenerating || chat.loading,
   };
 });
 
@@ -196,17 +196,7 @@ function onToggleSelect(rowId: string): void {
       :selection-mode="props.selectionMode"
       :selected="selectedSet.has(props.turn.boundary.id)"
       @toggle-select="onToggleSelect"
-    >
-      <template v-if="greetingPages" #pager>
-        <VariantPager
-          noun="greeting"
-          :index="greetingIndex"
-          :total="greetingTotal"
-          :busy="chat.isGenerating || chat.loading"
-          @step="switchGreeting(() => chat.stepGreeting($event))"
-        />
-      </template>
-    </TurnMessage>
+    />
 
     <template v-for="item in tailParts" :key="item?.row.id ?? 'live'">
       <TurnMessage

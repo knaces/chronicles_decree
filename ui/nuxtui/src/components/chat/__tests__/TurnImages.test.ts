@@ -205,7 +205,7 @@ describe('TurnImages card structure and grouping', () => {
     expect(activeArticle().attributes('data-image-id')).toBe('i-root');
     expect(activeArticle().find('[data-turn-image-count]').text()).toContain('1/3');
 
-    await wrapper.find('[data-turn-image-next]').trigger('click');
+    await wrapper.find('button[aria-label="Next variant"]').trigger('click');
     await flush();
     expect(activeArticle().attributes('data-image-id')).toBe('i-var1');
     expect(activeArticle().find('[data-turn-image-count]').text()).toContain('2/3');
@@ -213,17 +213,17 @@ describe('TurnImages card structure and grouping', () => {
       '/chats/c1/images/i-var1/bytes',
     );
 
-    await wrapper.find('[data-turn-image-next]').trigger('click');
+    await wrapper.find('button[aria-label="Next variant"]').trigger('click');
     await flush();
     expect(activeArticle().attributes('data-image-id')).toBe('i-var2');
     expect(activeArticle().find('[data-turn-image-count]').text()).toContain('3/3');
 
-    await wrapper.find('[data-turn-image-next]').trigger('click');
+    await wrapper.find('button[aria-label="Next variant"]').trigger('click');
     await flush();
     expect(activeArticle().attributes('data-image-id')).toBe('i-root');
     expect(activeArticle().find('[data-turn-image-count]').text()).toContain('1/3');
 
-    await wrapper.find('[data-turn-image-prev]').trigger('click');
+    await wrapper.find('button[aria-label="Previous variant"]').trigger('click');
     await flush();
     expect(activeArticle().attributes('data-image-id')).toBe('i-var2');
     expect(activeArticle().find('[data-turn-image-count]').text()).toContain('3/3');

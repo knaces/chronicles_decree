@@ -391,7 +391,6 @@ export {
   parseGroupedPartyText,
   projectTurns,
   searchQueryParams,
-  stepGreetingIndex,
   rowVariants,
   stepVariantIndex,
   buildContinuePayload,

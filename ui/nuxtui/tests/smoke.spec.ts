@@ -1500,7 +1500,7 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   await releaseStream(page.request);
   await waitForJobState(page.request, job.id, 'done');
   await expect(message.locator('[data-continuing]')).toHaveCount(0);
-  await expect(message).toContainText('2 / 2');
+  await expect(message.getByRole('tab', { name: 'Reply 2 of 2' })).toHaveAttribute('aria-selected', 'true');
   const swiped = await rows();
   expect(swiped.map((row) => row.id)).toEqual(settled.map((row) => row.id));
   expect(swiped.filter((row, i) => row.text !== settled[i]!.text).map((row) => row.id)).toEqual([target.id]);
@@ -1739,7 +1739,7 @@ test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, 
   await log.getByRole('button', { name: 'Expand images' }).first().click();
   await log.locator('[data-turn-images] [data-image-tile="img1"] button').click();
   await expect(page.locator('[data-media-lightbox]')).toBeVisible();
-  await expect(page.locator('[data-lightbox-prev]')).toHaveCount(0);
+  await expect(page.locator('[data-lightbox-stage]').getByRole('button', { name: /^(Previous|Next) / })).toHaveCount(0);
   await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('100%');
   await page.locator('[data-lightbox-zoom-in]').click();
   await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('125%');
@@ -2020,6 +2020,7 @@ test('the layout of side panels becomes the start of new chats when asked', asyn
   await expect(left.locator('[data-lore-panel]')).toBeVisible();
   await left.locator('[data-panel-add-tab]').click();
   await page.getByRole('menuitem', { name: /^Use this layout for new chats/ }).click();
+  await expect(page.getByText('New chats start with these panels', { exact: true }).first()).toBeVisible();
   await openChat(page, 'c3');
   await expect(left.locator('[data-lore-panel]')).toBeVisible();
 });

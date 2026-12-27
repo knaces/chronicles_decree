@@ -23,7 +23,6 @@ import {
   isImageActive,
   statusLabel,
   variantGroupSize,
-  wrapIndex,
   type VariantImageGroup,
 } from '@/components/media/media-helpers';
 import { icons } from '@/design/icons';
@@ -103,17 +102,6 @@ const cards = computed(() =>
     };
   }),
 );
-
-function stepVariant(rootId: string, delta: -1 | 1): void {
-  const group = groups.value.find((candidate) => candidate.rootId === rootId);
-  if (!group || group.images.length <= 1) return;
-  const current = activeImageFor(group);
-  const currentIndex = Math.max(
-    0,
-    group.images.findIndex((image) => image.id === current.id),
-  );
-  showVariant(rootId, wrapIndex(currentIndex + delta, group.images.length));
-}
 
 function showVariant(rootId: string, index: number): void {
   const next = groups.value.find((group) => group.rootId === rootId)?.images[index];
@@ -360,6 +348,9 @@ function stripGlyph(status: string): string {
           >
             <SwipePages
               v-slot="{ index }"
+              controls="sides"
+              noun="variant"
+              wrap
               :index="card.index"
               :total="card.total"
               label="Image variants"
@@ -375,38 +366,13 @@ function stripGlyph(status: string): string {
               />
             </SwipePages>
 
-            <div
+            <span
               v-if="card.total > 1"
-              class="flex items-center justify-center gap-1"
-              role="group"
-              aria-label="Image variants"
+              data-turn-image-count
+              class="text-center text-meta text-muted tabular-nums"
             >
-              <UButton
-                data-turn-image-prev
-                :icon="icons.chevronLeft"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                square
-                aria-label="Previous variant"
-                title="Previous variant"
-                @click="stepVariant(card.rootId, -1)"
-               class="touch-target touch-square"/>
-              <span data-turn-image-count class="text-meta text-muted tabular-nums">
-                {{ card.index + 1 }}/{{ card.total }}
-              </span>
-              <UButton
-                data-turn-image-next
-                :icon="icons.chevronRight"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                square
-                aria-label="Next variant"
-                title="Next variant"
-                @click="stepVariant(card.rootId, 1)"
-               class="touch-target touch-square"/>
-            </div>
+              {{ card.index + 1 }}/{{ card.total }}
+            </span>
 
             <div class="flex flex-wrap items-center gap-1">
               <span data-turn-image-caption class="min-w-0 flex-1 truncate text-meta text-muted">

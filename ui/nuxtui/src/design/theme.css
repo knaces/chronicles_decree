@@ -226,6 +226,11 @@ textarea.ring-inset:focus-visible {
   min-width: 1.5rem;
 }
 
+/* The carousel's dots: room around each, so a finger hits one and not its neighbour. */
+.swipe-dots {
+  gap: 0.75rem;
+}
+
 /* Invisible hit-slop for dense icon-only buttons: the pseudo-element grows
    the hit area to at least the target size without changing layout. The
    element is positioned relative so the pseudo-element tracks its box. */
@@ -255,6 +260,14 @@ textarea.ring-inset:focus-visible {
   .hit-target::before {
     width: max(100%, 2.75rem);
     height: max(100%, 2.75rem);
+  }
+
+  .swipe-dots {
+    gap: 2rem 1.25rem;
+  }
+
+  .swipe-dots > *::after {
+    inset: -1rem -0.625rem;
   }
 
 

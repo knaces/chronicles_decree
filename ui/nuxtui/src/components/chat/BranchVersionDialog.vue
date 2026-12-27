@@ -11,7 +11,6 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import { useChatStore, useCollectionsStore } from '@/stores';
 import type { Row } from '@/stores';
 import GreetingPreview from './GreetingPreview.vue';
-import VariantPager from './VariantPager.vue';
 
 const props = defineProps<{ row: Row }>();
 const emit = defineEmits<{ close: [] }>();
@@ -64,28 +63,26 @@ async function start(): Promise<void> {
           A new chat starts here and goes on from the version below. This chat stays as it is.
         </p>
         <SwipePages
-          v-slot="{ index: page }"
+          controls="row"
           :index="index"
           :total="versions.length"
           label="Versions"
-          :show="(page) => { index = page; }"
-          :locked="busy"
-        >
-          <GreetingPreview
-            :label="greeting ? 'Opening message' : 'Reply'"
-            :text="versions[page] ?? ''"
-            :universe="universe"
-          />
-        </SwipePages>
-        <VariantPager
           noun="version"
-          :index="index"
-          :total="versions.length"
+          :dot="greeting ? 'Greeting' : 'Reply'"
+          :show="(page) => { index = page; }"
           :busy="busy"
-          @step="index += $event"
         >
-          <span v-if="index === current" class="text-xs">Used in this chat</span>
-        </VariantPager>
+          <template #default="{ index: page }">
+            <GreetingPreview
+              :label="greeting ? 'Opening message' : 'Reply'"
+              :text="versions[page] ?? ''"
+              :universe="universe"
+            />
+          </template>
+          <template #extra>
+            <span v-if="index === current" class="text-xs text-muted">Used in this chat</span>
+          </template>
+        </SwipePages>
         <UAlert v-if="error" color="error" variant="subtle" :title="error" role="alert" />
       </div>
     </template>

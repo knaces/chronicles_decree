@@ -230,35 +230,13 @@ onBeforeUnmount(() => {
     <template #default>
       <div ref="rootRef" data-media-lightbox class="flex h-full min-h-0 min-w-0 flex-col gap-2 p-3">
         <div class="flex flex-wrap items-center gap-2">
-          <template v-if="pages.count > 1">
-            <UButton
-              data-lightbox-prev
-              :icon="icons.chevronLeft"
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              square
-              class="touch-target touch-square"
-              :aria-label="`Previous ${pages.noun}`"
-              :title="`Previous ${pages.noun}`"
-              @click="stepImage(-1)"
-            />
-            <span data-lightbox-count class="text-meta text-muted tabular-nums">
-              {{ pages.index + 1 }} / {{ pages.count }}
-            </span>
-            <UButton
-              data-lightbox-next
-              :icon="icons.chevronRight"
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              square
-              class="touch-target touch-square"
-              :aria-label="`Next ${pages.noun}`"
-              :title="`Next ${pages.noun}`"
-              @click="stepImage(1)"
-            />
-          </template>
+          <span
+            v-if="pages.count > 1"
+            data-lightbox-count
+            class="text-meta text-muted tabular-nums"
+          >
+            {{ pages.index + 1 }} / {{ pages.count }}
+          </span>
 
           <span class="grow" />
 
@@ -330,6 +308,9 @@ onBeforeUnmount(() => {
           <SwipePages
             v-if="image"
             v-slot="{ index, active }"
+            controls="sides"
+            :noun="pages.noun"
+            wrap
             :index="pages.index"
             :total="pages.count"
             :label="`Pictures: ${pages.noun}s`"

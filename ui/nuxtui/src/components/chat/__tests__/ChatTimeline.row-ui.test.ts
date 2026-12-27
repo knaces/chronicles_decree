@@ -79,7 +79,7 @@ vi.mock('@/stores', async () => {
     deleteRow: vi.fn(async () => true),
     moveRow: vi.fn(async () => null as Row | null),
     branchFrom: vi.fn(async () => null),
-    stepGreeting: vi.fn(async () => true),
+    setGreetingIndex: vi.fn(async () => true),
     regeneratePrimary: vi.fn(async () => ({ ok: true })),
     regenerateParty: vi.fn(async () => ({ ok: true })),
     regenerateTurn: vi.fn(async () => ({ ok: true })),
@@ -389,7 +389,7 @@ beforeEach(() => {
     deleteRow: vi.fn(async () => true),
     moveRow: vi.fn(async () => null),
     branchFrom: vi.fn(async () => null),
-    stepGreeting: vi.fn(async () => true),
+    setGreetingIndex: vi.fn(async () => true),
     regeneratePrimary: vi.fn(async () => ({ ok: true })),
     regenerateParty: vi.fn(async () => ({ ok: true })),
     regenerateTurn: vi.fn(async () => ({ ok: true })),
@@ -674,7 +674,7 @@ describe('ChatTimeline real row UI survival', () => {
         };
         mocks.chat.greetingVariants = ['g1', 'g2'];
         mocks.chat.greetingIndex = 0;
-        mocks.chat.stepGreeting = vi.fn(async () => false);
+        mocks.chat.setGreetingIndex = vi.fn(async () => false);
         mocks.chat.error = { message: 'Greeting not found' };
       },
     });

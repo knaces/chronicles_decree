@@ -219,7 +219,7 @@ describe('MediaLightbox viewer', () => {
       '/chats/c1/images/i-root/bytes',
     );
 
-    q<HTMLButtonElement>('[data-lightbox-next]')!.click();
+    q<HTMLButtonElement>('[data-lightbox-stage] button[aria-label^="Next"]')!.click();
     await flush();
     expect(mocks.media.openLightbox).toHaveBeenCalledWith('c1', 'i-var');
     expect(q('[data-lightbox-count]')?.textContent).toContain('2 / 2');
@@ -249,7 +249,7 @@ describe('MediaLightbox viewer', () => {
     await flush();
 
     expect(q('[data-lightbox-count]')?.textContent).toContain('1 / 2');
-    q<HTMLButtonElement>('[data-lightbox-next]')!.click();
+    q<HTMLButtonElement>('[data-lightbox-stage] button[aria-label^="Next"]')!.click();
     await flush();
     expect(mocks.media.openLightbox).not.toHaveBeenCalled();
     expect(q('[data-lightbox-count]')?.textContent).toContain('2 / 2');

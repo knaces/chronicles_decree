@@ -73,7 +73,6 @@ import {
   projectTurns,
   withoutOrphanedImages,
   searchQueryParams,
-  stepGreetingIndex,
   rowVariants,
   stepVariantIndex,
   unsettledSendText,
@@ -1888,13 +1887,6 @@ export const useChatStore = defineStore('chat', () => {
     return res !== null;
   }
 
-  /** Swipe greeting variant by delta (wraps). */
-  async function stepGreeting(delta: -1 | 1): Promise<boolean> {
-    const total = greetingList.value.length;
-    if (total <= 1) return false;
-    return setGreetingIndex(stepGreetingIndex(greetingIndex.value, total, delta));
-  }
-
   /** Set the chat's connection override (null clears back to the profile chat.connection_id default). */
   async function setConnection(connectionId: string): Promise<boolean> {
     return (await updateSettings({ connection_id: connectionId.trim() })) !== null;
@@ -2386,7 +2378,6 @@ export const useChatStore = defineStore('chat', () => {
     updateSettings,
     setGreetingIndex,
     branchWithVersion,
-    stepGreeting,
     setConnection,
     runCommand,
     setStoredValue,

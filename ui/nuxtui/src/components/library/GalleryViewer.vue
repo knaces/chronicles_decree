@@ -4,7 +4,6 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import SwipePages from '@/components/container/SwipePages.vue';
-import VariantPager from '@/components/chat/VariantPager.vue';
 import ZoomControls from '@/components/media/ZoomControls.vue';
 import ZoomStage from '@/components/media/ZoomStage.vue';
 import { isEditableTarget, isTopmostDialog, shortcutBlocked } from '@/app/hotkeys';
@@ -62,13 +61,13 @@ useEventListener(window, 'keydown', (event) => {
     <template #body>
       <div v-if="picture" ref="root" data-gallery-viewer class="flex h-full min-h-0 min-w-0 flex-col gap-2 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <VariantPager
+          <span
             v-if="props.pictures.length > 1"
-            :index="index"
-            :total="props.pictures.length"
-            noun="picture"
-            @step="step"
-          />
+            data-gallery-viewer-count
+            class="text-meta text-muted tabular-nums"
+          >
+            {{ index + 1 }} / {{ props.pictures.length }}
+          </span>
           <span class="flex-1" />
           <ZoomControls
             :scale="scale"
@@ -80,6 +79,8 @@ useEventListener(window, 'keydown', (event) => {
         <div class="min-h-0 flex-1 overflow-hidden rounded-md bg-elevated">
           <SwipePages
             v-slot="{ index: page, active }"
+            controls="sides"
+            noun="picture"
             :index="index"
             :total="props.pictures.length"
             label="Pictures of the gallery"
