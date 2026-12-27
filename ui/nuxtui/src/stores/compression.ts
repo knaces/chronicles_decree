@@ -222,7 +222,7 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
       if (!active) throw new Error('compression client is not initialized');
       const result = await active.compress(claim.text, {
         rate: settings.rate,
-        force_tokens: settings.forceTokens,
+        force_tokens: [...settings.forceTokens, ...claim.keep_words],
         drop_consecutive: settings.dropConsecutive,
       });
       if (run !== generation) {

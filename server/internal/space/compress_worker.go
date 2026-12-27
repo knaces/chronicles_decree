@@ -237,6 +237,9 @@ type CompressionClaim struct {
 	Text       string `json:"text"`
 	LeaseToken string `json:"lease_token"`
 	ExpiresAt  int64  `json:"expires_at"`
+	// KeepWords are the chat's persona and party name words, kept on top of
+	// the settings' force tokens.
+	KeepWords []string `json:"keep_words"`
 }
 
 // CompressionClaimResult is the claim route result: Enabled false (with no
@@ -334,6 +337,7 @@ func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (Compres
 			}
 			continue
 		}
+		var names []string // read once, when the chat has something to claim
 		for _, cand := range cands {
 			if len(result.Claims) >= capN {
 				break
@@ -354,16 +358,37 @@ func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (Compres
 				}
 				continue
 			}
+			if names == nil {
+				names = s.nameWords(ctx, chatID)
+			}
 			result.Claims = append(result.Claims, CompressionClaim{
 				ChatID:     chatID,
 				TurnID:     cand.TurnID,
 				Text:       cand.Text,
 				LeaseToken: lease.Token,
 				ExpiresAt:  lease.ExpiresAt,
+				KeepWords:  names,
 			})
 		}
 	}
 	return result, nil
+}
+
+// nameWords is what compression keeps of the chat's persona and party names, as
+// they are now: stored compressed text is not redone when they change. A roster
+// that cannot be read costs the safeguard, not the compression.
+func (s *Space) nameWords(ctx context.Context, chatID string) []string {
+	if s.Party == nil {
+		return []string{}
+	}
+	names, err := s.Party.Names(ctx, chatID)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("compression: names of chat %s: %v", chatID, err)
+		}
+		return []string{}
+	}
+	return compressor.NameWords(names)
 }
 
 // serverCompressionReady reports whether this space's server engine can
@@ -738,7 +763,7 @@ func (w *compressionWorker) compressWithLease(
 	}
 	// No chat session is held across the provider call: the lease wrappers
 	// release their sessions before returning.
-	compressed, err := p.Compress(ctx, cand.Text, cfg.Rate)
+	compressed, err := p.Compress(compressor.WithKeepWords(ctx, w.sp.nameWords(ctx, chatID)), cand.Text, cfg.Rate)
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr

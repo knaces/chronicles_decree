@@ -6613,6 +6613,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `chat_id` | ChatID | `string` | yes | - |
 | `expires_at` | ExpiresAt | `int64` | yes | - |
+| `keep_words` | KeepWords | `[]string` | yes | - |
 | `lease_token` | LeaseToken | `string` | yes | - |
 | `text` | Text | `string` | yes | - |
 | `turn_id` | TurnID | `string` | yes | - |

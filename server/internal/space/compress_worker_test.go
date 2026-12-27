@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/storage"
@@ -1652,5 +1654,35 @@ func TestPreviewCompressionUsesTheMethodThatIsSetUp(t *testing.T) {
 	engines("browser")
 	if _, err := f.sp.PreviewCompression(ctx, text); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("no server method: err = %v", err)
+	}
+}
+
+func TestClaimCompressionNamesThePersonaToKeep(t *testing.T) {
+	ctx := context.Background()
+	f := newCompressionTestFixture(t, true, nil)
+	patchCompressionProfile(t, f.sp, browserOnlyCompressionProfile())
+	created := createCompressionTestChat(t, f.sp, "Kept Names")
+	appendCompressionTestRow(t, f.sp, created.ID, "assistant", "a claimable row with enough text for browser compression", 10)
+	current, err := f.sp.Party.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("party Get: %v", err)
+	}
+	if _, err := f.sp.Party.Put(ctx, created.ID, party.PutInput{
+		User:             party.UserInput{Name: "The Traveller"},
+		Members:          []party.MemberInput{{Name: "Ada Lovelace"}},
+		Fallback:         current.Fallback,
+		Order:            current.Order,
+		ResponseMode:     current.ResponseMode,
+		UniverseReaction: current.UniverseReaction,
+		ExpectedRevision: current.Revision,
+	}); err != nil {
+		t.Fatalf("party Put: %v", err)
+	}
+	res, err := f.sp.ClaimCompression(ctx, "sess-1")
+	if err != nil || len(res.Claims) != 1 {
+		t.Fatalf("ClaimCompression = %+v, %v", res, err)
+	}
+	if want := []string{"Traveller", "Ada", "Lovelace"}; !slices.Equal(res.Claims[0].KeepWords, want) {
+		t.Fatalf("keep words = %q, want %q", res.Claims[0].KeepWords, want)
 	}
 }
