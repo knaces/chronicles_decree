@@ -1,6 +1,6 @@
 # Party and universe reactions (secondary support)
 
-**Purpose.** Let a chat host a cast of characters (the party) that speak alongside the primary assistant without becoming turn boundaries, and let the universe react to the conversation or to party messages. Party is secondary support: it adds stages to a turn, never a second conversation model.
+**Purpose.** Let a narrative chat host a cast of characters (the party) that speak alongside the primary assistant without becoming turn boundaries, and let the universe react to the conversation or to party messages. Party is secondary support: it adds stages to a turn, never a second conversation model.
 
 ## Model
 
