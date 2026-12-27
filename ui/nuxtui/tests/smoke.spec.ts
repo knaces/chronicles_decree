@@ -986,7 +986,9 @@ test('side panel tabs float over the chat; a side can be emptied and filled', as
   await expect(search.locator('input:visible').first()).toHaveValue('lantern');
   await expect(right.locator('[data-panel-tab-id="chat.search"]')).toHaveCount(0);
 
-  // Dropped on the chat; the front window is the one pressed last.
+  // Dropped on the chat; the front window is the one pressed last. The page takes no
+  // pointer until the menu has faded out, and a scripted drag fits inside that moment.
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await left.locator('[data-panel-tab-id="chat.lore"]').hover();
   await page.mouse.down();
   await page.mouse.move(600, 300, { steps: 5 });
