@@ -293,6 +293,24 @@ type TestConnectionResponse struct {
 	OK        bool   `json:"ok"`
 	LatencyMS int64  `json:"latency_ms"`
 	Error     string `json:"error,omitempty"`
+	// Note says how the connection will be used, such as where a ComfyUI
+	// workflow takes the prompt.
+	Note string `json:"note,omitempty"`
+}
+
+// ImageChoiceDTO is one sampler or scheduler; id is the name to send.
+type ImageChoiceDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// ImageChoicesResponse is GET /apis/{id}/image-choices. Width and height are the
+// size the program states for the asked model.
+type ImageChoicesResponse struct {
+	Samplers   []ImageChoiceDTO `json:"samplers"`
+	Schedulers []ImageChoiceDTO `json:"schedulers"`
+	Width      int              `json:"width,omitempty"`
+	Height     int              `json:"height,omitempty"`
 }
 
 // LookupEntryDTO is the modelinfo entry returned by GET /models/lookup.

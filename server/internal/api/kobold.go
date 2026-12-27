@@ -10,7 +10,8 @@ import (
 
 const defaultKoboldPrompt = "{{system}}\n\n{{messages}}\n\nAssistant:"
 
-type koboldProtocol struct{}
+// koboldProtocol is KoboldCpp's own text API, and its picture API beside it.
+type koboldProtocol struct{ sdImages }
 
 func (p *koboldProtocol) Name() string { return ProtocolKoboldCpp }
 

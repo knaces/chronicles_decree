@@ -89,7 +89,12 @@ type ImageOptions struct {
 	ResponseFormat *string  `json:"response_format,omitempty"`
 	// DailyMax stops pictures nobody asked for by hand once this many were
 	// made in a day (0 = no limit). It is never sent.
-	DailyMax    *int           `json:"daily_max,omitempty"`
+	DailyMax *int `json:"daily_max,omitempty"`
+	// Sampler, Scheduler and Workflow are for programs such as Automatic1111 and
+	// ComfyUI. Workflow is a ComfyUI workflow in API format.
+	Sampler     *string        `json:"sampler,omitempty"`
+	Scheduler   *string        `json:"scheduler,omitempty"`
+	Workflow    map[string]any `json:"workflow,omitempty"`
 	ExtraParams map[string]any `json:"extra_params,omitempty"`
 }
 

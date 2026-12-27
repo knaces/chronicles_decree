@@ -132,6 +132,10 @@ type JobView struct {
 type StageProgress struct {
 	StagesTotal     int `json:"stages_total,omitempty"`
 	StagesCommitted int `json:"stages_committed,omitempty"`
+	// ImagePercent is how far a picture is and ImagesAhead how many others are
+	// made before it, from a program that tells.
+	ImagePercent int `json:"image_percent,omitempty"`
+	ImagesAhead  int `json:"images_ahead,omitempty"`
 }
 
 // AttemptError is one non-fatal or fatal stage attempt failure.

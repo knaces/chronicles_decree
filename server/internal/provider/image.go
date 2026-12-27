@@ -21,7 +21,7 @@ import (
 )
 
 // ImageBackend names one closed image generation backend. The backend is
-// selected from the connection type; unsupported types or protocols fail typed
+// selected from the connection type and protocol; unsupported types or protocols fail typed
 // and never fall back to another backend.
 type ImageBackend string
 
@@ -31,6 +31,9 @@ const (
 	// ImageBackendNativeChat posts a native chat-completions request with the
 	// image modality enabled and parses images from the response.
 	ImageBackendNativeChat ImageBackend = "native_chat"
+	// ImageBackendLocal runs a program such as Automatic1111, ComfyUI or SwarmUI
+	// through its own API.
+	ImageBackendLocal ImageBackend = "local"
 )
 
 // GeneratedImage is one decoded image result with its sniffed MIME type.
@@ -58,6 +61,8 @@ type GenerateImageRequest struct {
 	Style          string
 	ResponseFormat string
 	Tag            CallTag
+	// OnProgress hears how far the picture is, from a program that tells.
+	OnProgress func(api.ImageProgress)
 }
 
 // GenerateImageResult is the decoded result of one image generation request.
@@ -95,7 +100,10 @@ func ImageBackendFor(snap ConnectionSnapshot, registries ...*api.Registry) (Imag
 	}
 	protocolName := strings.ToLower(strings.TrimSpace(snap.Protocol))
 	protocol, ok := reg.Get(protocolName)
-	if !ok || !api.SupportsImageGeneration(protocol) {
+	switch {
+	case ok && api.MakesImagesLocally(protocol) && backend == ImageBackendOpenAI:
+		return ImageBackendLocal, nil
+	case !ok || !api.SupportsImageGeneration(protocol) || api.MakesImagesLocally(protocol):
 		return "", apperr.NotConfigured(fmt.Sprintf("protocol %q does not support image generation", snap.Protocol))
 	}
 	return backend, nil
@@ -132,6 +140,7 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 	if err != nil {
 		return GenerateImageResult{}, err
 	}
+	apiReq.OnProgress = req.OnProgress
 	allowLocal := upstreamBaseAllowsLocalResult(target.apiRow)
 	errs := m.errorReporter(target.auth, target.headers)
 	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, apiReq)
@@ -241,6 +250,37 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 			Typed:  typed,
 			Params: params,
 		}, nil
+	case ImageBackendLocal:
+		typed := map[string]any{"prompt": prompt}
+		for key, text := range map[string]string{
+			"negative_prompt": negative,
+			"style":           imageStringOverride(req.Style, opts.Style),
+			"sampler":         imageStringOverride("", opts.Sampler),
+			"scheduler":       imageStringOverride("", opts.Scheduler),
+		} {
+			if text != "" {
+				typed[key] = text
+			}
+		}
+		for key, n := range map[string]int{
+			"width":  imageIntOverride(req.Width, opts.Width),
+			"height": imageIntOverride(req.Height, opts.Height),
+			"steps":  imageIntOverride(req.Steps, opts.Steps),
+		} {
+			if n > 0 {
+				typed[key] = n
+			}
+		}
+		if cfg, ok := imageFloatOverride(req.CFG, opts.CFG); ok && cfg > 0 {
+			typed["cfg_scale"] = cfg
+		}
+		if seed, ok := imageInt64Override(req.Seed, opts.Seed); ok {
+			typed["seed"] = seed
+		}
+		if len(opts.Workflow) > 0 {
+			typed["workflow"] = opts.Workflow
+		}
+		return &api.Request{Kind: "images", Model: conn.Model, Typed: typed, Params: params}, nil
 	case ImageBackendNativeChat:
 		messages := []api.Message{{Role: "user", Content: prompt}}
 		if negative != "" {

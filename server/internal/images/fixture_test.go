@@ -170,7 +170,7 @@ func newTestEnv(t *testing.T) *testEnv {
 			"conn-image": {ID: "conn-image", Type: "image", Protocol: "openai", Model: "img-model"},
 			"conn-chat":  {ID: "conn-chat", Type: "chat", Protocol: "openai", Model: "chat-model"},
 			"conn-bad":   {ID: "conn-bad", Type: "koboldcpp", Protocol: "koboldcpp", Model: "bad"},
-			"conn-proto": {ID: "conn-proto", Type: "image", Protocol: "koboldcpp", Model: "proto"},
+			"conn-proto": {ID: "conn-proto", Type: "chat", Protocol: "koboldcpp", Model: "proto"},
 		},
 		scrollConn: map[string]scroll.ConnectionSnapshot{
 			"conn-chat": {ID: "conn-chat", ProviderIdentity: "ident-chat", IdentityResolved: true, ContextSize: 8000},

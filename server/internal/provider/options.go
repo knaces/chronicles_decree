@@ -322,6 +322,17 @@ func normalizeImageOptions(opts ImageOptions) (map[string]any, error) {
 			out["response_format"] = value
 		}
 	}
+	for key, value := range map[string]*string{"sampler": opts.Sampler, "scheduler": opts.Scheduler} {
+		if value != nil && strings.TrimSpace(*value) != "" {
+			out[key] = strings.TrimSpace(*value)
+		}
+	}
+	if len(opts.Workflow) > 0 {
+		if err := api.CheckWorkflow(opts.Workflow); err != nil {
+			return nil, apperr.Validation(err.Error(), "workflow")
+		}
+		out["workflow"] = vals.CloneMap(opts.Workflow)
+	}
 	if len(opts.ExtraParams) > 0 {
 		out["extra_params"] = vals.CloneMap(opts.ExtraParams)
 	}

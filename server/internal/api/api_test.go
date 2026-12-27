@@ -1436,7 +1436,7 @@ func TestGenerateImageStatusErrorsAndUnsupported(t *testing.T) {
 
 	t.Run("unsupported protocol and kind", func(t *testing.T) {
 		_, err := client.GenerateImage(context.Background(), protocolByName(t, api.ProtocolKoboldCpp),
-			apiEndpoint("http://127.0.0.1:1"), api.Auth{}, nil, req)
+			apiEndpoint("http://127.0.0.1:1"), api.Auth{}, nil, &api.Request{Kind: "chat", Model: "m"})
 		if !apperr.Is(err, apperr.CodeNotConfigured) {
 			t.Fatalf("kobold err = %v, want not_configured", err)
 		}

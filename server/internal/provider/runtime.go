@@ -166,6 +166,21 @@ func retryAfterFromDetails(details map[string]any) time.Duration {
 	return 0
 }
 
+// listTarget is where a list of an API is read and with what login.
+func (m *Manager) listTarget(ctx context.Context, apiRow API) (target upstreamTarget, err error) {
+	if err := validateStoredEndpointMode(apiRow); err != nil {
+		return target, err
+	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return target, err
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return target, err
+	}
+	return m.finishUpstreamTarget(ctx, connectionRequestBase{apiRow: apiRow, protocol: protocol})
+}
+
 // ListAPIVoices lists the voices the API's provider offers for a speech model.
 // It is empty when the provider lists none; voice names can always be typed.
 func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api.Voice, error) {
@@ -173,26 +188,33 @@ func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api
 	if err != nil {
 		return nil, err
 	}
-	if err := validateStoredEndpointMode(apiRow); err != nil {
-		return nil, err
-	}
-	if err := m.checkClientHost(apiRow); err != nil {
-		return nil, err
-	}
-	protocol, err := m.protocolFor(apiRow)
+	target, err := m.listTarget(ctx, apiRow)
 	if err != nil {
 		return nil, err
 	}
-	secretValue, err := m.decryptSecret(ctx, apiRow)
+	voices, err := m.client.ListVoices(ctx, target.protocol, target.endpoint, target.auth, target.headers, strings.TrimSpace(model))
 	if err != nil {
-		return nil, err
-	}
-	auth := authFor(apiRow, secretValue)
-	voices, err := m.client.ListVoices(ctx, protocol, m.endpointFor(apiRow), auth, apiRow.ExtraHeaders, strings.TrimSpace(model))
-	if err != nil {
-		return nil, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
+		return nil, m.errorReporter(target.auth, target.headers).appError(ctx, err)
 	}
 	return voices, nil
+}
+
+// ListAPIImageChoices lists the samplers and schedulers a picture program
+// offers, and the size it states for a model. It is empty for other services.
+func (m *Manager) ListAPIImageChoices(ctx context.Context, apiID, model string) (api.ImageChoices, error) {
+	apiRow, err := m.GetAPI(ctx, apiID)
+	if err != nil {
+		return api.ImageChoices{}, err
+	}
+	target, err := m.listTarget(ctx, apiRow)
+	if err != nil {
+		return api.ImageChoices{}, err
+	}
+	choices, err := m.client.ListImageChoices(ctx, target.protocol, target.endpoint, target.auth, target.headers, strings.TrimSpace(model))
+	if err != nil {
+		return api.ImageChoices{}, m.errorReporter(target.auth, target.headers).appError(ctx, err)
+	}
+	return choices, nil
 }
 
 // ListAPIModels lists the API's provider models, enriches them from modelinfo,
@@ -367,7 +389,8 @@ const testPatience = 25 * time.Second
 
 // TestConnection asks a chat connection's own model for a word, the way a chat
 // would, and stops at the first piece of the answer. Pictures cost too much to
-// ask for, so other connections only have their API checked.
+// ask for: a picture program is asked whether it has what the connection names,
+// and other connections only have their API checked.
 func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, error) {
 	conn, err := m.GetConnection(ctx, id)
 	if err != nil {
@@ -377,10 +400,15 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 	if err != nil {
 		return HealthResult{}, err
 	}
-	ask := m.askForWord
+	ask, note := m.askForWord, ""
 	if conn.Type == "embedding" {
 		ask = func(ctx context.Context, id string) error {
 			_, err := m.Embed(ctx, id, []string{"ready"})
+			return err
+		}
+	} else if protocol, ok := m.reg.Get(apiRow.Protocol); ok && conn.Type == "image" && api.MakesImagesLocally(protocol) {
+		ask = func(ctx context.Context, _ string) (err error) {
+			note, err = m.checkImages(ctx, apiRow, conn)
 			return err
 		}
 	} else if conn.Type != "chat" {
@@ -390,7 +418,7 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 	defer cancel()
 	start := time.Now()
 	err = ask(ctx, id)
-	result := HealthResult{OK: err == nil, LatencyMS: time.Since(start).Milliseconds()}
+	result := HealthResult{OK: err == nil, LatencyMS: time.Since(start).Milliseconds(), Note: note}
 	switch {
 	case err == nil:
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
@@ -405,6 +433,33 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 		}
 	}
 	return result, nil
+}
+
+// checkImages looks for the connection's model, sampler or workflow nodes in its
+// picture program.
+func (m *Manager) checkImages(ctx context.Context, apiRow API, conn Connection) (string, error) {
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return "", err
+	}
+	local, ok := protocol.(api.LocalImageProtocol)
+	if !ok {
+		return "", apperr.Internal(errors.New("provider: not a picture program"))
+	}
+	target, err := m.listTarget(ctx, apiRow)
+	if err != nil {
+		return "", err
+	}
+	headers := mergedHeaders(apiRow, &conn)
+	req, err := buildImageRequest(conn, ImageBackendLocal, GenerateImageRequest{Prompt: "test"})
+	if err != nil {
+		return "", err
+	}
+	note, err := m.client.CheckImages(ctx, local, target.endpoint, target.auth, headers, req)
+	if err != nil {
+		return "", m.errorReporter(target.auth, headers).appError(ctx, err)
+	}
+	return note, nil
 }
 
 func (m *Manager) askForWord(ctx context.Context, connectionID string) error {

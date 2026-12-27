@@ -26,6 +26,10 @@ const (
 	ProtocolOpenRouter = "openrouter"
 	ProtocolNanoGPT    = "nanogpt"
 	ProtocolKoboldCpp  = "koboldcpp"
+	// The programs below make pictures only.
+	ProtocolA1111   = "a1111"
+	ProtocolComfyUI = "comfyui"
+	ProtocolSwarmUI = "swarmui"
 )
 
 // Message is one provider chat message.
@@ -92,6 +96,9 @@ type Request struct {
 	NoStreamOptions bool
 	// OnBody, when set, receives the exact request body about to be sent.
 	OnBody func([]byte)
+	// OnProgress, when set, hears how far a picture is, from a program that
+	// tells.
+	OnProgress func(ImageProgress)
 }
 
 // ImageData is one image payload returned by a provider: inline base64
@@ -281,6 +288,8 @@ type HealthResult struct {
 	LatencyMS int64  `json:"latency_ms"`
 	Models    int    `json:"models,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Note says how the connection will be used, when that is worth knowing.
+	Note string `json:"note,omitempty"`
 
 	// Upstream is the typed failure behind Error, when there is one.
 	Upstream *UpstreamError `json:"-"`
@@ -331,7 +340,7 @@ func SupportsImageGeneration(p Protocol) bool {
 		return false
 	}
 	_, ok := p.(ImageProtocol)
-	return ok
+	return ok || MakesImagesLocally(p)
 }
 
 // Registry is the closed protocol registry.
@@ -373,15 +382,19 @@ func (r *Registry) Get(name string) (Protocol, bool) {
 	return p, ok
 }
 
-// DefaultRegistry builds the closed default registry: exactly openai,
-// openrouter, nanogpt, and koboldcpp.
+// DefaultRegistry builds the closed default registry: openai,
+// openrouter, nanogpt, koboldcpp, and the picture programs a1111, comfyui and
+// swarmui.
 func DefaultRegistry() *Registry {
 	r := NewRegistry()
 	for _, p := range []Protocol{
 		&openAIProtocol{kind: openAIOpenAI},
 		&openAIProtocol{kind: openAIOpenRouter},
 		&openAIProtocol{kind: openAINanoGPT},
-		&koboldProtocol{},
+		&koboldProtocol{sdImages: sdImages{kobold: true}},
+		&sdProtocol{},
+		&comfyProtocol{},
+		&swarmProtocol{},
 	} {
 		if err := r.Register(p); err != nil {
 			panic(err)

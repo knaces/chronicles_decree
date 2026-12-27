@@ -500,6 +500,7 @@ func (m *Manager) commitInPlace(ctx context.Context, job *generation.JobHandle, 
 
 // generateImage makes the image call under the job's shared provider limits.
 func (m *Manager) generateImage(ctx context.Context, job *generation.JobHandle, conn provider.ConnectionSnapshot, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
+	req.OnProgress = func(p api.ImageProgress) { job.SetImageProgress(p.Done, p.Ahead) }
 	req.Tag = provider.CallTag{ChatID: job.ChatID(), JobID: job.ID(), Purpose: "image"}
 	var result provider.GenerateImageResult
 	err := job.ProviderCall(ctx, conn.ProviderIdentityKey, func(ctx context.Context) error {

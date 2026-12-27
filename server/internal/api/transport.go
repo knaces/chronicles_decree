@@ -255,6 +255,12 @@ func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoi
 	if protocol == nil {
 		return nil, &UpstreamError{Message: "protocol is not registered"}
 	}
+	if local, ok := protocol.(LocalImageProtocol); ok && (connectionType == "image" || OnlyImages(protocol)) {
+		ctx, cancel := c.requestContext(ctx)
+		defer cancel()
+		models, err := local.imageModels(ctx, c.imageCall(protocol, ep, auth, headers))
+		return models, plainImageError(err)
+	}
 	path, typed := protocol.ModelsPath(), false
 	if lister, ok := protocol.(TypedModelsProtocol); ok {
 		if own := lister.TypedModelsPath(connectionType); own != "" {
@@ -291,6 +297,9 @@ func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoi
 func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, req *Request) (*ImageResult, error) {
 	if protocol == nil {
 		return nil, &UpstreamError{Message: "protocol is not registered"}
+	}
+	if local, ok := protocol.(LocalImageProtocol); ok && req != nil && req.Kind == "images" {
+		return c.generateLocalImage(ctx, local, ep, auth, headers, req)
 	}
 	imageProtocol, ok := protocol.(ImageProtocol)
 	if !ok {
@@ -376,12 +385,20 @@ func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint
 		return HealthResult{Error: "protocol is not registered"}
 	}
 	start := time.Now()
-	body, status, err := c.getList(ctx, protocol, ep, auth, headers, protocol.ModelsPath())
-	result := HealthResult{Reachable: status > 0, Status: status, LatencyMS: time.Since(start).Milliseconds()}
 	var models []Model
-	if err == nil {
+	var body []byte
+	var status int
+	var err error
+	if OnlyImages(protocol) {
+		if models, err = c.ListModels(ctx, protocol, ep, auth, headers); err == nil {
+			status = http.StatusOK
+		} else if ue := (*UpstreamError)(nil); errors.As(err, &ue) {
+			status = ue.Status
+		}
+	} else if body, status, err = c.getList(ctx, protocol, ep, auth, headers, protocol.ModelsPath()); err == nil {
 		models, err = protocol.ParseModels(body)
 	}
+	result := HealthResult{Reachable: status > 0, Status: status, LatencyMS: time.Since(start).Milliseconds()}
 	if err == nil {
 		result.OK, result.Models = true, len(models)
 		return result

@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/storage"
+	vals "chronicles-decree/server/internal/values"
 )
 
 func (m *Manager) effectiveSettings(ctx context.Context, chatID string) (ImageSettings, error) {
@@ -276,6 +277,7 @@ func (m *Manager) chatAdmissionSnapshot(ctx context.Context, chatID, actionConn 
 	if err != nil {
 		return generation.ImageAdmissionSnapshot{}, err
 	}
+	settings = connectionImageSettings(snap, settings)
 	return generation.ImageAdmissionSnapshot{
 		ConnectionID:        connID,
 		MaxTokens:           settings.MaxTokens,
@@ -312,6 +314,7 @@ func (m *Manager) entityAdmissionSnapshot(ctx context.Context, info EntityDetail
 	if err != nil {
 		return generation.ImageAdmissionSnapshot{}, err
 	}
+	settings = connectionImageSettings(snap, settings)
 	return generation.ImageAdmissionSnapshot{
 		ConnectionID: connID,
 		MaxTokens:    settings.MaxTokens,
@@ -324,6 +327,30 @@ func (m *Manager) entityAdmissionSnapshot(ctx context.Context, info EntityDetail
 		PromptPre:    pieces.TextgenPre,
 		PromptPost:   pieces.TextgenPost,
 	}, nil
+}
+
+// connectionImageSettings puts the size, steps and CFG a connection sets before
+// those of the chat or profile: they belong to its model. A ComfyUI workflow
+// brings its own steps and CFG, so the general ones do not replace them (0).
+func connectionImageSettings(snap provider.ConnectionSnapshot, settings ImageSettings) ImageSettings {
+	if snap.Options["workflow"] != nil {
+		settings.Steps, settings.Cfg = 0, 0
+	}
+	width, _ := vals.IntValue(snap.Options["width"])
+	height, _ := vals.IntValue(snap.Options["height"])
+	if width > 0 && height > 0 {
+		settings.Width, settings.Height = width, height
+	}
+	if steps, _ := vals.IntValue(snap.Options["steps"]); steps > 0 {
+		settings.Steps = steps
+	}
+	switch cfg := snap.Options["cfg"].(type) {
+	case float64:
+		settings.Cfg = firstPositiveFloat(cfg, settings.Cfg)
+	case int:
+		settings.Cfg = firstPositiveFloat(float64(cfg), settings.Cfg)
+	}
+	return settings
 }
 
 // admissionSnapshot returns the persisted admission snapshot for one image job.

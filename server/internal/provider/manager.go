@@ -296,13 +296,24 @@ func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) er
 	return nil
 }
 
-func (m *Manager) checkAPIExistsTx(ctx context.Context, tx storage.Tx, apiID string) error {
-	var one int
-	err := tx.QueryRow(ctx, `SELECT 1 FROM api_config WHERE id = ?`, apiID).Scan(&one)
+// checkConnectionAPITx refuses a connection whose API is missing or cannot do
+// what the connection is for.
+func (m *Manager) checkConnectionAPITx(ctx context.Context, tx storage.Tx, conn Connection) error {
+	var name string
+	err := tx.QueryRow(ctx, `SELECT protocol FROM api_config WHERE id = ?`, conn.APIID).Scan(&name)
 	if errors.Is(err, storage.ErrNoRows) {
 		return apperr.Validation("api not found", "api_id")
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if protocol, ok := m.reg.Get(name); ok && api.OnlyImages(protocol) && conn.Type != "image" {
+		return apperr.Validation("This API makes pictures only. Choose Image as the kind of connection", "type")
+	}
+	if name == api.ProtocolComfyUI && conn.Model == api.WorkflowModel && connectionOptionsMap(conn.Options)["workflow"] == nil {
+		return apperr.Validation("Choose a model, or add a workflow that names one", "model")
+	}
+	return nil
 }
 
 func (m *Manager) checkSecretExistsTx(ctx context.Context, tx storage.Tx, secretName string) error {
@@ -674,7 +685,7 @@ func (m *Manager) insertConnectionTx(ctx context.Context, tx storage.Tx, row Con
 	if err != nil {
 		return err
 	}
-	if err := m.checkAPIExistsTx(ctx, tx, row.APIID); err != nil {
+	if err := m.checkConnectionAPITx(ctx, tx, row); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO connection (`+connectionColumns+`)
@@ -895,7 +906,7 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 	now := m.nowMillis()
 	var updated Connection
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
-		if err := m.checkAPIExistsTx(ctx, tx, candidate.APIID); err != nil {
+		if err := m.checkConnectionAPITx(ctx, tx, candidate); err != nil {
 			return err
 		}
 		matched, err := storage.ExecCAS(ctx, tx, `UPDATE connection SET

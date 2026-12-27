@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
@@ -40,6 +41,8 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"List the upstream providers a router has for a model (query: model); empty for other APIs", AccessSession, h.listAPIProviders)
 	Register[NoRequest, VoicesResponse](reg, http.MethodGet, "/apis/{id}/voices",
 		"List the voices of a speech model (query: model); empty when the provider has no list", AccessSession, h.listAPIVoices)
+	Register[NoRequest, ImageChoicesResponse](reg, http.MethodGet, "/apis/{id}/image-choices",
+		"List the samplers and schedulers of a picture program, and the size it states for a model (query: model); empty for other services", AccessSession, h.listAPIImageChoices)
 	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/apis/{id}/test",
 		"Probe a stored API configuration", AccessSession, h.testAPI)
 
@@ -246,6 +249,26 @@ func (h *handlers) listAPIVoices(c *Call, _ NoRequest) (VoicesResponse, error) {
 	return VoicesResponse{Voices: out}, nil
 }
 
+func (h *handlers) listAPIImageChoices(c *Call, _ NoRequest) (ImageChoicesResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ImageChoicesResponse{}, err
+	}
+	choices, err := c.Space.Providers.ListAPIImageChoices(c.Context, c.Params["id"], c.Request.URL.Query().Get("model"))
+	if err != nil {
+		return ImageChoicesResponse{}, err
+	}
+	list := func(rows []api.ImageChoice) []ImageChoiceDTO {
+		out := make([]ImageChoiceDTO, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, ImageChoiceDTO(row))
+		}
+		return out
+	}
+	return ImageChoicesResponse{
+		Samplers: list(choices.Samplers), Schedulers: list(choices.Schedulers), Width: choices.Width, Height: choices.Height,
+	}, nil
+}
+
 func (h *handlers) listConnections(c *Call, _ NoRequest) (ConnectionsResponse, error) {
 	if err := requireProvidersSpace(c); err != nil {
 		return ConnectionsResponse{}, err
@@ -382,7 +405,7 @@ func (h *handlers) deleteConnection(c *Call, req DeleteRequest) (Empty, error) {
 }
 
 func testConnectionResponseFrom(result provider.HealthResult) TestConnectionResponse {
-	return TestConnectionResponse{OK: result.OK, LatencyMS: result.LatencyMS, Error: result.Error}
+	return TestConnectionResponse{OK: result.OK, LatencyMS: result.LatencyMS, Error: result.Error, Note: result.Note}
 }
 
 func (h *handlers) testConnection(c *Call, _ Empty) (TestConnectionResponse, error) {

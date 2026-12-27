@@ -142,6 +142,8 @@ type job struct {
 	stageMap              map[string]*stageRollup
 	stageOrder            []string
 	sentProgress          StageProgress
+	imagePercent          int
+	imagesAhead           int
 	extendRowID           string   // the committed reply a continue extends
 	rewriteRowID          string   // the committed party reply that gets a new version
 	plannedStages         []string // reserved stages, some of them not announced yet
@@ -292,6 +294,14 @@ func (h *JobHandle) EmitArtifact(kind string, row any) {
 func (h *JobHandle) SetPhase(phase string) {
 	if j := h.ref(); j != nil {
 		j.setPhase(phase)
+	}
+}
+
+// SetImageProgress streams how far the job's picture is (0 to 1), or how many
+// others are made before it.
+func (h *JobHandle) SetImageProgress(done float64, ahead int) {
+	if j := h.ref(); j != nil {
+		j.setImageProgress(done, ahead)
 	}
 }
 
@@ -523,7 +533,7 @@ func (m *Manager) appendEventLocked(j *job, event string, data []byte, applyRoll
 }
 
 func (j *job) progressLocked() StageProgress {
-	p := StageProgress{StagesTotal: len(j.stageOrder)}
+	p := StageProgress{StagesTotal: len(j.stageOrder), ImagePercent: j.imagePercent, ImagesAhead: j.imagesAhead}
 	for _, stage := range j.plannedStages {
 		if j.stageMap[stage] == nil {
 			p.StagesTotal++
@@ -541,7 +551,7 @@ func (j *job) progressLocked() StageProgress {
 // one reply has no progress to show.
 func (m *Manager) publishProgressLocked(j *job, now int64) {
 	p := j.progressLocked()
-	if p.StagesTotal < 2 || p == j.sentProgress {
+	if p.StagesTotal < 2 && p.ImagePercent == 0 && p.ImagesAhead == j.sentProgress.ImagesAhead || p == j.sentProgress {
 		return
 	}
 	data, err := json.Marshal(p)
@@ -795,6 +805,20 @@ func (j *job) setPhase(p string) {
 	}
 	j.phase = p
 	j.updatedAt = m.nowMs()
+}
+
+func (j *job) setImageProgress(done float64, ahead int) {
+	m := j.m
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if j.state != stateRunning {
+		return
+	}
+	// In steps of five, so that a picture with many steps does not fill the
+	// job's event log.
+	j.imagePercent, j.imagesAhead = int(done*20)*5, ahead
+	j.updatedAt = m.nowMs()
+	m.publishProgressLocked(j, j.updatedAt)
 }
 
 func (j *job) setWork(work string) {

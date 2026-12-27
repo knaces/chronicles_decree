@@ -67,7 +67,9 @@ func TestImageBackendForClassification(t *testing.T) {
 		{"chat openai", provider.ConnectionSnapshot{Type: "chat", Protocol: api.ProtocolOpenAI}, provider.ImageBackendNativeChat, ""},
 		{"chat mixed case", provider.ConnectionSnapshot{Type: " CHAT ", Protocol: " OpenRouter "}, provider.ImageBackendNativeChat, ""},
 		{"kobold chat", provider.ConnectionSnapshot{Type: "chat", Protocol: api.ProtocolKoboldCpp}, "", apperr.CodeNotConfigured},
-		{"kobold image", provider.ConnectionSnapshot{Type: "image", Protocol: api.ProtocolKoboldCpp}, "", apperr.CodeNotConfigured},
+		{"kobold image", provider.ConnectionSnapshot{Type: "image", Protocol: api.ProtocolKoboldCpp}, provider.ImageBackendLocal, ""},
+		{"image comfyui", provider.ConnectionSnapshot{Type: "image", Protocol: api.ProtocolComfyUI}, provider.ImageBackendLocal, ""},
+		{"chat comfyui", provider.ConnectionSnapshot{Type: "chat", Protocol: api.ProtocolComfyUI}, "", apperr.CodeNotConfigured},
 		{"unknown protocol", provider.ConnectionSnapshot{Type: "image", Protocol: "bogus"}, "", apperr.CodeNotConfigured},
 		{"unknown type", provider.ConnectionSnapshot{Type: "tts", Protocol: api.ProtocolOpenAI}, "", apperr.CodeValidation},
 		{"empty type", provider.ConnectionSnapshot{Protocol: api.ProtocolOpenAI}, "", apperr.CodeValidation},
@@ -516,7 +518,7 @@ func TestGenerateImageErrorsRetryAndResolution(t *testing.T) {
 			t.Fatalf("CreateAPI kobold: %v", err)
 		}
 		connInput := validConnectionInput(koboldAPI.ID)
-		connInput.Type = "image"
+		connInput.Type = "chat"
 		connInput.Tokenizer = "rune"
 		koboldConn, err := env.m.CreateConnection(ctx, connInput)
 		if err != nil {
