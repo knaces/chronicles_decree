@@ -2552,11 +2552,11 @@
               {
                 "action": "none",
                 "from_secs": 0,
-                "until_secs": 1800
+                "until_secs": 2400
               },
               {
                 "action": "compact",
-                "from_secs": 1800
+                "from_secs": 2400
               }
             ],
             "block_tokens": 256,

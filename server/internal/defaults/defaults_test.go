@@ -1808,7 +1808,7 @@ func TestShippedCacheCatalogDecisions(t *testing.T) {
 		{"api.openai.com/v1", "gpt-5.6-luna", "openai-30m", 1800},
 		{"api.nano-gpt.com/api/v1", "openai/gpt-5.6-luna", "openai-30m", 1800},
 		{"api.nano-gpt.com/api/v1", "openai/gpt-5.5", "generic-memory", 480},
-		{"api.nano-gpt.com/api/v1", "qwen/qwen3.8-flash", "qwen-memory", 1800},
+		{"api.nano-gpt.com/api/v1", "qwen/qwen3.8-flash", "qwen-memory", 2400},
 		{"openrouter.ai/api/v1", "google/gemini-3.7-flash", "gemini-implicit", 480},
 		{"api.x.ai/v1", "grok-4.3", "generic-memory", 480},
 		{"example.test/v1", "some-model", "generic-memory", 480},

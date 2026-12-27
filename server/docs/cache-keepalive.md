@@ -86,12 +86,12 @@ The provider is asked with the static prefix and one token of output. Measured t
 | `kimi-k3.2-flash` | gone, gone | gone, gone | gone | gone | on, 4 to 8 min |
 | `mimo-v2.6-flash` | kept, kept | kept, kept | gone | gone | off: a refresh at 10 to 15 min keeps it |
 | `deepseek-v4-flash` | start kept | start kept | start kept | start gone | on with V4.1; the rest was never found, see below |
-| `qwen3.8-flash` | all but the last blocks | same | same | not measured | off: a start loses its last blocks too, and the model thinks for thousands of tokens |
+| `qwen3.8-flash` | all but the last blocks | same | same | same | off: a start loses its last blocks too, and the model thinks for thousands of tokens |
 
 - The probe was right in 23 of 24 cases for the first four models.
 - **A start must have been sent before.** Kimi, MiMo at Xiaomi, and V4.1 at most hosts find any start, in whole blocks. GLM and V4 Flash found only starts that had been sent on their own; [DeepSeek](https://api-docs.deepseek.com/guides/kv_cache) documents that it stores whole units at the end of a request. An earlier measurement without that step called kept prompts gone.
 - **What it is worth:** little. The text of a probe is cached afterwards, so the next reply reads it at the cached price; the answer decides between adding to a prompt and building a shorter one. With Kimi K3.2 Flash and a start of 4,000 tokens a probe costs $0.0013 when the prompt is gone.
-- **Not for thinking models that ignore `max_tokens: 1`:** Grok 4.3 wrote 500 to 4,000 tokens, Qwen 3.8 Flash up to 9,100.
+- **Not for thinking models that ignore `max_tokens: 1`:** Grok 4.3 wrote 500 to 4,000 tokens, Qwen 3.8 Flash up to 28,800.
 - **Grok 4.3** through NanoGPT cached nothing in 8 calls, with or without a cache key, and nearly everything from the second call on with the provider pinned to `xai` and a key. [xAI](https://docs.x.ai/developers/advanced-api-usage/prompt-caching/maximizing-cache-hits) caches per server and uses the key to find it; the app sends one.
 
 ### Prompts that end differently each turn
