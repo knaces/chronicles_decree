@@ -43,7 +43,7 @@ type SillyTavernImportResult struct {
 	Unresolved []string      `json:"unresolved"`
 }
 
-func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options) (sillytavern.Parsed, []preparedItem, error) {
+func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options, src Source) (sillytavern.Parsed, []preparedItem, error) {
 	parsed, err := sillytavern.Parse(raw, opts)
 	if err != nil {
 		return sillytavern.Parsed{}, nil, err
@@ -54,7 +54,7 @@ func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options) (sill
 		if err != nil {
 			return parsed, nil, err
 		}
-		item := preparedItem{kind: kindUniverse, index: len(items), universe: &prepared, plain: true}
+		item := preparedItem{kind: kindUniverse, index: len(items), universe: &prepared, plain: true, source: src}
 		if parsed.Source.Format == "png" {
 			switch {
 			case s.assets == nil:
@@ -73,7 +73,7 @@ func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options) (sill
 		if err != nil {
 			return parsed, nil, err
 		}
-		items = append(items, preparedItem{kind: kindLorebook, index: len(items), lorebook: &prepared, plain: true})
+		items = append(items, preparedItem{kind: kindLorebook, index: len(items), lorebook: &prepared, plain: true, source: src})
 	}
 	return parsed, items, nil
 }
@@ -87,12 +87,12 @@ func appendGalleryKept(warnings []string, item preparedItem, action library.Acti
 
 // PreviewSillyTavern parses/maps raw and reports prepared names plus existing
 // collision actions under mode without writing rows or notifying.
-func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts sillytavern.Options, mode library.Mode) (SillyTavernPreview, error) {
+func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts sillytavern.Options, mode library.Mode, src Source) (SillyTavernPreview, error) {
 	mode, err := library.ParseMode(string(mode))
 	if err != nil {
 		return SillyTavernPreview{}, err
 	}
-	parsed, items, err := s.prepareSillyTavern(raw, opts)
+	parsed, items, err := s.prepareSillyTavern(raw, opts, src)
 	if err != nil {
 		return SillyTavernPreview{}, err
 	}
@@ -111,7 +111,11 @@ func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts silly
 			if !exists {
 				continue
 			}
-			decision, err := library.Resolve(exists, same, false, mode, func() (string, error) {
+			untouched, err := s.untouchedTx(ctx, tx, item, existingID)
+			if err != nil {
+				return err
+			}
+			decision, err := library.Resolve(exists, same, untouched, mode, func() (string, error) {
 				return target.copyCandidate(ctx, tx)
 			})
 			if err != nil {
@@ -169,12 +173,12 @@ func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts silly
 
 // ImportSillyTavern parses/maps raw and applies all resulting entities in one
 // atomic runImport transaction using the shared import decision contract.
-func (s *Service) ImportSillyTavern(ctx context.Context, raw []byte, opts sillytavern.Options, mode library.Mode) (SillyTavernImportResult, error) {
+func (s *Service) ImportSillyTavern(ctx context.Context, raw []byte, opts sillytavern.Options, mode library.Mode, src Source) (SillyTavernImportResult, error) {
 	mode, err := library.ParseMode(string(mode))
 	if err != nil {
 		return SillyTavernImportResult{}, err
 	}
-	parsed, items, err := s.prepareSillyTavern(raw, opts)
+	parsed, items, err := s.prepareSillyTavern(raw, opts, src)
 	if err != nil {
 		return SillyTavernImportResult{}, err
 	}

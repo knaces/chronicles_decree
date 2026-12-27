@@ -200,6 +200,7 @@ function buildOptions(): SillyTavernRequestOptions {
     mode: normalizeImportMode(mode.value),
     lorebook: normalizeLorebookTarget(lorebookTarget.value),
     ...(hint.length > 0 ? { name: hint } : {}),
+    ...(file.value ? { file: file.value.name } : {}),
   };
 }
 

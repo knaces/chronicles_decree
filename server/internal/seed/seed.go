@@ -107,32 +107,25 @@ func templateSeedPath(kind, name string) string {
 	return templatesUnitID + "." + kind + "." + name
 }
 
-// TemplateSeeded returns the fingerprint of the shipped template as it last
-// came into the profile, and whether it ever did.
-func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (string, bool, error) {
-	fingerprint, found := "", false
-	path := templateSeedPath(kind, name)
+// TemplateSeeded reports whether the shipped template ever came into the
+// profile.
+func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (bool, error) {
+	found := false
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		err := tx.QueryRow(ctx,
-			`SELECT leaf_hash FROM seed_provenance WHERE unit = ? AND path = ?`, templatesUnitID, path,
-		).Scan(&fingerprint)
-		if errors.Is(err, storage.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		found = true
-		return nil
+		return tx.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM seed_provenance WHERE unit = ? AND path = ?)`,
+			templatesUnitID, templateSeedPath(kind, name),
+		).Scan(&found)
 	})
-	return fingerprint, found, err
+	return found, err
 }
 
 // MarkTemplateSeededTx records a shipped template as materialized inside tx so
-// later opens skip it even if the user deletes the resulting entity.
-func (m *Manager) MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name, fingerprint string) error {
+// later opens skip it even if the user deletes the resulting entity. What came
+// in is kept with the entity's source, not here.
+func (m *Manager) MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name string) error {
 	return m.upsertProvenanceTx(ctx, tx, templatesUnitID, templateSeedPath(kind, name),
-		"seeded", "shipped", fingerprint, m.clock().UnixMilli())
+		"seeded", "shipped", "", m.clock().UnixMilli())
 }
 
 type promptbookSeedPlan struct {

@@ -49,7 +49,7 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 	if err != nil {
 		return Result{}, err
 	}
-	untouched, err := s.untouchedTx(ctx, tx, item)
+	untouched, err := s.untouchedTx(ctx, tx, item, existingID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -131,7 +131,7 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 			if item.quick != nil && item.quick.dropped != "" {
 				unresolved = append(unresolved, item.quick.dropped)
 			}
-			if err := s.markImportedTx(ctx, tx, item.template, result.Action); err != nil {
+			if err := s.markImportedTx(ctx, tx, item, result); err != nil {
 				return err
 			}
 			results = append(results, result)
@@ -743,7 +743,7 @@ func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage)
 
 // ImportBundle validates every bundle item before any write and applies the
 // whole bundle in one transaction using the shared import decision contract.
-func (s *Service) ImportBundle(ctx context.Context, b bundle.JSONBundle, mode library.Mode) (ImportResult, error) {
+func (s *Service) ImportBundle(ctx context.Context, b bundle.JSONBundle, mode library.Mode, src Source) (ImportResult, error) {
 	if err := bundle.Validate(b, ""); err != nil {
 		return ImportResult{}, err
 	}
@@ -757,61 +757,18 @@ func (s *Service) ImportBundle(ctx context.Context, b bundle.JSONBundle, mode li
 		if err != nil {
 			return ImportResult{}, err
 		}
+		item.source = src
 		items[i] = item
 	}
 	return s.runImport(ctx, items, mode)
 }
 
 // exportEntityItem builds the portable entity JSON item and name for kind/id.
-func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (any, string, error) {
+func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (item any, name string, err error) {
 	if err := validateKind(kind); err != nil {
 		return nil, "", err
 	}
 	switch kind {
-	case kindUniverse:
-		card, err := s.universes.Get(ctx, id)
-		if err != nil {
-			return nil, "", err
-		}
-		return universe.CardInput{
-			Name: card.Name, CreatedDate: card.CreatedDate, CreatedBy: card.CreatedBy,
-			Version: card.Version, Tags: card.Tags, Data: card.Data,
-		}, card.Name, nil
-	case kindCharacter:
-		sheet, err := s.characters.Get(ctx, id)
-		if err != nil {
-			return nil, "", err
-		}
-		return character.SheetInput{
-			Name: sheet.Name, CreatedDate: sheet.CreatedDate, CreatedBy: sheet.CreatedBy,
-			Version: sheet.Version, Tags: sheet.Tags, Persona: sheet.Persona, Data: sheet.Data,
-		}, sheet.Name, nil
-	case kindPromptbook:
-		entry, err := s.promptbook.Get(ctx, id)
-		if err != nil {
-			return nil, "", err
-		}
-		return promptbook.Input{
-			Name: entry.Name, Placement: entry.Placement, Text: entry.Text, Scope: entry.Scope,
-			CreatedBy: entry.CreatedBy, Version: entry.Version, Tags: entry.Tags,
-		}, entry.Name, nil
-	case kindLorebook:
-		book, err := s.lorebooks.GetBook(ctx, id)
-		if err != nil {
-			return nil, "", err
-		}
-		records, err := s.lorebooks.ListEntries(ctx, book.ID)
-		if err != nil {
-			return nil, "", err
-		}
-		entries := make([]lorebook.EntryInput, len(records))
-		for i, record := range records {
-			pos := record.Position
-			entries[i] = lorebook.EntryInput{Key: record.Key, Position: &pos, Spec: record.Spec}
-		}
-		return lorebook.BundleItem{
-			Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Entries: entries,
-		}, book.Name, nil
 	case kindQuickReply:
 		if s.quickReplies == nil {
 			return nil, "", apperr.NotConfigured("quick replies are not available")
@@ -831,7 +788,62 @@ func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (any, s
 		}
 		return conn, conn.Name, nil
 	}
-	return nil, "", validateKind(kind)
+	err = s.db.Read(ctx, func(tx storage.Tx) (err error) {
+		item, name, err = s.exportEntityItemTx(ctx, tx, kind, id)
+		return err
+	})
+	return item, name, err
+}
+
+// exportEntityItemTx is exportEntityItem for the kinds that have a source.
+func (s *Service) exportEntityItemTx(ctx context.Context, tx storage.Tx, kind, id string) (any, string, error) {
+	switch kind {
+	case kindUniverse:
+		card, err := s.universes.GetTx(ctx, tx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		return universe.CardInput{
+			Name: card.Name, CreatedDate: card.CreatedDate, CreatedBy: card.CreatedBy,
+			Version: card.Version, Tags: card.Tags, Data: card.Data,
+		}, card.Name, nil
+	case kindCharacter:
+		sheet, err := s.characters.GetTx(ctx, tx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		return character.SheetInput{
+			Name: sheet.Name, CreatedDate: sheet.CreatedDate, CreatedBy: sheet.CreatedBy,
+			Version: sheet.Version, Tags: sheet.Tags, Persona: sheet.Persona, Data: sheet.Data,
+		}, sheet.Name, nil
+	case kindPromptbook:
+		entry, err := s.promptbook.GetTx(ctx, tx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		return promptbook.Input{
+			Name: entry.Name, Placement: entry.Placement, Text: entry.Text, Scope: entry.Scope,
+			CreatedBy: entry.CreatedBy, Version: entry.Version, Tags: entry.Tags,
+		}, entry.Name, nil
+	case kindLorebook:
+		book, err := s.lorebooks.GetBookTx(ctx, tx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		records, err := s.lorebooks.ListEntriesTx(ctx, tx, book.ID)
+		if err != nil {
+			return nil, "", err
+		}
+		entries := make([]lorebook.EntryInput, len(records))
+		for i, record := range records {
+			pos := record.Position
+			entries[i] = lorebook.EntryInput{Key: record.Key, Position: &pos, Spec: record.Spec}
+		}
+		return lorebook.BundleItem{
+			Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Entries: entries,
+		}, book.Name, nil
+	}
+	return nil, "", sourceKind(kind)
 }
 
 // ExportJSON exports one entity as a JSON bundle with its shared filename.

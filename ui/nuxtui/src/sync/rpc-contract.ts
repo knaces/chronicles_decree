@@ -140,6 +140,8 @@ export const RPC_METHOD_IDS = [
   'library.shared.upload',
   'library.sillyTavern.import',
   'library.sillyTavern.preview',
+  'library.sources.get',
+  'library.sources.reset',
   'library.templates.import',
   'library.templates.list',
   'library.universes.create',

@@ -28,6 +28,7 @@ import type {
   ConnectionDTO,
   DefaultsResponse,
   EntityMediaAssetResponse,
+  EntitySourceResponse,
   CardPrompt,
   PictureAvatarsResponse,
   EntityAvatarsResponse,
@@ -610,7 +611,7 @@ async function applySillyTavernRoute(
     throw new ContractError('params', `${routeId} requires binary data`);
   }
   const query: Record<string, string> = {};
-  for (const key of ['mode', 'lorebook', 'name']) {
+  for (const key of ['mode', 'lorebook', 'name', 'file']) {
     const value = optString(p, key);
     if (value !== undefined && value !== '') query[key] = value;
   }
@@ -1604,6 +1605,17 @@ const rpcMethodHandlers = {
         await setFavorite(kind, id, favorite);
         return { favorite };
       },
+      'library.sources.get': async (p) => {
+        return requestRoute<EntitySourceResponse>('library.sources.get', {
+          params: { kind: reqString(p, 'kind'), id: reqString(p, 'id') },
+        });
+      },
+      'library.sources.reset': async (p) => {
+        return requestRoute<EntitySourceResponse>('library.sources.reset', {
+          params: { kind: reqString(p, 'kind'), id: reqString(p, 'id') },
+          body: reqBody(p),
+        });
+      },
       'library.templates.list': async (p, ctx) => {
         return requestRoute<TemplatesResponse>('library.templates.list');
       },
@@ -1641,12 +1653,13 @@ const rpcMethodHandlers = {
       },
       'library.bundles.importArchive': async (p, ctx) => {
         const mode = optString(p, 'mode');
+        const file = optString(p, 'file');
         const data = p.data;
         if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data) && typeof data !== 'string') {
           throw new ContractError('params', 'library.bundles.importArchive requires binary data');
         }
         return requestWithRawBody<BundleImportResponse>('bundles.importArchive', {
-          query: mode ? { mode } : undefined,
+          query: { ...(mode ? { mode } : {}), ...(file ? { file } : {}) },
           body: data as BodyInit,
           contentType: optString(p, 'contentType') ?? 'application/zstd',
         });

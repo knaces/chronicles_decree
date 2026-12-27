@@ -87,5 +87,5 @@ func (s *Service) CopyChatLorebook(ctx context.Context, chatID, bookID string) (
 	if err != nil {
 		return ImportResult{}, err
 	}
-	return s.ImportBundle(ctx, exported, library.ModeCopy)
+	return s.ImportBundle(ctx, exported, library.ModeCopy, Source{})
 }

@@ -941,7 +941,7 @@
       "method": "POST",
       "path": "/bundles/import-archive",
       "access": "session",
-      "summary": "Import a tar.zst archive atomically (?mode=)",
+      "summary": "Import a tar.zst archive atomically (?mode=\u0026file=)",
       "stream": true,
       "request": {
         "kind": "none",
@@ -2590,7 +2590,7 @@
       "method": "POST",
       "path": "/library/sillytavern/import",
       "access": "session",
-      "summary": "Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=\u0026lorebook=\u0026name=)",
+      "summary": "Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=\u0026lorebook=\u0026name=\u0026file=)",
       "stream": false,
       "request": {
         "kind": "raw_upload",
@@ -2607,7 +2607,7 @@
       "method": "POST",
       "path": "/library/sillytavern/preview",
       "access": "session",
-      "summary": "Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=\u0026lorebook=\u0026name=)",
+      "summary": "Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=\u0026lorebook=\u0026name=\u0026file=)",
       "stream": false,
       "request": {
         "kind": "raw_upload",
@@ -2618,6 +2618,40 @@
         "kind": "json",
         "type": "SillyTavernPreviewResponse",
         "shape": "SillyTavernPreviewResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/library/sources/{kind}/{id}",
+      "access": "session",
+      "summary": "Get where a library entity came from and how it compares with that",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntitySourceResponse",
+        "shape": "EntitySourceResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/library/sources/{kind}/{id}/reset",
+      "access": "session",
+      "summary": "Replace a library entity with what came in, or with its shipped template, with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "LibraryDeleteRequest",
+        "shape": "LibraryDeleteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntitySourceResponse",
+        "shape": "EntitySourceResponse"
       }
     },
     {
@@ -4956,6 +4990,13 @@
           "nested": [
             "bundle.JSONBundle"
           ]
+        },
+        {
+          "json": "file",
+          "go": "File",
+          "type": "string",
+          "required": false,
+          "nested": []
         },
         {
           "json": "mode",
@@ -7754,6 +7795,21 @@
           "type": "[]string",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "EntitySourceResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "source",
+          "go": "Source",
+          "type": "catalog.EntitySource",
+          "required": true,
+          "nested": [
+            "catalog.EntitySource"
+          ]
         }
       ]
     },
@@ -13024,6 +13080,54 @@
           "go": "Scope",
           "type": "[]string",
           "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "catalog.EntitySource": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "brought_at",
+          "go": "BroughtAt",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "edited",
+          "go": "Edited",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "newer",
+          "go": "Newer",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "origin",
+          "go": "Origin",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "resettable",
+          "go": "Resettable",
+          "type": "bool",
+          "required": true,
           "nested": []
         }
       ]

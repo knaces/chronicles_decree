@@ -15,6 +15,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import CreatedDateField from './CreatedDateField.vue';
+import EntitySource from './EntitySource.vue';
 import MetadataSection from './MetadataSection.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
@@ -56,6 +57,7 @@ const {
   handleReload,
   handleOverwrite,
   handleCancel,
+  handleSourceReset,
   deleteMessage,
   deleteOpen,
   deleting,
@@ -278,7 +280,16 @@ function setMetadata(patch: MetadataPatch): void {
           :created-by="value.created_by"
           :version="value.version"
           @update="setMetadata"
-        />
+        >
+          <EntitySource
+            v-if="entity"
+            kind="promptbook"
+            noun="promptbook entry"
+            :id="entity.id"
+            :revision="entity.revision"
+            @reset="handleSourceReset"
+          />
+        </MetadataSection>
       </UCard>
     </template>
   </EntityEditorShell>

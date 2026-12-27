@@ -316,7 +316,7 @@ func normalizedEntriesForFingerprint(entries []EntryInput) []EntryInput {
 
 // FingerprintExisting returns the fingerprint of a stored book and its entries.
 func (m *Manager) FingerprintExisting(ctx context.Context, tx storage.Tx, book Book) (string, error) {
-	entries, err := m.listEntriesTx(ctx, tx, book.ID)
+	entries, err := m.ListEntriesTx(ctx, tx, book.ID)
 	if err != nil {
 		return "", err
 	}
@@ -730,13 +730,14 @@ func (m *Manager) ListEntries(ctx context.Context, bookID string) ([]EntryRecord
 			return err
 		}
 		var err error
-		out, err = m.listEntriesTx(ctx, tx, bookID)
+		out, err = m.ListEntriesTx(ctx, tx, bookID)
 		return err
 	})
 	return out, err
 }
 
-func (m *Manager) listEntriesTx(ctx context.Context, tx storage.Tx, bookID string) ([]EntryRecord, error) {
+// ListEntriesTx returns a book's entries in order inside tx.
+func (m *Manager) ListEntriesTx(ctx context.Context, tx storage.Tx, bookID string) ([]EntryRecord, error) {
 	rows, err := tx.Query(ctx, entryColumns+` FROM lorebook_entry WHERE book_id = ? ORDER BY position, entry_key, id`, bookID)
 	if err != nil {
 		return nil, err
@@ -1001,7 +1002,7 @@ func (m *Manager) ReorderEntriesTx(ctx context.Context, tx storage.Tx, bookID st
 	if expectedRevision > 0 && book.Revision != expectedRevision {
 		return nil, apperr.Conflict("lorebook revision conflict", book)
 	}
-	entries, err := m.listEntriesTx(ctx, tx, book.ID)
+	entries, err := m.ListEntriesTx(ctx, tx, book.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1045,7 +1046,7 @@ func (m *Manager) ReorderEntriesTx(ctx context.Context, tx storage.Tx, bookID st
 			return nil, err
 		}
 	}
-	return m.listEntriesTx(ctx, tx, book.ID)
+	return m.ListEntriesTx(ctx, tx, book.ID)
 }
 
 // BookLoreEntries returns one book's entries as lore views (G4).

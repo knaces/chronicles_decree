@@ -114,6 +114,12 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 			})
 	}
 
+	// Where an entity came from.
+	Register[NoRequest, EntitySourceResponse](reg, http.MethodGet, "/library/sources/{kind}/{id}",
+		"Get where a library entity came from and how it compares with that", AccessSession, h.getEntitySource)
+	Register[LibraryDeleteRequest, EntitySourceResponse](reg, http.MethodPost, "/library/sources/{kind}/{id}/reset",
+		"Replace a library entity with what came in, or with its shipped template, with revision CAS", AccessSession, h.resetEntitySource)
+
 	// Duplicates.
 	Register[Empty, UniverseResponse](reg, http.MethodPost, "/universes/{id}/duplicate",
 		"Duplicate a universe card and its gallery", AccessSession, h.duplicateUniverse)
@@ -134,7 +140,7 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[BundleImportRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import",
 		"Import a JSON bundle atomically", AccessSession, h.importBundle)
 	RegisterStream[NoRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import-archive",
-		"Import a tar.zst archive atomically (?mode=)", AccessSession, h.importArchive)
+		"Import a tar.zst archive atomically (?mode=&file=)", AccessSession, h.importArchive)
 
 	// Chat lorebook export and copy to the user library.
 	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/chats/{id}/lorebooks/{bookID}/export",
@@ -205,6 +211,16 @@ func (h *handlers) duplicateQuickReply(c *Call, _ Empty) (QuickReplyResponse, er
 		return QuickReplyResponse{}, err
 	}
 	return QuickReplyResponse{Entry: entry}, nil
+}
+
+func (h *handlers) getEntitySource(c *Call, _ NoRequest) (EntitySourceResponse, error) {
+	src, err := c.Space.Catalog.Source(c.Context, c.Params["kind"], c.Params["id"])
+	return EntitySourceResponse{Source: src}, err
+}
+
+func (h *handlers) resetEntitySource(c *Call, req LibraryDeleteRequest) (EntitySourceResponse, error) {
+	src, err := c.Space.Catalog.ResetToSource(c.Context, c.Params["kind"], c.Params["id"], req.ExpectedRevision)
+	return EntitySourceResponse{Source: src}, err
 }
 
 func (h *handlers) listTemplates(c *Call, _ NoRequest) (TemplatesResponse, error) {
@@ -615,7 +631,7 @@ func (h *handlers) importBundle(c *Call, req BundleImportRequest) (BundleImportR
 		}
 		in = &file
 	}
-	res, err := c.Space.Catalog.ImportBundle(c.Context, *in, mode)
+	res, err := c.Space.Catalog.ImportBundle(c.Context, *in, mode, catalog.FileSource(req.File))
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
@@ -641,7 +657,7 @@ func (h *handlers) importArchive(c *Call, _ NoRequest) error {
 	if err != nil {
 		return err
 	}
-	res, err := c.Space.Catalog.ImportArchive(c.Context, raw, mode)
+	res, err := c.Space.Catalog.ImportArchive(c.Context, raw, mode, catalog.FileSource(c.Request.URL.Query().Get("file")))
 	if err != nil {
 		return err
 	}

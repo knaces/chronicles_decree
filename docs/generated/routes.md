@@ -61,7 +61,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/bundles/archive/{kind}/{id}` | session | Export one universe, character, or chat as a tar.zst archive |
 | GET | `/bundles/export/{kind}/{id}` | session | Export one entity as a JSON bundle |
 | POST | `/bundles/import` | session | Import a JSON bundle atomically |
-| POST | `/bundles/import-archive` | session | Import a tar.zst archive atomically (?mode=) |
+| POST | `/bundles/import-archive` | session | Import a tar.zst archive atomically (?mode=&file=) |
 | GET | `/capabilities` | public | API version, feature flags, and build version handshake |
 | GET | `/characters` | session | List character sheets |
 | POST | `/characters` | session | Create a character sheet |
@@ -158,8 +158,10 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/invitations/accept` | public | Accept an invitation by setting a password and opening a session |
 | GET | `/jobs/{jobID}` | session | Get one job view |
 | GET | `/jobs/{jobID}/events` | session | Attach to or resume a job event stream (SSE, Last-Event-ID cursor) |
-| POST | `/library/sillytavern/import` | session | Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=) |
-| POST | `/library/sillytavern/preview` | session | Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=) |
+| POST | `/library/sillytavern/import` | session | Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=&file=) |
+| POST | `/library/sillytavern/preview` | session | Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=&file=) |
+| GET | `/library/sources/{kind}/{id}` | session | Get where a library entity came from and how it compares with that |
+| POST | `/library/sources/{kind}/{id}/reset` | session | Replace a library entity with what came in, or with its shipped template, with revision CAS |
 | GET | `/library/templates` | session | List shipped template catalog with imported state |
 | POST | `/library/templates/import` | session | Import selected templates using the shared decision contract |
 | GET | `/lorebooks` | session | List user lorebooks |

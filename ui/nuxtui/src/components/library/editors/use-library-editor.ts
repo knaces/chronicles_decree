@@ -143,6 +143,12 @@ export function useLibraryEditor<T extends { name: string }, E extends { id: str
     await draft.cancel();
   }
 
+  /** The record went back to its source: the draft follows it, edits and all. */
+  function handleSourceReset(): void {
+    draft.close({ discard: true });
+    draft.ensureOpen();
+  }
+
   // --- Delete ---
 
   const deleteMessage = computed(() =>
@@ -185,6 +191,7 @@ export function useLibraryEditor<T extends { name: string }, E extends { id: str
     handleReload,
     handleOverwrite,
     handleCancel,
+    handleSourceReset,
     deleteMessage,
     deleteOpen: deletion.open,
     deleting: deletion.busy,

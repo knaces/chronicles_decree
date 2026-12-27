@@ -73,6 +73,7 @@ export const harness = {
       exportArchive: vi.fn(),
       importArchive: vi.fn(),
     },
+    sources: { get: vi.fn(), reset: vi.fn() },
     templates: { list: vi.fn(), import: vi.fn() },
     sillyTavern: { preview: vi.fn(), import: vi.fn() },
     shared: { list: vi.fn() },

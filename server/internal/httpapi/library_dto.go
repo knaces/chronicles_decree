@@ -78,7 +78,8 @@ type CharacterUpdateRequest struct {
 	character.SheetInput
 }
 
-// LibraryDeleteRequest is the DELETE body for entity routes.
+// LibraryDeleteRequest is the DELETE body for entity routes, and the body of
+// other changes that need only the revision.
 type LibraryDeleteRequest struct {
 	ExpectedRevision int64 `json:"expected_revision"`
 }
@@ -187,6 +188,13 @@ type BundleImportRequest struct {
 	Mode   string             `json:"mode"`
 	Bundle *bundle.JSONBundle `json:"bundle,omitempty"`
 	Text   string             `json:"text,omitempty"`
+	// File is the name of the file, remembered as the source.
+	File string `json:"file,omitempty"`
+}
+
+// EntitySourceResponse is GET /library/sources/{kind}/{id} and its changes.
+type EntitySourceResponse struct {
+	Source catalog.EntitySource `json:"source"`
 }
 
 // BundleImportResponse is the JSON bundle/archive import response.

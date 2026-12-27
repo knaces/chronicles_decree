@@ -104,14 +104,14 @@ async function submit(): Promise<void> {
       }
       const parsed = parseJsonBundleText(text);
       if (parsed.text !== undefined) {
-        await library.importBundle(parsed.text, selectedMode);
+        await library.importBundle(parsed.text, selectedMode, current.name);
         return;
       }
       if (parsed.error !== null || parsed.bundle === null) {
         fileError.value = parsed.error ?? 'Bundle file is invalid.';
         return;
       }
-      await library.importBundle(parsed.bundle, selectedMode);
+      await library.importBundle(parsed.bundle, selectedMode, current.name);
       return;
     }
     if (kind === 'archive') {
@@ -122,7 +122,7 @@ async function submit(): Promise<void> {
         fileError.value = 'Unable to read the selected file.';
         return;
       }
-      await library.importArchive(bytes, selectedMode);
+      await library.importArchive(bytes, selectedMode, current.name);
     }
   } finally {
     preparing.value = false;

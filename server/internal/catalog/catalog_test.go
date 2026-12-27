@@ -250,13 +250,13 @@ func TestImportDecisionMatrix(t *testing.T) {
 	f := newFixture(t, "", nil)
 
 	v1 := universe.CardInput{Name: "Mira", CreatedBy: "Alice", Version: "1.0", Data: universe.CardData{Note: "v1"}}
-	res, err := f.service.ImportBundle(ctx, universeBundle(t, v1), library.ModeSkip)
+	res, err := f.service.ImportBundle(ctx, universeBundle(t, v1), library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_Mira" || res.Results[0].ID == "" || res.Tally.Added != 1 {
 		t.Fatalf("added = %+v, %v", res, err)
 	}
 	firstID := res.Results[0].ID
 	for _, mode := range []library.Mode{library.ModeSkip, library.ModeCopy, library.ModeOverwrite} {
-		res, err = f.service.ImportBundle(ctx, universeBundle(t, v1), mode)
+		res, err = f.service.ImportBundle(ctx, universeBundle(t, v1), mode, catalog.Source{})
 		if err != nil || res.Results[0].Action != library.ActionDuplicate || res.Results[0].ID != firstID || res.Tally.Duplicate != 1 {
 			t.Fatalf("duplicate %s = %+v, %v", mode, res, err)
 		}
@@ -267,18 +267,18 @@ func TestImportDecisionMatrix(t *testing.T) {
 
 	v2 := v1
 	v2.Data = universe.CardData{Note: "v2"}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v2), library.ModeSkip)
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v2), library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionSkipped || res.Tally.Skipped != 1 || res.Results[0].ID != firstID {
 		t.Fatalf("skip = %+v, %v", res, err)
 	}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v2), library.ModeCopy)
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v2), library.ModeCopy, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "7L70_Mira" || res.Tally.Renamed != 1 {
 		t.Fatalf("copy = %+v, %v", res, err)
 	}
 	if got, _ := f.universes.GetByName(ctx, "7L70_Mira"); got.Data.Note != "v2" {
 		t.Fatalf("copy content = %+v", got)
 	}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v2), library.ModeOverwrite)
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v2), library.ModeOverwrite, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != firstID || res.Tally.Overwritten != 1 {
 		t.Fatalf("overwrite = %+v, %v", res, err)
 	}
@@ -290,7 +290,7 @@ func TestImportDecisionMatrix(t *testing.T) {
 	v3.CreatedBy = "Alice"
 	v3.Version = "2.0"
 	v3.Data = universe.CardData{Note: "v3"}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v3), library.ModeOverwrite)
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v3), library.ModeOverwrite, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != firstID || res.Tally.Overwritten != 1 {
 		t.Fatalf("update = %+v, %v", res, err)
 	}
@@ -300,11 +300,11 @@ func TestImportDecisionMatrix(t *testing.T) {
 	}
 
 	v4 := universe.CardInput{Name: "Mira", CreatedBy: "Bob", Version: "9.0", Data: universe.CardData{Note: "bob"}}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v4), library.ModeSkip)
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v4), library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionSkipped {
 		t.Fatalf("creator mismatch = %+v, %v", res, err)
 	}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v4), library.ModeOverwrite)
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v4), library.ModeOverwrite, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != firstID {
 		t.Fatalf("creator overwrite = %+v, %v", res, err)
 	}
@@ -325,18 +325,18 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.service.ImportBundle(ctx, pb1, library.ModeSkip)
+	res, err := f.service.ImportBundle(ctx, pb1, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_Style" {
 		t.Fatalf("promptbook added = %+v, %v", res, err)
 	}
 	pb2, _ := bundle.EncodeJSON(bundle.KindPromptbook, []json.RawMessage{mustRaw(t, promptbook.Input{
 		Name: "Style", Placement: "post", Text: "Different.",
 	})})
-	res, err = f.service.ImportBundle(ctx, pb2, library.ModeSkip)
+	res, err = f.service.ImportBundle(ctx, pb2, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionSkipped {
 		t.Fatalf("promptbook skip = %+v, %v", res, err)
 	}
-	res, err = f.service.ImportBundle(ctx, pb2, library.ModeCopy)
+	res, err = f.service.ImportBundle(ctx, pb2, library.ModeCopy, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "7L70_Style" {
 		t.Fatalf("promptbook copy = %+v, %v", res, err)
 	}
@@ -345,7 +345,7 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 		{Key: "k1", Spec: json.RawMessage(`{"description":"one"}`)},
 	}}
 	lb1, _ := bundle.EncodeJSON(bundle.KindLorebook, []json.RawMessage{mustRaw(t, book)})
-	res, err = f.service.ImportBundle(ctx, lb1, library.ModeSkip)
+	res, err = f.service.ImportBundle(ctx, lb1, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_Lore" {
 		t.Fatalf("lorebook added = %+v, %v", res, err)
 	}
@@ -353,11 +353,11 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 		{Key: "k2", Spec: json.RawMessage(`{"description":"two"}`)},
 	}}
 	lb2, _ := bundle.EncodeJSON(bundle.KindLorebook, []json.RawMessage{mustRaw(t, book2)})
-	res, err = f.service.ImportBundle(ctx, lb2, library.ModeCopy)
+	res, err = f.service.ImportBundle(ctx, lb2, library.ModeCopy, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "7L70_Lore" {
 		t.Fatalf("lorebook copy = %+v, %v", res, err)
 	}
-	res, err = f.service.ImportBundle(ctx, lb2, library.ModeOverwrite)
+	res, err = f.service.ImportBundle(ctx, lb2, library.ModeOverwrite, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID == "" {
 		t.Fatalf("lorebook overwrite = %+v, %v", res, err)
 	}
@@ -385,7 +385,7 @@ func TestImportValidationAndAtomicPreValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.service.ImportBundle(ctx, b, library.ModeSkip)
+	_, err = f.service.ImportBundle(ctx, b, library.ModeSkip, catalog.Source{})
 	if !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("unknown field import = %v", err)
 	}
@@ -396,11 +396,11 @@ func TestImportValidationAndAtomicPreValidation(t *testing.T) {
 		t.Fatalf("pre-validation failure wrote rows: %d", len(cards))
 	}
 	badKind := bundle.JSONBundle{Format: bundle.JSONFormat, Version: bundle.JSONVersion, Kind: "widget", Items: []json.RawMessage{good}}
-	if _, err := f.service.ImportBundle(ctx, badKind, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.ImportBundle(ctx, badKind, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("unknown kind = %v", err)
 	}
 	b2, _ := bundle.EncodeJSON(bundle.KindUniverse, []json.RawMessage{json.RawMessage(`{"name":""}`)})
-	if _, err := f.service.ImportBundle(ctx, b2, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(library.ErrorText(err), "items[0]") {
+	if _, err := f.service.ImportBundle(ctx, b2, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(library.ErrorText(err), "items[0]") {
 		t.Fatalf("invalid item = %v", err)
 	}
 }
@@ -471,7 +471,7 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("DecodeJSON %s: %v", kindID.kind, err)
 		}
-		res, err := dst.service.ImportBundle(ctx, decoded, library.ModeSkip)
+		res, err := dst.service.ImportBundle(ctx, decoded, library.ModeSkip, catalog.Source{})
 		if err != nil || len(res.Results) != 1 || res.Results[0].Action != library.ActionAdded {
 			t.Fatalf("import %s = %+v, %v", kindID.kind, res, err)
 		}
@@ -554,7 +554,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	}
 
 	dst := newFixture(t, "", nil)
-	res, err := dst.service.ImportArchive(ctx, first, library.ModeSkip)
+	res, err := dst.service.ImportArchive(ctx, first, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].Action != library.ActionAdded || res.Tally.Added != 1 {
 		t.Fatalf("ImportArchive = %+v, %v", res, err)
 	}
@@ -562,7 +562,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	if err != nil || got.Data.Note != "note" || got.CreatedBy != "Alice" {
 		t.Fatalf("imported card = %+v, %v", got, err)
 	}
-	res, err = dst.service.ImportArchive(ctx, first, library.ModeSkip)
+	res, err = dst.service.ImportArchive(ctx, first, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionDuplicate || res.Results[0].ID != got.ID {
 		t.Fatalf("duplicate archive = %+v, %v", res, err)
 	}
@@ -572,7 +572,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArchive character: %v", err)
 	}
-	res, err = dst.service.ImportArchive(ctx, rawSheet, library.ModeSkip)
+	res, err = dst.service.ImportArchive(ctx, rawSheet, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionAdded {
 		t.Fatalf("ImportArchive character = %+v, %v", res, err)
 	}
@@ -598,7 +598,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := newFixture(t, "", nil)
-	if _, err := fresh.service.ImportArchive(ctx, withAsset, library.ModeSkip); !apperr.Is(err, apperr.CodeNotConfigured) {
+	if _, err := fresh.service.ImportArchive(ctx, withAsset, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("asset archive without port = %v", err)
 	}
 	if cards, _ := fresh.universes.List(ctx); len(cards) != 0 {
@@ -618,7 +618,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	}
 	importPort := &fakeAssets{}
 	target := newFixture(t, "", importPort)
-	res, err = target.service.ImportArchive(ctx, assetRaw, library.ModeSkip)
+	res, err = target.service.ImportArchive(ctx, assetRaw, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionAdded {
 		t.Fatalf("asset import = %+v, %v", res, err)
 	}
@@ -632,7 +632,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	// A failing asset port aborts the entity write (transaction rollback).
 	failing := &fakeAssets{importErr: errors.New("asset failure")}
 	rollback := newFixture(t, "", failing)
-	if _, err := rollback.service.ImportArchive(ctx, assetRaw, library.ModeSkip); err == nil {
+	if _, err := rollback.service.ImportArchive(ctx, assetRaw, library.ModeSkip, catalog.Source{}); err == nil {
 		t.Fatal("expected asset import failure")
 	}
 	if cards, _ := rollback.universes.List(ctx); len(cards) != 0 {
@@ -789,7 +789,7 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 	}
 
 	dst, dstMedia, dstStore := newMediaFixture(t)
-	res, err := dst.service.ImportArchive(ctx, raw, library.ModeSkip)
+	res, err := dst.service.ImportArchive(ctx, raw, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].Action != library.ActionAdded {
 		t.Fatalf("ImportArchive = %+v, %v", res, err)
 	}
@@ -825,7 +825,7 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dst.service.ImportArchive(ctx, badArchive, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := dst.service.ImportArchive(ctx, badArchive, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("bad archive import = %v", err)
 	}
 	if _, err := dst.universes.GetByName(ctx, "7L7_Broken"); !apperr.Is(err, apperr.CodeNotFound) {
@@ -869,7 +869,7 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := failing.ImportArchive(ctx, secondArchive, library.ModeSkip); !apperr.Is(err, apperr.CodeConflict) {
+	if _, err := failing.ImportArchive(ctx, secondArchive, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("failing archive import = %v", err)
 	}
 	if _, err := dst.universes.GetByName(ctx, "7L7_Second"); !apperr.Is(err, apperr.CodeNotFound) {
@@ -948,7 +948,7 @@ func TestArchiveCopyImportNextToSource(t *testing.T) {
 	if _, err := f.universes.Update(ctx, card.ID, card.Revision, universe.CardInput{Name: card.Name, Data: universe.CardData{Note: "edited"}}); err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.service.ImportArchive(ctx, raw, library.ModeCopy)
+	res, err := f.service.ImportArchive(ctx, raw, library.ModeCopy, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].ID == card.ID {
 		t.Fatalf("ImportArchive copy = %+v, %v", res, err)
 	}
@@ -962,15 +962,14 @@ func TestArchiveCopyImportNextToSource(t *testing.T) {
 }
 
 // seedMarks keeps the markers the seed manager stores in the profile.
-type seedMarks map[string]string
+type seedMarks map[string]bool
 
-func (m seedMarks) TemplateSeeded(_ context.Context, kind, name string) (string, bool, error) {
-	fp, ok := m[kind+name]
-	return fp, ok, nil
+func (m seedMarks) TemplateSeeded(_ context.Context, kind, name string) (bool, error) {
+	return m[kind+name], nil
 }
 
-func (m seedMarks) MarkTemplateSeededTx(_ context.Context, _ storage.Tx, kind, name, fingerprint string) error {
-	m[kind+name] = fingerprint
+func (m seedMarks) MarkTemplateSeededTx(_ context.Context, _ storage.Tx, kind, name string) error {
+	m[kind+name] = true
 	return nil
 }
 
@@ -1055,4 +1054,18 @@ func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
 	ship("four")
 	edit("four")
 	check(ship("four"), "edited into the shipped text", false, false)
+
+	edit("mine again")
+	card, err := f.universes.GetByName(ctx, "7L7_Mira")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fifth := ship("five")
+	if src, err := fifth.Source(ctx, "universe", card.ID); err != nil || src.Origin != catalog.OriginShipped || !src.Edited || !src.Newer {
+		t.Fatalf("source = %+v, %v", src, err)
+	}
+	if src, err := fifth.ResetToSource(ctx, "universe", card.ID, card.Revision); err != nil || src.Edited || src.Newer {
+		t.Fatalf("reset = %+v, %v", src, err)
+	}
+	text("five")
 }

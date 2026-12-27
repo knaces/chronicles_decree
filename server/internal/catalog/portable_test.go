@@ -59,7 +59,7 @@ func newPortableSpace(t *testing.T) portableSpace {
 
 func importOne(t *testing.T, s portableSpace, b bundle.JSONBundle, mode library.Mode) catalog.ImportResult {
 	t.Helper()
-	res, err := s.catalog.ImportBundle(context.Background(), b, mode)
+	res, err := s.catalog.ImportBundle(context.Background(), b, mode, catalog.Source{})
 	if err != nil {
 		t.Fatal(err)
 	}

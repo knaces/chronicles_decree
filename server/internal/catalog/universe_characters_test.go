@@ -6,6 +6,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/media"
@@ -56,7 +57,7 @@ func TestUniverseCharactersArchiveAndDuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst, dstGallery, _ := newMediaFixture(t)
-	res, err := dst.service.ImportArchive(ctx, raw, library.ModeSkip)
+	res, err := dst.service.ImportArchive(ctx, raw, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 {
 		t.Fatalf("ImportArchive = %+v, %v", res, err)
 	}

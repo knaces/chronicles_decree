@@ -93,6 +93,8 @@ import type {
   EntityMediaUpdateRequestStrict,
   ExtensionPreviewRequestStrict,
   EntityMediaTagsRequestStrict,
+  EntitySource,
+  EntitySourceResponse,
   EntityMediaReorderRequestStrict,
   EntryInputStrict,
   EntryRecord,
@@ -1329,6 +1331,12 @@ const libraryApi = {
     (await rpc<{ entity: { id: string } }>('library.duplicate', { kind, id })).entity,
   setFavorite: (kind: string, id: string, favorite: boolean): Promise<{ favorite: boolean }> =>
     queued('library.favorite.set', { kind, id, favorite }, saveOf(kind, id)),
+  sources: {
+    get: async (kind: string, id: string): Promise<EntitySource> =>
+      (await rpc<EntitySourceResponse>('library.sources.get', { kind, id })).source,
+    reset: async (kind: string, id: string, body: LibraryDeleteRequestStrict): Promise<EntitySource> =>
+      (await rpc<EntitySourceResponse>('library.sources.reset', { kind, id, body })).source,
+  },
   templates: {
     list: (): Promise<TemplatesResponse> => rpc('library.templates.list'),
     import: (body: TemplatesImportRequestStrict): Promise<TemplatesImportResponse> =>
@@ -1363,11 +1371,13 @@ const libraryApi = {
       data: Blob | ArrayBuffer | Uint8Array,
       mode?: string,
       contentType?: string,
+      file?: string,
     ): Promise<BundleImportResponse> => {
       const payload = typeof Blob !== 'undefined' && data instanceof Blob ? await data.arrayBuffer() : data;
       return rpc('library.bundles.importArchive', {
         data: payload,
         mode,
+        file,
         contentType: contentType ?? (typeof Blob !== 'undefined' && data instanceof Blob ? data.type || undefined : undefined),
       });
     },
@@ -1388,6 +1398,7 @@ const libraryApi = {
         mode: opts.mode,
         lorebook: opts.lorebook,
         name: opts.name,
+        file: opts.file,
       });
     },
     import: async (
@@ -1405,6 +1416,7 @@ const libraryApi = {
         mode: opts.mode,
         lorebook: opts.lorebook,
         name: opts.name,
+        file: opts.file,
       });
     },
   },
@@ -1414,6 +1426,8 @@ export interface SillyTavernImportOptions {
   mode?: string;
   lorebook?: string;
   name?: string;
+  /** The name of the file, kept as the source of what comes in. */
+  file?: string;
 }
 
 /** Reads that bring back every record a save of this kind may have changed. */

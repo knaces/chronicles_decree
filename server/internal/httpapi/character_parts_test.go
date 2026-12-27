@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/httpapi"
@@ -29,7 +30,7 @@ func (f *e2eFixture) conditionPair(t *testing.T) []map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.sp.Catalog.ImportBundle(f.ctx, b, library.ModeSkip)
+	res, err := f.sp.Catalog.ImportBundle(f.ctx, b, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Tally.Added != 2 {
 		t.Fatalf("import = %+v, %v", res, err)
 	}

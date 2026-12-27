@@ -325,6 +325,7 @@ describe('LibraryImportDialog import flow', () => {
     expect(harness.library.bundles.importBundle).toHaveBeenCalledWith({
       bundle: { format: 'chronicles-decree', version: 1, kind: 'universe', items: bundle.items },
       mode: 'copy',
+      file: 'world.json',
     });
     expect(q('[data-import-tally-added]').getAttribute('data-import-tally-added')).toBe('1');
     expect(q('[data-import-tally-skipped]').textContent).toContain('Skipped: 1');
@@ -370,6 +371,7 @@ describe('LibraryImportDialog import flow', () => {
     expect(new TextDecoder().decode(archiveCall[0] as ArrayBuffer)).toBe('archive-bytes');
     expect(archiveCall[1]).toBe('overwrite');
     expect(archiveCall[2]).toBe('application/zstd');
+    expect(archiveCall[3]).toBe('world.tar.zst');
     expect(harness.library.bundles.importBundle).not.toHaveBeenCalled();
     expect(q<HTMLButtonElement>('[data-import-submit]').disabled).toBe(true);
     expect(q('[data-import-submit]').getAttribute('aria-busy')).toBe('true');
@@ -405,7 +407,7 @@ describe('LibraryImportDialog import flow', () => {
     await settle();
     clickButton('[data-import-submit]');
     await settle();
-    expect(harness.library.bundles.importBundle).toHaveBeenCalledExactlyOnceWith({ text: written, mode: 'overwrite' });
+    expect(harness.library.bundles.importBundle).toHaveBeenCalledExactlyOnceWith({ text: written, mode: 'overwrite', file: 'mine.jsonc' });
     harness.library.bundles.importBundle.mockClear();
 
     // Wrong shape / extra keys are rejected client-side.
@@ -887,7 +889,7 @@ describe('LibraryImportDialog SillyTavern flow', () => {
       0x89, 0x50, 0x4e, 0x47,
     ]);
     expect(previewCall[1]).toBe('image/png');
-    expect(previewCall[2]).toEqual({ mode: 'skip', lorebook: 'embedded' });
+    expect(previewCall[2]).toEqual({ mode: 'skip', lorebook: 'embedded', file: 'mara.png' });
 
     expect(q('[data-st-preview-panel]')).not.toBeNull();
     expect(q('[data-st-source-format]').textContent).toBe('png');
@@ -958,7 +960,7 @@ describe('LibraryImportDialog SillyTavern flow', () => {
     expect(harness.library.sillyTavern.preview).toHaveBeenLastCalledWith(
       expect.any(ArrayBuffer),
       'image/png',
-      { mode: 'copy', lorebook: 'user', name: 'Hint Name' },
+      { mode: 'copy', lorebook: 'user', name: 'Hint Name', file: 'mara.png' },
     );
     expect(q('[data-st-preview-panel]')).not.toBeNull();
     expect(maybe('[data-st-preview-stale]')).toBeNull();
@@ -976,7 +978,7 @@ describe('LibraryImportDialog SillyTavern flow', () => {
       0x89, 0x50, 0x4e, 0x47,
     ]);
     expect(importCall[1]).toBe('image/png');
-    expect(importCall[2]).toEqual({ mode: 'copy', lorebook: 'user', name: 'Hint Name' });
+    expect(importCall[2]).toEqual({ mode: 'copy', lorebook: 'user', name: 'Hint Name', file: 'mara.png' });
     expect(q<HTMLButtonElement>('[data-st-import-submit]').disabled).toBe(true);
     expect(q('[data-st-import-submit]').getAttribute('aria-busy')).toBe('true');
     expect(headerCloseButton()).toBeNull();
@@ -1053,7 +1055,7 @@ describe('LibraryImportDialog SillyTavern flow', () => {
     expect(harness.library.sillyTavern.preview).toHaveBeenLastCalledWith(
       expect.any(ArrayBuffer),
       'application/json',
-      { mode: 'skip', lorebook: 'embedded' },
+      { mode: 'skip', lorebook: 'embedded', file: 'world.json' },
     );
     expect(q('[data-st-source-format]').textContent).toBe('json');
     expect(q('[data-st-source-spec]').textContent).toBe('world_info');

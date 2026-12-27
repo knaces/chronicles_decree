@@ -22,6 +22,7 @@ import type { FooterAction } from '@/components/container/types';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useEditorHotkeys } from '@/composables/use-editor-hotkeys';
 import CreatedDateField from '@/components/library/editors/CreatedDateField.vue';
+import EntitySource from '@/components/library/editors/EntitySource.vue';
 import MetadataSection from '@/components/library/editors/MetadataSection.vue';
 import type { MetadataPatch } from '@/components/library/editors/editor-helpers';
 import { useCollectionsStore, useDraftsStore, useLibraryStore } from '@/stores';
@@ -166,6 +167,11 @@ async function handleReload(): Promise<void> {
 async function handleOverwrite(): Promise<void> {
   if (draft.saving.value) return;
   await draft.overwrite();
+}
+
+function handleSourceReset(): void {
+  draft.close({ discard: true });
+  draft.ensureOpen();
 }
 
 function closeDraft(): void {
@@ -356,7 +362,17 @@ function onDestructive(id: string): void {
           :version="value.version"
           :disabled="draft.saving.value || deleting"
           @update="setMetadata"
-        />
+        >
+          <EntitySource
+            v-if="props.open"
+            kind="lorebook"
+            noun="lorebook"
+            :id="props.book.id"
+            :revision="props.book.revision"
+            :disabled="draft.saving.value || deleting"
+            @reset="handleSourceReset"
+          />
+        </MetadataSection>
       </form>
     </template>
 

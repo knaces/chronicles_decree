@@ -825,10 +825,11 @@ describe('library store import, templates, and SillyTavern flows', () => {
       unresolved: ['future extension block'],
     };
     mocks.library.bundles.importBundle.mockResolvedValueOnce(response);
-    await expect(store.importBundle(bundle, 'copy')).resolves.toEqual(response);
+    await expect(store.importBundle(bundle, 'copy', 'world.json')).resolves.toEqual(response);
     expect(mocks.library.bundles.importBundle).toHaveBeenCalledWith({
       bundle: { format: 'chronicles-decree', version: 1, kind: 'universe', items: [{ name: 'New World' }] },
       mode: 'copy',
+      file: 'world.json',
     });
     expect(store.bundleImport).toEqual({ loading: false, error: null, result: response });
     expect(mocks.library.universes.list).toHaveBeenCalledTimes(1);
@@ -844,8 +845,8 @@ describe('library store import, templates, and SillyTavern flows', () => {
 
     const bytes = new Uint8Array([1, 2, 3]);
     mocks.library.bundles.importArchive.mockResolvedValueOnce(response);
-    await expect(store.importArchive(bytes, 'overwrite')).resolves.toEqual(response);
-    expect(mocks.library.bundles.importArchive).toHaveBeenCalledWith(bytes, 'overwrite', 'application/zstd');
+    await expect(store.importArchive(bytes, 'overwrite', 'world.tar.zst')).resolves.toEqual(response);
+    expect(mocks.library.bundles.importArchive).toHaveBeenCalledWith(bytes, 'overwrite', 'application/zstd', 'world.tar.zst');
     expect(store.bundleImport.result).toEqual(response);
 
     // Loading state while the RPC is in flight.

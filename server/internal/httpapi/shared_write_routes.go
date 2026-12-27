@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/sharing"
 )
@@ -118,7 +119,7 @@ func (h *handlers) importSharedFile(c *Call, _ Empty) (BundleImportResponse, err
 		return BundleImportResponse{}, err
 	}
 	if ext == ".zst" {
-		res, err := c.Space.Catalog.ImportArchive(c.Context, data, mode)
+		res, err := c.Space.Catalog.ImportArchive(c.Context, data, mode, catalog.FileSource(name))
 		if err != nil {
 			return BundleImportResponse{}, err
 		}
@@ -128,7 +129,7 @@ func (h *handlers) importSharedFile(c *Call, _ Empty) (BundleImportResponse, err
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	res, err := c.Space.Catalog.ImportBundle(c.Context, in, mode)
+	res, err := c.Space.Catalog.ImportBundle(c.Context, in, mode, catalog.FileSource(name))
 	if err != nil {
 		return BundleImportResponse{}, err
 	}

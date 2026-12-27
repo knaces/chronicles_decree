@@ -2953,6 +2953,52 @@ async function main() {
     importDup.status === 200 && importDup.body.tally.duplicate === 1 && importDup.body.results[0].action === 'duplicate',
   );
 
+  // Where a record came from, and the way back to it.
+  const sourceItem = { ...bundleItem, name: 'ember-tavern-source' };
+  const sourceImport = await request('POST', '/bundles/import', {
+    body: {
+      mode: 'skip',
+      file: 'ember.json',
+      bundle: { format: 'chronicles-decree', version: 1, kind: 'universe', items: [sourceItem] },
+    },
+  });
+  const sourceId = sourceImport.body.results[0].id;
+  const sourceFresh = await request('GET', `/library/sources/universe/${sourceId}`);
+  check(
+    'an imported card names its file and has nothing to reset',
+    sourceFresh.status === 200 &&
+      sourceFresh.body.source.origin === 'file' &&
+      sourceFresh.body.source.name === 'ember.json' &&
+      sourceFresh.body.source.edited === false &&
+      sourceFresh.body.source.resettable === true,
+  );
+  assertSchema('EntitySourceResponseSchema', sourceFresh.body);
+  const sourceCard = await request('GET', `/universes/${sourceId}`);
+  const sourceEdited = await request('PUT', `/universes/${sourceId}`, {
+    body: {
+      expected_revision: sourceCard.body.universe.revision,
+      name: 'ember-tavern-source',
+      version: '9.9',
+      data: { instructions: [] },
+    },
+  });
+  const sourceStale = await request('POST', `/library/sources/universe/${sourceId}/reset`, {
+    body: { expected_revision: sourceCard.body.universe.revision },
+  });
+  expectError('POST /library/sources reset with an old revision -> 409', sourceStale, 409, 'conflict');
+  const sourceReset = await request('POST', `/library/sources/universe/${sourceId}/reset`, {
+    body: { expected_revision: sourceEdited.body.universe.revision },
+  });
+  const sourceBack = await request('GET', `/universes/${sourceId}`);
+  check(
+    'reset brings the imported card back',
+    sourceReset.status === 200 &&
+      sourceReset.body.source.edited === false &&
+      sourceBack.body.universe.version === sourceCard.body.universe.version,
+  );
+  const sourceNone = await request('GET', '/library/sources/universe/u1');
+  check('a card made here has no source', sourceNone.body.source.origin === '');
+
   // Bundle decision precedence: skipped/overwritten/renamed/updated + cleanup
   const bCreate = await request('POST', '/universes', {
     body: {

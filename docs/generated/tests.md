@@ -247,6 +247,8 @@ No test functions.
 - TestSillyTavernPreviewReadOnlyAndApplyModes
 - TestSillyTavernReimportOnLaterDayMatchesDisplayName
 - TestSillyTavernWorldInfoStandalone
+- TestSourceOfALorebookSeesItsEntries
+- TestSourceOfAnImportedFile
 - TestTemplateCatalogLoadListImport
 - TestTemplateCatalogMalformed
 - TestTemplateCatalogTellsNewerFromEdited
@@ -577,6 +579,7 @@ No test functions.
 - TestPluralItems
 - TestReadSnapshotEmptyNonNil
 - TestSchemaNestingIsBounded
+- TestSharedExtUIDKeepsBothNamespaces
 - TestSplitCount
 - TestStoreExecutorAndCommandSeam
 - TestStoreExecutorNilNotifierNoOp
@@ -1008,6 +1011,7 @@ No test functions.
 - TestOwnPicturesOfACharacterUseTheAppearance
 - TestPositionSourceRegistrationAndAllocator
 - TestPromptWriterGetsTheLooksOfTheScene
+- TestPromptWriterNamesCharactersWithAvatars
 - TestQueuedRegenerateOfDeletedSourceExplainsItself
 - TestReadsPagingAndOpenBytes
 - TestRecoverMarksInterruptedImagesJobLost
@@ -1314,6 +1318,7 @@ No test functions.
 - TestFlagsMultilineDotall
 - TestInvalidRulesSkippedValidOrderKept
 - TestMacroExpansionAndNoRecursion
+- TestNamesAreNoPattern
 - TestNilEngine
 - TestOlderThanDefault
 - TestRequestGroupsAndHistory
@@ -1337,6 +1342,7 @@ No test functions.
 - TestEval
 - TestEvalErrors
 - TestEvalPrefix
+- TestFillIsInert
 
 ## internal/scroll
 

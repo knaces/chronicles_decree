@@ -24,11 +24,15 @@ type templateItem struct {
 	character character.PreparedSheet
 }
 
-func (t templateItem) fingerprint() string {
+// item is the template as an import candidate.
+func (t templateItem) item(index int) preparedItem {
+	item := preparedItem{kind: t.kind, index: index, source: Source{Origin: OriginShipped, Name: t.name}}
 	if t.kind == kindUniverse {
-		return t.universe.Fingerprint
+		item.universe = &t.universe
+	} else {
+		item.character = &t.character
 	}
-	return t.character.Fingerprint
+	return item
 }
 
 // ValidateTemplates strictly loads every shipped universe/character template
@@ -147,20 +151,31 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 	}
 	for _, tpl := range s.templates {
 		item := TemplateItem{Name: tpl.name, DisplayName: tpl.display}
-		var stored string
-		err := s.db.Read(ctx, func(tx storage.Tx) (err error) {
-			stored, err = s.libraryFingerprintTx(ctx, tx, tpl)
-			return err
-		})
-		switch {
-		case apperr.Is(err, apperr.CodeNotFound):
-		case err != nil:
-			return TemplateList{}, err
-		default:
-			item.Imported = true
-			if item.Newer, item.Edited, err = s.compareTemplate(ctx, tpl, stored); err != nil {
-				return TemplateList{}, err
+		err := s.db.Read(ctx, func(tx storage.Tx) error {
+			item.Imported = false
+			id, err := s.templateEntityTx(ctx, tx, tpl)
+			if err != nil || id == "" {
+				return err
 			}
+			item.Imported = true
+			src, err := s.sourceTx(ctx, tx, tpl.kind, id)
+			if err != nil {
+				return err
+			}
+			item.Newer, item.Edited = src.Newer, src.Edited
+			if src.Origin != OriginShipped {
+				stored, _, err := s.storedTx(ctx, tx, tpl.kind, id)
+				if err != nil {
+					return err
+				}
+				shipped, err := s.templateFingerprint(tpl, tpl.name)
+				item.Newer, item.Edited = false, stored != shipped
+				return err
+			}
+			return nil
+		})
+		if err != nil {
+			return TemplateList{}, err
 		}
 		if tpl.kind == kindUniverse {
 			list.Universes = append(list.Universes, item)
@@ -171,52 +186,32 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 	return list, nil
 }
 
-func (s *Service) libraryFingerprintTx(ctx context.Context, tx storage.Tx, tpl templateItem) (string, error) {
-	if tpl.kind == kindUniverse {
-		card, err := s.universes.GetByNameTx(ctx, tx, tpl.name)
-		return card.Fingerprint, err
-	}
-	sheet, err := s.characters.GetByNameTx(ctx, tx, tpl.name)
-	return sheet.Fingerprint, err
+// templateEntityTx is the id of the library entity with a template's name, or "".
+func (s *Service) templateEntityTx(ctx context.Context, tx storage.Tx, tpl templateItem) (string, error) {
+	id, _, _, _, _, err := s.targetFor(tpl.item(0)).findExisting(ctx, tx)
+	return id, err
 }
 
-// compareTemplate tells a newer shipped version from edits of the user, by the
-// version that came into the library.
-func (s *Service) compareTemplate(ctx context.Context, tpl templateItem, stored string) (newer, edited bool, err error) {
-	if stored == tpl.fingerprint() {
-		return false, false, nil
-	}
-	if s.templateSeeds == nil {
-		return false, true, nil
-	}
-	from, seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
-	if err != nil {
-		return false, false, err
-	}
-	return seeded && from != tpl.fingerprint(), !seeded || stored != from, nil
-}
-
-// untouchedTx reports whether the library's copy of a shipped card is still what
-// came in, so a newer one replaces no work of the user. Of anything else nobody
-// knows that.
-func (s *Service) untouchedTx(ctx context.Context, tx storage.Tx, item preparedItem) (bool, error) {
-	if item.template == nil || item.cameIn == "" {
-		return false, nil
-	}
-	stored, err := s.libraryFingerprintTx(ctx, tx, *item.template)
-	if apperr.Is(err, apperr.CodeNotFound) {
-		return false, nil
-	}
-	return stored == item.cameIn, err
-}
-
-// markImportedTx records the version of a template that an import brought into
-// the library. A skipped one stays as it was, and a copy is a card of its own.
-func (s *Service) markImportedTx(ctx context.Context, tx storage.Tx, tpl *templateItem, action library.Action) error {
-	if tpl == nil || s.templateSeeds == nil || action == library.ActionSkipped || action == library.ActionRenamed {
+// markImportedTx records where the outcome of an import came from. A skipped
+// entity stays as it was. One that was here already with the same content keeps
+// the source it has, unless this is that source or it has none.
+func (s *Service) markImportedTx(ctx context.Context, tx storage.Tx, item preparedItem, result Result) error {
+	if item.source.Origin == "" || result.Action == library.ActionSkipped {
 		return nil
 	}
-	return s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint())
+	if result.Action == library.ActionDuplicate && hasSource(item.kind) {
+		row, err := readSourceTx(ctx, tx, item.kind, result.ID)
+		if err != nil || row.Origin != "" && row.Source != item.source {
+			return err
+		}
+	}
+	if err := s.recordSourceTx(ctx, tx, item.kind, result.ID, item.source); err != nil {
+		return err
+	}
+	if item.source.Origin != OriginShipped || s.templateSeeds == nil {
+		return nil
+	}
+	return s.templateSeeds.MarkTemplateSeededTx(ctx, tx, item.kind, item.source.Name)
 }
 
 // ImportTemplates imports selected template catalog entries using the shared
@@ -237,8 +232,7 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 		if !ok {
 			return TemplateImportResult{}, apperr.Validation("unknown universe template", name)
 		}
-		prepared := tpl.universe
-		items = append(items, preparedItem{kind: kindUniverse, index: len(items), universe: &prepared, template: &tpl})
+		items = append(items, tpl.item(len(items)))
 	}
 	for _, name := range req.Characters {
 		name = strings.TrimSpace(name)
@@ -246,16 +240,7 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 		if !ok {
 			return TemplateImportResult{}, apperr.Validation("unknown character template", name)
 		}
-		prepared := tpl.character
-		items = append(items, preparedItem{kind: kindCharacter, index: len(items), character: &prepared, template: &tpl})
-	}
-	if s.templateSeeds != nil {
-		for i, item := range items {
-			items[i].cameIn, _, err = s.templateSeeds.TemplateSeeded(ctx, item.kind, item.template.name)
-			if err != nil {
-				return TemplateImportResult{}, err
-			}
-		}
+		items = append(items, tpl.item(len(items)))
 	}
 	result, err := s.runImport(ctx, items, mode)
 	if err != nil {
@@ -278,7 +263,7 @@ func (s *Service) EnsureTemplatesSeeded(ctx context.Context) ([]Result, error) {
 	}
 	pending := make([]templateItem, 0, len(s.templates))
 	for _, tpl := range s.templates {
-		_, seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
+		seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
 		if err != nil {
 			return nil, err
 		}
@@ -330,51 +315,21 @@ func (s *Service) ResetTemplatesTx(ctx context.Context, tx storage.Tx) error {
 }
 
 func (s *Service) seedTemplateTx(ctx context.Context, tx storage.Tx, tpl templateItem, index int) (Result, error) {
-	result := Result{Index: index, Name: tpl.name}
-	switch tpl.kind {
-	case kindUniverse:
-		card, err := s.universes.GetByNameTx(ctx, tx, tpl.name)
-		if err == nil {
-			result.Action = library.ActionDuplicate
-			result.ID = card.ID
-			if err := s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint()); err != nil {
-				return Result{}, err
-			}
-			return result, nil
-		}
-		if !apperr.Is(err, apperr.CodeNotFound) {
-			return Result{}, err
-		}
-		card, err = s.universes.CreateNamedTx(ctx, tx, tpl.universe)
-		if err != nil {
-			return Result{}, err
-		}
-		result.Action = library.ActionAdded
-		result.ID = card.ID
-	case kindCharacter:
-		sheet, err := s.characters.GetByNameTx(ctx, tx, tpl.name)
-		if err == nil {
-			result.Action = library.ActionDuplicate
-			result.ID = sheet.ID
-			if err := s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint()); err != nil {
-				return Result{}, err
-			}
-			return result, nil
-		}
-		if !apperr.Is(err, apperr.CodeNotFound) {
-			return Result{}, err
-		}
-		sheet, err = s.characters.CreateNamedTx(ctx, tx, tpl.character)
-		if err != nil {
-			return Result{}, err
-		}
-		result.Action = library.ActionAdded
-		result.ID = sheet.ID
-	default:
-		return Result{}, apperr.Validation("invalid template kind", tpl.kind)
-	}
-	if err := s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint()); err != nil {
+	result := Result{Index: index, Name: tpl.name, Action: library.ActionDuplicate}
+	id, err := s.templateEntityTx(ctx, tx, tpl)
+	if err != nil {
 		return Result{}, err
 	}
-	return result, nil
+	if id == "" {
+		item := tpl.item(index)
+		if id, _, err = s.targetFor(item).create(ctx, tx, tpl.name); err != nil {
+			return Result{}, err
+		}
+		if err := s.recordSourceTx(ctx, tx, tpl.kind, id, item.source); err != nil {
+			return Result{}, err
+		}
+		result.Action = library.ActionAdded
+	}
+	result.ID = id
+	return result, s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name)
 }

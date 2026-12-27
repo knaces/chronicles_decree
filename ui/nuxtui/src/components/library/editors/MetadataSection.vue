@@ -158,5 +158,6 @@ async function editTags(): Promise<void> {
         />
       </FormField>
     </div>
+    <slot />
   </FormSection>
 </template>

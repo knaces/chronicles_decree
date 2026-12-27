@@ -4713,6 +4713,7 @@ handlers['library.templates.import'] = (ctx) => {
   let index = 0;
   for (const [kind, item] of normalized) {
     const result = applyImportItem(kind, item, mode, index);
+    recordSource(kind, result, 'shipped', identityDisplayName(item.name));
     addTally(tally, result.action);
     index += 1;
   }
@@ -5100,6 +5101,64 @@ function applyImportItem(kind, item, mode, index) {
   return { index, action, name: targetName, id: existing.id };
 }
 
+// Where library records came from: `kind/id` to the place and the item as it came in.
+const entitySources = new Map();
+
+function recordSource(kind, result, origin, name) {
+  if (!origin || !name || !result.id || result.action === 'skipped') return;
+  const key = `${kind}/${result.id}`;
+  if (result.action === 'duplicate' && entitySources.has(key)) return;
+  entitySources.set(key, {
+    origin,
+    name,
+    original: JSON.stringify(exportItemFor(kind, result.id)),
+    brought_at: tick(),
+  });
+}
+
+function sourceDto(kind, id) {
+  if (!['universe', 'character', 'lorebook', 'promptbook'].includes(kind)) {
+    throw bad('invalid library kind', 'kind must be universe|character|lorebook|promptbook');
+  }
+  const current = JSON.stringify(exportItemFor(kind, id));
+  const row = entitySources.get(`${kind}/${id}`);
+  if (!row) return { origin: '', name: '', edited: false, newer: false, resettable: false };
+  return {
+    origin: row.origin,
+    name: row.name,
+    brought_at: row.brought_at,
+    edited: current !== row.original,
+    newer: false,
+    resettable: true,
+  };
+}
+
+handlers['library.sources.get'] = (ctx) =>
+  ok({ source: sourceDto(ctx.params.kind, ctx.params.id) });
+
+handlers['library.sources.reset'] = (ctx) => {
+  const { kind, id } = ctx.params;
+  const source = sourceDto(kind, id);
+  if (!source.resettable) throw conflict('There is no original to go back to.');
+  const lists = {
+    universe: state.universes,
+    character: state.characters,
+    lorebook: state.lorebooks,
+    promptbook: state.promptbook,
+  };
+  const target = lists[kind].find((entry) => entry.id === id);
+  if (ctx.body.expected_revision !== target.revision) {
+    throw conflict(`${kind} revision conflict`, target);
+  }
+  const row = entitySources.get(`${kind}/${id}`);
+  const item = normalizeBundleItem(kind, JSON.parse(row.original));
+  target.name = item.name;
+  // The mock keeps the import fingerprint through an edit of a lorebook.
+  target.fingerprint = '';
+  applyImportItem(kind, item, 'overwrite', 0);
+  return ok({ source: sourceDto(kind, id) });
+};
+
 function exportItemFor(kind, id) {
   if (kind === 'universe') {
     const card = findUniverse(id);
@@ -5179,7 +5238,7 @@ function buildJSONBundle(kind, id) {
   };
 }
 
-function importJSONBundle(bundle, mode) {
+function importJSONBundle(bundle, mode, file = '') {
   if (!isPlainObject(bundle)) throw bad('invalid JSON bundle', 'bundle must be a JSON object');
   if (bundle.format !== 'chronicles-decree') {
     throw bad('invalid JSON bundle', 'format must be "chronicles-decree"');
@@ -5209,6 +5268,7 @@ function importJSONBundle(bundle, mode) {
   const tally = emptyTally();
   const results = normalized.map((item, index) => {
     const result = applyImportItem(bundle.kind, item, mode, index);
+    recordSource(bundle.kind, result, 'file', file);
     addTally(tally, result.action);
     return result;
   });
@@ -5328,8 +5388,7 @@ handlers['bundles.import'] = (ctx) => {
       throw bad('invalid JSON bundle', 'the mock reads plain JSON only');
     }
   }
-  const result = importJSONBundle(bundle, mode);
-  return ok(result);
+  return ok(importJSONBundle(bundle, mode, ctx.body.file));
 };
 
 handlers['bundles.archive.export'] = (ctx) => {
@@ -5390,7 +5449,7 @@ handlers['bundles.importArchive'] = (ctx) => {
   } catch (error) {
     throw bad('invalid archive', error instanceof Error ? error.message : String(error));
   }
-  return ok(importJSONBundle(bundle, mode));
+  return ok(importJSONBundle(bundle, mode, ctx.query.get('file') ?? ''));
 };
 
 // --- SillyTavern card / world-info import (mirrors server/internal/sillytavern) ---
@@ -6539,6 +6598,7 @@ handlers['library.sillyTavern.import'] = (ctx) => {
   const tally = emptyTally();
   const results = parsed.items.map((entry, index) => {
     const result = applyImportItem(entry.kind, entry.item, upload.mode, index);
+    recordSource(entry.kind, result, 'file', ctx.query.get('file') ?? '');
     addTally(tally, result.action);
     return result;
   });
@@ -9531,6 +9591,7 @@ function handleMockControl(req, res, pathname) {
         rejectUnknownControlFields(body, ['long'], 'reset');
         releaseSaves();
         resetMockState({ long: body.long === true });
+        entitySources.clear();
         writeControlJson(res, 200, { ok: true });
         return;
       }

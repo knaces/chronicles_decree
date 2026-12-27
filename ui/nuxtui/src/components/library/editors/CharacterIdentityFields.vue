@@ -120,7 +120,9 @@ function setVoice(next: unknown): void {
       :version="value.version"
       :note="value.data.note ?? ''"
       @update="setMetadata"
-    />
+    >
+      <slot name="metadata" />
+    </MetadataSection>
     <div class="flex min-w-0 flex-wrap">
       <FieldGroup v-if="hasService || value.data.voice || browserVoice" title="Reading aloud" :fields="hasService || value.data.voice ? (browserVoice ? 2 : 1) : 1" cell="line">
         <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">

@@ -23,6 +23,7 @@ import EntityEditorShell from './EntityEditorShell.vue';
 import BundledCharacterEditor from './BundledCharacterEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import CreatedDateField from './CreatedDateField.vue';
+import EntitySource from './EntitySource.vue';
 import MetadataSection from './MetadataSection.vue';
 import CardRegexSection from './CardRegexSection.vue';
 import CardStorageSection from './CardStorageSection.vue';
@@ -131,6 +132,7 @@ const {
   handleReload,
   handleOverwrite,
   handleCancel,
+  handleSourceReset,
   deleteMessage,
   deleteOpen,
   deleting,
@@ -571,7 +573,16 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             hint="Not sent to the AI in a chat. Guided add and pictures drawn for the card use the note."
             note-help="What the card is about, for yourself. Guided add and pictures drawn for the card use it."
             @update="setMetadata"
-          />
+          >
+            <EntitySource
+              v-if="entity"
+              kind="universe"
+              noun="card"
+              :id="entity.id"
+              :revision="entity.revision"
+              @reset="handleSourceReset"
+            />
+          </MetadataSection>
           <div class="flex min-w-0 flex-wrap">
             <FieldGroup
               v-if="hasService || value.data.voice || byBrowser"

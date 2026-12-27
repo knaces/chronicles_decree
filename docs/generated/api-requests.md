@@ -1221,6 +1221,7 @@ Type: `BundleImportRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `bundle` | Bundle | `*bundle.JSONBundle` | no | nested shape: bundle.JSONBundle |
+| `file` | File | `string` | no | - |
 | `mode` | Mode | `string` | yes | - |
 | `text` | Text | `string` | no | - |
 
@@ -1237,7 +1238,7 @@ Type: `BundleImportResponse`
 ## POST /bundles/import-archive
 
 - Access: `session`
-- Summary: Import a tar.zst archive atomically (?mode=)
+- Summary: Import a tar.zst archive atomically (?mode=&file=)
 - Request type: `NoRequest`
 - Response type: `BundleImportResponse`
 
@@ -3667,7 +3668,7 @@ Type: `JobEventResponse`
 ## POST /library/sillytavern/import
 
 - Access: `session`
-- Summary: Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=)
+- Summary: Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=&file=)
 - Request type: raw upload body (handler-parsed; not JSON)
 - Response type: `SillyTavernImportResponse`
 
@@ -3694,7 +3695,7 @@ Type: `SillyTavernImportResponse`
 ## POST /library/sillytavern/preview
 
 - Access: `session`
-- Summary: Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=)
+- Summary: Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=&file=)
 - Request type: raw upload body (handler-parsed; not JSON)
 - Response type: `SillyTavernPreviewResponse`
 
@@ -3721,6 +3722,48 @@ Type: `SillyTavernPreviewResponse`
 | `universe` | Universe | `*universe.CardInput` | yes | nested shape: universe.CardInput |
 | `unresolved` | Unresolved | `[]string` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
+
+## GET /library/sources/{kind}/{id}
+
+- Access: `session`
+- Summary: Get where a library entity came from and how it compares with that
+- Request type: `NoRequest`
+- Response type: `EntitySourceResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntitySourceResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `source` | Source | `catalog.EntitySource` | yes | nested shape: catalog.EntitySource |
+
+## POST /library/sources/{kind}/{id}/reset
+
+- Access: `session`
+- Summary: Replace a library entity with what came in, or with its shipped template, with revision CAS
+- Request type: `LibraryDeleteRequest`
+- Response type: `EntitySourceResponse`
+
+### Request
+
+Type: `LibraryDeleteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Type: `EntitySourceResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `source` | Source | `catalog.EntitySource` | yes | nested shape: catalog.EntitySource |
 
 ## GET /library/templates
 
@@ -6412,6 +6455,17 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `note` | Note | `string` | no | - |
 | `required` | Required | `bool` | no | - |
 | `scope` | Scope | `[]string` | no | - |
+
+### catalog.EntitySource
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `brought_at` | BroughtAt | `int64` | no | - |
+| `edited` | Edited | `bool` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `newer` | Newer | `bool` | yes | - |
+| `origin` | Origin | `string` | yes | - |
+| `resettable` | Resettable | `bool` | yes | - |
 
 ### catalog.Result
 

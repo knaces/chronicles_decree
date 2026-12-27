@@ -603,9 +603,11 @@ const createEntityFavorite = `CREATE TABLE entity_favorite (
     PRIMARY KEY (kind, entity_id)
 )`
 
-func favoriteCleanupTrigger(kind, table string) string {
-	return `CREATE TRIGGER trg_` + table + `_favorite AFTER DELETE ON ` + table + `
-BEGIN DELETE FROM entity_favorite WHERE kind = '` + kind + `' AND entity_id = OLD.id; END`
+// cleanupTrigger drops the row that rows keeps about an entity together with
+// the entity.
+func cleanupTrigger(rows, what, kind, table string) string {
+	return `CREATE TRIGGER trg_` + table + `_` + what + ` AFTER DELETE ON ` + table + `
+BEGIN DELETE FROM ` + rows + ` WHERE kind = '` + kind + `' AND entity_id = OLD.id; END`
 }
 
 var tierMigrations = map[Tier][]migration{
@@ -764,10 +766,10 @@ var tierMigrations = map[Tier][]migration{
 			version: 8,
 			statements: []string{
 				createEntityFavorite,
-				favoriteCleanupTrigger("universe", "universe"),
-				favoriteCleanupTrigger("character", "character_sheet"),
-				favoriteCleanupTrigger("lorebook", "lorebook"),
-				favoriteCleanupTrigger("promptbook", "promptbook_entry"),
+				cleanupTrigger("entity_favorite", "favorite", "universe", "universe"),
+				cleanupTrigger("entity_favorite", "favorite", "character", "character_sheet"),
+				cleanupTrigger("entity_favorite", "favorite", "lorebook", "lorebook"),
+				cleanupTrigger("entity_favorite", "favorite", "promptbook", "promptbook_entry"),
 				`ALTER TABLE entity_media ADD COLUMN position INTEGER NOT NULL DEFAULT 0`,
 			},
 		},
@@ -878,6 +880,26 @@ var tierMigrations = map[Tier][]migration{
 				day TEXT NOT NULL,
 				count INTEGER NOT NULL
 			)`},
+		},
+		{
+			// v23: where a library entity came from, and what it was then.
+			version: 23,
+			statements: []string{
+				`CREATE TABLE entity_source (
+    kind TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    name TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    original_json TEXT NOT NULL DEFAULT '',
+    brought_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, entity_id)
+)`,
+				cleanupTrigger("entity_source", "source", "universe", "universe"),
+				cleanupTrigger("entity_source", "source", "character", "character_sheet"),
+				cleanupTrigger("entity_source", "source", "lorebook", "lorebook"),
+				cleanupTrigger("entity_source", "source", "promptbook", "promptbook_entry"),
+			},
 		},
 	},
 	Chat: {

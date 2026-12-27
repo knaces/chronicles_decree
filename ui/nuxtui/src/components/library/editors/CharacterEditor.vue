@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntityGallery from '@/components/library/EntityGallery.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import CharacterIdentityFields from './CharacterIdentityFields.vue';
+import EntitySource from './EntitySource.vue';
 import CharacterSheetFields from './CharacterSheetFields.vue';
 import CardRegexSection from './CardRegexSection.vue';
 import CardStorageSection from './CardStorageSection.vue';
@@ -78,6 +79,7 @@ const {
   handleReload,
   handleOverwrite,
   handleCancel,
+  handleSourceReset,
   deleteMessage,
   deleteOpen,
   deleting,
@@ -227,7 +229,18 @@ function onJsonInput(next: unknown): void {
             :name-error="nameFieldError"
             :library-id="entityId"
             @update="updateDraft"
-          />
+          >
+            <template #metadata>
+              <EntitySource
+                v-if="entity"
+                kind="character"
+                noun="character"
+                :id="entity.id"
+                :revision="entity.revision"
+                @reset="handleSourceReset"
+              />
+            </template>
+          </CharacterIdentityFields>
         </UCard>
 
         <!-- Sheet -->

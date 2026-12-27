@@ -33,11 +33,10 @@ type AssetPort interface {
 }
 
 // TemplateSeedStore records which shipped templates were materialized into the
-// profile, and in which version, so deleted shipped cards are never re-added by
-// later opens and a newer version can be told from the user's edits.
+// profile, so deleted shipped cards are never re-added by later opens.
 type TemplateSeedStore interface {
-	TemplateSeeded(ctx context.Context, kind, name string) (fingerprint string, seeded bool, err error)
-	MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name, fingerprint string) error
+	TemplateSeeded(ctx context.Context, kind, name string) (bool, error)
+	MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name string) error
 }
 
 // Deps are the managers and configuration a catalog service needs.
@@ -184,10 +183,8 @@ type preparedItem struct {
 	quick     *preparedQuick
 	conn      *provider.PreparedConnection
 	assets    []bundle.File
-	// template is the shipped template this comes from, if any.
-	template *templateItem
-	// cameIn is the fingerprint of the version of it the library got before.
-	cameIn string
+	// source is where this comes from.
+	source Source
 	// plain marks an incoming name with no date code and no created_date: its
 	// canonical code is only today's stamp, so matching goes by display name.
 	plain bool

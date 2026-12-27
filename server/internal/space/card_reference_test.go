@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
@@ -139,7 +140,7 @@ func TestCardReferences(t *testing.T) {
 			checked = withCharacter(t, item, readCardExample(t, "character").Items[0])
 		}
 		checkFields(t, "", tc.typ, []any{checked}, tc.raw)
-		res, err := sp.Catalog.ImportBundle(ctx, b, library.ModeSkip)
+		res, err := sp.Catalog.ImportBundle(ctx, b, library.ModeSkip, catalog.Source{})
 		if err != nil {
 			t.Fatalf("import %s: %v", tc.kind, err)
 		}
@@ -224,7 +225,7 @@ func TestCardReferences(t *testing.T) {
 func TestRPStatsExample(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
-	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-rp-stats"), library.ModeSkip)
+	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-rp-stats"), library.ModeSkip, catalog.Source{})
 	if err != nil || res.Tally.Added != 1 {
 		t.Fatalf("import = %+v, %v", res, err)
 	}
@@ -283,7 +284,7 @@ func TestRPStatsExample(t *testing.T) {
 func TestCustomLayoutExample(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
-	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-custom-layout"), library.ModeSkip)
+	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-custom-layout"), library.ModeSkip, catalog.Source{})
 	if err != nil || res.Tally.Added != 1 {
 		t.Fatalf("import = %+v, %v", res, err)
 	}
@@ -339,7 +340,7 @@ func TestCustomLayoutExample(t *testing.T) {
 func TestPicturesExample(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
-	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-pictures"), library.ModeSkip)
+	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-pictures"), library.ModeSkip, catalog.Source{})
 	if err != nil || res.Tally.Added != 1 {
 		t.Fatalf("import = %+v, %v", res, err)
 	}

@@ -15,10 +15,10 @@ func RegisterSillyTavernRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 
 	Register[NoRequest, SillyTavernPreviewResponse](reg, http.MethodPost, "/library/sillytavern/preview",
-		"Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=)",
+		"Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=&file=)",
 		AccessSession, h.previewSillyTavern)
 	Register[NoRequest, SillyTavernImportResponse](reg, http.MethodPost, "/library/sillytavern/import",
-		"Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=)",
+		"Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=&file=)",
 		AccessSession, h.importSillyTavern)
 }
 
@@ -54,7 +54,7 @@ func (h *handlers) previewSillyTavern(c *Call, _ NoRequest) (SillyTavernPreviewR
 	if err != nil {
 		return SillyTavernPreviewResponse{}, err
 	}
-	preview, err := c.Space.Catalog.PreviewSillyTavern(c.Context, raw, opts, mode)
+	preview, err := c.Space.Catalog.PreviewSillyTavern(c.Context, raw, opts, mode, catalog.FileSource(c.Request.URL.Query().Get("file")))
 	if err != nil {
 		return SillyTavernPreviewResponse{}, err
 	}
@@ -66,7 +66,7 @@ func (h *handlers) importSillyTavern(c *Call, _ NoRequest) (SillyTavernImportRes
 	if err != nil {
 		return SillyTavernImportResponse{}, err
 	}
-	result, err := c.Space.Catalog.ImportSillyTavern(c.Context, raw, opts, mode)
+	result, err := c.Space.Catalog.ImportSillyTavern(c.Context, raw, opts, mode, catalog.FileSource(c.Request.URL.Query().Get("file")))
 	if err != nil {
 		return SillyTavernImportResponse{}, err
 	}

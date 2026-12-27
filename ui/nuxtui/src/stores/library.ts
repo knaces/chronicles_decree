@@ -26,6 +26,7 @@ import type {
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
   EntityMediaTagsRequestStrict,
+  EntitySource,
   EntryInputStrict,
   EntryRecord,
   JSONBundle,
@@ -181,6 +182,15 @@ export type BundleExportKind =
   | 'connection';
 export type ArchiveExportKind = 'universe' | 'character';
 
+/** Library records that know where they came from. */
+export type SourceKind = 'universe' | 'character' | 'lorebook' | 'promptbook';
+const SOURCE_COLLECTIONS = {
+  universe: 'universes',
+  character: 'characters',
+  lorebook: 'lorebooks',
+  promptbook: 'promptbook',
+} as const;
+
 // --- Import / templates / SillyTavern flow state ---------------------------
 
 export type ImportMode = 'skip' | 'overwrite' | 'copy';
@@ -203,6 +213,7 @@ export interface SillyTavernRequestOptions {
   mode?: ImportMode;
   lorebook?: SillyTavernLorebookTarget;
   name?: string;
+  file?: string;
 }
 
 function emptyRequestState<TResult>(): ImportRequestState<TResult> {
@@ -913,16 +924,20 @@ export const useLibraryStore = defineStore('library', () => {
     return result.ok ? result.value : null;
   }
 
-  /** `source` is a bundle, or the text of a bundle file that is not plain JSON. */
+  /** `source` is a bundle, or the text of a bundle file that is not plain JSON.
+   *  `file` is the name of the file it came from. */
   async function importBundle(
     source: JSONBundle | string,
     mode: ImportMode = 'skip',
+    file?: string,
   ): Promise<BundleImportResponse | null> {
     bundleImport.value = { loading: true, error: null, result: null };
     const result = await runStoreMutation(() =>
-      sync.library.bundles.importBundle(
-        typeof source === 'string' ? { text: source, mode } : { bundle: bundleForStrict(source), mode },
-      ),
+      sync.library.bundles.importBundle({
+        ...(typeof source === 'string' ? { text: source } : { bundle: bundleForStrict(source) }),
+        mode,
+        ...(file ? { file } : {}),
+      }),
     );
     if (!result.ok) {
       bundleImport.value = { loading: false, error: result.error, result: null };
@@ -949,10 +964,11 @@ export const useLibraryStore = defineStore('library', () => {
   async function importArchive(
     data: Blob | ArrayBuffer | Uint8Array,
     mode: ImportMode = 'skip',
+    file?: string,
   ): Promise<BundleImportResponse | null> {
     bundleImport.value = { loading: true, error: null, result: null };
     const result = await runStoreMutation(() =>
-      sync.library.bundles.importArchive(data, mode, 'application/zstd'),
+      sync.library.bundles.importArchive(data, mode, 'application/zstd', file),
     );
     if (!result.ok) {
       bundleImport.value = { loading: false, error: result.error, result: null };
@@ -961,6 +977,27 @@ export const useLibraryStore = defineStore('library', () => {
     bundleImport.value = { loading: false, error: null, result: result.value };
     await refreshCollectionsAfterImport();
     return result.value;
+  }
+
+  /** Where a library record came from. */
+  function loadSource(kind: SourceKind, id: string): Promise<EntitySource> {
+    return sync.library.sources.get(kind, id);
+  }
+
+  /** Puts the content that came from the source back; null leaves the reason here. */
+  function resetSource(
+    kind: SourceKind,
+    id: string,
+    expectedRevision: number,
+  ): Promise<EntitySource | null> {
+    return runLibraryMutation({ kind, action: 'update', id }, async () => {
+      const source = await sync.library.sources.reset(kind, id, {
+        expected_revision: expectedRevision,
+      });
+      await useCollectionsStore().refresh(SOURCE_COLLECTIONS[kind]);
+      if (kind === 'lorebook') await sync.library.lorebooks.get(id);
+      return source;
+    });
   }
 
   async function importTemplates(
@@ -1190,6 +1227,8 @@ export const useLibraryStore = defineStore('library', () => {
     importBundle,
     addUniverseCharacters,
     importArchive,
+    loadSource,
+    resetSource,
     importTemplates,
     previewSillyTavern,
     importSillyTavern,

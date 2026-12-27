@@ -492,6 +492,7 @@ export type JSONBundleStrict = z.infer<typeof JSONBundleStrictSchema>;
 
 export const BundleImportRequestSchema = z.looseObject({
   bundle: JSONBundleSchema.nullable().optional(),
+  file: z.string().optional(),
   mode: z.string(),
   text: z.string().optional(),
 });
@@ -499,6 +500,7 @@ export type BundleImportRequest = z.infer<typeof BundleImportRequestSchema>;
 
 export const BundleImportRequestStrictSchema = z.strictObject({
   bundle: JSONBundleStrictSchema.nullable().optional(),
+  file: z.string().optional(),
   mode: z.string(),
   text: z.string().optional(),
 });
@@ -2086,6 +2088,21 @@ export const EntityMediaUpdateRequestStrictSchema = z.strictObject({
   tags: z.array(z.string()),
 });
 export type EntityMediaUpdateRequestStrict = z.infer<typeof EntityMediaUpdateRequestStrictSchema>;
+
+export const EntitySourceSchema = z.looseObject({
+  brought_at: z.number().int().optional(),
+  edited: z.boolean(),
+  name: z.string(),
+  newer: z.boolean(),
+  origin: z.string(),
+  resettable: z.boolean(),
+});
+export type EntitySource = z.infer<typeof EntitySourceSchema>;
+
+export const EntitySourceResponseSchema = z.looseObject({
+  source: EntitySourceSchema,
+});
+export type EntitySourceResponse = z.infer<typeof EntitySourceResponseSchema>;
 
 export const EntryRecordSchema = z.looseObject({
   book_id: z.string(),

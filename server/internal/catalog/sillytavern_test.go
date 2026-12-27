@@ -13,6 +13,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/sillytavern"
@@ -68,7 +69,7 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 			},
 		},
 	}))
-	preview, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	preview, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil {
 		t.Fatalf("PreviewSillyTavern: %v", err)
 	}
@@ -95,7 +96,7 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 	}
 
 	// First apply adds one card (embedded lore).
-	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil {
 		t.Fatalf("ImportSillyTavern: %v", err)
 	}
@@ -122,13 +123,13 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 
 	// Identical content previews and applies as duplicate under every mode.
 	for _, mode := range []library.Mode{library.ModeSkip, library.ModeCopy, library.ModeOverwrite} {
-		preview, err = f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, mode)
+		preview, err = f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, mode, catalog.Source{})
 		if err != nil || len(preview.Existing) != 1 || preview.Existing[0].Kind != "universe" ||
 			preview.Existing[0].ID != card.ID || preview.Existing[0].Name != card.Name ||
 			preview.Existing[0].Revision != card.Revision || preview.Existing[0].Action != library.ActionDuplicate {
 			t.Fatalf("duplicate preview %s = %+v, %v", mode, preview.Existing, err)
 		}
-		res, err = f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, mode)
+		res, err = f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, mode, catalog.Source{})
 		if err != nil || len(res.Results) != 1 || res.Results[0].Action != library.ActionDuplicate ||
 			res.Results[0].ID != card.ID || res.Tally.Duplicate != 1 {
 			t.Fatalf("duplicate import %s = %+v, %v", mode, res, err)
@@ -147,14 +148,14 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 			"entries": []any{map[string]any{"comment": "Lore", "keys": []any{"sword"}, "content": "New sword lore"}},
 		},
 	}))
-	preview, err = f.service.PreviewSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeCopy)
+	preview, err = f.service.PreviewSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeCopy, catalog.Source{})
 	if err != nil || len(preview.Existing) != 1 || preview.Existing[0].Action != library.ActionRenamed {
 		t.Fatalf("copy preview = %+v, %v", preview.Existing, err)
 	}
 	if cards, _ := f.universes.List(ctx); len(cards) != 1 || *uc != 1 {
 		t.Fatalf("copy preview mutated: cards=%d notified=%d", len(cards), *uc)
 	}
-	res, err = f.service.ImportSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeCopy)
+	res, err = f.service.ImportSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeCopy, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].Action != library.ActionRenamed ||
 		res.Results[0].Name != "7L70_Mira" || res.Tally.Renamed != 1 {
 		t.Fatalf("copy import = %+v, %v", res, err)
@@ -164,7 +165,7 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 	}
 
 	// Skip cannot create/update.
-	res, err = f.service.ImportSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeSkip)
+	res, err = f.service.ImportSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionSkipped || res.Results[0].ID != card.ID || res.Tally.Skipped != 1 {
 		t.Fatalf("skip import = %+v, %v", res, err)
 	}
@@ -173,7 +174,7 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 	}
 
 	// Overwrite keeps the id and updates content.
-	res, err = f.service.ImportSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeOverwrite)
+	res, err = f.service.ImportSillyTavern(ctx, changedRaw, sillytavern.Options{}, library.ModeOverwrite, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != card.ID || res.Tally.Overwritten != 1 {
 		t.Fatalf("overwrite import = %+v, %v", res, err)
 	}
@@ -187,11 +188,11 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 
 	// A newer version by the same creator still follows the mode.
 	upgradeRaw := stJSON(t, stCard("Version two scout.", "2.0", nil))
-	preview, err = f.service.PreviewSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeOverwrite)
+	preview, err = f.service.PreviewSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeOverwrite, catalog.Source{})
 	if err != nil || len(preview.Existing) != 1 || preview.Existing[0].Action != library.ActionOverwritten {
 		t.Fatalf("upgrade preview = %+v, %v", preview.Existing, err)
 	}
-	res, err = f.service.ImportSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeOverwrite)
+	res, err = f.service.ImportSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeOverwrite, catalog.Source{})
 	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != card.ID || res.Tally.Overwritten != 1 {
 		t.Fatalf("upgrade import = %+v, %v", res, err)
 	}
@@ -204,14 +205,14 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 	}
 
 	// Invalid mode is validation.
-	if _, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.Mode("bogus")); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.Mode("bogus"), catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("invalid preview mode err = %v", err)
 	}
-	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.Mode("bogus")); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.Mode("bogus"), catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("invalid import mode err = %v", err)
 	}
 	// Invalid input errors are validation and write nothing.
-	if _, err := f.service.ImportSillyTavern(ctx, []byte("not json"), sillytavern.Options{}, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.ImportSillyTavern(ctx, []byte("not json"), sillytavern.Options{}, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("invalid input err = %v", err)
 	}
 }
@@ -237,7 +238,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 	// Embedded (default) yields one item and univerbook entries.
 	fEmbed := newFixture(t, "", nil)
 	uc, lc := attachNotifiers(fEmbed)
-	res, err := fEmbed.service.ImportSillyTavern(ctx, cardWithBook("Embed", ""), sillytavern.Options{}, library.ModeSkip)
+	res, err := fEmbed.service.ImportSillyTavern(ctx, cardWithBook("Embed", ""), sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].Index != 0 || res.Results[0].Name != "7L7_Embed" {
 		t.Fatalf("embedded import = %+v, %v", res, err)
 	}
@@ -255,7 +256,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 	fUser := newFixture(t, "", nil)
 	uc, lc = attachNotifiers(fUser)
 	rawUser := cardWithBook("User", "")
-	preview, err := fUser.service.PreviewSillyTavern(ctx, rawUser, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip)
+	preview, err := fUser.service.PreviewSillyTavern(ctx, rawUser, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip, catalog.Source{})
 	if err != nil || preview.Universe == nil || preview.Lorebook == nil ||
 		preview.CanonicalName != "7L7_User" || preview.Lorebook.Name != "7L7_User Lorebook" {
 		t.Fatalf("user preview = %+v, %v", preview, err)
@@ -263,7 +264,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 	if books, _ := fUser.lorebooks.ListBooks(ctx); len(books) != 0 {
 		t.Fatalf("user preview wrote books: %+v", books)
 	}
-	res, err = fUser.service.ImportSillyTavern(ctx, rawUser, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip)
+	res, err = fUser.service.ImportSillyTavern(ctx, rawUser, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 2 ||
 		res.Results[0].Index != 0 || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_User" ||
 		res.Results[1].Index != 1 || res.Results[1].Action != library.ActionAdded || res.Results[1].Name != "7L7_User Lorebook" ||
@@ -286,7 +287,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 		t.Fatalf("user entries = %+v, %v", entries, err)
 	}
 	// Re-preview reports both existing collisions with actions.
-	preview, err = fUser.service.PreviewSillyTavern(ctx, rawUser, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip)
+	preview, err = fUser.service.PreviewSillyTavern(ctx, rawUser, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(preview.Existing) != 2 ||
 		preview.Existing[0].Kind != "universe" || preview.Existing[1].Kind != "lorebook" ||
 		preview.Existing[0].Action != library.ActionDuplicate || preview.Existing[1].Action != library.ActionDuplicate {
@@ -297,7 +298,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 	fNone := newFixture(t, "", nil)
 	uc, lc = attachNotifiers(fNone)
 	rawNone := cardWithBook("None", "Dropped Book")
-	res, err = fNone.service.ImportSillyTavern(ctx, rawNone, sillytavern.Options{Lorebook: sillytavern.LorebookNone}, library.ModeSkip)
+	res, err = fNone.service.ImportSillyTavern(ctx, rawNone, sillytavern.Options{Lorebook: sillytavern.LorebookNone}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || !hasSTWarning(res.Warnings, "none") {
 		t.Fatalf("none import = %+v, %v", res, err)
 	}
@@ -310,7 +311,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 
 	// Custom book name is used verbatim.
 	fCustom := newFixture(t, "", nil)
-	res, err = fCustom.service.ImportSillyTavern(ctx, cardWithBook("Custom", "My Book"), sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip)
+	res, err = fCustom.service.ImportSillyTavern(ctx, cardWithBook("Custom", "My Book"), sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 2 || res.Results[1].Name != "7L7_My Book" {
 		t.Fatalf("custom book import = %+v, %v", res, err)
 	}
@@ -337,7 +338,7 @@ func TestSillyTavernWorldInfoStandalone(t *testing.T) {
 			"1": map[string]any{"comment": "Two", "key": []any{"k2"}, "content": "second body", "order": -1},
 		},
 	})
-	preview, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	preview, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil {
 		t.Fatalf("world preview: %v", err)
 	}
@@ -349,7 +350,7 @@ func TestSillyTavernWorldInfoStandalone(t *testing.T) {
 	if cards, _ := f.universes.List(ctx); len(cards) != 0 || *uc != 0 || *lc != 0 {
 		t.Fatalf("world preview mutated: cards=%d notified=%d/%d", len(cards), *uc, *lc)
 	}
-	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 1 || res.Results[0].Index != 0 ||
 		res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_WInfo" || res.Tally.Added != 1 {
 		t.Fatalf("world import = %+v, %v", res, err)
@@ -375,18 +376,18 @@ func TestSillyTavernWorldInfoStandalone(t *testing.T) {
 	})
 	preview, err = f.service.PreviewSillyTavern(ctx, hintRaw, sillytavern.Options{
 		Lorebook: sillytavern.LorebookEmbedded, NameHint: " Hinted ",
-	}, library.ModeSkip)
+	}, library.ModeSkip, catalog.Source{})
 	if err != nil || preview.Lorebook == nil || preview.CanonicalName != "7L7_Hinted" {
 		t.Fatalf("hint preview = %+v, %v", preview, err)
 	}
 
 	// Empty world-info yields no item and a warning.
 	emptyRaw := stJSON(t, map[string]any{"entries": map[string]any{}})
-	preview, err = f.service.PreviewSillyTavern(ctx, emptyRaw, sillytavern.Options{NameHint: "Empty"}, library.ModeSkip)
+	preview, err = f.service.PreviewSillyTavern(ctx, emptyRaw, sillytavern.Options{NameHint: "Empty"}, library.ModeSkip, catalog.Source{})
 	if err != nil || preview.Lorebook != nil || preview.Universe != nil || !hasSTWarning(preview.Warnings, "no importable entries") {
 		t.Fatalf("empty world preview = %+v, %v", preview, err)
 	}
-	res, err = f.service.ImportSillyTavern(ctx, emptyRaw, sillytavern.Options{}, library.ModeSkip)
+	res, err = f.service.ImportSillyTavern(ctx, emptyRaw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil || len(res.Results) != 0 || res.Tally.Imported() != 0 || !hasSTWarning(res.Warnings, "no importable entries") {
 		t.Fatalf("empty world import = %+v, %v", res, err)
 	}
@@ -417,10 +418,10 @@ func TestSillyTavernAtomicValidationNoWrites(t *testing.T) {
 			},
 		},
 	})
-	if _, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("preview invalid book err = %v", err)
 	}
-	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{Lorebook: sillytavern.LorebookUser}, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("import invalid book err = %v", err)
 	}
 	if cards, _ := f.universes.List(ctx); len(cards) != 0 {
@@ -433,7 +434,7 @@ func TestSillyTavernAtomicValidationNoWrites(t *testing.T) {
 		t.Fatalf("invalid import notified: %d/%d", *uc, *lc)
 	}
 	// Invalid card input errors before any write too.
-	if _, err := f.service.ImportSillyTavern(ctx, []byte(`{"spec":"chara_card_v2","data":{"description":"x"}}`), sillytavern.Options{}, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := f.service.ImportSillyTavern(ctx, []byte(`{"spec":"chara_card_v2","data":{"description":"x"}}`), sillytavern.Options{}, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("missing name err = %v", err)
 	}
 	if cards, _ := f.universes.List(ctx); len(cards) != 0 {
@@ -446,7 +447,7 @@ func TestSillyTavernReimportOnLaterDayMatchesDisplayName(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "", nil)
 	raw := stJSON(t, stCard("Scout.", "1.0", nil))
-	first, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	first, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,7 +463,7 @@ func TestSillyTavernReimportOnLaterDayMatchesDisplayName(t *testing.T) {
 		{stJSON(t, stCard("Changed.", "1.0", nil)), library.ModeSkip, library.ActionSkipped},
 		{stJSON(t, stCard("Changed.", "1.0", nil)), library.ModeOverwrite, library.ActionOverwritten},
 	} {
-		res, err := f.service.ImportSillyTavern(ctx, tc.raw, sillytavern.Options{}, tc.mode)
+		res, err := f.service.ImportSillyTavern(ctx, tc.raw, sillytavern.Options{}, tc.mode, catalog.Source{})
 		if err != nil || res.Results[0].Action != tc.action || res.Results[0].ID != first.Results[0].ID {
 			t.Fatalf("%s = %+v, %v", tc.action, res, err)
 		}
@@ -474,7 +475,7 @@ func TestSillyTavernNamesAreNeverStripped(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "", nil)
 	for _, name := range []string{"SCP_173", "7L7_Typed"} {
-		res, err := f.service.ImportSillyTavern(ctx, stJSON(t, map[string]any{"name": name, "description": "d"}), sillytavern.Options{}, library.ModeSkip)
+		res, err := f.service.ImportSillyTavern(ctx, stJSON(t, map[string]any{"name": name, "description": "d"}), sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -514,13 +515,13 @@ func TestSillyTavernPNGPortraitAttachedOnCreateOnly(t *testing.T) {
 		return out
 	}
 	raw := png("Scout.")
-	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip); err != nil {
+	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(assets.files) != 1 || !bytes.Equal(assets.files[0][0].Data, raw) || assets.files[0][0].Path != "media/portrait.png" {
 		t.Fatalf("assets = %d", len(assets.files))
 	}
-	res, err := f.service.ImportSillyTavern(ctx, png("Changed."), sillytavern.Options{}, library.ModeOverwrite)
+	res, err := f.service.ImportSillyTavern(ctx, png("Changed."), sillytavern.Options{}, library.ModeOverwrite, catalog.Source{})
 	if err != nil || len(assets.files) != 1 || !hasSTWarning(res.Warnings, "gallery is kept") {
 		t.Fatalf("overwrite = %+v, %d, %v", res, len(assets.files), err)
 	}
@@ -531,7 +532,7 @@ func TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "", nil)
 	raw := stJSON(t, map[string]any{"name": "2077_City", "description": "d"})
-	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +540,7 @@ func TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := f.service.ImportArchive(ctx, archive, library.ModeSkip)
+	again, err := f.service.ImportArchive(ctx, archive, library.ModeSkip, catalog.Source{})
 	if err != nil || again.Results[0].Action != library.ActionDuplicate {
 		t.Fatalf("reimport = %+v, %v", again, err)
 	}
@@ -557,7 +558,7 @@ func TestSillyTavernPlainNameNeverPicksTheWrongNamesake(t *testing.T) {
 		f.universes = universe.New(f.db, func() time.Time { return now }, universe.Hooks{})
 		f.service = serviceOn(t, f, "", nil)
 		raw := stJSON(t, stCard(description, "1.0", map[string]any{"creator": creator}))
-		res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, mode)
+		res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, mode, catalog.Source{})
 		if err != nil {
 			t.Fatal(err)
 		}

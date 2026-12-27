@@ -45,6 +45,7 @@ func (s *Service) AddUniverseCharacters(ctx context.Context, universeID string, 
 			return ImportResult{}, err
 		}
 		item.reuseIdentical = true
+		item.source = Source{Origin: OriginUniverse, Name: card.DisplayName}
 		if s.assets != nil {
 			if item.assets, err = s.assets.ExportAssets(ctx, kindUniverse, universe.CharacterMediaID(card.ID, key)); err != nil {
 				return ImportResult{}, err

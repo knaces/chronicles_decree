@@ -85,7 +85,7 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string
 // ImportArchive reads and validates a tar.zst archive (manifest, limits,
 // paths, checksums) before writing its entity through the shared import
 // decision contract. Asset-bearing archives require an asset port.
-func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mode) (ImportResult, error) {
+func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mode, src Source) (ImportResult, error) {
 	manifest, files, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits())
 	if err != nil {
 		return ImportResult{}, err
@@ -138,7 +138,7 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 	if len(assetFiles) > 0 && s.assets == nil {
 		return ImportResult{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
 	}
-	item := preparedItem{kind: manifest.Kind, index: 0, assets: assetFiles}
+	item := preparedItem{kind: manifest.Kind, index: 0, assets: assetFiles, source: src}
 	switch manifest.Kind {
 	case kindUniverse:
 		var in universe.CardInput
