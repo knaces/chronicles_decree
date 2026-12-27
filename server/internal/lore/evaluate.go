@@ -146,11 +146,33 @@ func turnMatches(t Turn, turnType string) bool {
 	case TurnUser:
 		return t.Role == "user"
 	case TurnUniverse:
-		// Universe main responses are assistant replies to the user. The
-		// greeting is one (origin "greeting"), and party replies are not.
+		// What the universe says: its main responses, the greeting (origin
+		// "greeting") and its reactions, but no party reply.
 		member := strings.TrimSpace(t.Member)
 		return t.Role == "assistant" && (member == "" || member == "0") && t.Origin != "party"
 	default:
+		return true
+	}
+}
+
+// turnEnds returns a check to call on a chat's messages in order. It tells which
+// of them end a turn: the universe main responses, the greeting included. The
+// universe's reaction to the party belongs to the turn of the main response it
+// follows. Where the universe writes no main responses, as in a free-form
+// party, what it says ends the turn.
+func turnEnds() func(Turn) bool {
+	answered := false
+	return func(t Turn) bool {
+		switch {
+		case t.Role == "user":
+			answered = false
+			return false
+		case !turnMatches(t, TurnUniverse):
+			return false
+		case t.Origin == "universe":
+			return !answered
+		}
+		answered = t.Origin != "greeting"
 		return true
 	}
 }
@@ -213,9 +235,9 @@ func UniverseTurnIndex(chat []Turn) int {
 
 // UniverseReplyCount counts the universe main responses, greeting included.
 func UniverseReplyCount(chat []Turn) int {
-	count := 0
+	count, ends := 0, turnEnds()
 	for _, t := range chat {
-		if turnMatches(t, TurnUniverse) {
+		if ends(t) {
 			count++
 		}
 	}
@@ -257,11 +279,12 @@ func (e Entry) usedThrough(ctx Context) int {
 // turnsAfter returns the messages written after the given turn. A turn ends
 // with its universe main response, and what follows belongs to the next one.
 func turnsAfter(turns []Turn, turn int) []Turn {
+	ends := turnEnds()
 	for i := 0; turn > 0; i++ {
 		if i == len(turns) {
 			return nil
 		}
-		if turnMatches(turns[i], TurnUniverse) {
+		if ends(turns[i]) {
 			turn--
 		}
 		if turn == 0 {

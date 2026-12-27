@@ -2,6 +2,7 @@ package lore_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -409,6 +410,45 @@ func TestCadenceAndUniverseTurnIndex(t *testing.T) {
 	}
 	if got := lore.UniverseTurnIndex([]lore.Turn{greeting, user, universeZero, party, universe, user}); got != 2 {
 		t.Fatalf("third universe index = %d", got)
+	}
+}
+
+// The universe's reaction to the party is part of the turn it follows, so
+// cadence and cooldowns run at the same pace with and without reactions.
+func TestReactionsAreNoTurnsOfTheirOwn(t *testing.T) {
+	t.Parallel()
+	user := lore.Turn{Role: "user"}
+	main := lore.Turn{Role: "assistant"}
+	member := lore.Turn{Role: "assistant", Member: "1", Origin: "party"}
+	world := lore.Turn{Role: "assistant", Origin: "universe"}
+	greeting := lore.Turn{Role: "assistant", Origin: "greeting"}
+	for _, tc := range []struct {
+		name string
+		chat []lore.Turn
+		want int
+	}{
+		{"reaction", []lore.Turn{greeting, user, main, member, world, user, main, member, world, user}, 3},
+		{"one reaction for each member", []lore.Turn{user, main, member, member, world, world, user}, 1},
+		{"free-form party", []lore.Turn{greeting, user, member, world, member, world, member}, 3},
+	} {
+		if got := lore.UniverseReplyCount(tc.chat); got != tc.want {
+			t.Errorf("%s: %d turns, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	// Fired on the first turn, it rests for the two after it.
+	moon := placedEntry(t, lore.HomeChat, "m", "moon", lore.Spec{Description: "x", Transient: ptrBool(true), Cooldown: ptrInt(2), Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"moon"}}}})
+	turn := []lore.Turn{{Role: "user", Text: "moon"}, main, member, world}
+	chat := slices.Concat(turn, turn, []lore.Turn{{Role: "user", Text: "moon"}})
+	fires := func() bool {
+		ctx := lore.Context{Chat: chat, ReplyCount: lore.UniverseReplyCount(chat), LastPlaced: map[string]int{moon.CooldownKey(): 0}}
+		return len(lore.Evaluate([]lore.Entry{moon}, ctx, fixed(0))) == 1
+	}
+	if fires() {
+		t.Error("fired while it should rest")
+	}
+	if chat = slices.Concat(turn, chat); !fires() {
+		t.Error("rests for too long")
 	}
 }
 
