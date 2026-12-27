@@ -17,6 +17,7 @@ import type { SurfaceContext } from '@/surfaces/types';
 import type { ConfigControlController, ConfigFieldController } from '@/components/config-form/types';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import { useDraftBinding } from '@/composables/use-draft-binding';
+import type { DraftBinding } from '@/composables/use-draft-binding';
 import { useUnfinishedText } from '@/composables/use-unfinished-text';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { ConfirmDelete } from '@/composables/use-confirm-delete';
@@ -46,7 +47,6 @@ import type {
   ConnectionEntityKind,
   DraftEcho,
   DraftSaveResult,
-  DraftState,
   ProfileFieldDef,
   SecretDraftValue,
   StoreResult,
@@ -825,31 +825,8 @@ export interface ConnectionEditorDraftSource<T, E extends { revision: number }> 
   update(id: string, value: T, expectedRevision: number): Promise<DraftEcho<T>>;
 }
 
-export interface ConnectionEditorDraftBinding<T> {
-  key: ComputedRef<string>;
+export interface ConnectionEditorDraftBinding<T> extends Omit<DraftBinding<T>, 'target'> {
   target: ComputedRef<ConnectionEditorTarget | null>;
-  creating: ComputedRef<boolean>;
-  entityId: ComputedRef<string>;
-  state: ComputedRef<DraftState<T> | undefined>;
-  value: ComputedRef<T | null>;
-  baseline: ComputedRef<T | null>;
-  revision: ComputedRef<number>;
-  expectedRevision: ComputedRef<number>;
-  dirty: ComputedRef<boolean>;
-  saving: ComputedRef<boolean>;
-  error: ComputedRef<UiError | null>;
-  conflict: ComputedRef<{ current: unknown; message: string; code: string; revision: number | null } | null>;
-  stale: ComputedRef<boolean>;
-  setValue(next: T | ((prev: T) => T)): void;
-  update(mutator: (prev: T) => T): void;
-  save(): Promise<DraftSaveResult>;
-  overwrite(): Promise<DraftSaveResult>;
-  reload(): Promise<DraftSaveResult>;
-  discard(): void;
-  close(options?: { discard?: boolean }): boolean;
-  clearError(): void;
-  cancel(): Promise<void>;
-  ensureCleanSnapshot(value: T, revision: number): void;
 }
 
 export function useConnectionEditorDraft<T, E extends { revision: number }>(
@@ -942,32 +919,7 @@ export function useConnectionEditorDraft<T, E extends { revision: number }>(
     }
   }
 
-  return {
-    key: binding.key,
-    target,
-    creating: binding.creating,
-    entityId: binding.entityId,
-    state: binding.state,
-    value: binding.value,
-    baseline: binding.baseline,
-    revision: binding.revision,
-    expectedRevision: binding.expectedRevision,
-    dirty: binding.dirty,
-    saving: binding.saving,
-    error: binding.error,
-    conflict: binding.conflict,
-    stale: binding.stale,
-    setValue: binding.setValue,
-    update: binding.update,
-    save: binding.save,
-    overwrite: binding.overwrite,
-    reload,
-    discard: binding.discard,
-    close: binding.close,
-    clearError: binding.clearError,
-    cancel: binding.cancel,
-    ensureCleanSnapshot: binding.ensureCleanSnapshot,
-  };
+  return { ...binding, target, reload };
 }
 
 /** Convert an arbitrary thrown value to UiError for inline reporting/tests. */

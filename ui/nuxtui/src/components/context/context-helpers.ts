@@ -252,84 +252,35 @@ export function blockViews(blocks: readonly Block[] | null | undefined): BlockVM
 
 // --- Context / payload metadata rows ---------------------------------------
 
+/** Rows of the keys the prompt has; a missing key gets no row. */
+function keyRows(keys: ReadonlyArray<[key: string, label: string, value: string | undefined]>): KeyValueRow[] {
+  return keys.flatMap(([key, label, value]) =>
+    value ? [{ key, label, value, mono: true, copyable: true }] : []);
+}
+
+function promptKeyRows(response: PromptContextResponse | PromptPayloadResponse): KeyValueRow[] {
+  return keyRows([
+    ['prefix_hash', 'Prefix fingerprint', response.prefix_hash],
+    ['prompt_cache_key', 'Prompt cache key', response.prompt_cache_key],
+    ['previous_response_id', 'Previous response id', response.previous_response_id],
+  ]);
+}
+
 export function contextMetaRows(
   response: PromptContextResponse | null | undefined,
 ): KeyValueRow[] {
   if (!response) return [];
-  const rows: KeyValueRow[] = [
+  return [
     { key: 'token_estimate', label: 'Token estimate', value: `~${formatCount(response.token_estimate)} tokens` },
+    ...promptKeyRows(response),
   ];
-  if (response.prefix_hash) {
-    rows.push({
-      key: 'prefix_hash',
-      label: 'Prefix fingerprint',
-      value: response.prefix_hash,
-      mono: true,
-      copyable: true,
-    });
-  }
-  if (response.prompt_cache_key) {
-    rows.push({
-      key: 'prompt_cache_key',
-      label: 'Prompt cache key',
-      value: response.prompt_cache_key,
-      mono: true,
-      copyable: true,
-    });
-  }
-  if (response.previous_response_id) {
-    rows.push({
-      key: 'previous_response_id',
-      label: 'Previous response id',
-      value: response.previous_response_id,
-      mono: true,
-      copyable: true,
-    });
-  }
-  return rows;
 }
 
 export function payloadMetaRows(
   response: PromptPayloadResponse | null | undefined,
 ): KeyValueRow[] {
   if (!response) return [];
-  const rows: KeyValueRow[] = [];
-  if (response.prefix_hash) {
-    rows.push({
-      key: 'prefix_hash',
-      label: 'Prefix fingerprint',
-      value: response.prefix_hash,
-      mono: true,
-      copyable: true,
-    });
-  }
-  if (response.prompt_cache_key) {
-    rows.push({
-      key: 'prompt_cache_key',
-      label: 'Prompt cache key',
-      value: response.prompt_cache_key,
-      mono: true,
-      copyable: true,
-    });
-  }
-  if (response.previous_response_id) {
-    rows.push({
-      key: 'previous_response_id',
-      label: 'Previous response id',
-      value: response.previous_response_id,
-      mono: true,
-      copyable: true,
-    });
-  }
-  if (response.main_key) {
-    rows.push({
-      key: 'main_key',
-      label: 'Main key',
-      value: response.main_key,
-      mono: true,
-      copyable: true,
-    });
-  }
+  const rows = [...promptKeyRows(response), ...keyRows([['main_key', 'Main key', response.main_key]])];
   rows.push({
     key: 'token_estimate',
     label: 'Token estimate',
