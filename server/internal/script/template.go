@@ -176,10 +176,12 @@ func Split(template string) []Piece {
 	return out
 }
 
-var (
-	inert       = strings.NewReplacer(Open, "{ {=", Chain, "; ;")
-	inertBranch = strings.NewReplacer(Open, "{ {=", Chain, "; ;", Separator, ": :")
-)
+// apart puts a space between two marks that would read as a separator. The
+// second pass takes the pairs that overlap one of the first, as in ";;;".
+func apart(text, pair string) string {
+	spaced := pair[:1] + " " + pair[1:]
+	return strings.ReplaceAll(strings.ReplaceAll(text, pair, spaced), pair, spaced)
+}
 
 // Fill renders captured text for a slot. In an expression it is a number when
 // it reads as one, else a quoted text; a group that matched nothing is null.
@@ -202,10 +204,11 @@ func Fill(captured string, matched bool, slot Slot, conditional bool) string {
 	case SlotQuoted:
 		return escape(captured)
 	}
+	captured = apart(strings.ReplaceAll(captured, Open, "{ {="), Chain)
 	if conditional {
-		return inertBranch.Replace(captured)
+		captured = apart(captured, Separator)
 	}
-	return inert.Replace(captured)
+	return captured
 }
 
 func escape(text string) string {

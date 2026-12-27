@@ -127,3 +127,16 @@ func FuzzEval(f *testing.F) {
 		}
 	})
 }
+
+// Captured text cannot form a separator, also with a mark left over.
+func TestFillIsInert(t *testing.T) {
+	for _, captured := range []string{" ;; /x", " ;;; /x", " ;;;;; /x", " :: /x", " ::: /x", " :::: /x"} {
+		if first, rest := Next("/say " + Fill(strings.ReplaceAll(captured, ":", ";"), true, SlotPlain, false)); rest != "" {
+			t.Errorf("%q cuts into %q and %q", captured, first, rest)
+		}
+		yes, err := Choose("true :: /say "+Fill(captured, true, SlotPlain, true)+" :: /no", testEnv())
+		if err != nil || !strings.HasSuffix(yes, "/x") {
+			t.Errorf("%q chooses %q, %v", captured, yes, err)
+		}
+	}
+}
