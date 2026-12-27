@@ -677,3 +677,78 @@ func TestReferencePictures(t *testing.T) {
 		}
 	})
 }
+
+// Pictures for the web UI go out one by one, so that a cancelled one that waits
+// is never made and no other is stopped for it.
+func TestSdapiTakesTurns(t *testing.T) {
+	var calls recorder
+	var mu sync.Mutex
+	made, stopped := []string{}, 0
+	first := make(chan struct{})
+	url := calls.serve(t, func(w http.ResponseWriter, r *http.Request, body map[string]any) {
+		switch r.URL.Path {
+		case "/sdapi/v1/txt2img":
+			prompt := body["prompt"].(string)
+			mu.Lock()
+			made = append(made, prompt)
+			mu.Unlock()
+			if prompt == "one" {
+				close(first)
+				<-r.Context().Done()
+				return
+			}
+			write(w, 200, `{"images":["`+testPicture+`"]}`)
+		case "/sdapi/v1/interrupt":
+			mu.Lock()
+			stopped++
+			mu.Unlock()
+			write(w, 200, `{}`)
+		default:
+			write(w, 200, `{}`)
+		}
+	})
+	type run struct {
+		cancel context.CancelFunc
+		ahead  chan int
+		done   chan error
+	}
+	start := func(prompt string) run {
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		one := run{cancel, make(chan int, 8), make(chan error, 1)}
+		req := pictureRequest(nil)
+		req.Typed["prompt"] = prompt
+		delete(req.Typed, "style")
+		req.OnProgress = func(p ImageProgress) { one.ahead <- p.Ahead }
+		go func() {
+			_, err := NewClient(Options{}).GenerateImage(ctx, localProtocol(t, ProtocolA1111), at(url), Auth{}, nil, req)
+			one.done <- err
+		}()
+		return one
+	}
+	one := start("one")
+	<-first
+	two := start("two")
+	if n := <-two.ahead; n != 1 {
+		t.Fatalf("ahead of two = %d", n)
+	}
+	three := start("three")
+	if n := <-three.ahead; n != 2 {
+		t.Fatalf("ahead of three = %d", n)
+	}
+	two.cancel()
+	isCancelled(t, <-two.done)
+	if n := <-three.ahead; n != 1 {
+		t.Fatalf("ahead of three = %d", n)
+	}
+	one.cancel()
+	isCancelled(t, <-one.done)
+	if err := <-three.done; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(made, " ") != "one three" || stopped != 1 {
+		t.Fatalf("made %v, stopped %d", made, stopped)
+	}
+}

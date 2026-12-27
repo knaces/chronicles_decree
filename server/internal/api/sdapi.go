@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,12 +35,58 @@ func (p sdImages) program() string {
 	return "The program"
 }
 
-// sdRunning counts this app's pictures per address: the interrupt call stops
-// whatever the program is making, not one named picture.
-var sdRunning = struct {
-	sync.Mutex
-	at map[string]int
-}{at: map[string]int{}}
+// sdLine holds this app's pictures back until it is their turn, per address.
+// The web UI makes one at a time in any case, but does not tell which one, and
+// its interrupt call stops whatever it is making. Sent one by one, the progress
+// and the interrupt are those of the right picture, and one that is cancelled
+// while it waits is never made.
+type sdLine struct {
+	mu sync.Mutex
+	at map[string][]*sdTurn
+}
+
+type sdTurn struct{ moved chan struct{} }
+
+var sdWaiting = sdLine{at: map[string][]*sdTurn{}}
+
+// wait returns when the picture is the first at base; leave lets the next go.
+func (l *sdLine) wait(ctx context.Context, base string, report func(ImageProgress)) (leave func(), err error) {
+	turn := &sdTurn{moved: make(chan struct{}, 1)}
+	l.mu.Lock()
+	l.at[base] = append(l.at[base], turn)
+	l.mu.Unlock()
+	leave = func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.at[base] = slices.DeleteFunc(l.at[base], func(one *sdTurn) bool { return one == turn })
+		if len(l.at[base]) == 0 {
+			delete(l.at, base)
+		}
+		for _, one := range l.at[base] {
+			select {
+			case one.moved <- struct{}{}:
+			default:
+			}
+		}
+	}
+	for waited := false; ; waited = true {
+		l.mu.Lock()
+		ahead := slices.Index(l.at[base], turn)
+		l.mu.Unlock()
+		if report != nil && (ahead > 0 || waited) {
+			report(ImageProgress{Ahead: ahead})
+		}
+		if ahead == 0 {
+			return leave, nil
+		}
+		select {
+		case <-ctx.Done():
+			leave()
+			return nil, ctx.Err()
+		case <-turn.moved:
+		}
+	}
+}
 
 func (p sdImages) makeImage(ctx context.Context, call *imageCall, req *Request) (*ImageResult, error) {
 	body := map[string]any{
@@ -94,13 +141,17 @@ func (p sdImages) makeImage(ctx context.Context, call *imageCall, req *Request) 
 		}
 	}
 
-	base, err := endpointBase(call.protocol, call.ep)
-	if err != nil {
-		return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
+	if !p.kobold {
+		base, err := endpointBase(call.protocol, call.ep)
+		if err != nil {
+			return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
+		}
+		leave, err := sdWaiting.wait(ctx, base, req.OnProgress)
+		if err != nil {
+			return nil, err
+		}
+		defer leave()
 	}
-	sdRunning.Lock()
-	sdRunning.at[base]++
-	sdRunning.Unlock()
 	watching, stop := context.WithCancel(ctx)
 	watched := make(chan struct{})
 	go func() {
@@ -112,18 +163,11 @@ func (p sdImages) makeImage(ctx context.Context, call *imageCall, req *Request) 
 		Images []string `json:"images"`
 		Error  any      `json:"error"`
 	}
-	err = call.json(ctx, http.MethodPost, "/sdapi/v1/txt2img", body, &answer)
+	err := call.json(ctx, http.MethodPost, "/sdapi/v1/txt2img", body, &answer)
 	stop()
 	<-watched
-	sdRunning.Lock()
-	sdRunning.at[base]--
-	alone := sdRunning.at[base] == 0
-	if alone {
-		delete(sdRunning.at, base)
-	}
-	sdRunning.Unlock()
 	if err != nil {
-		if ctx.Err() != nil && (alone || p.kobold) {
+		if ctx.Err() != nil {
 			call.afterwards(ctx, func(ctx context.Context) {
 				_, _ = call.send(ctx, http.MethodPost, "/sdapi/v1/interrupt", map[string]any{"genkey": key})
 			})
@@ -180,7 +224,7 @@ func (p sdImages) explain(err error) error {
 		if p.kobold {
 			status.Message = "KoboldCpp answers, but has no picture model loaded"
 		} else {
-			status.Message = "the program answers, but its picture API is off. Start it with --api"
+			status.Message = "the program answers, but its picture API is off. Start it with --api: for Automatic1111 and Forge, add that to COMMANDLINE_ARGS in webui-user.bat and start that file"
 		}
 	case http.StatusUnauthorized:
 		status.Message = "the program wants a login. Save it as a secret written name:password and choose it on the API"
