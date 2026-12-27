@@ -185,14 +185,14 @@ func TestSillyTavernPreviewReadOnlyAndApplyModes(t *testing.T) {
 		t.Fatalf("overwrite notified = %d", *uc)
 	}
 
-	// Same creator with newer version updates even in skip mode.
+	// A newer version by the same creator still follows the mode.
 	upgradeRaw := stJSON(t, stCard("Version two scout.", "2.0", nil))
-	preview, err = f.service.PreviewSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeSkip)
-	if err != nil || len(preview.Existing) != 1 || preview.Existing[0].Action != library.ActionUpdated {
+	preview, err = f.service.PreviewSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeOverwrite)
+	if err != nil || len(preview.Existing) != 1 || preview.Existing[0].Action != library.ActionOverwritten {
 		t.Fatalf("upgrade preview = %+v, %v", preview.Existing, err)
 	}
-	res, err = f.service.ImportSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeSkip)
-	if err != nil || res.Results[0].Action != library.ActionUpdated || res.Results[0].ID != card.ID || res.Tally.Updated != 1 {
+	res, err = f.service.ImportSillyTavern(ctx, upgradeRaw, sillytavern.Options{}, library.ModeOverwrite)
+	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != card.ID || res.Tally.Overwritten != 1 {
 		t.Fatalf("upgrade import = %+v, %v", res, err)
 	}
 	upgraded, err := f.universes.Get(ctx, card.ID)

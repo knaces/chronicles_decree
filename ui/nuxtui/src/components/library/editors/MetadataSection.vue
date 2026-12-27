@@ -130,7 +130,7 @@ async function editTags(): Promise<void> {
       </FormField>
       <FormField
         label="Version"
-        help="Numbers with dots, such as 1.2. Importing a higher version by the same creator can update this one."
+        help="Numbers with dots, such as 1.2."
         name="version"
         class="min-w-0 w-28"
       >

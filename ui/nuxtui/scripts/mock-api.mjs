@@ -4739,22 +4739,6 @@ function addTally(tally, action) {
   else if (action === 'duplicate') tally.duplicate += 1;
 }
 
-function compareVersions(a, b) {
-  const parse = (v) =>
-    String(v ?? '1.0')
-      .split('.')
-      .map((part) => Number.parseInt(part.replace(/[^0-9]/g, '') || '0', 10));
-  const pa = parse(a);
-  const pb = parse(b);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i += 1) {
-    const na = pa[i] ?? 0;
-    const nb = pb[i] ?? 0;
-    if (na !== nb) return na > nb ? 1 : -1;
-  }
-  return 0;
-}
-
 function normalizeImportedIdentity(rawName, createdDate, emptyMessage) {
   const input = String(rawName ?? '').trim();
   if (!input) throw bad(emptyMessage, 'name');
@@ -4950,12 +4934,7 @@ function applyImportItem(kind, item, mode, index) {
   } else if (existing.fingerprint === fp) {
     action = 'duplicate';
   } else {
-    const upgrade =
-      String(item.created_by || '') !== '' &&
-      item.created_by === existing.entity.created_by &&
-      compareVersions(item.version, existing.entity.version) > 0;
-    if (upgrade) action = 'updated';
-    else if (mode === 'skip') action = 'skipped';
+    if (mode === 'skip') action = 'skipped';
     else if (mode === 'overwrite') action = 'overwritten';
     else if (mode === 'copy') {
       action = 'renamed';
@@ -6517,13 +6496,8 @@ function stExistingAction(kind, item, mode) {
   const existing = stFindExisting(kind, item);
   if (!existing) return null;
   const same = existing.fingerprint === itemFingerprint(kind, item);
-  const upgrade =
-    String(item.created_by || '') !== '' &&
-    item.created_by === existing.createdBy &&
-    compareVersions(item.version, existing.version) > 0;
   let action;
   if (same) action = 'duplicate';
-  else if (upgrade) action = 'updated';
   else if (mode === 'skip') action = 'skipped';
   else if (mode === 'overwrite') action = 'overwritten';
   else if (mode === 'copy') action = 'renamed';

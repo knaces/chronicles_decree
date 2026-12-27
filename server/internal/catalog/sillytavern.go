@@ -104,14 +104,14 @@ func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts silly
 			if target == nil {
 				return apperr.Validation("invalid import kind", item.kind)
 			}
-			existingID, existingRev, existingName, exists, same, upgrade, err := target.findExisting(ctx, tx)
+			existingID, existingRev, existingName, exists, same, err := target.findExisting(ctx, tx)
 			if err != nil {
 				return err
 			}
 			if !exists {
 				continue
 			}
-			decision, err := library.Resolve(exists, same, upgrade, mode, func() (string, error) {
+			decision, err := library.Resolve(exists, same, false, mode, func() (string, error) {
 				return target.copyCandidate(ctx, tx)
 			})
 			if err != nil {

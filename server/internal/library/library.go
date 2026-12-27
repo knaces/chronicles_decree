@@ -62,22 +62,22 @@ type Decision struct {
 //
 //	not exists                -> added
 //	identical content         -> duplicate (never copied)
-//	same creator, newer       -> updated (even in skip mode)
-//	mode skip                 -> skipped
+//	mode skip                 -> skipped, or updated when the existing one is
+//	                             known to be as it was brought in (untouched)
 //	mode copy                 -> renamed (copyCandidate allocates the name)
 //	mode overwrite            -> overwritten
-func Resolve(exists, same, upgrade bool, mode Mode, copyCandidate func() (string, error)) (Decision, error) {
+func Resolve(exists, same, untouched bool, mode Mode, copyCandidate func() (string, error)) (Decision, error) {
 	if !exists {
 		return Decision{Action: ActionAdded}, nil
 	}
 	if same {
 		return Decision{Action: ActionDuplicate}, nil
 	}
-	if upgrade {
-		return Decision{Action: ActionUpdated}, nil
-	}
 	switch mode {
 	case ModeSkip:
+		if untouched {
+			return Decision{Action: ActionUpdated}, nil
+		}
 		return Decision{Action: ActionSkipped}, nil
 	case ModeOverwrite:
 		return Decision{Action: ActionOverwritten}, nil

@@ -69,12 +69,13 @@ func TestImportModesForEveryKind(t *testing.T) {
 			wantText(first, "third text")
 			wantText(copied, "second text")
 
-			updated, _ := bring("fourth text", "2.0", library.ModeSkip, library.ActionUpdated)
-			if updated != first {
-				t.Fatalf("update went to %s, want %s", updated, first)
-			}
+			// A higher version changes nothing: what is here may be edited.
+			bring("fourth text", "2.0", library.ModeSkip, library.ActionSkipped)
+			wantText(first, "third text")
+			bring("fourth text", "2.0", library.ModeCopy, library.ActionRenamed)
+			wantText(first, "third text")
+			bring("fourth text", "2.0", library.ModeOverwrite, library.ActionOverwritten)
 			wantText(first, "fourth text")
-			bring("fourth text", "2.0", library.ModeOverwrite, library.ActionDuplicate)
 		})
 	}
 }

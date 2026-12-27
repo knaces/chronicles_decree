@@ -957,9 +957,7 @@ No test functions.
 ## internal/identity
 
 - TestAllocate
-- TestCanUpgrade
 - TestCodeLikeDisplayBehindACodeIsKept
-- TestCompareVersions
 - TestCreatedAt
 - TestCreatedDateCodeParity
 - TestDateCode

@@ -22,7 +22,7 @@ import (
 
 type importTarget interface {
 	kind() string
-	findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error)
+	findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, error)
 	copyCandidate(ctx context.Context, tx storage.Tx) (string, error)
 	create(ctx context.Context, tx storage.Tx, name string) (string, string, error)
 	replace(ctx context.Context, tx storage.Tx, id string, revision int64) (string, string, error)
@@ -45,14 +45,15 @@ func (s *Service) targetFor(item preparedItem) importTarget {
 }
 
 func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarget, item preparedItem, mode library.Mode) (Result, error) {
-	existingID, existingRev, existingName, exists, same, upgrade, err := target.findExisting(ctx, tx)
+	existingID, existingRev, existingName, exists, same, err := target.findExisting(ctx, tx)
 	if err != nil {
 		return Result{}, err
 	}
-	if item.reuseIdentical {
-		upgrade = false // it is a copy; the user may have edited the older one
+	untouched, err := s.untouchedTx(ctx, tx, item)
+	if err != nil {
+		return Result{}, err
 	}
-	decision, err := library.Resolve(exists, same, upgrade, mode, func() (string, error) {
+	decision, err := library.Resolve(exists, same, untouched, mode, func() (string, error) {
 		return target.copyCandidate(ctx, tx)
 	})
 	if err != nil {
@@ -187,30 +188,29 @@ func targetName(item preparedItem) string {
 
 // existingEntity is one stored entity an incoming item may collide with.
 type existingEntity struct {
-	id, name, createdBy, version string
-	revision, createdAt          int64
+	id, name, createdBy string
+	revision, createdAt int64
 	// matches compares the incoming content under this entity's name.
 	matches func() (bool, error)
 }
 
 // found returns the findExisting tuple for a collision.
-func (e existingEntity) found(same bool, createdBy, version string) (string, int64, string, bool, bool, bool, error) {
-	upgrade := identity.CanUpgrade(createdBy, version, e.createdBy, e.version)
-	return e.id, e.revision, e.name, true, same, upgrade, nil
+func (e existingEntity) found(same bool) (string, int64, string, bool, bool, error) {
+	return e.id, e.revision, e.name, true, same, nil
 }
 
 // pickByDisplay resolves a plain incoming name against stored entities with the
 // same display name: the exact canonical name first, then identical content,
 // then the same creator, then the oldest. An entity by a different known
 // creator is a namesake and matches only on the exact canonical name.
-func pickByDisplay(all []existingEntity, canonical, createdBy, version string) (string, int64, string, bool, bool, bool, error) {
+func pickByDisplay(all []existingEntity, canonical, createdBy string) (string, int64, string, bool, bool, error) {
 	for _, entity := range all {
 		if entity.name == canonical {
 			same, err := entity.matches()
 			if err != nil {
-				return "", 0, "", false, false, false, err
+				return "", 0, "", false, false, err
 			}
-			return entity.found(same, createdBy, version)
+			return entity.found(same)
 		}
 	}
 	display := identity.DisplayName(canonical)
@@ -224,10 +224,10 @@ func pickByDisplay(all []existingEntity, canonical, createdBy, version string) (
 		}
 		same, err := entity.matches()
 		if err != nil {
-			return "", 0, "", false, false, false, err
+			return "", 0, "", false, false, err
 		}
 		if same {
-			return entity.found(true, createdBy, version)
+			return entity.found(true)
 		}
 		stored := strings.TrimSpace(entity.createdBy)
 		own := creator != "" && stored == creator
@@ -239,9 +239,9 @@ func pickByDisplay(all []existingEntity, canonical, createdBy, version string) (
 		}
 	}
 	if best == nil {
-		return "", 0, "", false, false, false, nil
+		return "", 0, "", false, false, nil
 	}
-	return best.found(false, createdBy, version)
+	return best.found(false)
 }
 
 func sameFingerprint(stored string, incoming func() (string, error)) func() (bool, error) {
@@ -260,16 +260,16 @@ type universeTarget struct {
 
 func (t *universeTarget) kind() string { return kindUniverse }
 
-func (t *universeTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+func (t *universeTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, error) {
 	if t.item.plain {
 		cards, err := t.s.universes.ListTx(ctx, tx)
 		if err != nil {
-			return "", 0, "", false, false, false, err
+			return "", 0, "", false, false, err
 		}
 		all := make([]existingEntity, len(cards))
 		for i, card := range cards {
 			all[i] = existingEntity{
-				id: card.ID, name: card.Name, createdBy: card.CreatedBy, version: card.Version,
+				id: card.ID, name: card.Name, createdBy: card.CreatedBy,
 				revision: card.Revision, createdAt: card.CreatedAt,
 				matches: sameFingerprint(card.Fingerprint, func() (string, error) {
 					return t.s.universes.FingerprintAs(*t.item.universe, card.Name)
@@ -277,19 +277,17 @@ func (t *universeTarget) findExisting(ctx context.Context, tx storage.Tx) (strin
 			}
 		}
 		in := t.item.universe.Input
-		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+		return pickByDisplay(all, in.Name, in.CreatedBy)
 	}
 	card, err := t.s.universes.GetByNameTx(ctx, tx, t.item.universe.Input.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
-		return "", 0, "", false, false, false, nil
+		return "", 0, "", false, false, nil
 	}
 	if err != nil {
-		return "", 0, "", false, false, false, err
+		return "", 0, "", false, false, err
 	}
-	in := t.item.universe.Input
 	same := card.Fingerprint == t.item.universe.Fingerprint
-	upgrade := identity.CanUpgrade(in.CreatedBy, in.Version, card.CreatedBy, card.Version)
-	return card.ID, card.Revision, card.Name, true, same, upgrade, nil
+	return card.ID, card.Revision, card.Name, true, same, nil
 }
 
 // freeCopyName is the first free name for a copy of name, under the date code
@@ -342,11 +340,11 @@ type characterTarget struct {
 
 func (t *characterTarget) kind() string { return kindCharacter }
 
-func (t *characterTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+func (t *characterTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, error) {
 	if t.item.reuseIdentical {
 		sheets, err := t.s.characters.ListTx(ctx, tx)
 		if err != nil {
-			return "", 0, "", false, false, false, err
+			return "", 0, "", false, false, err
 		}
 		for _, sheet := range sheets {
 			if sheet.DisplayName != t.item.character.Display {
@@ -354,22 +352,22 @@ func (t *characterTarget) findExisting(ctx context.Context, tx storage.Tx) (stri
 			}
 			fp, err := t.s.characters.FingerprintAs(*t.item.character, sheet.Name)
 			if err != nil {
-				return "", 0, "", false, false, false, err
+				return "", 0, "", false, false, err
 			}
 			if fp == sheet.Fingerprint {
-				return sheet.ID, sheet.Revision, sheet.Name, true, true, false, nil
+				return sheet.ID, sheet.Revision, sheet.Name, true, true, nil
 			}
 		}
 	}
 	if t.item.plain {
 		sheets, err := t.s.characters.ListTx(ctx, tx)
 		if err != nil {
-			return "", 0, "", false, false, false, err
+			return "", 0, "", false, false, err
 		}
 		all := make([]existingEntity, len(sheets))
 		for i, sheet := range sheets {
 			all[i] = existingEntity{
-				id: sheet.ID, name: sheet.Name, createdBy: sheet.CreatedBy, version: sheet.Version,
+				id: sheet.ID, name: sheet.Name, createdBy: sheet.CreatedBy,
 				revision: sheet.Revision, createdAt: sheet.CreatedAt,
 				matches: sameFingerprint(sheet.Fingerprint, func() (string, error) {
 					return t.s.characters.FingerprintAs(*t.item.character, sheet.Name)
@@ -377,19 +375,17 @@ func (t *characterTarget) findExisting(ctx context.Context, tx storage.Tx) (stri
 			}
 		}
 		in := t.item.character.Input
-		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+		return pickByDisplay(all, in.Name, in.CreatedBy)
 	}
 	sheet, err := t.s.characters.GetByNameTx(ctx, tx, t.item.character.Input.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
-		return "", 0, "", false, false, false, nil
+		return "", 0, "", false, false, nil
 	}
 	if err != nil {
-		return "", 0, "", false, false, false, err
+		return "", 0, "", false, false, err
 	}
-	in := t.item.character.Input
 	same := sheet.Fingerprint == t.item.character.Fingerprint
-	upgrade := identity.CanUpgrade(in.CreatedBy, in.Version, sheet.CreatedBy, sheet.Version)
-	return sheet.ID, sheet.Revision, sheet.Name, true, same, upgrade, nil
+	return sheet.ID, sheet.Revision, sheet.Name, true, same, nil
 }
 
 func (t *characterTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {
@@ -429,16 +425,16 @@ type promptbookTarget struct {
 
 func (t *promptbookTarget) kind() string { return kindPromptbook }
 
-func (t *promptbookTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+func (t *promptbookTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, error) {
 	if t.item.plain {
 		entries, err := t.s.promptbook.ListTx(ctx, tx)
 		if err != nil {
-			return "", 0, "", false, false, false, err
+			return "", 0, "", false, false, err
 		}
 		all := make([]existingEntity, len(entries))
 		for i, entry := range entries {
 			all[i] = existingEntity{
-				id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy, version: entry.Version,
+				id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy,
 				revision: entry.Revision, createdAt: entry.CreatedAt,
 				matches: sameFingerprint(entry.Fingerprint, func() (string, error) {
 					in := t.item.prompt.Input
@@ -449,19 +445,17 @@ func (t *promptbookTarget) findExisting(ctx context.Context, tx storage.Tx) (str
 			}
 		}
 		in := t.item.prompt.Input
-		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+		return pickByDisplay(all, in.Name, in.CreatedBy)
 	}
 	entry, err := t.s.promptbook.GetByNameTx(ctx, tx, t.item.prompt.Input.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
-		return "", 0, "", false, false, false, nil
+		return "", 0, "", false, false, nil
 	}
 	if err != nil {
-		return "", 0, "", false, false, false, err
+		return "", 0, "", false, false, err
 	}
-	in := t.item.prompt.Input
 	same := entry.Fingerprint == t.item.prompt.Fingerprint
-	upgrade := identity.CanUpgrade(in.CreatedBy, in.Version, entry.CreatedBy, entry.Version)
-	return entry.ID, entry.Revision, entry.Name, true, same, upgrade, nil
+	return entry.ID, entry.Revision, entry.Name, true, same, nil
 }
 
 func (t *promptbookTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {
@@ -501,16 +495,16 @@ type lorebookTarget struct {
 
 func (t *lorebookTarget) kind() string { return kindLorebook }
 
-func (t *lorebookTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+func (t *lorebookTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, error) {
 	if t.item.plain {
 		books, err := t.s.lorebooks.ListBooksTx(ctx, tx)
 		if err != nil {
-			return "", 0, "", false, false, false, err
+			return "", 0, "", false, false, err
 		}
 		all := make([]existingEntity, len(books))
 		for i, book := range books {
 			all[i] = existingEntity{
-				id: book.ID, name: book.Name, createdBy: book.CreatedBy, version: book.Version,
+				id: book.ID, name: book.Name, createdBy: book.CreatedBy,
 				revision: book.Revision, createdAt: book.CreatedAt,
 				matches: func() (bool, error) {
 					stored, err := t.s.lorebooks.FingerprintExisting(ctx, tx, book)
@@ -524,23 +518,21 @@ func (t *lorebookTarget) findExisting(ctx context.Context, tx storage.Tx) (strin
 			}
 		}
 		in := t.item.lorebook.Item
-		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+		return pickByDisplay(all, in.Name, in.CreatedBy)
 	}
 	book, err := t.s.lorebooks.GetBookByNameTx(ctx, tx, t.item.lorebook.Item.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
-		return "", 0, "", false, false, false, nil
+		return "", 0, "", false, false, nil
 	}
 	if err != nil {
-		return "", 0, "", false, false, false, err
+		return "", 0, "", false, false, err
 	}
 	existingFP, err := t.s.lorebooks.FingerprintExisting(ctx, tx, book)
 	if err != nil {
-		return "", 0, "", false, false, false, err
+		return "", 0, "", false, false, err
 	}
-	item := t.item.lorebook.Item
 	same := existingFP == t.item.lorebook.Fingerprint
-	upgrade := identity.CanUpgrade(item.CreatedBy, item.Version, book.CreatedBy, book.Version)
-	return book.ID, book.Revision, book.Name, true, same, upgrade, nil
+	return book.ID, book.Revision, book.Name, true, same, nil
 }
 
 func (t *lorebookTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {
@@ -592,16 +584,16 @@ func (t *quickReplyTarget) freeShortcut(ctx context.Context, tx storage.Tx, excl
 	return nil
 }
 
-func (t *quickReplyTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+func (t *quickReplyTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, error) {
 	entries, err := t.s.quickReplies.ListTx(ctx, tx)
 	if err != nil {
-		return "", 0, "", false, false, false, err
+		return "", 0, "", false, false, err
 	}
 	in := t.item.quick.Input
 	all := make([]existingEntity, len(entries))
 	for i, entry := range entries {
 		all[i] = existingEntity{
-			id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy, version: entry.Version,
+			id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy,
 			revision: entry.Revision, createdAt: entry.CreatedAt,
 			matches: func() (bool, error) {
 				want := in
@@ -619,18 +611,18 @@ func (t *quickReplyTarget) findExisting(ctx context.Context, tx storage.Tx) (str
 		}
 	}
 	if t.item.plain {
-		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+		return pickByDisplay(all, in.Name, in.CreatedBy)
 	}
 	for _, entity := range all {
 		if entity.name == in.Name {
 			same, err := entity.matches()
 			if err != nil {
-				return "", 0, "", false, false, false, err
+				return "", 0, "", false, false, err
 			}
-			return entity.found(same, in.CreatedBy, in.Version)
+			return entity.found(same)
 		}
 	}
-	return "", 0, "", false, false, false, nil
+	return "", 0, "", false, false, nil
 }
 
 func (t *quickReplyTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {

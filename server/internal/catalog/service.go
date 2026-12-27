@@ -186,6 +186,8 @@ type preparedItem struct {
 	assets    []bundle.File
 	// template is the shipped template this comes from, if any.
 	template *templateItem
+	// cameIn is the fingerprint of the version of it the library got before.
+	cameIn string
 	// plain marks an incoming name with no date code and no created_date: its
 	// canonical code is only today's stamp, so matching goes by display name.
 	plain bool

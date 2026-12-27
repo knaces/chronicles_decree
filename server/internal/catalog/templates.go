@@ -147,7 +147,11 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 	}
 	for _, tpl := range s.templates {
 		item := TemplateItem{Name: tpl.name, DisplayName: tpl.display}
-		stored, err := s.libraryFingerprint(ctx, tpl)
+		var stored string
+		err := s.db.Read(ctx, func(tx storage.Tx) (err error) {
+			stored, err = s.libraryFingerprintTx(ctx, tx, tpl)
+			return err
+		})
 		switch {
 		case apperr.Is(err, apperr.CodeNotFound):
 		case err != nil:
@@ -167,12 +171,12 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 	return list, nil
 }
 
-func (s *Service) libraryFingerprint(ctx context.Context, tpl templateItem) (string, error) {
+func (s *Service) libraryFingerprintTx(ctx context.Context, tx storage.Tx, tpl templateItem) (string, error) {
 	if tpl.kind == kindUniverse {
-		card, err := s.universes.GetByName(ctx, tpl.name)
+		card, err := s.universes.GetByNameTx(ctx, tx, tpl.name)
 		return card.Fingerprint, err
 	}
-	sheet, err := s.characters.GetByName(ctx, tpl.name)
+	sheet, err := s.characters.GetByNameTx(ctx, tx, tpl.name)
 	return sheet.Fingerprint, err
 }
 
@@ -190,6 +194,20 @@ func (s *Service) compareTemplate(ctx context.Context, tpl templateItem, stored 
 		return false, false, err
 	}
 	return seeded && from != tpl.fingerprint(), !seeded || stored != from, nil
+}
+
+// untouchedTx reports whether the library's copy of a shipped card is still what
+// came in, so a newer one replaces no work of the user. Of anything else nobody
+// knows that.
+func (s *Service) untouchedTx(ctx context.Context, tx storage.Tx, item preparedItem) (bool, error) {
+	if item.template == nil || item.cameIn == "" {
+		return false, nil
+	}
+	stored, err := s.libraryFingerprintTx(ctx, tx, *item.template)
+	if apperr.Is(err, apperr.CodeNotFound) {
+		return false, nil
+	}
+	return stored == item.cameIn, err
 }
 
 // markImportedTx records the version of a template that an import brought into
@@ -230,6 +248,14 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 		}
 		prepared := tpl.character
 		items = append(items, preparedItem{kind: kindCharacter, index: len(items), character: &prepared, template: &tpl})
+	}
+	if s.templateSeeds != nil {
+		for i, item := range items {
+			items[i].cameIn, _, err = s.templateSeeds.TemplateSeeded(ctx, item.kind, item.template.name)
+			if err != nil {
+				return TemplateImportResult{}, err
+			}
+		}
 	}
 	result, err := s.runImport(ctx, items, mode)
 	if err != nil {

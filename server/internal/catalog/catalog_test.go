@@ -290,8 +290,8 @@ func TestImportDecisionMatrix(t *testing.T) {
 	v3.CreatedBy = "Alice"
 	v3.Version = "2.0"
 	v3.Data = universe.CardData{Note: "v3"}
-	res, err = f.service.ImportBundle(ctx, universeBundle(t, v3), library.ModeSkip)
-	if err != nil || res.Results[0].Action != library.ActionUpdated || res.Results[0].ID != firstID || res.Tally.Updated != 1 {
+	res, err = f.service.ImportBundle(ctx, universeBundle(t, v3), library.ModeOverwrite)
+	if err != nil || res.Results[0].Action != library.ActionOverwritten || res.Results[0].ID != firstID || res.Tally.Overwritten != 1 {
 		t.Fatalf("update = %+v, %v", res, err)
 	}
 	got, _ := f.universes.Get(ctx, firstID)
@@ -1026,19 +1026,33 @@ func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
 		}
 	}
 
+	text := func(want string) {
+		t.Helper()
+		if card, err := f.universes.GetByName(ctx, "7L7_Mira"); err != nil || card.Data.Note != want {
+			t.Fatalf("note = %q, %v, want %q", card.Data.Note, err, want)
+		}
+	}
+
 	check(ship("one"), "as shipped", false, false)
 	second := ship("two")
 	check(second, "newer shipped", true, false)
 	take(second, library.ModeCopy)
 	check(second, "after a copy", true, false)
-	take(second, library.ModeOverwrite)
-	check(second, "after overwriting", false, false)
+	take(second, library.ModeSkip)
+	check(second, "untouched, updated", false, false)
+	text("two")
 	edit("mine")
 	check(second, "edited", false, true)
 	third := ship("three")
 	check(third, "edited, newer shipped", true, true)
 	take(third, library.ModeSkip)
-	check(third, "after skipping", true, true)
-	edit("three")
-	check(third, "edited into the shipped text", false, false)
+	take(third, library.ModeCopy)
+	check(third, "after skipping and copying", true, true)
+	text("mine")
+	take(third, library.ModeOverwrite)
+	check(third, "after overwriting", false, false)
+	text("three")
+	ship("four")
+	edit("four")
+	check(ship("four"), "edited into the shipped text", false, false)
 }

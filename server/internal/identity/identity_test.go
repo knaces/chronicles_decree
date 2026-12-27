@@ -223,28 +223,6 @@ func TestAllocate(t *testing.T) {
 	}
 }
 
-func TestCompareVersions(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		a, b string
-		cmp  int
-		ok   bool
-	}{
-		{"1.2.10", "1.2.9", 1, true},
-		{"1.2", "1.2.0", 0, true},
-		{"v1.0", "1.0", 0, true},
-		{"0.9", "1", -1, true},
-		{"1.0-beta", "1.0", 0, false},
-		{"", "", 0, false},
-	}
-	for _, tc := range cases {
-		cmp, ok := identity.CompareVersions(tc.a, tc.b)
-		if cmp != tc.cmp || ok != tc.ok {
-			t.Errorf("CompareVersions(%q,%q) = %d,%v; want %d,%v", tc.a, tc.b, cmp, ok, tc.cmp, tc.ok)
-		}
-	}
-}
-
 func TestNextVersion(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -263,27 +241,6 @@ func TestNextVersion(t *testing.T) {
 		got, ok := identity.NextVersion(tc.in)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("NextVersion(%q) = %q,%v; want %q,%v", tc.in, got, ok, tc.want, tc.ok)
-		}
-	}
-}
-
-func TestCanUpgrade(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		ic, iv, ec, ev string
-		want           bool
-	}{
-		{"A", "2.0", "A", "1.0", true},
-		{"A", "1.0", "A", "1.0", false},
-		{" A ", "1.2", "A", "1.1", true},
-		{"A", "2.0", "B", "1.0", false},
-		{"", "2.0", "", "1.0", false},
-		{"A", "draft", "A", "1.0", false},
-		{"A", "1.0-beta", "A", "1.0", false},
-	}
-	for _, tc := range cases {
-		if got := identity.CanUpgrade(tc.ic, tc.iv, tc.ec, tc.ev); got != tc.want {
-			t.Errorf("CanUpgrade(%q,%q,%q,%q) = %v, want %v", tc.ic, tc.iv, tc.ec, tc.ev, got, tc.want)
 		}
 	}
 }

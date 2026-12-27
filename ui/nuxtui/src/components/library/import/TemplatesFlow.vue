@@ -256,7 +256,7 @@ async function submit(): Promise<void> {
         </section>
       </template>
 
-      <FormField label="If it already exists" help="Skip leaves yours alone, overwrite replaces it together with your changes, and copy adds the new one under another name." name="mode">
+      <FormField label="If it already exists" help="Skip leaves a card you edited alone, but updates one you never changed to the newer version. Overwrite replaces yours together with your changes. Copy adds the new one under another name." name="mode">
         <USelect
           data-templates-mode
           :items="IMPORT_MODE_OPTIONS"

@@ -3016,15 +3016,15 @@ async function main() {
   );
   const bUpdated = await request('POST', '/bundles/import', {
     body: {
-      mode: 'skip',
-      bundle: bBundle({ version: '2.0', data: { instructions: [{ name: 'Setting', instructions: 'Bundle upgraded even in skip.' }] } }),
+      mode: 'overwrite',
+      bundle: bBundle({ version: '2.0', data: { instructions: [{ name: 'Setting', instructions: 'Bundle upgraded.' }] } }),
     },
   });
   check(
-    'bundle import higher version updates even in skip mode',
+    'bundle import overwrites with a higher version',
     bUpdated.status === 200 &&
-      bUpdated.body.tally.updated === 1 &&
-      bUpdated.body.results[0].action === 'updated' &&
+      bUpdated.body.tally.overwritten === 1 &&
+      bUpdated.body.results[0].action === 'overwritten' &&
       bUpdated.body.results[0].id === bCreatedId,
   );
   const bAfterUpdate = await request('GET', `/universes/${bCreatedId}`);

@@ -26,21 +26,22 @@ func TestParseMode(t *testing.T) {
 func TestResolve(t *testing.T) {
 	noCopy := func() (string, error) { return "copy-name", nil }
 	cases := []struct {
-		name               string
-		exists, same, upgr bool
-		mode               library.Mode
-		want               library.Action
-		wantName           string
+		name                    string
+		exists, same, untouched bool
+		mode                    library.Mode
+		want                    library.Action
+		wantName                string
 	}{
 		{"new", false, false, false, library.ModeSkip, library.ActionAdded, ""},
 		{"duplicate wins", true, true, false, library.ModeCopy, library.ActionDuplicate, ""},
-		{"upgrade wins in skip", true, false, true, library.ModeSkip, library.ActionUpdated, ""},
+		{"untouched in skip", true, false, true, library.ModeSkip, library.ActionUpdated, ""},
+		{"untouched in copy", true, false, true, library.ModeCopy, library.ActionRenamed, "copy-name"},
 		{"skip", true, false, false, library.ModeSkip, library.ActionSkipped, ""},
 		{"overwrite", true, false, false, library.ModeOverwrite, library.ActionOverwritten, ""},
 		{"copy", true, false, false, library.ModeCopy, library.ActionRenamed, "copy-name"},
 	}
 	for _, tc := range cases {
-		got, err := library.Resolve(tc.exists, tc.same, tc.upgr, tc.mode, noCopy)
+		got, err := library.Resolve(tc.exists, tc.same, tc.untouched, tc.mode, noCopy)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}

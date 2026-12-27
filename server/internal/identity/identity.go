@@ -285,39 +285,6 @@ func Allocate(code, display string, taken func(string) bool) (string, error) {
 	return "", apperr.Conflict(fmt.Sprintf("no free name for %q under code %s", display, code), nil)
 }
 
-// CompareVersions compares dotted numeric versions; ok is false when either
-// side is not a dotted numeric string.
-func CompareVersions(a, b string) (cmp int, ok bool) {
-	as, ok := parseVersion(a)
-	if !ok {
-		return 0, false
-	}
-	bs, ok := parseVersion(b)
-	if !ok {
-		return 0, false
-	}
-	n := len(as)
-	if len(bs) > n {
-		n = len(bs)
-	}
-	for i := 0; i < n; i++ {
-		var x, y int
-		if i < len(as) {
-			x = as[i]
-		}
-		if i < len(bs) {
-			y = bs[i]
-		}
-		switch {
-		case x < y:
-			return -1, true
-		case x > y:
-			return 1, true
-		}
-	}
-	return 0, true
-}
-
 func parseVersion(raw string) ([]int, bool) {
 	s := strings.TrimSpace(raw)
 	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
@@ -383,17 +350,6 @@ func Same(a, b any) (bool, error) {
 		return false, err
 	}
 	return af == bf, nil
-}
-
-// CanUpgrade reports whether an incoming shared item is a strictly newer
-// version from the same non-empty creator.
-func CanUpgrade(incomingCreator, incomingVersion, existingCreator, existingVersion string) bool {
-	createdBy := strings.TrimSpace(incomingCreator)
-	if createdBy == "" || createdBy != strings.TrimSpace(existingCreator) {
-		return false
-	}
-	cmp, ok := CompareVersions(incomingVersion, existingVersion)
-	return ok && cmp > 0
 }
 
 // NextVersion bumps the last numeric component of a dotted version.
