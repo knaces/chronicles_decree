@@ -8,6 +8,7 @@ import type { PropType, VNodeChild } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
 import USeparator from '@nuxt/ui/components/Separator.vue';
+import StatePictures from '@/components/panels/StatePictures.vue';
 import StateValue from '@/components/panels/StateValue.vue';
 import { layoutField } from '@/components/context/state-view';
 import type { StateEntry, StateField, StateLayoutNode } from '@/components/context/state-view';
@@ -82,6 +83,10 @@ export default defineComponent({
       const words = node.class ?? [];
       const tone = words.map((word) => TONES[word]).find(Boolean);
       const look = words.flatMap((word) => CLASSES[word] ?? []);
+      if (tag === 'img') {
+        const items = [{ name: node.text ?? '', picture: node.picture ?? null }];
+        return h(StatePictures, { key, items, size: words.includes('big') ? 'large' : 'small', class: words.includes('big') ? 'my-2 flex' : 'mr-2 inline-block w-24 max-w-full align-middle last:mr-0' });
+      }
       if (tag === 'progress' || tag === 'meter') {
         const max = node.max ?? 1;
         if (!(max > 0)) return null;

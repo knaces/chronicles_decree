@@ -2636,7 +2636,7 @@ const EXT_NS_KEYS = new Set(['name', 'label', 'description', 'section', 'fields'
 const EXT_FIELD_KEYS = new Set(['name', 'type', 'label', 'description', 'default', 'min', 'max']);
 const EXT_COMMAND_KEYS = new Set(['name', 'target', 'description', 'args_schema']);
 const EXT_PROMPT_KEYS = new Set(['enabled', 'order']);
-const EXT_FIELD_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
+const EXT_FIELD_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object', 'image', 'images']);
 
 /** Port of extensions.validateDisplays. */
 function displaysError(displays, path, namespaces) {

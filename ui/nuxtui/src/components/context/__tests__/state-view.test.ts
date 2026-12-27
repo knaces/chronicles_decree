@@ -39,6 +39,25 @@ describe('stateSections', () => {
     });
   });
 
+  it('finds the pictures of image fields', () => {
+    const value = { look: 'Mira, angry-1', seen: ['harbor', 'nowhere'], hp: 1 };
+    const place = { entity_kind: 'universe', entity_id: 'u1', media_id: 'm1' };
+    const [section] = stateSections(
+      [rec('Mira', value)],
+      definition({ fields: [{ name: 'look', type: 'image' }, { name: 'seen', type: 'images' }, { name: 'hp' }] }),
+      [],
+      [
+        { ext_uid: 'demo', namespace: 'stats', entry: 'Mira', name: 'harbor', ...place },
+        { ext_uid: 'demo', namespace: 'stats', entry: 'Tom', name: 'nowhere', ...place },
+      ],
+    );
+    expect(section!.entries[0]!.fields.map((field) => field.cell)).toMatchObject([
+      { kind: 'pictures', many: false, items: [{ name: 'Mira, angry-1', picture: null }] },
+      { kind: 'pictures', many: true, items: [{ name: 'harbor', picture: place }, { name: 'nowhere', picture: null }] },
+      { kind: 'text' },
+    ]);
+  });
+
   it('shows what the card lists, in its order, and nothing else', () => {
     const records = [rec('Mira', { hp: 12, max_hp: 10, items: ['rope'] }), rec('gold', 3, 'bag'), rec('x', 1, 'secret')];
     const listed = definition({ label: 'Party', fields: FIELDS }, [

@@ -21,6 +21,7 @@ import type { DraftConflict, DraftEcho, DraftSaveResult, DraftState } from '@/st
 import type { EntityMediaAssetResponse } from '@/contracts/wire.generated';
 import {
   adoptGalleryAssetDraft,
+  cleanGalleryId,
   emptyGalleryUploadDraftValue,
   galleryAssetDraftChannel,
   galleryAssetDraftKey,
@@ -223,6 +224,7 @@ export function useGalleryDrafts(options: GalleryDraftsOptions): GalleryDrafts {
         entry.draftId,
         {
           expected_revision: expectedRevision,
+          short_id: cleanGalleryId(value.shortId),
           tags: [...value.tags],
           note: value.note.trim(),
         },

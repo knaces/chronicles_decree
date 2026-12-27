@@ -4291,7 +4291,11 @@ function bulkEntityMedia(ctx, kind) {
     revision: 1,
     _bytes: Buffer.from(file.data),
   }));
-  (state.media[kind][id] ??= []).push(...added);
+  const gallery = (state.media[kind][id] ??= []);
+  for (const asset of added) {
+    asset.short_id = newShortId(gallery, asset.tags);
+    gallery.push(asset);
+  }
   return ok({ assets: added.map(entityMediaAssetDto) });
 }
 
@@ -4329,6 +4333,15 @@ function reorderEntityMedia(ctx, kind) {
   return ok({ assets: state.media[kind][id].map(entityMediaAssetDto) });
 }
 
+/** `tag-1`, `tag-2`: the first free id after the picture's first telling tag. */
+function newShortId(assets, tags) {
+  const base = tags.map((tag) => tag.slice(tag.lastIndexOf(':') + 1).trim().toLowerCase().replace(/\s+/g, '-'))
+    .find((tag) => /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(tag) && tag !== 'generated') ?? 'picture';
+  let n = 1;
+  while (assets.some((asset) => asset.short_id === `${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
 function uploadEntityMedia(ctx, kind) {
   const id = ctx.params.id;
   if (!entityExists(kind, id)) throw entityNotFound(kind);
@@ -4339,6 +4352,7 @@ function uploadEntityMedia(ctx, kind) {
   const now = tick();
   const asset = {
     id: allocId('ga'),
+    short_id: newShortId(state.media[kind][id] ?? [], tags),
     mime,
     size_bytes: upload.data.length,
     tags,
@@ -4361,6 +4375,12 @@ function updateEntityMedia(ctx, kind) {
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('media asset revision conflict', entityMediaAssetDto(current));
   }
+  const shortId = (ctx.body.short_id ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+  if (shortId && !/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,63}$/u.test(shortId)) throw bad('invalid picture id', 'use letters, digits, - and _');
+  if (assets.some((asset) => asset !== current && asset.short_id === shortId)) {
+    throw bad('invalid picture id', `another picture of this gallery is called "${shortId}"`);
+  }
+  if (shortId) current.short_id = shortId;
   current.tags = normalizeGalleryTags(ctx.body.tags);
   current.note = normalizeGalleryNote(ctx.body.note);
   current.updated_at = tick();
@@ -7986,7 +8006,7 @@ function expressionSpeakers(chat) {
   return out;
 }
 
-handlers['chats.expressions.list'] = (ctx) => ok({ speakers: expressionSpeakers(requireChat(ctx.params.id)) });
+handlers['chats.expressions.list'] = (ctx) => ok({ speakers: expressionSpeakers(requireChat(ctx.params.id)), chosen: [] });
 
 function executeExpressionCommand(chat, args) {
   const turn = args[0]?.startsWith('turn=') ? args[0].slice('turn='.length) : '';
@@ -8024,6 +8044,26 @@ function executeChoicesCommand(chat, argText) {
   return chatCommandResult('row_change', 'choices set', { row_id: row.id, choices });
 }
 
+/** The pictures that image fields name; the mock looks in the card's gallery only. */
+function extensionPictures(definitions, records, universeId) {
+  const gallery = state.media.universe[universeId] ?? [];
+  const words = (name) => name.toLowerCase().split(',').map((word) => word.trim()).filter(Boolean);
+  return records.flatMap((record) => {
+    const fields = definitions.find((def) => def.ext_uid === record.ext_uid)?.namespaces
+      ?.find((ns) => ns.name === record.namespace)?.fields ?? [];
+    const names = fields.filter((field) => field.type === 'image' || field.type === 'images')
+      .flatMap((field) => record.value?.[field.name] ?? []);
+    return [...new Set(names)].flatMap((name) => {
+      const asset = gallery.find((item) => words(name).length > 0 && words(name).every((word) =>
+        item.short_id === word || item.tags.some((tag) => tag.toLowerCase() === word)));
+      return asset
+        ? [{ ext_uid: record.ext_uid, namespace: record.namespace, entry: record.entry, name,
+          entity_kind: 'universe', entity_id: universeId, media_id: asset.id }]
+        : [];
+    });
+  });
+}
+
 handlers['chats.extensions.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const definitions = extensionDefinitionsForChat(chat);
@@ -8035,7 +8075,7 @@ handlers['chats.extensions.list'] = (ctx) => {
         (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0),
     )
     .map(extensionRecordDto);
-  return ok({ definitions: cloneJson(definitions), records, layouts: [] });
+  return ok({ definitions: cloneJson(definitions), records, layouts: [], pictures: extensionPictures(definitions, records, chat.settings?.values?.universe_id) });
 };
 
 /** The mock reads no layouts, so a display with one shows as a plain list. */
@@ -8048,7 +8088,7 @@ handlers['extensions.preview'] = (ctx) => {
       ext_uid: definition.ext_uid, namespace, entry, value, revision: 1, created_at: 0, updated_at: 0,
     })),
   );
-  return ok({ definitions: [cloneJson(definition)], records, layouts: [] });
+  return ok({ definitions: [cloneJson(definition)], records, layouts: [], pictures: extensionPictures([definition], records, ctx.body.universe_id) });
 };
 
 handlers['chats.images.list'] = (ctx) => {

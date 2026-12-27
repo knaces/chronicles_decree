@@ -16,7 +16,7 @@ import StoragePreview from './StoragePreview.vue';
 import * as core from './storage-core';
 import type { JsonObject } from '@/contracts/common';
 
-const props = defineProps<{ definition: JsonObject; index: number; saving?: boolean }>();
+const props = defineProps<{ definition: JsonObject; index: number; universeId: string; saving?: boolean }>();
 const emit = defineEmits<{ change: [definition: JsonObject] }>();
 
 const VIEWS = [
@@ -105,7 +105,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
     <FormField
       label="Own layout"
       name="display_layout"
-      help="Draws each entry your way. Tags: div, p, span, b, i, small, h3, h4, ul, ol, li, table, tr, th, td, mark (a badge), progress (a bar), hr, br. {{= entry }} is the entry's name, {{= value.hp }} one of its fields; expressions work as in commands. Classes: row, columns, box, right, center, big, muted, good, warn, bad, accent. hidden=&quot;{{= condition }}&quot; leaves a tag out."
+      help="Draws each entry your way. Tags: div, p, span, b, i, small, h3, h4, ul, ol, li, table, tr, th, td, mark (a badge), progress (a bar), img (a picture), hr, br. {{= entry }} is the entry's name, {{= value.hp }} one of its fields, img src=&quot;{{= value.look }}&quot; the picture a field names; expressions work as in commands. Classes: row, columns, box, right, center, big, muted, good, warn, bad, accent. hidden=&quot;{{= condition }}&quot; leaves a tag out."
     >
       <UTextarea
         :data-storage-display-layout="index"
@@ -130,7 +130,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
         @click="set({ layout: core.starterLayout(table, display.fields) })"
       />
     </FormField>
-    <StoragePreview class="@2xl:sticky @2xl:top-0" :definition="definition" :display="display" />
+    <StoragePreview class="@2xl:sticky @2xl:top-0" :definition="definition" :display="display" :universe-id="universeId" />
   </div>
   </div>
 

@@ -35,6 +35,7 @@ import type {
   ChatSettingsPatchRequestStrict,
   CommandsResult,
   ExtensionLayoutView,
+  ExtensionPictureView,
   ExtensionRecordView,
   Party,
   PartyPutRequestStrict,
@@ -1933,6 +1934,9 @@ export const useChatStore = defineStore('chat', () => {
   /** Who can show which feeling in the active chat (`chat_expressions` mirror). */
   const expressionSpeakers = computed(() => expressionsObs.value?.data.speakers ?? []);
 
+  /** The pictures that replies show by id, not by the name of a feeling. */
+  const chosenPictures = computed(() => expressionsObs.value?.data.chosen ?? []);
+
   /** Without the list the chat simply shows no pictures, so a failure is silent. */
   async function loadExpressions(): Promise<void> {
     const id = activeChatId.value;
@@ -2119,7 +2123,7 @@ export const useChatStore = defineStore('chat', () => {
       },
     },
   );
-  type ExtensionsMeta = { definitions: unknown[]; layouts?: ExtensionLayoutView[] };
+  type ExtensionsMeta = { definitions: unknown[]; layouts?: ExtensionLayoutView[]; pictures?: ExtensionPictureView[] };
   const extensionDefinitionsObs = useObservable(
     chatId$.pipe(
       switchMap((id) =>
@@ -2159,6 +2163,9 @@ export const useChatStore = defineStore('chat', () => {
 
   /** Displays that bring their own layout, filled in by the server. */
   const extensionLayouts = computed<ExtensionLayoutView[]>(() => extensionDefinitionsObs.value?.data?.layouts ?? []);
+
+  /** The gallery pictures that image fields name. */
+  const extensionPictures = computed<ExtensionPictureView[]>(() => extensionDefinitionsObs.value?.data?.pictures ?? []);
 
   /** Load extension definitions/records for a chat (`chats.extensions.list`). */
   async function loadExtensions(chatIdArg?: string): Promise<void> {
@@ -2324,6 +2331,7 @@ export const useChatStore = defineStore('chat', () => {
     hasEnabledParty,
     loadParty,
     expressionSpeakers,
+    chosenPictures,
     loadExpressions,
     expressionUrl,
     updateParty,
@@ -2339,6 +2347,7 @@ export const useChatStore = defineStore('chat', () => {
     extensionRecords,
     extensionDefinitions,
     extensionLayouts,
+    extensionPictures,
     extensionsLoading: extensionsRequest.loading,
     extensionsError: extensionsRequest.error,
     extensionsLoaded,

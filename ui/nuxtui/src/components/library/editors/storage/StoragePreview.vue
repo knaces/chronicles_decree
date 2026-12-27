@@ -12,7 +12,7 @@ import { previewStorage } from '@/stores';
 import { previewDefinition } from './storage-core';
 import type { JsonObject } from '@/contracts/common';
 
-const props = defineProps<{ definition: JsonObject; display: JsonObject }>();
+const props = defineProps<{ definition: JsonObject; display: JsonObject; universeId: string }>();
 
 const wanted = computed(() => previewDefinition(props.definition, props.display));
 const section = ref<StateSection | null>(null);
@@ -23,12 +23,12 @@ watchDebounced(
   () => JSON.stringify(wanted.value.definition),
   async () => {
     const run = ++latest;
-    const result = await previewStorage(wanted.value.definition);
+    const result = await previewStorage(wanted.value.definition, props.universeId);
     if (run !== latest) return;
     error.value = 'error' in result ? errorWithReasons(result.error) : '';
     if ('shown' in result) {
-      const { records, definitions, layouts } = result.shown;
-      section.value = stateSections(records, definitions, layouts)[0] ?? null;
+      const { records, definitions, layouts, pictures } = result.shown;
+      section.value = stateSections(records, definitions, layouts, pictures)[0] ?? null;
     }
   },
   { debounce: 300, immediate: true },

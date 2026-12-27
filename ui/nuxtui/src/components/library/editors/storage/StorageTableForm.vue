@@ -11,7 +11,7 @@ import StoredValueInput from './StoredValueInput.vue';
 import * as core from './storage-core';
 import type { JsonObject } from '@/contracts/common';
 
-const props = defineProps<{ definition: JsonObject; index: number; saving?: boolean }>();
+const props = defineProps<{ definition: JsonObject; index: number; universeId: string; saving?: boolean }>();
 const emit = defineEmits<{ change: [definition: JsonObject] }>();
 
 const table = computed(() => core.tablesOf(props.definition)[props.index]!);
@@ -110,6 +110,7 @@ const isGroup = (value: unknown): value is JsonObject => core.fitsType('object',
         </FormField>
         <FormField label="Starts at" name="field_default" help="What a new entry begins with, before the first change to it.">
           <StoredValueInput
+            :universe-id="universeId"
             :data-storage-field-default="`${index}:${at}`"
             :value="field.default"
             :type="core.text(field.type)"
@@ -171,6 +172,7 @@ const isGroup = (value: unknown): value is JsonObject => core.fitsType('object',
         <template v-if="isGroup(value)">
           <FormField v-for="field in core.entryFields(table, value)" :key="field.name" :label="field.label" :name="`entry_${field.name}`">
             <StoredValueInput
+            :universe-id="universeId"
               :data-storage-entry-value="`${index}:${at}:${field.name}`"
               :value="field.value"
               :type="field.type"
@@ -181,6 +183,7 @@ const isGroup = (value: unknown): value is JsonObject => core.fitsType('object',
         </template>
         <FormField v-else label="Value" name="entry_value">
           <StoredValueInput
+            :universe-id="universeId"
             :data-storage-entry-value="`${index}:${at}`"
             :value="value"
             type=""

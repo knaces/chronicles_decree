@@ -74,6 +74,9 @@ Rule, then reason. The linked page owns how it works.
 - Choices and tracked state use the ordinary loop of tag or rule -> command -> stored data -> prompt and display. There is no separate game mode.
 - Stored values belong to the message they changed with, the user's own edits too, and each such message keeps the full set. A swipe goes back to the message before. Reordering or deleting older messages is not followed up: the user does not need it ([extensions](../server/docs/extensions.md)).
 - A card lists its displays; what none names stays out of the State panel ([extensions](../server/docs/extensions.md)).
+- Pictures in stored values are for the user's eyes. The model is told nothing about pictures or tags; a card asks for a fixed format in its own instruction, and a regex rule finds the picture with the existing commands ([extensions](../server/docs/extensions.md)).
+- Every gallery picture has a short id the user can read, type and change, and tags. A search needs all its tags; what is stored is the id of the picture found, so a random pick stays the same and goes back with the reply ([command-expressions](../server/docs/command-expressions.md#finding-a-picture)).
+- Beside a reply there is one mechanism, `/expression`; it takes a feeling, an id or tags ([expressions](../server/docs/expressions.md)).
 - A display may bring its own layout: plain HTML tags and the existing `{{= }}` expressions, no second template language, no scripts, and model text only as text ([card-layout](../server/docs/card-layout.md)).
 - A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
 - Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).

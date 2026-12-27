@@ -39,6 +39,18 @@ describe('feelingsOf', () => {
   });
 });
 
+describe('pictures by id', () => {
+  it('shows a chosen picture, also for a speaker without feelings', () => {
+    const chosen = [{ name: 'Mara, angry-1', entity_kind: 'universe', entity_id: 'u1.mara', media_id: 'm9' }];
+    const out = feelingsOf([row(1), row(2, 'Mara, angry-1'), row(3)], [{ ...speaker(''), pictures: [] }], chosen);
+    expect([...out.byRow].map(([id, feeling]) => [id, feeling.name])).toEqual([
+      ['r2', 'Mara, angry-1'],
+      ['r3', 'Mara, angry-1'],
+    ]);
+    expect(out.unknown).toEqual([]);
+  });
+});
+
 describe('expression tags', () => {
   it('reads, replaces and removes the tag without touching the others', () => {
     const tags = withExpressionTag(['pose', 'expression:joy'], ' Very Happy ');

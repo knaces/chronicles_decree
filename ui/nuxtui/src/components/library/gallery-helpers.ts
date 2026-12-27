@@ -83,6 +83,17 @@ export function galleryTagsError(tags: readonly string[]): string | null {
   return null;
 }
 
+/** The id as it will be stored: lower case, "-" for a space (server `cleanShortID`). */
+export function cleanGalleryId(typed: string): string {
+  return typed.trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+export function galleryIdError(id: string, others: readonly string[]): string | null {
+  const clean = cleanGalleryId(id);
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,63}$/u.test(clean)) return 'Up to 64 letters, digits, - and _, starting with a letter or digit.';
+  return others.includes(clean) ? 'Another picture of this gallery has this id.' : null;
+}
+
 export function galleryNoteError(note: string): string | null {
   if (runeLength(note.trim()) > GALLERY_MAX_NOTE_RUNES) {
     return `Note may be at most ${GALLERY_MAX_NOTE_RUNES} characters.`;
@@ -146,8 +157,9 @@ export function galleryJobMatches(
 
 export type GalleryMediaKind = MediaKind;
 
-/** Draft value for one gallery asset edit: parsed tags + note. */
+/** Draft value for one gallery asset edit: id, parsed tags + note. */
 export interface GalleryAssetDraftValue {
+  shortId: string;
   tags: string[];
   note: string;
 }
@@ -164,9 +176,9 @@ export function emptyGalleryUploadDraftValue(): GalleryUploadDraftValue {
 }
 
 export function galleryAssetDraftValueFromAsset(
-  asset: Pick<EntityMediaAssetResponse, 'tags' | 'note'>,
+  asset: Pick<EntityMediaAssetResponse, 'short_id' | 'tags' | 'note'>,
 ): GalleryAssetDraftValue {
-  return { tags: [...asset.tags], note: asset.note };
+  return { shortId: asset.short_id, tags: [...asset.tags], note: asset.note };
 }
 
 export function adoptGalleryAssetDraft(current: unknown): DraftEcho<GalleryAssetDraftValue> | null {
@@ -178,7 +190,7 @@ export function adoptGalleryAssetDraft(current: unknown): DraftEcho<GalleryAsset
   }
   if (typeof record.note !== 'string') return null;
   return {
-    value: { tags: [...record.tags], note: record.note },
+    value: { shortId: record.short_id ?? '', tags: [...record.tags], note: record.note },
     revision: record.revision,
   };
 }

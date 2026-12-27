@@ -16,6 +16,8 @@ export const FIELD_TYPES = [
   { value: 'boolean', label: 'Yes or no' },
   { value: 'array', label: 'List' },
   { value: 'object', label: 'Group (JSON)' },
+  { value: 'image', label: 'Picture' },
+  { value: 'images', label: 'Pictures' },
 ];
 export const MAX_ACTIONS = 6;
 export const MAX_DISPLAYS = 16;
@@ -232,10 +234,14 @@ export function removeField(def: JsonObject, table: number, index: number): Json
   return followField(withFields(def, table, without(index)), table, from, undefined);
 }
 
+/** What a field's value is in JSON: a picture is named by its id or tags. */
+const jsonType = (type: string): string => (type === 'image' ? 'string' : type === 'images' ? 'array' : type);
+
 export const isNumeric = (type: unknown): boolean => type === 'number' || type === 'integer';
 
 /** Whether a value is of a field's type; without a type, any is. */
-export function fitsType(type: unknown, value: unknown): boolean {
+export function fitsType(declared: unknown, value: unknown): boolean {
+  const type = typeof declared === 'string' ? jsonType(declared) : declared;
   if (type === 'integer') return Number.isInteger(value);
   if (type === 'array') return Array.isArray(value);
   if (type === 'object') return isPlainJsonObject(value);
@@ -251,7 +257,7 @@ export function setField(def: JsonObject, table: number, index: number, changes:
     let rule = properties[name];
     if (!isPlainJsonObject(rule)) return schema;
     const before = rule;
-    if (typeof changes.type === 'string' && rule.type !== undefined && rule.type !== changes.type) rule = { type: changes.type };
+    if (typeof changes.type === 'string' && rule.type !== undefined && rule.type !== jsonType(changes.type)) rule = { type: jsonType(changes.type) };
     // A schema that repeats a bound would go on refusing what the field now allows.
     for (const [bound, key] of [['min', 'minimum'], ['max', 'maximum']] as const) {
       if (!(bound in changes) || rule[key] === undefined || rule[key] !== field[bound]) continue;
@@ -445,6 +451,9 @@ export function starterLayout(table: JsonObject | undefined, chosen: unknown): s
     const value = `value.${text(field.name)}`;
     const max = typeof field.max === 'string' ? `value.${field.max}` : field.max;
     const of = max === undefined ? '' : ` / ${typeof max === 'number' ? max : `{{= ${max} }}`}`;
+    if (field.type === 'image' || field.type === 'images') {
+      return [`<img${field.type === 'image' ? ' class="big"' : ''} src="{{= ${value} }}">`];
+    }
     return [
       `<div class="row"><small>${escape(titleOf(field))}</small><span>{{= ${value} }}${of}</span></div>`,
       ...(max === undefined ? [] : [`<progress value="{{= ${value} }}" max="${typeof max === 'number' ? max : `{{= ${max} }}`}"></progress>`]),
@@ -460,7 +469,7 @@ export function previewDefinition(def: JsonObject, display: JsonObject): { defin
   const table = tablesOf(def).find((item) => item.name === display.data);
   const example = Object.keys(entriesOf(def, text(display.data))).length === 0;
   const sample = (field: JsonObject): unknown =>
-    field.default
+    field.type === 'image' || field.type === 'images' ? (field.default ?? (field.type === 'image' ? '' : [])) : field.default
     ?? (isNumeric(field.type) ? (typeof field.min === 'number' ? field.min : typeof field.max === 'number' ? field.max : 1)
       : (SAMPLES[text(field.type)] ?? titleOf(field)));
   const value = fieldsOf(table).length > 0

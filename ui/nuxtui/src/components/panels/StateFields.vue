@@ -21,6 +21,12 @@ const emit = defineEmits<{ save: [field: StateField, value: unknown] }>();
           />
         </dd>
       </template>
+      <template v-else-if="field.cell.kind === 'pictures'">
+        <dt :class="field.cell.many ? 'text-meta text-muted' : 'sr-only'">{{ field.label }}</dt>
+        <dd class="m-0 min-w-0">
+          <StateValue :field="field" :disabled="disabled" @save="emit('save', field, $event)" />
+        </dd>
+      </template>
       <template v-else>
         <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
           <dt class="min-w-0 break-words text-meta text-muted">{{ field.label }}</dt>

@@ -33,7 +33,7 @@ export function injectViewExpressions(): ComputedRef<ViewExpressions | undefined
 export function provideViewExpressions(): void {
   const chat = useChatStore();
   const speakers = computed<readonly ExpressionSpeaker[]>(() => chat.expressionSpeakers ?? []);
-  const feelings = computed(() => feelingsOf(chat.rows ?? [], speakers.value));
+  const feelings = computed(() => feelingsOf(chat.rows ?? [], speakers.value, chat.chosenPictures ?? []));
 
   // Speakers change with the chat, its roster and its universe; pictures can
   // change at any time, which shows up as a reply naming one not listed.
@@ -58,7 +58,11 @@ export function provideViewExpressions(): void {
         src: chat.expressionUrl(speaker.entity_kind, speaker.entity_id, picture.media_id),
       });
     }
-    return { name, src: choices.find((choice) => choice.name === name)?.src ?? '', choices };
+    const chosen = (chat.chosenPictures ?? []).find((picture) => picture.name === name);
+    const src =
+      choices.find((choice) => choice.name === name)?.src ??
+      (chosen ? chat.expressionUrl(chosen.entity_kind, chosen.entity_id, chosen.media_id) : '');
+    return { name, src, choices };
   }
 
   provide(

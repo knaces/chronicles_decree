@@ -17,6 +17,14 @@ export interface ExpressionRow {
   meta?: object;
 }
 
+/** A picture that a reply shows by its id. */
+export interface ChosenPicture {
+  name: string;
+  entity_kind: string;
+  entity_id: string;
+  media_id: string;
+}
+
 export interface RowFeeling {
   speaker: ExpressionSpeaker;
   /** Empty until the speaker has shown a feeling. */
@@ -41,25 +49,24 @@ export function speakerIdOf(row: Pick<ExpressionRow, 'role' | 'origin' | 'member
 export function feelingsOf(
   rows: readonly ExpressionRow[],
   speakers: readonly ExpressionSpeaker[],
+  chosen: readonly ChosenPicture[] = [],
 ): Feelings {
-  const byMember = new Map(
-    speakers.filter((speaker) => speaker.pictures.length > 0).map((s) => [s.member_id, s]),
-  );
+  const byMember = new Map(speakers.map((speaker) => [speaker.member_id, speaker]));
   const out: Feelings = { byRow: new Map(), latest: new Map(), unknown: [] };
-  if (byMember.size === 0) return out;
   for (const row of [...rows].sort((a, b) => a.position - b.position)) {
     const memberId = speakerIdOf(row);
     const speaker = memberId === null ? undefined : byMember.get(memberId);
     if (!speaker) continue;
     const stored = (row.meta as { expression?: unknown } | undefined)?.expression;
     if (typeof stored === 'string' && stored) {
-      if (speaker.pictures.some((picture) => picture.name === stored)) {
+      if ([...speaker.pictures, ...chosen].some((picture) => picture.name === stored)) {
         out.latest.set(speaker.member_id, stored);
       } else {
         out.unknown.push(`${speaker.member_id}:${stored}`);
       }
     }
-    out.byRow.set(row.id, { speaker, name: out.latest.get(speaker.member_id) ?? '' });
+    const name = out.latest.get(speaker.member_id) ?? '';
+    if (name || speaker.pictures.length > 0) out.byRow.set(row.id, { speaker, name });
   }
   return out;
 }

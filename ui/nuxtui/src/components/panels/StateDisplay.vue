@@ -52,7 +52,7 @@ function tableColumns(section: StateSection): TableColumn<StateEntry>[] {
       cell: ({ row }: { row: { original: StateEntry } }) => {
         const field = row.original.fields.find((item) => item.key === column.key);
         return field
-          ? h(StateValue, { field, disabled: props.disabled, onSave: (value: unknown) => save(field, value) })
+          ? h(StateValue, { field, disabled: props.disabled, thumb: true, onSave: (value: unknown) => save(field, value) })
           : '-';
       },
     })),

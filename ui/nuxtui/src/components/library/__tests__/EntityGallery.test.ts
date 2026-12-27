@@ -31,6 +31,7 @@ function assetFixture(
 ): EntityMediaAssetResponse {
   return {
     id,
+    short_id: `hero-${id}`,
     mime: 'image/png',
     size_bytes: 2048,
     tags: ['hero'],
@@ -273,6 +274,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(harness.media.update).toHaveBeenCalledWith('characters', 'ch1', 'a1', {
       expected_revision: 1,
+      short_id: 'hero-a1',
       tags: ['new', 'tags'],
       note: 'new note',
     });
@@ -306,6 +308,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(harness.media.update).toHaveBeenLastCalledWith('characters', 'ch1', 'a1', {
       expected_revision: 3,
+      short_id: 'hero-a1',
       tags: ['saved'],
       note: 'server note',
     });
@@ -388,6 +391,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(harness.media.update).toHaveBeenLastCalledWith('characters', 'ch1', 'a1', {
       expected_revision: 1,
+      short_id: 'hero-a1',
       tags: ['local'],
       note: 'old note',
     });
@@ -423,6 +427,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(harness.media.update).toHaveBeenLastCalledWith('characters', 'ch1', 'a1', {
       expected_revision: 4,
+      short_id: 'hero-a1',
       tags: ['local'],
       note: 'old note',
     });
@@ -978,6 +983,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(harness.media.update).toHaveBeenLastCalledWith('characters', 'ch1', 'a1', {
       expected_revision: 1,
+      short_id: 'hero-a1',
       tags: ['alpha', 'beta', 'ALPHA'],
       note: 'first',
     });
@@ -995,6 +1001,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(harness.media.update).toHaveBeenLastCalledWith('characters', 'ch1', 'a1', {
       expected_revision: 2,
+      short_id: 'hero-a1',
       tags: ['beta'],
       note: 'first',
     });

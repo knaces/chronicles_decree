@@ -249,6 +249,7 @@ export function extensionRecordDto(rec) {
 export function entityMediaAssetDto(asset) {
   return {
     id: asset.id,
+    short_id: asset.short_id,
     mime: asset.mime,
     size_bytes: asset.size_bytes,
     tags: Array.isArray(asset.tags) ? [...asset.tags] : [],

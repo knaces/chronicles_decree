@@ -4,7 +4,7 @@
 // only; its own layout arrives as a tree the server has read (StateLayout).
 import { humanizeFieldName } from '@/shared/field-name';
 import { displaysOf } from '@/shared/state-displays';
-import type { ExtensionLayoutView, ExtensionRecordView } from '@/contracts/wire.generated';
+import type { ExtensionLayoutView, ExtensionPictureView, ExtensionRecordView } from '@/contracts/wire.generated';
 import {
   extensionColumns,
   extensionDisplayTitle,
@@ -26,7 +26,17 @@ export type StateCell =
   | { kind: 'text'; text: string }
   | { kind: 'badges'; items: string[]; text: string }
   | { kind: 'meter'; value: number; max: number; text: string }
+  | { kind: 'pictures'; items: StatePicture[]; many: boolean; text: string }
   | { kind: 'group'; fields: StateField[]; text: string };
+
+/** Where a gallery picture is. */
+export type PictureRef = Pick<ExtensionPictureView, 'entity_kind' | 'entity_id' | 'media_id'>;
+
+/** A picture by the id or tags a value names it with; null when none fits. */
+export interface StatePicture {
+  name: string;
+  picture: PictureRef | null;
+}
 
 export interface StateField {
   key: string;
@@ -51,6 +61,8 @@ export interface StateLayoutNode {
   max?: number;
   children?: StateLayoutNode[];
   text?: string;
+  /** The gallery picture an `img` draws. */
+  picture?: PictureRef;
   /** Where the text is in the entry's value, when it is that value alone. */
   field?: string[];
 }
@@ -143,6 +155,20 @@ function stateField(
   return { ...field, cell: { kind: 'text', text } };
 }
 
+/** The field when it holds pictures: one name, or a list of them. */
+function pictureField(field: StateField, many: boolean, pictures: readonly ExtensionPictureView[]): StateField {
+  const names = (Array.isArray(field.value) ? field.value : [field.value]).filter(
+    (name): name is string => typeof name === 'string' && name.trim() !== '',
+  );
+  const { ext_uid, namespace, entry } = field.record;
+  const items = names.map((name) => ({
+    name,
+    picture: pictures.find((item) =>
+      item.name === name && item.entry === entry && item.namespace === namespace && item.ext_uid === ext_uid) ?? null,
+  }));
+  return { ...field, cell: { kind: 'pictures', items, many: many || Array.isArray(field.value), text: names.join(', ') } };
+}
+
 /** The stored value a layout shows at `path`, or null when it is not one to edit. */
 export function layoutField(entry: StateEntry, path: readonly string[]): StateField | null {
   if (!entry.record) return null;
@@ -215,6 +241,7 @@ function stateSection(
   definition: ExtensionDefinition | null,
   display: PlainObject | null,
   layout: ExtensionLayoutView | undefined,
+  pictures: readonly ExtensionPictureView[],
 ): StateSection {
   const namespace = namespaceForDefinition(definition, group.namespace);
   const actions = parseActions(display);
@@ -245,10 +272,14 @@ function stateSection(
         ? columns.flatMap((column) => {
             const item = own(value, column.key);
             if (item === undefined) return [];
-            const max = namespace?.fields.find((field) => field.name === column.key)?.max;
-            return stateField(
+            const declared = namespace?.fields.find((field) => field.name === column.key);
+            const max = declared?.max;
+            const field = stateField(
               record, [column.key], column.label, item, typeof max === 'string' ? own(value, max) : max,
             );
+            return declared?.type === 'image' || declared?.type === 'images'
+              ? pictureField(field, declared.type === 'images', pictures)
+              : field;
           })
         : [{ ...stateField(record, [], 'Value', record.value), key: 'value' }],
       actions: actions.map((action) => ({
@@ -280,6 +311,7 @@ export function stateSections(
   records: readonly ExtensionRecordView[] | null | undefined,
   rawDefinitions: readonly unknown[] | null | undefined,
   layouts: readonly ExtensionLayoutView[] | null | undefined = [],
+  pictures: readonly ExtensionPictureView[] = [],
 ): StateSection[] {
   const definitions = parseExtensionDefinitions(rawDefinitions);
   const groups = groupExtensionRecords(records);
@@ -293,13 +325,14 @@ export function stateSections(
             definition,
             display,
             layouts?.find((item) => item.ext_uid === group.extUid && item.display === own(display, 'name')),
+            pictures,
           ),
         ),
     ),
   );
   const others = groups.flatMap((group) => {
     const definition = definitionForExtUid(definitions, group.extUid);
-    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null, undefined);
+    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null, undefined, pictures);
   });
   return [...listed, ...others];
 }

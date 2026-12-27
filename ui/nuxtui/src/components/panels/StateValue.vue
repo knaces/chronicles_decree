@@ -6,16 +6,20 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import PictureInput from '@/components/media/PictureInput.vue';
+import StatePictures from '@/components/panels/StatePictures.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
+import { icons } from '@/design/icons';
 import type { StateField } from '@/components/context/state-view';
 
-const props = defineProps<{ field: StateField; disabled?: boolean }>();
+const props = defineProps<{ field: StateField; disabled?: boolean; /** In a table, where pictures stay small. */ thumb?: boolean }>();
 const emit = defineEmits<{ save: [value: unknown] }>();
 
 const root = useTemplateRef<HTMLElement>('root');
 const editing = ref(false);
 const text = ref('');
 const items = ref<string[]>([]);
+const picture = ref<string | string[]>('');
 
 const isNumber = computed(() => typeof props.field.value === 'number');
 const isList = computed(() => props.field.cell.kind === 'badges');
@@ -23,6 +27,10 @@ const editable = computed(() => props.field.cell.kind !== 'group' && !props.disa
 
 async function start(): Promise<void> {
   if (!editable.value) return;
+  if (props.field.cell.kind === 'pictures') {
+    const names = props.field.cell.items.map((item) => item.name);
+    picture.value = props.field.cell.many ? names : (names[0] ?? '');
+  }
   text.value = props.field.value === null ? '' : String(props.field.value);
   items.value = props.field.cell.kind === 'badges' ? [...props.field.cell.items] : [];
   editing.value = true;
@@ -31,6 +39,7 @@ async function start(): Promise<void> {
 }
 
 function edited(): unknown {
+  if (props.field.cell.kind === 'pictures') return picture.value;
   if (isList.value) {
     const before = props.field.value as unknown[];
     const numbers = before.length > 0 && before.every((item) => typeof item === 'number');
@@ -52,7 +61,7 @@ function finish(): void {
 </script>
 
 <template>
-  <span ref="root" class="inline-flex min-w-0 max-w-full" :data-state-value="field.key">
+  <span ref="root" class="inline-flex min-w-0 max-w-full" :class="field.cell.kind === 'pictures' && !thumb && 'w-full'" :data-state-value="field.key">
     <USwitch
       v-if="typeof field.value === 'boolean'"
       :model-value="field.value"
@@ -60,6 +69,28 @@ function finish(): void {
       :aria-label="field.label"
       @update:model-value="emit('save', $event)"
     />
+    <span v-else-if="field.cell.kind === 'pictures' && editing" class="flex w-full min-w-0 flex-wrap items-center gap-1" @keydown.esc.stop="editing = false">
+      <PictureInput v-model="picture" :aria-label="field.label" class="basis-full" />
+      <UButton label="Save" size="xs" class="touch-target" data-state-save @click="finish" />
+      <UButton label="Cancel" size="xs" color="neutral" variant="ghost" class="touch-target" @click="editing = false" />
+    </span>
+    <span v-else-if="field.cell.kind === 'pictures'" class="group/picture relative w-full min-w-0">
+      <StatePictures :items="field.cell.items" :size="thumb ? 'thumb' : field.cell.many ? 'small' : 'medium'" />
+      <span v-if="editable" class="absolute right-1 top-1 opacity-0 focus-within:opacity-100 group-hover/picture:opacity-100 pointer-coarse:opacity-100">
+        <UButton
+          :icon="icons.pencil"
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          square
+          class="hit-target"
+          :aria-label="`Change ${field.label}`"
+          :title="`Change ${field.label}`"
+          data-state-edit
+          @click="start"
+        />
+      </span>
+    </span>
     <span v-else-if="editing && isList" class="flex min-w-0 flex-wrap items-center gap-1" @keydown.esc.stop="editing = false">
       <TagListInput v-model="items" :aria-label="field.label" placeholder="Add an item" />
       <UButton label="Save" size="xs" class="touch-target" data-state-save @click="finish" />

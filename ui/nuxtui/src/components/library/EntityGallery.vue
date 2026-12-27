@@ -25,6 +25,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
@@ -50,6 +51,7 @@ import {
   galleryFilesError,
   galleryJobErrorText,
   galleryJobStateLabel,
+  galleryIdError,
   galleryNoteError,
   galleryTagsError,
   galleryUploadFileKey,
@@ -280,6 +282,21 @@ function draftTagError(asset: EntityMediaAssetResponse): string | null {
   return galleryTagsError(draftTags(asset));
 }
 
+function draftIdError(asset: EntityMediaAssetResponse): string | null {
+  const others = assets.value.filter((other) => other.id !== asset.id).map((other) => other.short_id);
+  return galleryIdError(assetValue(asset).shortId, others);
+}
+
+function setAssetShortId(asset: EntityMediaAssetResponse, value: unknown): void {
+  galleryDrafts.updateAsset(asset, (prev) => ({ ...prev, shortId: String(value ?? '') }));
+}
+
+/** What was copied last, so its button can say so. */
+const copied = ref('');
+async function copyText(key: string, text: string): Promise<void> {
+  copied.value = (await copyToClipboard(text)) ? key : '';
+}
+
 function draftNoteError(asset: EntityMediaAssetResponse): string | null {
   return galleryNoteError(assetValue(asset).note);
 }
@@ -290,6 +307,7 @@ function assetCanSave(asset: EntityMediaAssetResponse): boolean {
     !deleting.value &&
     !assetSaving(asset) &&
     galleryDrafts.dirty(asset) &&
+    draftIdError(asset) === null &&
     draftTagError(asset) === null &&
     draftNoteError(asset) === null
   );
@@ -926,9 +944,54 @@ function dismissError(): void {
               variant="outline"
               size="sm"
             />
+            <UButton
+              :data-gallery-asset-copy-tags="asset.id"
+              :icon="copied === `tags:${asset.id}` ? icons.check : icons.copy"
+              :aria-label="copied === `tags:${asset.id}` ? 'Tags copied' : 'Copy the tags'"
+              :title="copied === `tags:${asset.id}` ? 'Tags copied' : 'Copy the tags'"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              square
+              class="hit-target"
+              @click="copyText(`tags:${asset.id}`, asset.tags.join(', '))"
+            />
           </div>
           <div class="flex min-w-0 flex-wrap items-start gap-2">
-            <FormField label="Tags" help="Words to find the picture by." class="min-w-0 max-w-sm flex-1 basis-56">
+            <FormField label="Id" help="Names this one picture in commands and stored values. It stays the same when the card is exported." class="min-w-0 max-w-48 flex-1 basis-40">
+              <UInput
+                :data-gallery-asset-short-id="asset.id"
+                :model-value="assetValue(asset).shortId"
+                :aria-label="`Id of picture ${index + 1}`"
+                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                class="w-full"
+                @update:model-value="setAssetShortId(asset, $event)"
+              >
+                <template #trailing>
+                  <UButton
+                    :data-gallery-asset-copy-id="asset.id"
+                    :icon="copied === `id:${asset.id}` ? icons.check : icons.copy"
+                    :aria-label="copied === `id:${asset.id}` ? 'Id copied' : 'Copy the id'"
+                    :title="copied === `id:${asset.id}` ? 'Id copied' : 'Copy the id'"
+                    size="xs"
+                    color="neutral"
+                    variant="ghost"
+                    square
+                    class="hit-target"
+                    @click="copyText(`id:${asset.id}`, asset.short_id)"
+                  />
+                </template>
+              </UInput>
+              <p
+                v-if="draftIdError(asset)"
+                :data-gallery-asset-field-error="`id:${asset.id}`"
+                class="text-xs text-error"
+                role="alert"
+              >
+                {{ draftIdError(asset) }}
+              </p>
+            </FormField>
+            <FormField label="Tags" help="Words to find the picture by. A card's rules can look for several at once." class="min-w-0 max-w-sm flex-1 basis-56">
               <TagListInput
                 :data-gallery-asset-tags="asset.id"
                 :model-value="assetValue(asset).tags"

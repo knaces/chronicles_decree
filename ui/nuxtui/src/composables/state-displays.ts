@@ -23,7 +23,7 @@ export function useStateDisplays(chatId: () => string | null) {
   const toast = useToast();
 
   const cardSections = computed(() =>
-    stateSections(chat.extensionRecords, chat.extensionDefinitions, chat.extensionLayouts),
+    stateSections(chat.extensionRecords, chat.extensionDefinitions, chat.extensionLayouts, chat.extensionPictures),
   );
 
   // --- Order ------------------------------------------------------------------

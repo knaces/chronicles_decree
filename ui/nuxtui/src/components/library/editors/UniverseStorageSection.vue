@@ -16,7 +16,7 @@ import * as core from './storage/storage-core';
 import { isPlainJsonObject } from '@/shared/json';
 import type { JsonObject } from '@/contracts/common';
 
-const props = defineProps<{ extensions: unknown; cardName: string; saving?: boolean }>();
+const props = defineProps<{ extensions: unknown; cardName: string; universeId: string; saving?: boolean }>();
 const emit = defineEmits<{ update: [extensions: unknown] }>();
 
 const storages = computed(() => core.cardStorages(props.extensions));
@@ -100,7 +100,7 @@ function setInPrompt(on: boolean): void {
         @remove="(index) => change(core.removeTable(definition, index))"
       >
         <template #default="{ index }">
-          <StorageTableForm :definition="definition" :index="index" :saving="saving" @change="change" />
+          <StorageTableForm :universe-id="universeId" :definition="definition" :index="index" :saving="saving" @change="change" />
         </template>
       </NestedList>
 
@@ -123,7 +123,7 @@ function setInPrompt(on: boolean): void {
         @remove="(index) => change(core.removeDisplay(definition, index))"
       >
         <template #default="{ index }">
-          <StorageDisplayForm :definition="definition" :index="index" :saving="saving" @change="change" />
+          <StorageDisplayForm :universe-id="universeId" :definition="definition" :index="index" :saving="saving" @change="change" />
         </template>
       </NestedList>
     </template>

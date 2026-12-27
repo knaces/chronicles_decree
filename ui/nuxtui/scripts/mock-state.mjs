@@ -706,6 +706,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   const pngBytes = makePngBuffer();
   const mkMediaAsset = (id, tags, note) => ({
     id,
+    short_id: `${tags[0]}-1`,
     mime: 'image/png',
     size_bytes: pngBytes.length,
     tags,

@@ -1197,6 +1197,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
           data-universe-tab="storage"
           :extensions="value.data.extensions"
           :card-name="value.name"
+          :universe-id="entity?.id ?? ''"
           :saving="draft.saving.value"
           @update="setExtensions"
         />

@@ -21,7 +21,7 @@ import { makeAction, jsonResponse, sseResponse } from './fixtures';
 const entityAsset = {
   id: 'asset-1',
   mime: 'image/png',
-  size_bytes: 3,
+  short_id: 'hero-1', size_bytes: 3,
   tags: ['a', 'b'],
   note: 'n',
   created_at: 1,

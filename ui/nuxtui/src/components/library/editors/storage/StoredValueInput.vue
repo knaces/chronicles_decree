@@ -5,18 +5,20 @@
 import { computed } from 'vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import PictureInput from '@/components/media/PictureInput.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import CommitInput from './CommitInput.vue';
 import { fitsType, isNumeric } from './storage-core';
 
-const props = defineProps<{ value: unknown; type: string; label: string }>();
+const props = defineProps<{ value: unknown; type: string; label: string; universeId: string }>();
 const emit = defineEmits<{ update: [value: unknown] }>();
 
-const kind = computed<'number' | 'choice' | 'list' | 'text' | 'json'>(() => {
+const kind = computed<'number' | 'choice' | 'list' | 'text' | 'picture' | 'json'>(() => {
   const { value } = props;
   const type = props.type || (Array.isArray(value) ? 'array' : value === undefined ? 'string' : typeof value);
   if (value !== undefined && !fitsType(type, value)) return 'json';
   if (isNumeric(type)) return 'number';
+  if (type === 'image' || type === 'images') return 'picture';
   if (type === 'boolean') return 'choice';
   if (type === 'string') return 'text';
   if (type === 'array' && ((value ?? []) as unknown[]).every((item) => typeof item === 'string')) return 'list';
@@ -54,6 +56,13 @@ function jsonError(text: string): string {
     :aria-label="label"
     placeholder="Not set"
     @commit="emit('update', $event === '' ? undefined : Number($event))"
+  />
+  <PictureInput
+    v-else-if="kind === 'picture'"
+    :model-value="(value as string | string[] | undefined) ?? (type === 'images' ? [] : '')"
+    :universe-id="universeId"
+    :aria-label="label"
+    @update:model-value="emit('update', $event.length > 0 ? $event : undefined)"
   />
   <USelect
     v-else-if="kind === 'choice'"
