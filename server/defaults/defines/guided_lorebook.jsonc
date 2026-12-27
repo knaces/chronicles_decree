@@ -78,6 +78,6 @@ Create the lorebook entries now.>>>,
         }
       }
     },
-    "required": ["name", "tags", "entries"]
+    "required": ["name", "entries"]
   }
 }

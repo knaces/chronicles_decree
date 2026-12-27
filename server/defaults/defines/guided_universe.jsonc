@@ -84,7 +84,7 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
             "instructions": { "type": "string" },
             "scope": {
               "type": "array",
-              "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
+              "description": "Leave out: then everyone gets it, which is right for facts, rules and tone. Only for a part that one role alone needs: narrator or party, and narrative or free-form for one style of chat.",
               "items": { "type": "string" }
             }
           },
@@ -102,7 +102,7 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
             "instructions": { "type": "string" },
             "scope": {
               "type": "array",
-              "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
+              "description": "Leave out: then everyone gets it, which is right for facts, rules and tone. Only for a part that one role alone needs: narrator or party, and narrative or free-form for one style of chat.",
               "items": { "type": "string" }
             }
           },
@@ -110,6 +110,6 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
         }
       }
     },
-    "required": ["name", "tags", "instructions", "post_instructions"]
+    "required": ["name", "instructions"]
   }
 }

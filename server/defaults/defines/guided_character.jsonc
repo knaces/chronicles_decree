@@ -64,7 +64,7 @@ Create the complete character sheet now.>>>,
             "instructions": { "type": "string" },
             "scope": {
               "type": "array",
-              "description": "narrator or party. Left out: for everyone who writes them.",
+              "description": "Leave out: then it counts whoever writes them. Only for a rule that one of narrator or party alone needs.",
               "items": { "type": "string" }
             }
           },
@@ -72,6 +72,6 @@ Create the complete character sheet now.>>>,
         }
       }
     },
-    "required": ["name", "tags", "appearance", "personality", "description"]
+    "required": ["name", "description"]
   }
 }

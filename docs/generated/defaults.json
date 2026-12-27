@@ -6102,7 +6102,7 @@
                     "type": "string"
                   },
                   "scope": {
-                    "description": "narrator or party. Left out: for everyone who writes them.",
+                    "description": "Leave out: then it counts whoever writes them. Only for a rule that one of narrator or party alone needs.",
                     "items": {
                       "type": "string"
                     },
@@ -6145,9 +6145,6 @@
           },
           "required": [
             "name",
-            "tags",
-            "appearance",
-            "personality",
             "description"
           ],
           "type": "object"
@@ -6388,7 +6385,6 @@
           },
           "required": [
             "name",
-            "tags",
             "entries"
           ],
           "type": "object"
@@ -6461,7 +6457,7 @@
                     "type": "string"
                   },
                   "scope": {
-                    "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
+                    "description": "Leave out: then everyone gets it, which is right for facts, rules and tone. Only for a part that one role alone needs: narrator or party, and narrative or free-form for one style of chat.",
                     "items": {
                       "type": "string"
                     },
@@ -6499,7 +6495,7 @@
                     "type": "string"
                   },
                   "scope": {
-                    "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
+                    "description": "Leave out: then everyone gets it, which is right for facts, rules and tone. Only for a part that one role alone needs: narrator or party, and narrative or free-form for one style of chat.",
                     "items": {
                       "type": "string"
                     },
@@ -6524,9 +6520,7 @@
           },
           "required": [
             "name",
-            "tags",
-            "instructions",
-            "post_instructions"
+            "instructions"
           ],
           "type": "object"
         },
@@ -6710,7 +6704,7 @@
                     "type": "string"
                   },
                   "scope": {
-                    "description": "narrator or party. Left out: for everyone who writes them.",
+                    "description": "Leave out: then it counts whoever writes them. Only for a rule that one of narrator or party alone needs.",
                     "items": {
                       "type": "string"
                     },
@@ -6753,9 +6747,6 @@
           },
           "required": [
             "name",
-            "tags",
-            "appearance",
-            "personality",
             "description"
           ],
           "type": "object"
@@ -6980,7 +6971,6 @@
           },
           "required": [
             "name",
-            "tags",
             "entries"
           ],
           "type": "object"
@@ -7045,7 +7035,7 @@
                     "type": "string"
                   },
                   "scope": {
-                    "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
+                    "description": "Leave out: then everyone gets it, which is right for facts, rules and tone. Only for a part that one role alone needs: narrator or party, and narrative or free-form for one style of chat.",
                     "items": {
                       "type": "string"
                     },
@@ -7083,7 +7073,7 @@
                     "type": "string"
                   },
                   "scope": {
-                    "description": "Any of narrator, party, narrative, free-form. Left out: for everyone.",
+                    "description": "Leave out: then everyone gets it, which is right for facts, rules and tone. Only for a part that one role alone needs: narrator or party, and narrative or free-form for one style of chat.",
                     "items": {
                       "type": "string"
                     },
@@ -7108,9 +7098,7 @@
           },
           "required": [
             "name",
-            "tags",
-            "instructions",
-            "post_instructions"
+            "instructions"
           ],
           "type": "object"
         },

@@ -84,14 +84,6 @@ func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 		path  string
 	}{
 		{
-			name: "universe missing post instruction",
-			kind: "universe",
-			patch: func(a map[string]any) {
-				a["post_instructions"] = []any{}
-			},
-			path: "post_instructions",
-		},
-		{
 			name: "universe duplicate instruction name",
 			kind: "universe",
 			patch: func(a map[string]any) {

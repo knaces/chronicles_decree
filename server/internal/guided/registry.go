@@ -215,7 +215,9 @@ func validateUniverseArtifact(a map[string]any) []FieldError {
 	validateTags(&errs, a)
 	seen := map[string]string{}
 	validateInstructionSets(&errs, a, "instructions", 1, 8, seen)
-	validateInstructionSets(&errs, a, "post_instructions", 1, 8, seen)
+	if _, ok := a["post_instructions"]; ok {
+		validateInstructionSets(&errs, a, "post_instructions", 0, 8, seen)
+	}
 	return errs
 }
 
@@ -313,7 +315,11 @@ func validateLoreEntry(path string, entry map[string]any, seen map[string]bool) 
 }
 
 func validateTags(errs *[]FieldError, a map[string]any) {
-	raw, ok := a["tags"].([]any)
+	value, given := a["tags"]
+	if !given {
+		return
+	}
+	raw, ok := value.([]any)
 	if !ok {
 		*errs = append(*errs, FieldError{Path: "tags", Message: "expected array"})
 		return

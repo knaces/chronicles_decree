@@ -2491,8 +2491,8 @@ function guidedKindContractError(kind, artifact) {
   if (kind === 'universe') {
     const nameErr = requireNonBlank('name');
     if (nameErr) return nameErr;
-    if (!Array.isArray(artifact.tags)) return 'tags: expected array';
-    for (const tag of artifact.tags) {
+    if (artifact.tags !== undefined && !Array.isArray(artifact.tags)) return 'tags: expected array';
+    for (const tag of artifact.tags ?? []) {
       if (typeof tag !== 'string' || tag.trim() === '') return 'tag must be a non-empty string';
       if (tag !== tag.toLowerCase()) return 'tag must be lowercase';
     }
@@ -2513,7 +2513,7 @@ function guidedKindContractError(kind, artifact) {
       }
       return null;
     };
-    return checkSets('instructions', 1, 8) ?? checkSets('post_instructions', 1, 8);
+    return checkSets('instructions', 1, 8) ?? (artifact.post_instructions === undefined ? null : checkSets('post_instructions', 0, 8));
   }
   if (kind === 'scenario') {
     return requireNonBlank('name') ?? requireNonBlank('instruction');
@@ -2531,8 +2531,8 @@ function guidedKindContractError(kind, artifact) {
   if (kind === 'character') {
     const nameErr = requireNonBlank('name');
     if (nameErr) return nameErr;
-    if (!Array.isArray(artifact.tags)) return 'tags: expected array';
-    for (const tag of artifact.tags) {
+    if (artifact.tags !== undefined && !Array.isArray(artifact.tags)) return 'tags: expected array';
+    for (const tag of artifact.tags ?? []) {
       if (typeof tag !== 'string' || tag.trim() === '') return 'tag must be a non-empty string';
       if (tag !== tag.toLowerCase()) return 'tag must be lowercase';
     }
