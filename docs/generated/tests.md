@@ -207,6 +207,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDecideBillingAndKeepalive
 - TestDecideFailClosed
 - TestDecideHybridRefreshEconomics
+- TestDecideNeverPaysWithoutDiscount
 - TestDecideNoRefreshForDiskProfile
 - TestDecideSafetyGates
 - TestGoneAfterSecs

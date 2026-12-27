@@ -40,6 +40,7 @@
 
 - Warm calls happen only on accepted active intent events; no timer or background sweep calls a provider.
 - A subscription billing mode never spends on a warm call: warm bands resolve to `compact`.
+- Cached input that costs no less than normal input is never paid for, whatever the caps allow.
 - `keepalive: off` never spends and never compacts.
 - Unknown pricing, unknown capabilities, or a missing cache-usage signal fail closed: no warm call, no guess.
 - Warm calls and chat calls use one breakpoint decision (`provider.cacheControlFor`), so a refresh addresses the cache entry the next turn reads.
@@ -93,6 +94,7 @@ The provider is asked with the static prefix and one token of output. Measured t
 - **What it is worth:** little. The text of a probe is cached afterwards, so the next reply reads it at the cached price; the answer decides between adding to a prompt and building a shorter one. With Kimi K3.2 Flash and a start of 4,000 tokens a probe costs $0.0013 when the prompt is gone.
 - **Not for thinking models that ignore `max_tokens: 1`:** Grok 4.3 wrote 500 to 4,000 tokens, Qwen 3.8 Flash up to 103,000. The models with a probe or a refresh wrote 1 to 4 tokens in every call, also where a high effort was tried (GLM, Kimi, V4.1, MiMo).
 - **Grok 4.3** through NanoGPT cached nothing in 8 calls, with or without a cache key, and nearly everything from the second call on with the provider pinned to `xai` and a key. [xAI](https://docs.x.ai/developers/advanced-api-usage/prompt-caching/maximizing-cache-hits) caches per server and uses the key to find it; the app sends one.
+- **Other models common in roleplay**, one short round with a changing ending: GLM 5.3 was kept 5.5 minutes and gone after 10, like 5.3 Flash. Gemma 4 31B did the same, as the fallback assumes. Kimi K3 was kept 10 minutes, longer than K3.2 Flash, but first found something on the third turn. Gemini: see its row. All of them charge less for cached input on NanoGPT.
 
 ### The reasoning setting is part of the prompt
 
@@ -100,6 +102,7 @@ A warm call changes nothing but the length of the answer. On several models anot
 
 - **Misses:** GLM 5.3, Kimi K3.2, Qwen 3.8, and DeepSeek V4.1 from `max` to `none` (from the default to `none` it hits). **Hits:** MiMo V2.6 and Grok 4.3.
 - Lowering the level would therefore help no model, and no row has a setting for it. Where it stops the thinking (Qwen, one token with `none`) it misses the cache; where it keeps the cache, the thinking goes on (Grok) or stopped at the limit anyway (MiMo).
+- **A last message that asks for nothing** ("The story is paused for a technical check. Output only: 1") shortens the thinking: at most 58 tokens for Qwen in 6 calls and 220 for Grok in 3. Not used. With it, GLM 5.3 Flash at DeepInfra left the next reply nothing to read in 4 of 4 tries, without it 4,000 of 4,500 tokens; the one-character message of a probe did no such harm. Three to six calls do not rule out a long run either.
 - Claude: Anthropic says to expect a changed thinking type, budget or effort to [drop the whole cache](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching).
 - The provider identity contains these settings too, so a chat with another level has its own cache entry.
 

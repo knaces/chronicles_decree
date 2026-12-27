@@ -161,6 +161,14 @@ func Decide(in DecideInput) Decision {
 	d.RefreshCost = refreshCostOf(in.Policy.Pricing, in.PrefixTokens)
 	d.MissSavings = missSavingsOf(in.Policy.Pricing, in.PrefixTokens)
 
+	// No setting of the caps lets a call through that cannot save anything.
+	if d.DiscountKnown && d.Discount <= 0 {
+		d.Action = ActionNone
+		d.Denied = append(d.Denied, "no-discount")
+		d.Reason = "cached input is not cheaper than normal input"
+		return d
+	}
+
 	if band.Action == ActionRefresh {
 		if why := refreshDenial(econ, in, d); why == "" {
 			d.Action = ActionRefresh

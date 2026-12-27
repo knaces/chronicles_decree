@@ -319,7 +319,10 @@
         }
       },
       // Gemini: minimum 4,096 tokens (1,024 on 2.5 Flash), no promised
-      // lifetime; from 2027-01-12 Gemini 4 keeps a prompt for 5 minutes and
+      // lifetime. Measured through NanoGPT on 2026-12-27: Gemini 4 Argon read
+      // 3,958 tokens once in three tries; 3.8 Flash read nothing in two, and
+      // sends no counts at all with one token of output, so a probe could
+      // not be read there. More pauses are not measured; from 2027-01-12 Gemini 4 keeps a prompt for 5 minutes and
       // charges 1.25x for a write, so check this row then.
       // ai.google.dev/gemini-api/docs/caching, 2026-12-27
       {

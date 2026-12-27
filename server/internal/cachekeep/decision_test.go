@@ -1,6 +1,7 @@
 package cachekeep
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -94,6 +95,27 @@ func TestDecideNoRefreshForDiskProfile(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("refresh denial missing: %+v", d.Denied)
+	}
+}
+
+// Without a lower price for cached input a warm call saves nothing, whatever
+// the caps say and whatever writing the cache costs.
+func TestDecideNeverPaysWithoutDiscount(t *testing.T) {
+	t.Parallel()
+	open := &Override{Economics: &Economics{
+		MinRefreshDiscount: ptrFloat64(0), MaxRefreshWriteMultiplier: ptrFloat64(10),
+		MaxWarmCostRatio: ptrFloat64(10), MaxProbeCostRatio: ptrFloat64(10),
+	}}
+	for _, read := range []float64{1.0, 1.5} {
+		pricing := testPricing()
+		pricing.CacheReadInputCostPerToken = &read
+		pricing.CacheCreationInputCostPerToken = ptrFloat64(1.0)
+		p := resolveProfile(t, testCatalog(), mimoDescriptor, pricing, open)
+		for _, idle := range []int64{300, 1000} { // refresh band, probe band
+			if d := decideFor(p, idle, nil); d.Action != ActionNone || !slices.Contains(d.Denied, "no-discount") {
+				t.Fatalf("read %v idle %d: %+v", read, idle, d)
+			}
+		}
 	}
 }
 
