@@ -29,3 +29,7 @@ Thumbs.db
 # coverage
 coverage.out
 coverage/
+
+# server settings and backups beside the compose file
+/packaging/container/.env
+/packaging/container/*.tar.gz

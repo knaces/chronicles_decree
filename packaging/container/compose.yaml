@@ -1,0 +1,36 @@
+# Chronicles Decree on a Linux server. Guide: README.md in this folder.
+# Settings go in a .env file beside this one; every one has a default.
+name: chronicles
+
+services:
+  chronicles:
+    image: chronicles:${CHRONICLES_VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: packaging/container/Dockerfile
+    restart: unless-stopped
+    # The server takes up to 30 s to end requests and close its databases;
+    # Docker would kill it after 10.
+    stop_grace_period: 40s
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+      # Answers once "Other devices" is on in the app, with this same port there.
+      - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}"
+    environment:
+      TZ: ${TZ:-UTC}
+      CHRONICLES_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    volumes:
+      - data:/var/lib/chronicles
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  data:
+    name: chronicles-data

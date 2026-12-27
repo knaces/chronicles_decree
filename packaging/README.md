@@ -18,6 +18,7 @@ Outputs:
 | `linux/install.sh` | Linux installer; overlay file copied into `dist/linux-amd64/` |
 | `linux/chronicles.service` | systemd unit template (`@USER@`, `@GROUP@`, `@DATA_DIR@`, `@INSTALL_DIR@`, `@ENV_FILE@`) rendered by `install.sh` |
 | `container/Dockerfile`, `container/entrypoint.sh` | non-root image consuming `dist/linux-amd64/` |
+| `container/compose.yaml`, `container/README.md` | server install with Docker Compose and its guide |
 | `container/Dockerfile.dockerignore` | narrows the repo-root build context to the bundle + entrypoint |
 | `archive.ps1`, `archive.sh` | wrap `dist/<os>-<arch>/` bundles into archives under `dist/` |
 
@@ -59,11 +60,11 @@ Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles -companio
 
 ## Container
 
-After `dist/linux-amd64/` exists, run from the repository root:
+Server install with Docker Compose (setup, HTTPS, backup, update): [container/README.md](container/README.md). Without Compose, after `dist/linux-amd64/` exists, run from the repository root:
 
 ```
 docker build -f packaging/container/Dockerfile -t chronicles:<version> .
-docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronicles chronicles:<version>
+docker run -d --name chronicles --stop-timeout 40 -p 8080:8080 -v chronicles-data:/var/lib/chronicles chronicles:<version>
 ```
 
 - Image runs as uid/gid `10001` (`chronicles`); bundle is installed under `/opt/chronicles`; `/var/lib/chronicles` is a named volume.
@@ -88,4 +89,4 @@ The unit's `ProtectHome=true` and `ProtectSystem=full` require the data director
 
 ## Verification
 
-Local checks without a full release build: build bundles with `scripts/build.*`, then run `linux/install.sh --bundle <bundle> --check`, `--dry-run`, `archive.ps1 -Dist <fixture-dist>`, `bash -n` on shell assets, and `docker build` when a Docker daemon is available. CI builds both bundles, archives them, unpacks and checks the Windows zip, and builds and starts the container image. Release checks: both target bundles assembled from one UI build with base `/assets/`, no `AGENTS.md` under `defaults/`, `VERSION` equals binary `-version`, archives created under `dist/`.
+Local checks without a full release build: build bundles with `scripts/build.*`, then run `linux/install.sh --bundle <bundle> --check`, `--dry-run`, `archive.ps1 -Dist <fixture-dist>`, `bash -n` on shell assets, and `docker build` when a Docker daemon is available. CI builds both bundles, archives them, unpacks and checks the Windows zip, and starts the container through `container/compose.yaml` (health, first account, backup, restore). Release checks: both target bundles assembled from one UI build with base `/assets/`, no `AGENTS.md` under `defaults/`, `VERSION` equals binary `-version`, archives created under `dist/`.

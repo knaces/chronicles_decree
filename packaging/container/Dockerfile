@@ -5,7 +5,7 @@
 FROM debian:bookworm-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 chronicles \
     && useradd --system --uid 10001 --gid chronicles --no-create-home --home-dir /var/lib/chronicles --shell /usr/sbin/nologin chronicles \

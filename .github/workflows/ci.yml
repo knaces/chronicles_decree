@@ -93,16 +93,29 @@ jobs:
           bash packaging/archive.sh --target linux-amd64
           version="$(head -n 1 dist/linux-amd64/VERSION)"
           test -f "dist/chronicles-$version-linux-amd64.tar.gz"
-      - name: Build and smoke the container image
+      - name: Start the container through the compose file (health, first account, backup, restore)
+        working-directory: packaging/container
+        env:
+          BASE: http://127.0.0.1:8080
         run: |
           set -euo pipefail
-          version="$(head -n 1 dist/linux-amd64/VERSION)"
-          docker build -f packaging/container/Dockerfile -t chronicles:ci .
-          test "$(docker run --rm chronicles:ci -version)" = "$version"
-          docker run -d --name chronicles-ci -p 127.0.0.1:8080:8080 chronicles:ci
-          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz \
-            || { docker logs chronicles-ci; exit 1; }
-          docker rm -f chronicles-ci
+          CHRONICLES_VERSION="$(head -n 1 ../../dist/linux-amd64/VERSION)"
+          export CHRONICLES_VERSION
+          trap 'docker compose logs --tail 100; docker compose down -v' EXIT
+          docker compose up -d --build --wait --wait-timeout 180
+          test "$(docker compose exec -T chronicles /opt/chronicles/chronicles -version)" = "$CHRONICLES_VERSION"
+          curl -fsS "$BASE/auth/status" | jq -e '.setup_code_required == true'
+          code="$(docker compose logs --no-log-prefix chronicles | sed -n 's/.*setup_code=\([A-Z2-7]*\).*/\1/p' | tail -n 1)"
+          jq -n --arg code "$code" '{username: "admin", password: "correct horse", setup_code: $code}' \
+            | curl -fsS -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$BASE/auth/setup"
+          # The commands of README.md: backup, then restore into an emptied volume.
+          docker compose stop
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq chronicles)")" = 0
+          docker compose run --rm --user root -v "$PWD:/backup" --entrypoint tar chronicles czf /backup/chronicles-backup.tar.gz -C /var/lib/chronicles .
+          docker compose down -v
+          docker compose run --rm --user root -v "$PWD:/backup" --entrypoint sh chronicles -c 'tar tzf /backup/chronicles-backup.tar.gz >/dev/null && find /var/lib/chronicles -mindepth 1 -delete && tar xzf /backup/chronicles-backup.tar.gz -C /var/lib/chronicles'
+          docker compose up -d --wait --wait-timeout 180
+          curl -fsS "$BASE/auth/status" | jq -e '.has_accounts == true and .login_required == true'
 
   release-windows:
     runs-on: windows-latest
