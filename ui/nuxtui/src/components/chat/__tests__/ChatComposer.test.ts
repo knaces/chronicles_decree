@@ -140,6 +140,7 @@ vi.mock('@/stores', async () => {
   };
 });
 
+import { useToast } from '@nuxt/ui/composables/useToast';
 import { toastText } from '@/composables/__tests__/toast-text';
 import ChatComposer from '../ChatComposer.vue';
 import ChatComposerSkeleton from '../ChatComposerSkeleton.vue';
@@ -1060,6 +1061,7 @@ describe('ChatComposer restore chip + slash submission', () => {
     // The first toast leaves after its animation, and the second stays.
     await vi.waitFor(() => expect(toastText()).not.toContain('/lastreply'));
     expect(toastText()).toContain('no picture named harbour');
+    expect(useToast().toasts.value.at(-1)?.duration).toBe(0); // until it is closed
     expect(query('[data-composer-error]')).toBeNull();
     expect(mocks.chat.draftText).toBe('/background harbour');
     expect(mocks.chat.send).not.toHaveBeenCalled();

@@ -29,6 +29,7 @@ import { useDisposed } from '@/composables/use-disposed';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { errorReason } from '@/shared/errors';
+import { toastDurationMs } from '@/stores/jobs-core';
 import type { UiError } from '@/stores/types';
 import { entityDisplayName } from '@/shared/entities';
 import {
@@ -225,7 +226,7 @@ function announce(title: string): void {
 
 let failedToast: string | number | null = null;
 
-/** Why a command did not work: one toast, long enough to read. The text stays in the box. */
+/** Why a command did not work: one toast, until it is closed or the next send. The text stays in the box. */
 function commandFailed(message: string, error?: UiError | null): void {
   dropFailedToast();
   failedToast = toast.add({
@@ -236,7 +237,8 @@ function commandFailed(message: string, error?: UiError | null): void {
       (error?.requestId && (error.status ?? 0) >= 500 ? `Request ID: ${error.requestId}` : undefined),
     color: 'error',
     icon: icons.alertCircle,
-    duration: 12_000,
+    // Nuxt UI keeps a toast of 0 until it is closed.
+    duration: toastDurationMs({ state: 'error' }) ?? 0,
   }).id;
 }
 
