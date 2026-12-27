@@ -310,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "10", "profile": "20", "scroll": "7", "cache": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "10", "profile": "21", "scroll": "8", "cache": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -394,24 +394,25 @@ func TestLoadShippedDefaults(t *testing.T) {
 		t.Fatalf("response regex rules = %d, want 2", len(responseRules))
 	}
 	imageRule, preplanRule := responseRules[0], responseRules[1]
-	if imageRule.ID != "image_tag" || imageRule.Name != "image_tag" || imageRule.Flags != "s" ||
-		imageRule.BoundaryBegin != "<image[^>]*>" || imageRule.BoundaryEnd != "</image>" ||
-		imageRule.Find != "<image[^>]*>(.*?)</image>" || imageRule.Command != "/image $1" ||
+	if imageRule.ID != "image_tag" || imageRule.Name != "image_tag" || imageRule.Flags != "i" ||
+		imageRule.BoundaryBegin != "<image" || imageRule.BoundaryEnd != "/image>" ||
+		imageRule.Find != `<image(?:\s[^<>\n]*>|>|\s)([\s\S]*?)<?\s*/image>` || imageRule.Command != "/image $1" ||
 		!imageRule.CaptureOnce || imageRule.Enabled == nil || !*imageRule.Enabled {
 		t.Errorf("image_tag rule = %#v", imageRule)
 	}
 	if imageRule.Note == "" {
 		t.Error("image_tag note is empty")
 	}
-	if preplanRule.ID != "preplan_summary" || preplanRule.Name != "preplan_summary" || preplanRule.Flags != "" ||
-		preplanRule.BoundaryBegin != "<preplan>" || preplanRule.BoundaryEnd != "</preplan>" ||
-		preplanRule.Find != `<preplan>([\s\S]*?)</preplan>` || preplanRule.Command != "/lastreply self $1" ||
+	if preplanRule.ID != "preplan_summary" || preplanRule.Name != "preplan_summary" || preplanRule.Flags != "i" ||
+		preplanRule.BoundaryBegin != "<preplan" || preplanRule.BoundaryEnd != "/preplan>" ||
+		preplanRule.Find != `<preplan(?:\s[^<>\n]*>|>|\s)([\s\S]*?)<?\s*/preplan>` || preplanRule.Command != "/lastreply self $1" ||
 		!preplanRule.CaptureOnce || preplanRule.Enabled == nil || !*preplanRule.Enabled {
 		t.Errorf("preplan_summary rule = %#v", preplanRule)
 	}
 	if preplanRule.Note == "" {
 		t.Error("preplan_summary note is empty")
 	}
+	assertForgivingTags(t, responseRules)
 	wantImageTargets := []string{"to_user_response"}
 	if !slices.Equal(imageRule.Targets, wantImageTargets) {
 		t.Errorf("image_tag targets = %v, want %v", imageRule.Targets, wantImageTargets)
@@ -519,9 +520,9 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "20"
+		wantVersion := "21"
 		if u.ID == "scroll" {
-			wantVersion = "7"
+			wantVersion = "8"
 		}
 		if u.Version != wantVersion {
 			t.Errorf("unit %q version = %q, want %s", u.ID, u.Version, wantVersion)
@@ -1856,5 +1857,38 @@ func TestShippedCacheCatalogDecisions(t *testing.T) {
 	}
 	if got := decide(mimo, 500, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveOff); got.Action != cachekeep.ActionNone {
 		t.Fatalf("mimo keepalive-off decision = %q, want none", got.Action)
+	}
+}
+
+// Models get the tag slightly wrong; the shipped rules still take the block out.
+// A reply without the closing tag is saved whole.
+func assertForgivingTags(t *testing.T, rules []regex.Rule) {
+	t.Helper()
+	engine, errs := regex.Compile(rules)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for tag, command := range map[string]string{"preplan": "/lastreply self ", "image": "/image "} {
+		for _, block := range []string{
+			"<T>a | b</T>", "<t>a | b</T>", `<T type="x">a | b</T>`, "<T >a | b</T>", "<T\na | b</T>",
+			"<T a | b</T>", "<T>a | b/T>", "<T>a | b< /T>",
+		} {
+			block = strings.NewReplacer("T", strings.ToUpper(tag), "t", tag).Replace(block)
+			// Held back from the end of the start marker on, however it is split.
+			for cut := len(tag) + 1; cut < len(block); cut++ {
+				if got, _ := engine.ResponseStream("Hi "+block[:cut], regex.TargetToUserResponse); got != "Hi " {
+					t.Errorf("%q streams %q", block[:cut], got)
+				}
+			}
+			text, commands := engine.ApplyResponse("Hi "+block+"there", regex.TargetToUserResponse)
+			if text != "Hi there" || len(commands) != 1 || strings.Join(strings.Fields(commands[0].Text), " ") != command+"a | b" {
+				t.Errorf("%q = %q, %+v", block, text, commands)
+			}
+		}
+		for _, reply := range []string{"Hi <" + tag + ">a | b and the story", "<" + tag + "ning>a</" + tag + "ning>"} {
+			if text, commands := engine.ApplyResponse(reply, regex.TargetToUserResponse); text != reply || len(commands) != 0 {
+				t.Errorf("%q = %q, %+v", reply, text, commands)
+			}
+		}
 	}
 }

@@ -14,7 +14,7 @@ Elsewhere: cache identity and invalidation in [prompting-cache.md](prompting-cac
 | `MRT` | The newest `recent_rounds` rounds, whole |
 | `LB` | Lore tokens really used: normal entries after trimming plus every `ignore_budget` entry. The lore cap itself is never subtracted |
 | `AT` | What is left: `MCW - INSTRUCT - CT - MRT - LB` |
-| `R`, `V`, `C`, `S` | Shares of `AT`: free room for appends, whole older turns, compressed turns, summary |
+| `R`, `V`, `C`, `S` | Shares of `AT`: free room for appends, whole older turns, compressed turns, COT |
 | `RBT` | Turns between rebuilds |
 
 ## Context size
@@ -31,14 +31,15 @@ Fixed order: `INSTRUCT -> CT -> MRT -> LB`, then `AT` is split.
 | Mode | Split of `AT` |
 |---|---|
 | Simple (default) | `R = 0.15 + 0.05s`, `V = 0.55 - 0.10s`, `C = 0.20 + 0.05s`, `S` = the rest; `s = clamp((MCW - 8192)/(65536 - 8192), 0, 1)`, constants of the formula, not settings |
-| Traditional preset | No compressed turns, no summary: `C = 0`, `S = 0`, `V = AT - R` |
+| Traditional preset | No compressed turns, no COT: `C = 0`, `S = 0`, `V = AT - R` |
 | Advanced | The three shares `R`, `V`, `C` by hand: fractions when all are <= 1 (sum <= 1), else percents (sum <= 100). Missing or too large values fall back to Simple with a warning |
 
-- **Only the mode in use counts** (`ScrollBudgetConfig.InForce`): in Simple, saved Advanced values (shares, compression, recent rounds, rebuild turns) are kept but take no part. A connection inherits those of Settings only while Settings is on Advanced.
-- **Filling:** `V` takes the newest turns older than `MRT`; `C` the next older ones, as `compressed_text` where it exists; `S` the oldest rest, up to `AT - R - V_used - C_used`. Room one share does not use stays usable. When turns do not fit, the oldest of `V` and `C` move to the summary.
+- **COT on or off:** a COT is the short plan the AI writes in a `<preplan>` block before its reply, kept as the row's `summary`. It is on with Auto and off with Traditional; `budget.cot` switches it in Advanced and follows the preset until set. It counts as on only while the shares leave `S` room (`cotInForce`). Off means all of it: the instruction is not sent, `S = 0`, and its room goes to `V` and `C` in proportion. So no COT is paid for and then not used, and no room is kept for nothing. The regex rule that takes the block out runs either way, so a COT the model writes unasked never shows.
+- **A COT has to be clearly shorter** (`cotSaves`): it stands in for its message only when it has at most three quarters of the message's tokens. A longer one, as with a short party reply, says less than the message for about the same cost, so the message goes as it would without a COT: compressed where that exists, else verbatim. Compressed text has no such limit; its rate is the user's setting. The choice is made at a rebuild, so no turn changes its form in between.
+- **Only the mode in use counts** (`ScrollBudgetConfig.InForce`): in Simple, saved Advanced values (shares, COT, compression, recent rounds, rebuild turns) are kept but take no part. A connection inherits those of Settings only while Settings is on Advanced.
+- **Filling:** `V` takes the newest turns older than `MRT`; `C` the next older ones, as `compressed_text` where it exists; `S` the oldest rest as COT, else compressed, else whole, up to `AT - R - V_used - C_used`. Room one share does not use stays usable. When turns do not fit, the oldest of `V` and `C` move to `S`. **What was sent is reported** (`BudgetReport.history`): turns and tokens per form (`cot`, `compressed`, `verbatim`), counted from the finished prompt, with the first and last turn and the turns without a COT. A turn sent in several forms counts once, as COT before compressed before verbatim. A COT passed over for its length is not a missing one.
 - **Sizes are those of the text as sent**, with macros and `{{= }}` filled in. When request rules lengthen the history or lore beyond the plan, the build repeats with that much less room, so older turns or regular lore give way instead of turns out of the middle.
-- **A share of 0 is final:** stored `compressed_text` or `summary` is then never sent. A share above 0 without stored text uses the original text.
-- **Compressed share of a connection:** `scroll.connection.budget.compression` `off` empties `C`; every other accepted value (`balanced`, the settings screen's On; `light`, `strong`, `custom` in saved files) means on. How much a turn is shortened belongs to the compression settings, since one stored text serves every connection. Scroll reads no other compression setting, and compression never sets shares.
+- **A share of 0 is final:** stored `compressed_text` or `summary` is then never sent. A share above 0 without stored text uses the original text. **Compressed share of a connection:** `scroll.connection.budget.compression` `off` empties `C`; every other accepted value (`balanced`, the settings screen's On; `light`, `strong`, `custom` in saved files) means on. How much a turn is shortened belongs to the compression settings, since one stored text serves every connection. Scroll reads no other compression setting, and compression never sets shares.
 - `R` is headroom, not a cap: appends may also use what `V`, `C`, `S` left over. Lore added between rebuilds has its own append cap, separate from history.
 
 ## When space is short
@@ -118,7 +119,6 @@ Connection tokenizer -> encoding inferred from the model name -> default BPE -> 
 - The order of the budget is fixed. Instructions are never cut silently, and going over `MCW` is always an explicit error.
 - Same state and inputs -> same payload, prefix hash, and decision.
 - The prefix hash covers static and scroll blocks plus the request-rule revision, and nothing of the tail.
-- Scroll writes neither chat rows nor provider state.
 
 ## Failure modes
 

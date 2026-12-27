@@ -784,5 +784,521 @@
    "summary": 20000
   },
   "rebuild_turns": 32
+ },
+ {
+  "budget": {
+   "mode": "simple",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 2000,
+  "targets": {
+   "reserved": 300,
+   "verbatim": 1100,
+   "compression": 400,
+   "summary": 200
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "simple",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 8192,
+  "targets": {
+   "reserved": 1229,
+   "verbatim": 4506,
+   "compression": 1638,
+   "summary": 819
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "simple",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 20000,
+  "targets": {
+   "reserved": 3206,
+   "verbatim": 10588,
+   "compression": 4206,
+   "summary": 2000
+  },
+  "rebuild_turns": 5
+ },
+ {
+  "budget": {
+   "mode": "simple",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 32768,
+  "targets": {
+   "reserved": 5617,
+   "verbatim": 16618,
+   "compression": 7256,
+   "summary": 3277
+  },
+  "rebuild_turns": 8
+ },
+ {
+  "budget": {
+   "mode": "simple",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 65536,
+  "targets": {
+   "reserved": 13107,
+   "verbatim": 29491,
+   "compression": 16384,
+   "summary": 6554
+  },
+  "rebuild_turns": 16
+ },
+ {
+  "budget": {
+   "mode": "simple",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 200000,
+  "targets": {
+   "reserved": 40000,
+   "verbatim": 90000,
+   "compression": 50000,
+   "summary": 20000
+  },
+  "rebuild_turns": 32
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 2000,
+  "targets": {
+   "reserved": 300,
+   "verbatim": 1247,
+   "compression": 453,
+   "summary": 0
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 8192,
+  "targets": {
+   "reserved": 1229,
+   "verbatim": 5106,
+   "compression": 1857,
+   "summary": 0
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 20000,
+  "targets": {
+   "reserved": 3206,
+   "verbatim": 12019,
+   "compression": 4775,
+   "summary": 0
+  },
+  "rebuild_turns": 5
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 32768,
+  "targets": {
+   "reserved": 5617,
+   "verbatim": 18899,
+   "compression": 8252,
+   "summary": 0
+  },
+  "rebuild_turns": 8
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 65536,
+  "targets": {
+   "reserved": 13107,
+   "verbatim": 33704,
+   "compression": 18725,
+   "summary": 0
+  },
+  "rebuild_turns": 16
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "balanced",
+   "cot": false,
+   "shares": {}
+  },
+  "context_size": 200000,
+  "targets": {
+   "reserved": 40000,
+   "verbatim": 102857,
+   "compression": 57143,
+   "summary": 0
+  },
+  "rebuild_turns": 32
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "traditional",
+   "cot": true,
+   "shares": {}
+  },
+  "context_size": 2000,
+  "targets": {
+   "reserved": 300,
+   "verbatim": 1100,
+   "compression": 0,
+   "summary": 600
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "traditional",
+   "cot": true,
+   "shares": {}
+  },
+  "context_size": 8192,
+  "targets": {
+   "reserved": 1229,
+   "verbatim": 4506,
+   "compression": 0,
+   "summary": 2457
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "traditional",
+   "cot": true,
+   "shares": {}
+  },
+  "context_size": 20000,
+  "targets": {
+   "reserved": 3206,
+   "verbatim": 10588,
+   "compression": 0,
+   "summary": 6206
+  },
+  "rebuild_turns": 5
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "traditional",
+   "cot": true,
+   "shares": {}
+  },
+  "context_size": 32768,
+  "targets": {
+   "reserved": 5617,
+   "verbatim": 16618,
+   "compression": 0,
+   "summary": 10533
+  },
+  "rebuild_turns": 8
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "traditional",
+   "cot": true,
+   "shares": {}
+  },
+  "context_size": 65536,
+  "targets": {
+   "reserved": 13107,
+   "verbatim": 29491,
+   "compression": 0,
+   "summary": 22938
+  },
+  "rebuild_turns": 16
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "preset": "traditional",
+   "cot": true,
+   "shares": {}
+  },
+  "context_size": 200000,
+  "targets": {
+   "reserved": 40000,
+   "verbatim": 90000,
+   "compression": 0,
+   "summary": 70000
+  },
+  "rebuild_turns": 32
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": false,
+   "shares": {
+    "reserved": 10,
+    "verbatim": 40,
+    "compression": 20
+   }
+  },
+  "context_size": 2000,
+  "targets": {
+   "reserved": 200,
+   "verbatim": 1200,
+   "compression": 600,
+   "summary": 0
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": false,
+   "shares": {
+    "reserved": 10,
+    "verbatim": 40,
+    "compression": 20
+   }
+  },
+  "context_size": 8192,
+  "targets": {
+   "reserved": 819,
+   "verbatim": 4915,
+   "compression": 2458,
+   "summary": 0
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": false,
+   "shares": {
+    "reserved": 10,
+    "verbatim": 40,
+    "compression": 20
+   }
+  },
+  "context_size": 20000,
+  "targets": {
+   "reserved": 2000,
+   "verbatim": 12000,
+   "compression": 6000,
+   "summary": 0
+  },
+  "rebuild_turns": 5
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": false,
+   "shares": {
+    "reserved": 10,
+    "verbatim": 40,
+    "compression": 20
+   }
+  },
+  "context_size": 32768,
+  "targets": {
+   "reserved": 3277,
+   "verbatim": 19661,
+   "compression": 9830,
+   "summary": 0
+  },
+  "rebuild_turns": 8
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": false,
+   "shares": {
+    "reserved": 10,
+    "verbatim": 40,
+    "compression": 20
+   }
+  },
+  "context_size": 65536,
+  "targets": {
+   "reserved": 6554,
+   "verbatim": 39321,
+   "compression": 19661,
+   "summary": 0
+  },
+  "rebuild_turns": 16
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": false,
+   "shares": {
+    "reserved": 10,
+    "verbatim": 40,
+    "compression": 20
+   }
+  },
+  "context_size": 200000,
+  "targets": {
+   "reserved": 20000,
+   "verbatim": 120000,
+   "compression": 60000,
+   "summary": 0
+  },
+  "rebuild_turns": 32
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": true,
+   "shares": {
+    "reserved": 20,
+    "verbatim": 50,
+    "compression": 30
+   }
+  },
+  "context_size": 2000,
+  "targets": {
+   "reserved": 400,
+   "verbatim": 1000,
+   "compression": 600,
+   "summary": 0
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": true,
+   "shares": {
+    "reserved": 20,
+    "verbatim": 50,
+    "compression": 30
+   }
+  },
+  "context_size": 8192,
+  "targets": {
+   "reserved": 1638,
+   "verbatim": 4096,
+   "compression": 2458,
+   "summary": 0
+  },
+  "rebuild_turns": 4
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": true,
+   "shares": {
+    "reserved": 20,
+    "verbatim": 50,
+    "compression": 30
+   }
+  },
+  "context_size": 20000,
+  "targets": {
+   "reserved": 4000,
+   "verbatim": 10000,
+   "compression": 6000,
+   "summary": 0
+  },
+  "rebuild_turns": 5
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": true,
+   "shares": {
+    "reserved": 20,
+    "verbatim": 50,
+    "compression": 30
+   }
+  },
+  "context_size": 32768,
+  "targets": {
+   "reserved": 6554,
+   "verbatim": 16384,
+   "compression": 9830,
+   "summary": 0
+  },
+  "rebuild_turns": 8
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": true,
+   "shares": {
+    "reserved": 20,
+    "verbatim": 50,
+    "compression": 30
+   }
+  },
+  "context_size": 65536,
+  "targets": {
+   "reserved": 13107,
+   "verbatim": 32768,
+   "compression": 19661,
+   "summary": 0
+  },
+  "rebuild_turns": 16
+ },
+ {
+  "budget": {
+   "mode": "advanced",
+   "cot": true,
+   "shares": {
+    "reserved": 20,
+    "verbatim": 50,
+    "compression": 30
+   }
+  },
+  "context_size": 200000,
+  "targets": {
+   "reserved": 40000,
+   "verbatim": 100000,
+   "compression": 60000,
+   "summary": 0
+  },
+  "rebuild_turns": 32
  }
 ]

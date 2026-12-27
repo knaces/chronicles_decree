@@ -5,6 +5,7 @@
 // value in force, worked out from the context size until somebody sets one.
 import { computed } from 'vue';
 import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
@@ -19,12 +20,14 @@ import {
   DEFAULT_CONTEXT_SIZE,
   budgetSplit,
   calculatedBudgetValue,
+  cotWanted,
 } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
 
 const PREFIX = 'scroll.connection.budget.';
 const MODE = `${PREFIX}mode`;
 const PRESET = `${PREFIX}preset`;
+const COT = `${PREFIX}cot`;
 const COMPRESSION = `${PREFIX}compression`;
 const ROUNDS = `${PREFIX}recent_rounds`;
 const REBUILD = `${PREFIX}rebuild_turns`;
@@ -111,18 +114,25 @@ function shareNote(path: string): string {
   return props.windowTokens ? `Up to ${tokens(share)} tokens` : '';
 }
 
+/** Until somebody switches it, COT follows the preset. */
+const cotOn = computed(() => cotWanted(budget));
+const cotNote = computed(() =>
+  cotOn.value && !split.value.summary ? 'Not used: the shares leave no room for it' : '',
+);
+
 const summaryHint = computed(() => {
+  if (!cotOn.value) return 'COT is off, so its room goes to the other two parts. Changing one sets all three.';
   const percent = Math.round(split.value.summary * 1000) / 10;
-  return `The rest, ${percent}%, holds the summary of still older turns. Changing one sets all three.`;
+  return `The rest, ${percent}%, holds the COT of still older turns. Changing one sets all three.`;
 });
 
 /** The split as the same bar the chat shows, in its order and colors. */
 const splitItems = computed<ProgressGroupItem[]>(() => {
   const { reserved, verbatim, compression, summary } = split.value;
   const parts: [PromptPart, number, string][] = [
-    ['summary', summary, 'Summary'],
-    ['older', compression, 'Older turns, compressed'],
-    ['turns', verbatim, 'Recent turns, word for word'],
+    ['summary', summary, PROMPT_PARTS.summary.label],
+    ['older', compression, PROMPT_PARTS.older.label],
+    ['turns', verbatim, PROMPT_PARTS.turns.label],
     ['free', reserved, 'Free for new turns'],
   ];
   return parts
@@ -204,7 +214,27 @@ const splitItems = computed<ProgressGroupItem[]>(() => {
                 />
               </ConfigField>
             </FieldGroup>
-            <FieldGroup title="Chat history" :fields="3">
+            <FieldGroup title="Chat history" :fields="4">
+              <ConfigField
+                :form="props.form"
+                :path="COT"
+                :label="def(COT).label"
+                :help="def(COT).help"
+                :note="cotNote"
+                :effective-summary="cotOn ? 'On' : 'Off'"
+                inline
+                @reset="emit('reset', COT)"
+              >
+                <USwitch
+                  :data-profile-input="COT"
+                  class="min-h-8 items-center"
+                  :label="cotOn ? 'On' : 'Off'"
+                  :aria-label="def(COT).label"
+                  :model-value="cotOn"
+                  :disabled="props.form.saving"
+                  @update:model-value="(value) => props.form.setField(COT, value)"
+                />
+              </ConfigField>
               <ConfigField
                 :form="props.form"
                 :path="COMPRESSION"

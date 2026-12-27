@@ -84,6 +84,7 @@ const DEFAULT_PATHS = [
   'prompting.scene.action_writer_enabled',
   'prompting.scene.action_writer',
   'prompting.scene.image_model',
+  'prompting.scene.cot_instruction',
   'prompting.scene.final_instruction',
   'prompting.scene.final_role',
   'prompting.scene.continue_instruction',
@@ -96,6 +97,7 @@ const DEFAULT_PATHS = [
   'prompting.universe.party_footer',
   'prompting.universe.party_post',
   'prompting.universe.party_post_name',
+  'prompting.universe.party_cot',
   'prompting.universe.party_final',
   'prompting.universe.party_final_name',
   'prompting.universe.party_pacing',
@@ -105,6 +107,7 @@ const DEFAULT_PATHS = [
   'prompting.party.single_asked',
   'prompting.party.group',
   'prompting.party.group_sticky',
+  'prompting.party.cot',
   'prompting.party.post',
   'prompting.party.post_piggyback',
   'prompting.party.example',
@@ -159,6 +162,7 @@ const SCROLL_PATHS = [
   'scroll.recall.max_tokens',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
+  'scroll.connection.budget.cot',
   'scroll.connection.budget.compression',
   'scroll.connection.budget.recent_rounds',
   'scroll.connection.budget.rebuild_turns',
@@ -202,16 +206,16 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(53);
+    expect(defaults).toHaveLength(56);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
-    expect(scroll).toHaveLength(25);
+    expect(scroll).toHaveLength(26);
     expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(53 + 12 + 17 + 25 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(56 + 12 + 17 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -1129,6 +1133,7 @@ describe('scroll and compression config forms', () => {
           budget: {
             mode: 'auto',
             preset: 'classic',
+            cot: 'yes' as never,
             compression: 'max',
             recent_rounds: -1,
             rebuild_turns: -1,

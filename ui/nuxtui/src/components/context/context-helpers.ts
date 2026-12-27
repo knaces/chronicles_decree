@@ -4,6 +4,7 @@
 import type {
   Block,
   BudgetReport,
+  HistoryReport,
   Payload,
   PromptContextResponse,
   PromptLoreActivation,
@@ -12,6 +13,8 @@ import type {
 } from '@/contracts/wire.generated';
 import { SCROLL_BUDGET_MODE_OPTIONS, SCROLL_BUDGET_PRESET_OPTIONS } from '@/stores/profile-config-core';
 import type { ProfileFieldOption } from '@/stores/profile-config-core';
+import { PROMPT_PARTS } from './context-parts';
+import type { PromptPart } from './context-parts';
 import { formatCount } from './usage-helpers';
 
 export type BadgeSeverity =
@@ -121,13 +124,13 @@ export function budgetSections(report: BudgetReport | null | undefined): BudgetS
       label: 'Left for older turns',
       rows: [
         { key: 'available', label: 'All together', value: formatCount(report.available) },
-        { key: 'verbatim', label: 'Recent turns, word for word', value: share(true, used.verbatim, targets.verbatim) },
+        { key: 'verbatim', label: PROMPT_PARTS.turns.label, value: share(true, used.verbatim, targets.verbatim) },
         {
           key: 'compression',
-          label: 'Older turns, compressed',
+          label: PROMPT_PARTS.older.label,
           value: share(targets.compression > 0, used.compression, targets.compression),
         },
-        { key: 'summary', label: 'Summary', value: share(Boolean(report.summary_on), used.summary, targets.summary) },
+        { key: 'summary', label: PROMPT_PARTS.summary.label, value: share(Boolean(report.summary_on), used.summary, targets.summary) },
         { key: 'reserved', label: 'Kept free for new turns', value: formatCount(targets.reserved) },
       ],
     },
@@ -210,6 +213,7 @@ export interface BlockVM {
 // Sources whose block name is an internal tag, so the label stands in for both.
 const SOURCE_LABELS: Record<string, string> = {
   'chat-recall': 'Recalled old turns',
+  'cot-instruction': 'COT instruction',
 };
 
 export function blockTitle(index: number, block: Block): string {
@@ -462,9 +466,11 @@ export function buildPayloadRequest(
 export type ContextState = 'ok' | 'tight' | 'full';
 
 export interface ContextPart {
-  key: 'instructions' | 'lore' | 'older' | 'turns' | 'free';
+  key: PromptPart;
   label: string;
   value: number;
+  /** What the name means, and what is worth knowing about it now. */
+  help?: string;
 }
 
 export interface ContextUsage {
@@ -476,6 +482,8 @@ export interface ContextUsage {
   /** Instructions and cards crowd out the story: worth a mark, not a message. */
   heavyInstructions: boolean;
   hints: string[];
+  /** The history turns sent, by form, and how far back they reach. */
+  turns?: string;
 }
 
 /** A part as a share of the context, in whole percent. */
@@ -487,6 +495,25 @@ export function contextShare(usage: ContextUsage, part: ContextPart): string {
 /** Why the prompt is rebuilt unusually often; a prompt that is tight says that instead. */
 export function rebuildHint(preview: PromptContextResponse | null): string | null {
   return contextUsage(preview)?.state === 'ok' ? (preview?.rebuild_hint?.message ?? null) : null;
+}
+
+/** "12 COT, 40 compressed, 18 verbatim (from turn 31 of 100)" */
+export function historyTurns(history: HistoryReport | null | undefined): string {
+  if (!history) return '';
+  const counts = [
+    [history.cot.turns, 'COT'],
+    [history.compressed.turns, 'compressed'],
+    [history.verbatim.turns, 'verbatim'],
+  ] as const;
+  const sent = counts.filter(([turns]) => turns > 0).map(([turns, form]) => `${formatCount(turns)} ${form}`);
+  if (sent.length === 0) return '';
+  return `${sent.join(', ')} (from turn ${formatCount(history.first_turn)} of ${formatCount(history.last_turn)})`;
+}
+
+function cotHelp(without: number): string {
+  if (without === 0) return PROMPT_PARTS.summary.help ?? '';
+  const turns = without === 1 ? '1 turn had no usable COT and was' : `${formatCount(without)} turns had no usable COT and were`;
+  return `${PROMPT_PARTS.summary.help} Of them, ${turns} sent compressed or verbatim.`;
 }
 
 /** What fills the context, from the server's report of the built prompt. */
@@ -503,19 +530,29 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
   };
   const instructions = take(budget.hard.instructions);
   const lore = take(budget.hard.lore);
-  const older = take(budget.used.compression + budget.used.summary);
+  const history = budget.history;
+  const cot = take(history?.cot.tokens);
+  const older = take(history?.compressed.tokens);
   const unused = Math.max(0, size - used);
   const hints = (budget.hints ?? []).map((hint) => hint.message);
+  const without = history?.without_cot ?? 0;
+  const part = (key: PromptPart, value: number): ContextPart => {
+    const { label, help } = PROMPT_PARTS[key];
+    return { key, label, value, ...(help ? { help } : {}) };
+  };
   return {
     used,
     size,
     parts: [
-      { key: 'instructions', label: 'Instructions and cards', value: instructions },
-      { key: 'lore', label: 'Lore', value: lore },
-      { key: 'older', label: 'Older turns, compressed', value: older },
-      { key: 'turns', label: 'Turns, word for word', value: left },
-      { key: 'free', label: 'Free', value: unused },
+      part('instructions', instructions),
+      part('lore', lore),
+      // A chat whose old replies all lack a COT shows the row, to be noticed.
+      ...(cot > 0 || without > 0 ? [{ ...part('summary', cot), help: cotHelp(without) }] : []),
+      ...(older > 0 ? [part('older', older)] : []),
+      part('turns', left),
+      part('free', unused),
     ],
+    turns: historyTurns(history),
     state: budget.hard_error || used > size ? 'full' : hints.length > 0 ? 'tight' : 'ok',
     // The server names them as the cause only once the prompt is tight; half of
     // the context, its own measure for blaming them, is a lot before that too.

@@ -239,9 +239,9 @@ func TestDraftShares(t *testing.T) {
 	if sum != 16384 {
 		t.Fatalf("draft targets sum = %d, want 16384", sum)
 	}
-	r, v, c := 40.0, 30.0, 20.0
+	r, v, c, cot := 40.0, 30.0, 20.0, true
 	adv, err := DraftShares(ShareDraftRequest{
-		MCW: 10000, Mode: "advanced", Preset: "traditional",
+		MCW: 10000, Mode: "advanced", Preset: "traditional", COT: &cot,
 		Shares: BudgetShares{Reserved: &r, Verbatim: &v, Compression: &c},
 	})
 	if err != nil {

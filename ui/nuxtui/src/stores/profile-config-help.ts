@@ -13,6 +13,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Only sent while the switch above is on.',
   'prompting.scene.image_model':
     'Fills in {{image_model}} where a prompt uses it. It does not choose the model that makes pictures.',
+  'prompting.scene.cot_instruction':
+    'Asks the AI to start each reply with a <preplan> block: a short plan that is kept as the COT of that turn and sent in its place once it is old. The rule preplan_summary in Settings > Regex takes the block out of the reply. Only sent while COT is on in Settings > Scroll > Context split.',
   'prompting.scene.final_instruction':
     'The last thing the AI reads before it writes, so it weighs the most. Keep it short.',
   'prompting.scene.final_role':
@@ -41,6 +43,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Asks the world to answer the party.',
   'prompting.universe.party_post_name':
     'The name the AI sees above it.',
+  'prompting.universe.party_cot':
+    'Asks for the COT of a reaction. Only sent while COT is on in Settings > Scroll > Context split.',
   'prompting.universe.party_final':
     'The last thing the AI reads before it writes a reaction.',
   'prompting.universe.party_final_name':
@@ -59,6 +63,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Asks for all replies in one call. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.group_sticky':
     'The same for members who stay in the scene.',
+  'prompting.party.cot':
+    'Asks each party member for a short COT about themselves only: what they want, what they do and what stays open. Only sent while COT is on in Settings > Scroll > Context split.',
   'prompting.party.post':
     'Sent last to party members.',
   'prompting.party.post_piggyback':
@@ -136,9 +142,11 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.connection.budget.mode':
     'Simple needs one choice. Advanced starts from the values worked out for the context size and lets you change each. What you set in Advanced is kept but not used while Simple is on.',
   'scroll.connection.budget.preset':
-    'Auto keeps recent turns word for word, then shortens and sums up older ones. Traditional sends whole turns only, and the oldest drop out when the context is full.',
+    'Auto sends recent turns verbatim (word for word), older ones compressed, and the oldest as COT, the short plan the AI writes for each reply. Traditional sends verbatim turns only, and the oldest drop out when the context is full.',
+  'scroll.connection.budget.cot':
+    'A short plan the AI writes before each reply, sent in place of the oldest turns. Off no longer asks for it, and its share goes to the other history parts. It is only asked for while the shares below leave it room. A COT that is not clearly shorter than its message is not used.',
   'scroll.connection.budget.compression':
-    'On sends older turns in their shortened form, so the prompt reaches further back. Off leaves that share to the summary. How strongly turns are shortened is set in Settings > Compression.',
+    'On sends older turns in their shortened form, so the prompt reaches further back. Off leaves that share to the COT. How strongly turns are shortened is set in Settings > Compression.',
   'scroll.connection.budget.recent_rounds':
     'The newest rounds, sent whole before the rest is split. More keeps the latest scene exact but leaves less room for older turns; fewer does the opposite. When the context gets tight, up to half of them may be left out.',
   'scroll.connection.budget.rebuild_turns':
@@ -146,9 +154,9 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.connection.budget.shares.reserved':
     'Room left empty for new turns. Higher rebuilds the prompt less often, so the cache lasts longer, but sends less of the story. Lower sends more and rebuilds sooner.',
   'scroll.connection.budget.shares.verbatim':
-    'Room for recent turns, word for word. Higher keeps more turns exact and leaves less for shortened turns and the summary. Lower does the opposite.',
+    'Room for recent turns sent word for word. Higher keeps more turns exact and leaves less for compressed turns and the COT. Lower does the opposite.',
   'scroll.connection.budget.shares.compression':
-    'Room for turns before those, in shortened form. Higher reaches further back in some detail and leaves less for the summary. Lower sums up more of them.',
+    'Room for turns before those, in shortened form. Higher reaches further back in some detail and leaves less for the COT. Lower sends more of them as COT.',
   'scroll.connection.cache.ttl_secs':
     'How long the provider keeps a cached prompt. When a chat rested longer, the prompt is built anew, since there is no cache left to save. 0 never does that.',
   'scroll.connection.cache.death_secs':
@@ -178,7 +186,7 @@ export const PROFILE_HELP: Record<string, string> = {
   'compression.llm.summary_prompt':
     'What the model is asked to do with a turn and the messages before it.',
   'compression.keep_turns':
-    'They stay word for word. More keeps detail longer and shortens later.',
+    'They stay verbatim. More keeps detail longer and shortens later.',
   'compression.min_chars':
     'Short messages gain little from shortening.',
   'compression.use_server':

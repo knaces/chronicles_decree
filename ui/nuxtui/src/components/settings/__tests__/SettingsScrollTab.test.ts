@@ -107,6 +107,7 @@ const SCROLL_FIELDS = [
 
 // Only on the Advanced tab of the context split.
 const ADVANCED_FIELDS = [
+  'scroll.connection.budget.cot',
   'scroll.connection.budget.compression',
   'scroll.connection.budget.recent_rounds',
   'scroll.connection.budget.rebuild_turns',
@@ -234,6 +235,20 @@ describe('SettingsScrollTab', () => {
     for (const path of ADVANCED_FIELDS) expect(field(app, path).exists(), path).toBe(false);
     expect((drafts().value as typeof SCROLL_CONFIG).scroll.connection.budget.shares.reserved).toBe(30);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+  });
+
+  it('switches COT in Advanced, prefilled with what the preset does', async () => {
+    const values = { scroll: { connection: { budget: { mode: 'advanced', preset: 'traditional' } } } };
+    setup({ config: values, effective: values });
+    const { app } = mountProfileComponent(SettingsScrollTab);
+    await settleProfile();
+    const toggle = () => field(app, 'scroll.connection.budget.cot').find('[role="switch"]');
+    expect(toggle().attributes('aria-checked')).toBe('false');
+    expect(app.find('[data-budget-fields]').text()).toContain('COT is off');
+    await toggle().trigger('click');
+    expect(toggle().attributes('aria-checked')).toBe('true');
+    expect(drafts().value.scroll.connection.budget.cot).toBe(true);
+    expect(app.find('[data-budget-fields]').text()).toContain('holds the COT of still older turns');
   });
 
   it('validates that budget shares total at most 100 via the profile form core and blocks Save', async () => {

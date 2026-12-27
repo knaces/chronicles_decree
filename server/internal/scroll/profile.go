@@ -53,6 +53,7 @@ type ProfilePlan struct {
 	Pacing         string
 	Post           string
 	PostName       string
+	COT            string
 	Final          string
 	FinalName      string
 
@@ -77,6 +78,7 @@ func (p ProfilePlan) Blocks() []Block {
 		}
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileCOT(blocks, p.COT)
 		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
 		blocks = appendMainBlocks(blocks, p.Main)
 		return blocks
@@ -94,6 +96,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = appendOptionalBlock(blocks, p.MemberInfo)
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileCOT(blocks, p.COT)
 		blocks = appendProfilePartyPost(blocks, p.Post)
 		return blocks
 	case ProfilePartyShort:
@@ -109,6 +112,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.Extension...)
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileCOT(blocks, p.COT)
 		blocks = appendProfilePartyPost(blocks, p.Post)
 		return blocks
 	case ProfileUniverseParty:
@@ -126,6 +130,7 @@ func (p ProfilePlan) Blocks() []Block {
 		}
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileCOT(blocks, p.COT)
 		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
 		return blocks
 	case ProfileUniverseShort:
@@ -143,6 +148,7 @@ func (p ProfilePlan) Blocks() []Block {
 		}
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileCOT(blocks, p.COT)
 		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
 		return blocks
 	case ProfileImageTextgen:
@@ -229,6 +235,13 @@ func appendProfilePacing(blocks []Block, pacing string) []Block {
 		return blocks
 	}
 	return append(blocks, profileSystemBlock(SourceUniversePrompt, "party-pacing", pacing))
+}
+
+func appendProfileCOT(blocks []Block, cot string) []Block {
+	if strings.TrimSpace(cot) == "" {
+		return blocks
+	}
+	return append(blocks, profileSystemBlock(SourceCOTInstruction, "cot", cot))
 }
 
 func appendProfileFinal(blocks []Block, final, name string) []Block {

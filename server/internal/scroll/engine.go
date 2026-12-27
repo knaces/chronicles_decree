@@ -32,9 +32,10 @@ type entryState struct {
 	// staleReason says why a dirty or unbuilt entry has to rebuild.
 	staleReason BuildReason
 
-	staticBlocks  []Block // instructions..party cast + baked lore last
-	scrollHistory []Block // summary head, compressed middle, verbatim turns
-	loreAppends   []Block // living lore and recalled turns, each anchored after the row it followed when it triggered
+	staticBlocks  []Block   // instructions..party cast + baked lore last
+	scrollHistory []Block   // summary head, compressed middle, verbatim turns
+	summaryRows   []headRow // rows inside the summary head
+	loreAppends   []Block   // living lore and recalled turns, each anchored after the row it followed when it triggered
 
 	loreBakedEntries     []lore.Entry
 	loreBakedTags        map[string]bool
@@ -801,6 +802,9 @@ func (e *ScrollEngine) pullEntry(
 	cacheCfg resolvedCache,
 ) (Payload, error) {
 	budgetCfg := connectionBudgetConfig(req.Connection)
+	if !cotInForce(mcw, budgetCfg) {
+		snap.COTInstruction, snap.PartyPrompts.COT, snap.UniversePrompts.COT = "", "", ""
+	}
 	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
 	planMain := ResolveMain(req.Window.Main, snap.Rows, grouping, count)
 	snap.state = newPromptState(snap.Extensions, planMain.History)
@@ -1197,6 +1201,7 @@ func (e *ScrollEngine) rebuildEntry(
 
 	entry.staticBlocks = staticBlocks
 	entry.scrollHistory = alloc.ScrollBlocks
+	entry.summaryRows = alloc.SummaryRows
 	entry.loreAppends = nil
 	entry.loreAppendNames = nil
 	entry.loreAppendIgnore = nil
@@ -1763,6 +1768,7 @@ func (e *ScrollEngine) buildPayload(
 		plan.Extension = keptExt.Blocks
 		plan.PostInstructions = postInstructions
 		plan.PromptbookPost = promptbookPost
+		plan.COT = snap.COTInstruction
 		plan.Final = strings.TrimSpace(snap.FinalInstruction)
 		plan.BasePrefixHash = entry.prefixHash
 		plan.TrimPrefix = len(prefix)
@@ -1774,6 +1780,7 @@ func (e *ScrollEngine) buildPayload(
 		plan.Turns = volatileTurns
 		plan.Extension = keptExt.Blocks
 		plan.Pre = snap.PartyPrompts.Pre
+		plan.COT = snap.PartyPrompts.COT
 		plan.Example = ppExample
 		plan.MemberInfo = ppMember
 		plan.PostInstructions = postInstructions
@@ -1784,6 +1791,7 @@ func (e *ScrollEngine) buildPayload(
 	case ProfilePartyShort:
 		leading := profileLeadingBlocks(profile, entry, snap, count)
 		plan.Pre = snap.PartyPrompts.Pre
+		plan.COT = snap.PartyPrompts.COT
 		plan.Example = ppExample
 		plan.Lore = entry.loreBlocksForShort()
 		plan.Profile = ppProfile
@@ -1811,6 +1819,7 @@ func (e *ScrollEngine) buildPayload(
 		plan.Pacing = pacing
 		plan.Post = upPost
 		plan.PostName = upPostName
+		plan.COT = snap.UniversePrompts.COT
 		plan.Final = final
 		plan.FinalName = finalName
 		plan.PostInstructions = postInstructions
@@ -1831,6 +1840,7 @@ func (e *ScrollEngine) buildPayload(
 		plan.Pacing = pacing
 		plan.Post = upPost
 		plan.PostName = upPostName
+		plan.COT = snap.UniversePrompts.COT
 		plan.Final = final
 		plan.FinalName = finalName
 		plan.PostInstructions = postInstructions
@@ -1933,6 +1943,7 @@ func (e *ScrollEngine) buildPayload(
 		budgetCopy.Hard.Lore = 0
 	}
 	budgetCopy.Used.Lore = budgetCopy.Hard.Lore
+	budgetCopy.History = historyReport(slices.Concat(payload.Blocks, payload.Main), entry.summaryRows, snap.Rows)
 	payload.Budget = &budgetCopy
 	activationWarnings := mergeWarnings(entry.loreWarnings, entry.transientWarnings, appendWarning)
 	payload.LoreActivation = &LoreActivation{

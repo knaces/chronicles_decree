@@ -70,7 +70,7 @@ func isInstructionSource(source Source) bool {
 	switch source {
 	case SourceUniversePrompt, SourcePartyPrompt,
 		SourceCardPostInstruction, SourceScenarioPostInstruction,
-		SourceUserPostSupplement, SourceActionWriter, SourceFinalInstruction:
+		SourceUserPostSupplement, SourceActionWriter, SourceCOTInstruction, SourceFinalInstruction:
 		return true
 	default:
 		return false
@@ -107,6 +107,10 @@ func applyFinalRoleBlocks(blocks []Block, role string) []Block {
 			role = "user"
 		}
 		out[i].Role = role
+		// The COT instruction and the final one after it speak as one.
+		if i > 0 && out[i].Source == SourceFinalInstruction && out[i-1].Source == SourceCOTInstruction {
+			out[i-1].Role = role
+		}
 		return out
 	}
 	return blocks

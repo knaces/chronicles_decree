@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "5476ad265437cc0c176ac7ec4010ccfd817be3984818552af4903c54f98f95b5",
+  "catalog_hash": "6eeda0617cb8b744e7a81b31bb4c039031c204ec5b65d12db065ff676da70212",
   "catalogs": [
     {
       "id": "app",
@@ -409,7 +409,7 @@
     },
     {
       "id": "profile",
-      "version": "20",
+      "version": "21",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -825,6 +825,9 @@
               "party": {
                 "additionalProperties": false,
                 "properties": {
+                  "cot": {
+                    "type": "string"
+                  },
                   "example": {
                     "type": "string"
                   },
@@ -1116,6 +1119,9 @@
                   "continue_instruction": {
                     "type": "string"
                   },
+                  "cot_instruction": {
+                    "type": "string"
+                  },
                   "draft_instruction": {
                     "type": "string"
                   },
@@ -1142,6 +1148,9 @@
               "universe": {
                 "additionalProperties": false,
                 "properties": {
+                  "party_cot": {
+                    "type": "string"
+                  },
                   "party_final": {
                     "type": "string"
                   },
@@ -1472,6 +1481,7 @@
           },
           "lorebook": [],
           "party": {
+            "cot": "Start every \u003cturn\u003e block that has a reply with a \u003cpreplan\u003e block: a short plan of that one character's reply that is also kept as its story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\n\u003cturn character=\"Name\"\u003e\n\u003cpreplan\u003e\nINTENT: what the character wants now | BEAT: what they do and say, in short | CHANGES: what changes for them | OPEN: what stays open for them\n\u003c/preplan\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nCover only that character: no summary of the scene and nothing about what others do or think. Keep the block under 30 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose. A silent or offstage character gets no \u003cpreplan\u003e block.",
             "example": "",
             "group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities.",
             "group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
@@ -1489,13 +1499,13 @@
             "request": [],
             "response": [
               {
-                "boundary_begin": "\u003cimage[^\u003e]*\u003e",
-                "boundary_end": "\u003c/image\u003e",
+                "boundary_begin": "\u003cimage",
+                "boundary_end": "/image\u003e",
                 "capture_once": true,
                 "command": "/image $1",
                 "enabled": true,
-                "find": "\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e",
-                "flags": "s",
+                "find": "\u003cimage(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/image\u003e",
+                "flags": "i",
                 "id": "image_tag",
                 "name": "image_tag",
                 "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
@@ -1505,13 +1515,13 @@
                 ]
               },
               {
-                "boundary_begin": "\u003cpreplan\u003e",
-                "boundary_end": "\u003c/preplan\u003e",
+                "boundary_begin": "\u003cpreplan",
+                "boundary_end": "/preplan\u003e",
                 "capture_once": true,
                 "command": "/lastreply self $1",
                 "enabled": true,
-                "find": "\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e",
-                "flags": "",
+                "find": "\u003cpreplan(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/preplan\u003e",
+                "flags": "i",
                 "id": "preplan_summary",
                 "name": "preplan_summary",
                 "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
@@ -1528,14 +1538,16 @@
             "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e, or of the reply holding the command for self. Text must be last; whitespace is normalized.",
             "action_writer_enabled": false,
             "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
+            "cot_instruction": "Before writing the reply, open a \u003cpreplan\u003e block: a brief plan of this reply that is also kept as the story record once the turn is old.\n\nUse this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nSCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nKeep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.\n",
             "draft_instruction": "[Out of character: stop narrating and write the next message {{user}} would send in this story. Match the person, tense, style and length of {{user}}'s earlier messages. Write only what {{user}} says, does or thinks. Do not write for any other character, do not tell what happens next, and add no notes, labels, plans or tags. Reply with the message text alone.]",
             "expression_writer": "At the very end of each character's reply, write one tag for the feeling that character shows as the reply ends: \u003cexpression\u003ename\u003c/expression\u003e. Use a name from that character's list and nothing else in the tag. The reader never sees it.\n{{expressions}}",
-            "final_instruction": "Before writing the reply, open a \u003cpreplan\u003e block: a brief plan of this reply that is also kept as the story record once the turn is old.\n\nUse this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nSCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nKeep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.\n",
+            "final_instruction": "",
             "final_role": "system",
             "image_model": ""
           },
           "universe": {
-            "party_final": "Before writing the response, open a \u003cpreplan\u003e block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+            "party_cot": "Before writing the response, open a \u003cpreplan\u003e block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+            "party_final": "",
             "party_final_name": "final",
             "party_footer": "\u003c/party_turn\u003e",
             "party_header": "\u003cparty_turn\u003e",
@@ -1560,7 +1572,7 @@
     },
     {
       "id": "scroll",
-      "version": "7",
+      "version": "8",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1584,6 +1596,10 @@
                           "custom"
                         ],
                         "type": "string"
+                      },
+                      "cot": {
+                        "optional": true,
+                        "type": "boolean"
                       },
                       "mode": {
                         "enum": [
@@ -2771,6 +2787,9 @@
           "party": {
             "additionalProperties": false,
             "properties": {
+              "cot": {
+                "type": "string"
+              },
               "example": {
                 "type": "string"
               },
@@ -3062,6 +3081,9 @@
               "continue_instruction": {
                 "type": "string"
               },
+              "cot_instruction": {
+                "type": "string"
+              },
               "draft_instruction": {
                 "type": "string"
               },
@@ -3088,6 +3110,9 @@
           "universe": {
             "additionalProperties": false,
             "properties": {
+              "party_cot": {
+                "type": "string"
+              },
               "party_final": {
                 "type": "string"
               },
@@ -3143,6 +3168,10 @@
                       "custom"
                     ],
                     "type": "string"
+                  },
+                  "cot": {
+                    "optional": true,
+                    "type": "boolean"
                   },
                   "mode": {
                     "enum": [
@@ -3751,6 +3780,7 @@
       },
       "lorebook": [],
       "party": {
+        "cot": "Start every \u003cturn\u003e block that has a reply with a \u003cpreplan\u003e block: a short plan of that one character's reply that is also kept as its story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\n\u003cturn character=\"Name\"\u003e\n\u003cpreplan\u003e\nINTENT: what the character wants now | BEAT: what they do and say, in short | CHANGES: what changes for them | OPEN: what stays open for them\n\u003c/preplan\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nCover only that character: no summary of the scene and nothing about what others do or think. Keep the block under 30 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose. A silent or offstage character gets no \u003cpreplan\u003e block.",
         "example": "",
         "group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities.",
         "group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
@@ -3768,13 +3798,13 @@
         "request": [],
         "response": [
           {
-            "boundary_begin": "\u003cimage[^\u003e]*\u003e",
-            "boundary_end": "\u003c/image\u003e",
+            "boundary_begin": "\u003cimage",
+            "boundary_end": "/image\u003e",
             "capture_once": true,
             "command": "/image $1",
             "enabled": true,
-            "find": "\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e",
-            "flags": "s",
+            "find": "\u003cimage(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/image\u003e",
+            "flags": "i",
             "id": "image_tag",
             "name": "image_tag",
             "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
@@ -3784,13 +3814,13 @@
             ]
           },
           {
-            "boundary_begin": "\u003cpreplan\u003e",
-            "boundary_end": "\u003c/preplan\u003e",
+            "boundary_begin": "\u003cpreplan",
+            "boundary_end": "/preplan\u003e",
             "capture_once": true,
             "command": "/lastreply self $1",
             "enabled": true,
-            "find": "\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e",
-            "flags": "",
+            "find": "\u003cpreplan(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/preplan\u003e",
+            "flags": "i",
             "id": "preplan_summary",
             "name": "preplan_summary",
             "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
@@ -3807,14 +3837,16 @@
         "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e, or of the reply holding the command for self. Text must be last; whitespace is normalized.",
         "action_writer_enabled": false,
         "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
+        "cot_instruction": "Before writing the reply, open a \u003cpreplan\u003e block: a brief plan of this reply that is also kept as the story record once the turn is old.\n\nUse this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nSCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nKeep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.\n",
         "draft_instruction": "[Out of character: stop narrating and write the next message {{user}} would send in this story. Match the person, tense, style and length of {{user}}'s earlier messages. Write only what {{user}} says, does or thinks. Do not write for any other character, do not tell what happens next, and add no notes, labels, plans or tags. Reply with the message text alone.]",
         "expression_writer": "At the very end of each character's reply, write one tag for the feeling that character shows as the reply ends: \u003cexpression\u003ename\u003c/expression\u003e. Use a name from that character's list and nothing else in the tag. The reader never sees it.\n{{expressions}}",
-        "final_instruction": "Before writing the reply, open a \u003cpreplan\u003e block: a brief plan of this reply that is also kept as the story record once the turn is old.\n\nUse this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nSCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nKeep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.\n",
+        "final_instruction": "",
         "final_role": "system",
         "image_model": ""
       },
       "universe": {
-        "party_final": "Before writing the response, open a \u003cpreplan\u003e block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+        "party_cot": "Before writing the response, open a \u003cpreplan\u003e block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+        "party_final": "",
         "party_final_name": "final",
         "party_footer": "\u003c/party_turn\u003e",
         "party_header": "\u003cparty_turn\u003e",
@@ -3874,7 +3906,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "20",
+      "version": "21",
       "values": {
         "connection_id": ""
       },
@@ -3890,7 +3922,7 @@
     },
     {
       "id": "compression",
-      "version": "20",
+      "version": "21",
       "values": {
         "engines": [
           {
@@ -4002,7 +4034,7 @@
     },
     {
       "id": "expressions",
-      "version": "20",
+      "version": "21",
       "values": {
         "keywords": [
           {
@@ -4197,7 +4229,7 @@
     },
     {
       "id": "generation",
-      "version": "20",
+      "version": "21",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4276,7 +4308,7 @@
     },
     {
       "id": "guided",
-      "version": "20",
+      "version": "21",
       "values": {
         "character": {
           "schema": "",
@@ -4388,7 +4420,7 @@
     },
     {
       "id": "history",
-      "version": "20",
+      "version": "21",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4420,7 +4452,7 @@
     },
     {
       "id": "image",
-      "version": "20",
+      "version": "21",
       "values": {
         "auto_every": 0,
         "cfg": 6.5,
@@ -4475,7 +4507,7 @@
     },
     {
       "id": "party",
-      "version": "20",
+      "version": "21",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -4507,7 +4539,7 @@
     },
     {
       "id": "prompting",
-      "version": "20",
+      "version": "21",
       "values": {
         "image": {
           "focus": "free",
@@ -4525,6 +4557,7 @@
         },
         "lorebook": [],
         "party": {
+          "cot": "Start every \u003cturn\u003e block that has a reply with a \u003cpreplan\u003e block: a short plan of that one character's reply that is also kept as its story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\n\u003cturn character=\"Name\"\u003e\n\u003cpreplan\u003e\nINTENT: what the character wants now | BEAT: what they do and say, in short | CHANGES: what changes for them | OPEN: what stays open for them\n\u003c/preplan\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nCover only that character: no summary of the scene and nothing about what others do or think. Keep the block under 30 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose. A silent or offstage character gets no \u003cpreplan\u003e block.",
           "example": "",
           "group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities.",
           "group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
@@ -4542,13 +4575,13 @@
           "request": [],
           "response": [
             {
-              "boundary_begin": "\u003cimage[^\u003e]*\u003e",
-              "boundary_end": "\u003c/image\u003e",
+              "boundary_begin": "\u003cimage",
+              "boundary_end": "/image\u003e",
               "capture_once": true,
               "command": "/image $1",
               "enabled": true,
-              "find": "\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e",
-              "flags": "s",
+              "find": "\u003cimage(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/image\u003e",
+              "flags": "i",
               "id": "image_tag",
               "name": "image_tag",
               "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
@@ -4558,13 +4591,13 @@
               ]
             },
             {
-              "boundary_begin": "\u003cpreplan\u003e",
-              "boundary_end": "\u003c/preplan\u003e",
+              "boundary_begin": "\u003cpreplan",
+              "boundary_end": "/preplan\u003e",
               "capture_once": true,
               "command": "/lastreply self $1",
               "enabled": true,
-              "find": "\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e",
-              "flags": "",
+              "find": "\u003cpreplan(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/preplan\u003e",
+              "flags": "i",
               "id": "preplan_summary",
               "name": "preplan_summary",
               "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
@@ -4581,14 +4614,16 @@
           "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e, or of the reply holding the command for self. Text must be last; whitespace is normalized.",
           "action_writer_enabled": false,
           "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
+          "cot_instruction": "Before writing the reply, open a \u003cpreplan\u003e block: a brief plan of this reply that is also kept as the story record once the turn is old.\n\nUse this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nSCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nKeep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.\n",
           "draft_instruction": "[Out of character: stop narrating and write the next message {{user}} would send in this story. Match the person, tense, style and length of {{user}}'s earlier messages. Write only what {{user}} says, does or thinks. Do not write for any other character, do not tell what happens next, and add no notes, labels, plans or tags. Reply with the message text alone.]",
           "expression_writer": "At the very end of each character's reply, write one tag for the feeling that character shows as the reply ends: \u003cexpression\u003ename\u003c/expression\u003e. Use a name from that character's list and nothing else in the tag. The reader never sees it.\n{{expressions}}",
-          "final_instruction": "Before writing the reply, open a \u003cpreplan\u003e block: a brief plan of this reply that is also kept as the story record once the turn is old.\n\nUse this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nSCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nKeep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.\n",
+          "final_instruction": "",
           "final_role": "system",
           "image_model": ""
         },
         "universe": {
-          "party_final": "Before writing the response, open a \u003cpreplan\u003e block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+          "party_cot": "Before writing the response, open a \u003cpreplan\u003e block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n\u003cpreplan\u003e\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+          "party_final": "",
           "party_final_name": "final",
           "party_footer": "\u003c/party_turn\u003e",
           "party_header": "\u003cparty_turn\u003e",
@@ -4666,6 +4701,9 @@
           "party": {
             "additionalProperties": false,
             "properties": {
+              "cot": {
+                "type": "string"
+              },
               "example": {
                 "type": "string"
               },
@@ -4957,6 +4995,9 @@
               "continue_instruction": {
                 "type": "string"
               },
+              "cot_instruction": {
+                "type": "string"
+              },
               "draft_instruction": {
                 "type": "string"
               },
@@ -4983,6 +5024,9 @@
           "universe": {
             "additionalProperties": false,
             "properties": {
+              "party_cot": {
+                "type": "string"
+              },
               "party_final": {
                 "type": "string"
               },
@@ -5023,7 +5067,7 @@
     },
     {
       "id": "speech",
-      "version": "20",
+      "version": "21",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5051,7 +5095,7 @@
     },
     {
       "id": "scroll",
-      "version": "7",
+      "version": "8",
       "values": {
         "connection": {
           "budget": {
@@ -5105,6 +5149,10 @@
                       "custom"
                     ],
                     "type": "string"
+                  },
+                  "cot": {
+                    "optional": true,
+                    "type": "boolean"
                   },
                   "mode": {
                     "enum": [

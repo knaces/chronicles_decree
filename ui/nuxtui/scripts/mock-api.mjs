@@ -8344,6 +8344,7 @@ function budgetReportFor(blocks, mcw) {
   const lore = tokens(isLoreBlock);
   const turns = tokens((block) => block.source === 'chat-turn');
   const instructions = tokens(() => true) - lore - turns;
+  const sent = blocks.filter((block) => block.source === 'chat-turn' && block.role === 'user').length;
   const available = Math.max(0, mcw - instructions - lore);
   const part = (share) => Math.floor(available * share);
   return {
@@ -8357,6 +8358,14 @@ function budgetReportFor(blocks, mcw) {
     at: available,
     targets: { compression: part(0.25), reserved: part(0.2), summary: part(0.1), verbatim: part(0.45) },
     used: { compression: 0, lore, summary: 0, verbatim: turns },
+    history: {
+      cot: { turns: 0, tokens: 0 },
+      compressed: { turns: 0, tokens: 0 },
+      verbatim: { turns: sent, tokens: turns },
+      without_cot: 0,
+      first_turn: 0,
+      last_turn: Math.max(0, sent - 1),
+    },
   };
 }
 

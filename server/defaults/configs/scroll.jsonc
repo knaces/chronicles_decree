@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "7",
+  "version": "8",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -46,6 +46,8 @@
                   "mode": { "type": "string", "enum": ["simple", "advanced"] },
                   "preset": { "type": "string", "enum": ["balanced", "traditional"] },
                   "compression": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
+                  // Unset follows the preset: on with balanced, off with traditional.
+                  "cot": { "type": "boolean", "optional": true },
                   "rebuild_turns": { "type": "integer", "minimum": 0 },
                   "recent_rounds": { "type": "integer", "minimum": 0 },
                   "shares": {

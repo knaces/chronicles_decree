@@ -21,6 +21,7 @@ type splitCase struct {
 // so the two cannot drift apart. UPDATE_FIXTURES=1 writes it anew.
 func TestSplitFixtureMatchesTheBrowser(t *testing.T) {
 	share := func(v float64) *float64 { return &v }
+	yes, no := true, false
 	var cases []splitCase
 	for _, budget := range []ScrollBudgetConfig{
 		{Mode: "simple", Preset: "balanced"},
@@ -31,10 +32,15 @@ func TestSplitFixtureMatchesTheBrowser(t *testing.T) {
 		{Mode: "advanced", Shares: BudgetShares{Reserved: share(0.3), Verbatim: share(0.4), Compression: share(0.2)}},
 		{Mode: "advanced", Shares: BudgetShares{Reserved: share(50), Verbatim: share(60), Compression: share(20)}},
 		{Mode: "advanced", Shares: BudgetShares{Verbatim: share(60)}},
+		{Mode: "simple", Preset: "balanced", COT: &no},
+		{Mode: "advanced", Preset: "balanced", COT: &no},
+		{Mode: "advanced", Preset: "traditional", COT: &yes},
+		{Mode: "advanced", COT: &no, Shares: BudgetShares{Reserved: share(10), Verbatim: share(40), Compression: share(20)}},
+		{Mode: "advanced", COT: &yes, Shares: BudgetShares{Reserved: share(20), Verbatim: share(50), Compression: share(30)}},
 	} {
 		for _, size := range []int{2000, 8192, 20000, 32768, 65536, 200000} {
 			got, err := DraftShares(ShareDraftRequest{
-				MCW: size, Mode: budget.Mode, Preset: budget.Preset, CompressionProfile: budget.Compression, Shares: budget.Shares,
+				MCW: size, Mode: budget.Mode, Preset: budget.Preset, CompressionProfile: budget.Compression, COT: budget.COT, Shares: budget.Shares,
 			})
 			if err != nil {
 				t.Fatal(err)

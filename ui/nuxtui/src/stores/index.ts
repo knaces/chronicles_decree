@@ -449,7 +449,7 @@ export {
 } from './helpers';
 export type { UiErrorMeta, UiErrorMetaInput, WorkerBootErrorSource } from './helpers';
 
-export { budgetSplit, calculatedBudgetValue } from './scroll-budget-core';
+export { budgetSplit, calculatedBudgetValue, cotWanted } from './scroll-budget-core';
 export type { BudgetSplit } from './scroll-budget-core';
 
 export type { LiveDoc } from '@/sync';

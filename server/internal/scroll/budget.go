@@ -166,6 +166,7 @@ type ResolvedBudget struct {
 	Mode         string
 	Preset       string
 	Compression  string
+	COT          bool
 	RebuildTurns int
 	RecentRounds int
 	Shares       BudgetShares
@@ -209,6 +210,10 @@ func resolveBudgetConfig(cfg ScrollBudgetConfig) ResolvedBudget {
 		RecentRounds: DefaultRecentRounds,
 		Shares:       cfg.Shares,
 	}
+	out.COT = out.Preset != "traditional"
+	if cfg.COT != nil && out.Mode == "advanced" {
+		out.COT = *cfg.COT
+	}
 	if cfg.RecentRounds != nil {
 		out.RecentRounds = *cfg.RecentRounds
 	}
@@ -216,6 +221,12 @@ func resolveBudgetConfig(cfg ScrollBudgetConfig) ResolvedBudget {
 		out.RecentRounds = 0
 	}
 	return out
+}
+
+// cotInForce reports whether a connection's prompts use COT: only then is it
+// asked for.
+func cotInForce(mcw int, cfg ScrollBudgetConfig) bool {
+	return resolveShares(mcw, resolveBudgetConfig(cfg)).summaryOn
 }
 
 // budgetScale maps the context size onto 0..1, from the small to the large
@@ -234,7 +245,7 @@ type resolvedShares struct {
 	reserved  float64
 	verbatim  float64
 	compress  float64
-	summaryOn bool
+	summaryOn bool // COT is asked for, kept and has room
 	warnings  []string
 }
 
@@ -269,12 +280,9 @@ func explicitShares(sh BudgetShares) (reserved, verbatim, compression float64, o
 }
 
 func applySimplePreset(out *resolvedShares, preset string) {
-	if preset != "traditional" {
-		return
+	if preset == "traditional" {
+		out.compress = 0
 	}
-	out.compress = 0
-	out.summaryOn = false
-	out.verbatim = 1 - out.reserved
 }
 
 func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
@@ -283,7 +291,7 @@ func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
 		reserved:  0.15 + 0.05*s,
 		verbatim:  0.55 - 0.10*s,
 		compress:  0.20 + 0.05*s,
-		summaryOn: true,
+		summaryOn: cfg.COT,
 	}
 	if cfg.Mode == "advanced" {
 		reserved, verbatim, compression, ok := explicitShares(cfg.Shares)
@@ -291,7 +299,6 @@ func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
 			out.reserved = reserved
 			out.verbatim = verbatim
 			out.compress = compression
-			out.summaryOn = true
 		} else {
 			applySimplePreset(&out, cfg.Preset)
 			// No shares at all is Advanced with every share left on Auto.
@@ -331,6 +338,17 @@ func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
 		}
 		out.warnings = append(out.warnings, "budget shares exceeded 100%; clamped")
 	}
+	// Without room no COT is ever sent, so none is asked for either.
+	if out.reserved+out.verbatim+out.compress > 1-1e-6 {
+		out.summaryOn = false
+	}
+	// The room COT does not use goes to the other history parts.
+	if used := out.verbatim + out.compress; !out.summaryOn {
+		if used > 0 {
+			out.compress *= (1 - out.reserved) / used
+		}
+		out.verbatim = 1 - out.reserved - out.compress
+	}
 	return out
 }
 
@@ -367,9 +385,8 @@ func roundedTargets(at int, sh resolvedShares) BudgetTargets {
 			}
 		}
 	} else {
-		t.Compression = 0
 		t.Summary = 0
-		t.Verbatim = at - t.Reserved
+		t.Verbatim = at - t.Reserved - t.Compression
 		if t.Verbatim < 0 {
 			t.Verbatim = 0
 			t.Reserved = at
@@ -446,6 +463,7 @@ func DraftShares(req ShareDraftRequest) (ShareDraftResponse, error) {
 		Mode:        req.Mode,
 		Preset:      req.Preset,
 		Compression: req.CompressionProfile,
+		COT:         req.COT,
 		Shares:      req.Shares,
 	})
 	shares := resolveShares(req.MCW, cfg)

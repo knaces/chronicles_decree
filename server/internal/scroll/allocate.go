@@ -9,6 +9,7 @@ import (
 type historyAllocation struct {
 	ScrollBlocks       []Block
 	SummaryText        string
+	SummaryRows        []headRow
 	Report             BudgetReport
 	VolatileStartIndex int
 	DerivedRowIDs      map[string]bool
@@ -73,35 +74,22 @@ func middleRowText(row Row) (text string, compressed bool) {
 	return row.Text, false
 }
 
-// summaryRowText picks the representation used in the summary head: the
-// <preplan> summary, else compressed text (only while the compression bucket is
-// enabled), else the original text.
-func summaryRowText(row Row, allowCompressed bool) string {
-	if s := strings.TrimSpace(row.Summary); s != "" {
-		return s
-	}
-	if allowCompressed {
-		if s := strings.TrimSpace(row.CompressedText); s != "" {
-			return s
-		}
-	}
-	return strings.TrimSpace(row.Text)
-}
-
 // buildSummaryHead fills the available token budget newest-first and returns
 // chronological text. Entries that cannot fit are skipped while older entries
-// are still considered; the token count is measured on the final text.
-func buildSummaryHead(groups [][]Row, count func(string) int, budget int, allowCompressed bool) (string, int) {
+// are still considered; the token count is measured on the final text. The rows
+// it holds come with the form each was placed in.
+func buildSummaryHead(groups [][]Row, count func(string) int, budget int, allowCompressed bool) (string, int, []headRow) {
 	if budget <= 0 {
-		return "", 0
+		return "", 0, nil
 	}
 	rows := flattenRowGroups(groups)
 	if len(rows) == 0 {
-		return "", 0
+		return "", 0, nil
 	}
 	var chosenNewest []string
+	var placed []headRow
 	for i := len(rows) - 1; i >= 0; i-- {
-		text := summaryRowText(rows[i], allowCompressed)
+		text, form := summaryRowText(rows[i], count, allowCompressed)
 		if text == "" {
 			continue
 		}
@@ -113,12 +101,16 @@ func buildSummaryHead(groups [][]Row, count func(string) int, budget int, allowC
 			continue
 		}
 		chosenNewest = trial
+		placed = append(placed, headRow{
+			id: rows[i].ID, form: form, tokens: countText(count, text),
+			hasCOT: strings.TrimSpace(rows[i].Summary) != "",
+		})
 	}
 	if len(chosenNewest) == 0 {
-		return "", 0
+		return "", 0, nil
 	}
 	final := joinChronological(chosenNewest)
-	return final, countText(count, final)
+	return final, countText(count, final), placed
 }
 
 func joinChronological(newestFirst []string) string {
@@ -271,7 +263,7 @@ func allocateHistory(
 		if summaryBudget < 0 {
 			summaryBudget = 0
 		}
-		summaryText, summaryTokens = buildSummaryHead(summaryGroups, count, summaryBudget, allowCompressedSummary)
+		summaryText, summaryTokens, out.SummaryRows = buildSummaryHead(summaryGroups, count, summaryBudget, allowCompressedSummary)
 	}
 
 	derived := map[string]bool{}
@@ -280,8 +272,7 @@ func allocateHistory(
 	if summaryText != "" {
 		for _, row := range flattenRowGroups(summaryGroups) {
 			derived[row.ID] = true
-			// Same choice as summaryRowText.
-			if allowCompressedSummary && strings.TrimSpace(row.Summary) == "" && strings.TrimSpace(row.CompressedText) != "" {
+			if _, form := summaryRowText(row, count, allowCompressedSummary); form == formCompressed {
 				compressedRows[row.ID] = true
 			}
 		}

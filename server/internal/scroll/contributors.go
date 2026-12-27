@@ -893,21 +893,21 @@ func profileTailBlocks(snap Snapshot, entry *entryState, profile ProfileKind, su
 		plan = ProfilePlan{
 			Kind: ProfileScene, Surface: surface,
 			PostInstructions: postInstructions, PromptbookPost: pbPost,
-			ActionWriter: action, Final: snap.FinalInstruction,
+			ActionWriter: action, COT: snap.COTInstruction, Final: snap.FinalInstruction,
 		}
 	case ProfilePartyPiggyback:
 		plan = ProfilePlan{
 			Kind: ProfilePartyPiggyback, Surface: promptscope.Party,
 			Profile: ppProfile, ActionWriter: action, Pre: snap.PartyPrompts.Pre,
 			Example: ppExample, MemberInfo: ppMember,
-			PostInstructions: postInstructions, PromptbookPost: pbPost, Post: ppPost,
+			PostInstructions: postInstructions, PromptbookPost: pbPost, COT: snap.PartyPrompts.COT, Post: ppPost,
 		}
 	case ProfilePartyShort:
 		plan = ProfilePlan{
 			Kind: ProfilePartyShort, Surface: promptscope.Party,
 			Pre: snap.PartyPrompts.Pre, Example: ppExample, Profile: ppProfile,
 			MemberInfo: ppMember, ActionWriter: action,
-			PostInstructions: postInstructions, PromptbookPost: pbPost, Post: ppPost,
+			PostInstructions: postInstructions, PromptbookPost: pbPost, COT: snap.PartyPrompts.COT, Post: ppPost,
 		}
 	case ProfileUniverseParty:
 		plan = ProfilePlan{
@@ -916,7 +916,7 @@ func profileTailBlocks(snap Snapshot, entry *entryState, profile ProfileKind, su
 			Reactions: reactions, ReactionHeader: rHeader, ReactionFooter: rFooter,
 			Pacing: pacing, Post: upPost, PostName: upPostName,
 			PostInstructions: postInstructions, PromptbookPost: pbPost,
-			Final: final, FinalName: finalName,
+			COT: snap.UniversePrompts.COT, Final: final, FinalName: finalName,
 		}
 	case ProfileUniverseShort:
 		plan = ProfilePlan{
@@ -925,7 +925,7 @@ func profileTailBlocks(snap Snapshot, entry *entryState, profile ProfileKind, su
 			Reactions: reactions, ReactionHeader: rHeader, ReactionFooter: rFooter,
 			Pacing: pacing, Post: upPost, PostName: upPostName,
 			PostInstructions: postInstructions, PromptbookPost: pbPost,
-			Final: final, FinalName: finalName,
+			COT: snap.UniversePrompts.COT, Final: final, FinalName: finalName,
 		}
 	case ProfileImageTextgen:
 		plan = ProfilePlan{

@@ -7,6 +7,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
 import type { ProgressGroupItem } from '@nuxt/ui';
+import FieldHelp from '@/components/container/FieldHelp.vue';
 import { icons } from '@/design/icons';
 import { FREE_UI, PROMPT_PARTS } from './context-parts';
 import { contextShare } from './context-helpers';
@@ -52,7 +53,10 @@ const barMax = computed(() => Math.max(props.usage.size, props.usage.used));
       @pointermove="onPoint"
     >
       <template #item-label="{ item, index }">
-        {{ item.label }}
+        <span class="inline-flex items-center gap-1">
+          {{ item.label }}
+          <FieldHelp v-if="props.usage.parts[index]?.help" :text="props.usage.parts[index]?.help ?? ''" :label="item.label" />
+        </span>
         <UBadge
           v-if="marked(props.usage.parts[index])"
           data-context-heavy
@@ -68,6 +72,7 @@ const barMax = computed(() => Math.max(props.usage.size, props.usage.used));
       </template>
     </UProgressGroup>
     <template v-if="props.detailed">
+      <p v-if="props.usage.turns" data-context-turns class="m-0 text-xs text-muted">History turns: {{ props.usage.turns }}</p>
       <UAlert
         v-for="hint in props.usage.hints"
         :key="hint"

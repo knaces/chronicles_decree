@@ -771,6 +771,7 @@ No test functions.
 - TestGenerationE2EJobsResumeStateSnapshotAndIdempotency
 - TestGenerationE2ELongChatRegenerateAndPartyCounts
 - TestGenerationE2EPartyAndUniverse
+- TestGenerationE2EPartyMembersKeepTheirCOT
 - TestGenerationE2EPartyParallel
 - TestGenerationE2EPartySequential
 - TestGenerationE2EPreDeltaFailureBoundary
@@ -1267,6 +1268,8 @@ No test functions.
 - TestBudgetHintsNameTheCause
 - TestBudgetRegimesHardMinimumTightAndNormal
 - TestBuildProfileReportsTrimOver
+- TestCOTInstructionFollowsTheSplit
+- TestCOTMustSave
 - TestCacheBreaksDoNotChangePrefixHash
 - TestCacheIdentityAndSharedPrefix
 - TestCharacterNoteScopeIsChatOnly
@@ -1293,6 +1296,7 @@ No test functions.
 - TestForcedLoreIgnoresAppendCap
 - TestForcedLoreRebuildsOnceWhenRoomIsShort
 - TestGroupRowsModesAndGreeting
+- TestHistoryReport
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
 - TestLargeLoreTrimFits
@@ -1336,6 +1340,7 @@ No test functions.
 - TestProfileLoreHomeOrderAndSelfExpansion
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestPromptBuildReasons
+- TestPromptReportsItsHistory
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRandomChatsKeepPromptRules
 - TestRebuildHintCountsOnlyRoom

@@ -100,6 +100,7 @@ const (
 	SourceCompressedMiddle        Source = "compressed-middle"
 	SourceActionWriter            Source = "action-writer"
 	SourceExtensionState          Source = "extension-state"
+	SourceCOTInstruction          Source = "cot-instruction"
 	SourceFinalInstruction        Source = "final-instruction"
 	SourcePartyReaction           Source = "party-reaction"
 	SourceUniversePrompt          Source = "universe-prompt"
@@ -134,6 +135,7 @@ type Block struct {
 type Row struct {
 	ID              string `json:"id"`
 	Position        int    `json:"position"`
+	Turn            int    `json:"turn"` // as the chat numbers it
 	Role            string `json:"role"` // system | user | assistant
 	Text            string `json:"text"`
 	Member          string `json:"member,omitempty"`
@@ -372,6 +374,7 @@ type PartyPrompts struct {
 	MemberInfo string   `json:"member_info,omitempty"`
 	// Members follow MemberInfo in the same block.
 	Members           []MemberFacts `json:"members,omitempty"`
+	COT               string        `json:"cot,omitempty"`
 	Post              string        `json:"post,omitempty"`
 	Single            string        `json:"single,omitempty"`
 	SingleSticky      string        `json:"single_sticky,omitempty"`
@@ -419,6 +422,7 @@ type UniversePrompts struct {
 	Pacing         string `json:"pacing,omitempty"`
 	Post           string `json:"post,omitempty"`
 	PostName       string `json:"post_name,omitempty"`
+	COT            string `json:"cot,omitempty"`
 	Final          string `json:"final,omitempty"`
 	FinalName      string `json:"final_name,omitempty"`
 }
@@ -456,6 +460,9 @@ type Snapshot struct {
 	Expressions      []SpeakerExpressions `json:"expressions,omitempty"`
 	// ImageModel expands {{image_model}} in image-textgen.
 	ImageModel string `json:"image_model,omitempty"`
+	// COTInstruction asks for the short plan that is kept as a reply's COT. It is
+	// sent only while the context split gives COT room.
+	COTInstruction string `json:"cot_instruction,omitempty"`
 	// FinalInstruction/FinalRole are the profile final anchor (scene profile).
 	FinalInstruction string `json:"final_instruction,omitempty"`
 	FinalRole        string `json:"final_role,omitempty"`
@@ -518,6 +525,7 @@ type ScrollBudgetConfig struct {
 	Mode         string       `json:"mode,omitempty"`        // simple | advanced
 	Preset       string       `json:"preset,omitempty"`      // balanced | traditional
 	Compression  string       `json:"compression,omitempty"` // off | light | balanced | strong | custom
+	COT          *bool        `json:"cot,omitempty"`         // nil follows the preset
 	RebuildTurns int          `json:"rebuild_turns,omitempty"`
 	RecentRounds *int         `json:"recent_rounds,omitempty"`
 	Shares       BudgetShares `json:"shares,omitempty"`
@@ -644,7 +652,9 @@ type BudgetReport struct {
 	Available int           `json:"available"`
 	Targets   BudgetTargets `json:"targets"`
 	Used      BudgetUsed    `json:"used"`
-	Warnings  []string      `json:"warnings,omitempty"`
+	// History counts the turns of this prompt by the form they were sent in.
+	History  *HistoryReport `json:"history,omitempty"`
+	Warnings []string       `json:"warnings,omitempty"`
 	// Hints say why a working prompt is tight; their messages are in Warnings.
 	Hints       []BudgetHint `json:"hints,omitempty"`
 	LoreCeiling int          `json:"lore_ceiling,omitempty"`
@@ -823,6 +833,7 @@ type ShareDraftRequest struct {
 	Preset             string       `json:"preset,omitempty"`
 	Shares             BudgetShares `json:"shares,omitempty"`
 	CompressionProfile string       `json:"compression_profile,omitempty"`
+	COT                *bool        `json:"cot,omitempty"`
 }
 
 // ShareDraftResponse is the stateless share calculation result.

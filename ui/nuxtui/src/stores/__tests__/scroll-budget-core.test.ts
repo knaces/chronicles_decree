@@ -16,9 +16,9 @@ describe('budgetSplit', () => {
   });
 
   it('gives Traditional everything but the reserve, word for word', () => {
-    expect(budgetSplit(4096, from({ preset: 'traditional' }))).toEqual({
-      reserved: 0.15, verbatim: 0.85, compression: 0, summary: 0,
-    });
+    const split = { reserved: 0.15, verbatim: 0.85, compression: 0, summary: 0 };
+    expect(budgetSplit(4096, from({ preset: 'traditional' }))).toEqual(split);
+    expect(budgetSplit(4096, from({ mode: 'advanced', preset: 'traditional' }))).toEqual(split);
   });
 
   it('reads advanced shares as percent or fractions and leaves the rest to the summary', () => {
@@ -28,6 +28,18 @@ describe('budgetSplit', () => {
     expect(budgetSplit(8192, shares(0.2, 0.5, 0.2)).summary).toBeCloseTo(0.1);
     // Over 100 the server uses the simple split.
     expect(budgetSplit(8192, shares(50, 50, 20)).reserved).toBeCloseTo(0.15);
+  });
+
+  it('gives the room of a COT that is off, or has none, to the other parts', () => {
+    const off = budgetSplit(4096, from({ mode: 'advanced', cot: false }));
+    expect(off.summary).toBe(0);
+    expect(off.reserved).toBeCloseTo(0.15);
+    expect(off.verbatim / off.compression).toBeCloseTo(0.55 / 0.2);
+    expect(off.verbatim + off.compression).toBeCloseTo(0.85);
+    // Simple knows no switch of its own.
+    expect(budgetSplit(4096, from({ cot: false })).summary).toBeCloseTo(0.1);
+    const full = { 'shares.reserved': 20, 'shares.verbatim': 50, 'shares.compression': 30 };
+    expect(budgetSplit(4096, from({ mode: 'advanced', cot: true, ...full })).summary).toBe(0);
   });
 
   it('hands the compression share to the summary when compression is off', () => {

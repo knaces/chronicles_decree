@@ -369,6 +369,22 @@ export const BudgetUsedSchema = z.looseObject({
 });
 export type BudgetUsed = z.infer<typeof BudgetUsedSchema>;
 
+export const HistoryPartSchema = z.looseObject({
+  tokens: z.number().int(),
+  turns: z.number().int(),
+});
+export type HistoryPart = z.infer<typeof HistoryPartSchema>;
+
+export const HistoryReportSchema = z.looseObject({
+  compressed: HistoryPartSchema,
+  cot: HistoryPartSchema,
+  first_turn: z.number().int(),
+  last_turn: z.number().int(),
+  verbatim: HistoryPartSchema,
+  without_cot: z.number().int(),
+});
+export type HistoryReport = z.infer<typeof HistoryReportSchema>;
+
 export const BudgetReportSchema = z.looseObject({
   at: z.number().int().optional(),
   available: z.number().int(),
@@ -376,6 +392,7 @@ export const BudgetReportSchema = z.looseObject({
   hard: BudgetHardSchema,
   hard_error: z.string().optional(),
   hints: z.array(BudgetHintSchema).optional(),
+  history: HistoryReportSchema.nullable().optional(),
   lore_ceiling: z.number().int().optional(),
   lore_dropped: z.array(z.string()).optional(),
   mcw: z.number().int(),
@@ -3018,6 +3035,7 @@ export type SetupRequestStrict = z.infer<typeof SetupRequestStrictSchema>;
 
 export const ShareDraftRequestSchema = z.looseObject({
   compression_profile: z.string().optional(),
+  cot: z.boolean().nullable().optional(),
   mcw: z.number().int(),
   mode: z.string().optional(),
   preset: z.string().optional(),
@@ -3027,6 +3045,7 @@ export type ShareDraftRequest = z.infer<typeof ShareDraftRequestSchema>;
 
 export const ShareDraftRequestStrictSchema = z.strictObject({
   compression_profile: z.string().optional(),
+  cot: z.boolean().nullable().optional(),
   mcw: z.number().int(),
   mode: z.string().optional(),
   preset: z.string().optional(),

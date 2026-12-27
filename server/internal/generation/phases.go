@@ -905,14 +905,15 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 	if body == "" {
 		return phasePlanOut{}
 	}
-	if party.IsOffstageOutput(body) {
+	// Judged without the blocks the rules take out, such as a COT.
+	out := r.finalTransform(body, engine, target, expand, false)
+	visible := strings.TrimSpace(out.Text)
+	if party.IsOffstageOutput(visible) {
 		if call.asked {
 			return phasePlanOut{}
 		}
 		return phasePlanOut{offstage: []string{member.ID}}
 	}
-	out := r.finalTransform(body, engine, target, expand, false)
-	visible := strings.TrimSpace(out.Text)
 	author := name
 	if author == "" {
 		author = member.Name
@@ -971,12 +972,12 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 		if body == "" {
 			continue
 		}
-		if party.IsOffstageOutput(body) {
+		transformed := r.finalTransform(body, engine, target, expand, false)
+		visible := strings.TrimSpace(transformed.Text)
+		if party.IsOffstageOutput(visible) {
 			out.offstage = append(out.offstage, member.ID)
 			continue
 		}
-		transformed := r.finalTransform(body, engine, target, expand, false)
-		visible := strings.TrimSpace(transformed.Text)
 		author := memberDisplayName(snap, member)
 		if author == "" {
 			author = ms.Name
@@ -1036,11 +1037,11 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 func (r *replyRun) groupedUntaggedOutput(call phaseCall, snap scroll.Snapshot, body string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
 	if len(call.members) == 1 {
 		member := call.members[0]
-		if party.IsOffstageOutput(body) {
-			return phasePlanOut{offstage: []string{member.ID}}
-		}
 		out := r.finalTransform(body, engine, target, expand, false)
 		visible := strings.TrimSpace(out.Text)
+		if party.IsOffstageOutput(visible) {
+			return phasePlanOut{offstage: []string{member.ID}}
+		}
 		author := memberDisplayName(snap, member)
 		if author == "" {
 			author = member.Name

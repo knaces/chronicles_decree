@@ -1283,6 +1283,7 @@ const SCROLL_BUDGET_KEYS = new Set([
   'mode',
   'preset',
   'compression',
+  'cot',
   'rebuild_turns',
   'recent_rounds',
   'shares',
@@ -1359,6 +1360,8 @@ function validateScrollConfig(raw) {
         if (value !== '' && !['off', 'light', 'balanced', 'strong', 'custom'].includes(value)) {
           return { error: 'scroll.budget.compression must be off|light|balanced|strong|custom' };
         }
+      } else if (key === 'cot') {
+        if (value !== null && typeof value !== 'boolean') return { error: 'scroll.budget.cot must be a boolean' };
       } else if (key === 'recent_rounds') {
         if (value !== null && value !== undefined && (!Number.isInteger(value) || value < 0)) {
           return { error: `scroll.budget.${key} must be a non-negative integer` };

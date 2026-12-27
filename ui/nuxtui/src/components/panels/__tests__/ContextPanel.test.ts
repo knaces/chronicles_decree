@@ -332,7 +332,7 @@ describe('ContextPanel context inspector', () => {
       'Newest rounds, sent whole',
       '400',
       'Left for older turns',
-      'Recent turns, word for word',
+      'Verbatim',
       '1,000 of 400',
       'Kept free for new turns',
       'over mcw',

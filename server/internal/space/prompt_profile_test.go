@@ -96,7 +96,7 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 	if !strings.Contains(snap.ActionWriter, "/db chat turn") || !strings.Contains(snap.ActionWriter, "<db>") {
 		t.Fatalf("ActionWriter not translated to /db chat turn syntax: %q", snap.ActionWriter)
 	}
-	if !strings.Contains(snap.FinalInstruction, "<preplan>") || snap.FinalRole != "system" ||
+	if !strings.Contains(snap.COTInstruction, "<preplan>") || snap.FinalInstruction != "" || snap.FinalRole != "system" ||
 		snap.ImageModel != "" {
 		t.Fatalf("scene pieces = final=%q role=%q image_model=%q",
 			snap.FinalInstruction, snap.FinalRole, snap.ImageModel)
@@ -115,7 +115,8 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 		snap.UniversePrompts.Pacing != "Never advance the scene while responding." ||
 		snap.UniversePrompts.Post != "Respond to all actions/dialog of {{party}} as {{universe}}." ||
 		snap.UniversePrompts.PostName != "party" ||
-		!strings.Contains(snap.UniversePrompts.Final, "<preplan>") ||
+		!strings.Contains(snap.UniversePrompts.COT, "<preplan>") || snap.UniversePrompts.Final != "" ||
+		!strings.Contains(snap.PartyPrompts.COT, "INTENT:") ||
 		snap.UniversePrompts.FinalName != "final" || snap.UniversePrompts.Reactions != "" {
 		t.Fatalf("UniversePrompts = %+v", snap.UniversePrompts)
 	}

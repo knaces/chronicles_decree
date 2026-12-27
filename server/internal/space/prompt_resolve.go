@@ -253,6 +253,7 @@ func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileD
 		out.ActionWriter = promptStringPath(effective, "prompting.scene.action_writer")
 	}
 	out.ImageModel = promptStringPath(effective, "prompting.scene.image_model")
+	out.COTInstruction = promptStringPath(effective, "prompting.scene.cot_instruction")
 	out.FinalInstruction = promptStringPath(effective, "prompting.scene.final_instruction")
 	out.FinalRole = promptStringPath(effective, "prompting.scene.final_role")
 	out.ContinueInstruction = promptStringPath(effective, "prompting.scene.continue_instruction")
@@ -263,6 +264,7 @@ func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileD
 		Pre:               single,
 		Example:           promptStringPath(effective, "prompting.party.example"),
 		MemberInfo:        promptStringPath(effective, "prompting.party.member_info"),
+		COT:               promptStringPath(effective, "prompting.party.cot"),
 		Post:              promptStringPath(effective, "prompting.party.post"),
 		Single:            single,
 		SingleSticky:      promptStringPath(effective, "prompting.party.single_sticky"),
@@ -289,6 +291,7 @@ func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileD
 		Pacing:         pacingLine,
 		Post:           promptStringPath(effective, "prompting.universe.party_post"),
 		PostName:       promptStringPath(effective, "prompting.universe.party_post_name"),
+		COT:            promptStringPath(effective, "prompting.universe.party_cot"),
 		Final:          promptStringPath(effective, "prompting.universe.party_final"),
 		FinalName:      promptStringPath(effective, "prompting.universe.party_final_name"),
 	}

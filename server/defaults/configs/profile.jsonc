@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "20",
+  "version": "21",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -312,6 +312,7 @@
               "expression_writer": { "type": "string" },
               "action_writer": { "type": "string" },
               "image_model": { "type": "string" },
+              "cot_instruction": { "type": "string" },
               "final_instruction": { "type": "string" },
               "final_role": { "type": "string", "enum": ["system", "user", "assistant"] },
               "continue_instruction": { "type": "string" },
@@ -327,6 +328,7 @@
               "single_asked": { "type": "string" },
               "group": { "type": "string" },
               "group_sticky": { "type": "string" },
+              "cot": { "type": "string" },
               "post": { "type": "string" },
               "post_piggyback": { "type": "string" },
               "example": { "type": "string" },
@@ -343,6 +345,7 @@
               "party_footer": { "type": "string" },
               "party_post": { "type": "string" },
               "party_post_name": { "type": "string" },
+              "party_cot": { "type": "string" },
               "party_final": { "type": "string" },
               "party_final_name": { "type": "string" },
               "party_pacing": {
@@ -502,17 +505,20 @@ Write only the summary.>>>
       "lorebook": [],
       "regex": {
         "request": [],
+        // The boundaries only mark what is buffered while a reply streams in.
+        // Find does the matching and forgives capitals, attributes and a missing
+        // bracket.
         "response": [
           {
             "id": "image_tag",
             "name": "image_tag",
             "note": "Queue an image from the <image> tag and hide the block from the saved reply.",
             "targets": ["to_user_response"],
-            "boundary_begin": "<image[^>]*>",
-            "boundary_end": "</image>",
-            "find": "<image[^>]*>(.*?)</image>",
+            "boundary_begin": "<image",
+            "boundary_end": "/image>",
+            "find": "<image(?:\\s[^<>\\n]*>|>|\\s)([\\s\\S]*?)<?\\s*/image>",
             "replace": "",
-            "flags": "s",
+            "flags": "i",
             "command": "/image $1",
             "capture_once": true,
             "enabled": true
@@ -522,11 +528,11 @@ Write only the summary.>>>
             "name": "preplan_summary",
             "note": "Extract the <preplan> COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
             "targets": ["to_user_response", "to_party_response", "to_party_generation"],
-            "boundary_begin": "<preplan>",
-            "boundary_end": "</preplan>",
-            "find": "<preplan>([\\s\\S]*?)</preplan>",
+            "boundary_begin": "<preplan",
+            "boundary_end": "/preplan>",
+            "find": "<preplan(?:\\s[^<>\\n]*>|>|\\s)([\\s\\S]*?)<?\\s*/preplan>",
             "replace": "",
-            "flags": "",
+            "flags": "i",
             "command": "/lastreply self $1",
             "capture_once": true,
             "enabled": true
@@ -549,7 +555,9 @@ Commands: /db chat turn <selector> summary <text> where selector is a comma-sepa
         "expression_writer": <<<At the very end of each character's reply, write one tag for the feeling that character shows as the reply ends: <expression>name</expression>. Use a name from that character's list and nothing else in the tag. The reader never sees it.
 {{expressions}}>>>,
         "image_model": "",
-        "final_instruction": <<<Before writing the reply, open a <preplan> block: a brief plan of this reply that is also kept as the story record once the turn is old.
+        // Sent only while the context split uses COT. The regex rule
+        // preplan_summary keeps the block it asks for.
+        "cot_instruction": <<<Before writing the reply, open a <preplan> block: a brief plan of this reply that is also kept as the story record once the turn is old.
 
 Use this format, leaving out any field with nothing to report:
 <preplan>
@@ -557,6 +565,7 @@ SCENE: place, time | PRESENT: names | BEAT: what happens now, including what the
 </preplan>
 Keep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.
 >>>,
+        "final_instruction": "",
         "final_role": "system",
         // Sent as the newest user message by Continue.
         "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
@@ -606,6 +615,17 @@ A silent or offstage character may use an empty <turn> block. Keep your response
 </turn>
 
 An onstage silent character may use an empty <turn> block. If a character is offstage, output `OFFSTAGE` inside their <turn> block: <turn character="Name">OFFSTAGE</turn>. Keep your response concise and consistent with existing personalities.>>>,
+        // Like scene.cot_instruction, for a member's own reply.
+        "cot": <<<Start every <turn> block that has a reply with a <preplan> block: a short plan of that one character's reply that is also kept as its story record once the turn is old. Use this format, leaving out any field with nothing to report:
+
+<turn character="Name">
+<preplan>
+INTENT: what the character wants now | BEAT: what they do and say, in short | CHANGES: what changes for them | OPEN: what stays open for them
+</preplan>
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+
+Cover only that character: no summary of the scene and nothing about what others do or think. Keep the block under 30 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose. A silent or offstage character gets no <preplan> block.>>>,
         "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
         "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>",
         "example": "",
@@ -618,7 +638,8 @@ An onstage silent character may use an empty <turn> block. If a character is off
         "party_footer": "</party_turn>",
         "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
         "party_post_name": "party",
-        "party_final": "Before writing the response, open a <preplan> block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n<preplan>\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+        "party_cot": "Before writing the response, open a <preplan> block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n<preplan>\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
+        "party_final": "",
         "party_final_name": "final",
         "party_pacing": [
           "Never advance the scene while responding.",

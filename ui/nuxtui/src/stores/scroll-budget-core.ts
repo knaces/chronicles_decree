@@ -38,18 +38,23 @@ export function budgetSplit(contextSize: number, budget: BudgetValue): BudgetSpl
   let reserved = 0.15 + 0.05 * scale;
   let verbatim = 0.55 - 0.1 * scale;
   let compression = 0.2 + 0.05 * scale;
-  let summarized = true;
   const advanced = budget('mode') === 'advanced';
   const explicit = advanced ? explicitShares(budget) : null;
   if (explicit) [reserved, verbatim, compression] = explicit;
-  else if (budget('preset') === 'traditional') {
-    verbatim = 1 - reserved;
-    compression = 0;
-    summarized = false;
-  }
+  else if (budget('preset') === 'traditional') compression = 0;
   if (advanced && budget('compression') === 'off') compression = 0;
-  const summary = summarized ? Math.max(0, 1 - reserved - verbatim - compression) : 0;
-  return { reserved, verbatim, compression, summary };
+  const summary = 1 - reserved - verbatim - compression;
+  if (cotWanted(budget) && summary > 1e-6) return { reserved, verbatim, compression, summary };
+  // The room COT does not use goes to the other history parts.
+  const used = verbatim + compression;
+  if (used > 0) compression *= (1 - reserved) / used;
+  return { reserved, verbatim: 1 - reserved - compression, compression, summary: 0 };
+}
+
+/** Whether COT is switched on. It is used only when the shares leave it room too. */
+export function cotWanted(budget: BudgetValue): boolean {
+  const own = budget('mode') === 'advanced' ? budget('cot') : undefined;
+  return typeof own === 'boolean' ? own : budget('preset') !== 'traditional';
 }
 
 /**

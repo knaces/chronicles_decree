@@ -33,6 +33,7 @@ type PromptProfileData struct {
 	ExpressionWriter    string
 	Expressions         []scroll.SpeakerExpressions
 	ImageModel          string
+	COTInstruction      string
 	FinalInstruction    string
 	FinalRole           string
 	ContinueInstruction string
@@ -145,6 +146,8 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			}
 		}
 
+		// Numbered before any row is left out, as the chat shows them.
+		deriveRows(rows)
 		scrollRows := make([]scroll.Row, 0, len(rows))
 		lastCommittedRowID := ""
 		for _, r := range rows {
@@ -162,6 +165,7 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			scrollRows = append(scrollRows, scroll.Row{
 				ID:              r.ID,
 				Position:        int(r.Position),
+				Turn:            r.TurnOrdinal,
 				Role:            r.Role,
 				Text:            r.Text,
 				Member:          r.MemberID,
@@ -205,6 +209,7 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			ExpressionWriter:    profileData.ExpressionWriter,
 			Expressions:         profileData.Expressions,
 			ImageModel:          profileData.ImageModel,
+			COTInstruction:      profileData.COTInstruction,
 			FinalInstruction:    profileData.FinalInstruction,
 			FinalRole:           profileData.FinalRole,
 			ContinueInstruction: profileData.ContinueInstruction,

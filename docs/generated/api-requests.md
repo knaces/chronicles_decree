@@ -4528,6 +4528,7 @@ Type: `scroll.ShareDraftRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `compression_profile` | CompressionProfile | `string` | no | - |
+| `cot` | COT | `*bool` | no | - |
 | `mcw` | MCW | `int` | yes | - |
 | `mode` | Mode | `string` | no | - |
 | `preset` | Preset | `string` | no | - |
@@ -6432,6 +6433,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `hard` | Hard | `scroll.BudgetHard` | yes | nested shape: scroll.BudgetHard |
 | `hard_error` | HardError | `string` | no | - |
 | `hints` | Hints | `[]scroll.BudgetHint` | no | nested shape: scroll.BudgetHint |
+| `history` | History | `*scroll.HistoryReport` | no | nested shape: scroll.HistoryReport |
 | `lore_ceiling` | LoreCeiling | `int` | no | - |
 | `lore_dropped` | LoreDropped | `[]string` | no | - |
 | `mcw` | MCW | `int` | yes | - |
@@ -6468,6 +6470,24 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `lore` | Lore | `int` | yes | - |
 | `summary` | Summary | `int` | yes | - |
 | `verbatim` | Verbatim | `int` | yes | - |
+
+### scroll.HistoryPart
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `tokens` | Tokens | `int` | yes | - |
+| `turns` | Turns | `int` | yes | - |
+
+### scroll.HistoryReport
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `compressed` | Compressed | `scroll.HistoryPart` | yes | nested shape: scroll.HistoryPart |
+| `cot` | COT | `scroll.HistoryPart` | yes | nested shape: scroll.HistoryPart |
+| `first_turn` | FirstTurn | `int` | yes | - |
+| `last_turn` | LastTurn | `int` | yes | - |
+| `verbatim` | Verbatim | `scroll.HistoryPart` | yes | nested shape: scroll.HistoryPart |
+| `without_cot` | WithoutCOT | `int` | yes | - |
 
 ### scroll.LoreActivation
 

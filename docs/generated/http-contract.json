@@ -14253,6 +14253,15 @@
           ]
         },
         {
+          "json": "history",
+          "go": "History",
+          "type": "*scroll.HistoryReport",
+          "required": false,
+          "nested": [
+            "scroll.HistoryReport"
+          ]
+        },
+        {
           "json": "lore_ceiling",
           "go": "LoreCeiling",
           "type": "int",
@@ -14417,6 +14426,80 @@
         {
           "json": "verbatim",
           "go": "Verbatim",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "scroll.HistoryPart": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "tokens",
+          "go": "Tokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "turns",
+          "go": "Turns",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "scroll.HistoryReport": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "compressed",
+          "go": "Compressed",
+          "type": "scroll.HistoryPart",
+          "required": true,
+          "nested": [
+            "scroll.HistoryPart"
+          ]
+        },
+        {
+          "json": "cot",
+          "go": "COT",
+          "type": "scroll.HistoryPart",
+          "required": true,
+          "nested": [
+            "scroll.HistoryPart"
+          ]
+        },
+        {
+          "json": "first_turn",
+          "go": "FirstTurn",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "last_turn",
+          "go": "LastTurn",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "verbatim",
+          "go": "Verbatim",
+          "type": "scroll.HistoryPart",
+          "required": true,
+          "nested": [
+            "scroll.HistoryPart"
+          ]
+        },
+        {
+          "json": "without_cot",
+          "go": "WithoutCOT",
           "type": "int",
           "required": true,
           "nested": []
@@ -14729,6 +14812,13 @@
           "json": "compression_profile",
           "go": "CompressionProfile",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "cot",
+          "go": "COT",
+          "type": "*bool",
           "required": false,
           "nested": []
         },
