@@ -20,7 +20,7 @@
   - **From this universe:** its lorebook (switch, size, **View**); Add all universe characters to the party; a collapsed list with a switch and **View** per character; its title says how many are picked. The switches start from the defaults of the card.
   - **Add from your library:** Promptbook entries, Lorebooks (each picked one with its size and **View**), Your characters (join the party).
   - **View** opens the lorebook read-only on top of the form, which stays as it is: names, keywords, what lets each entry in, tokens, text when opened, search. It can move to its own window (`lorebook.view`). For a character of the universe it shows its size summary and each text it sends, with what lets it in (`character.view`).
-  - Submit `{chat_type, name, universe_id, scenario, user_character_id, connection_id, promptbook_refs, lorebook_refs?, party_character_ids?, universe_characters, universe_lorebook, greeting_index?}` with busy/inline error.
+  - Submit `{type, name, universe_id, scenario, user_character_id, connection_id, promptbook_refs, lorebook_refs?, party_character_ids?, universe_characters, universe_lorebook, greeting_index?}` with busy/inline error.
 - **Free-form party chat:** a bar above the composer says who writes or is next, counts the break down, and has Now, Pause / Go on, World reacts and the pace settings. The composer sends while a reply is written. The Party panel shows on each member its place in the turn order and why, and in its settings how much names count, the variety, and the world's own turns; what only a narrative chat uses is hidden.
 - **Pickers:** a list that grows with the user's content (scenarios, characters, connections, lorebooks) is a `USelectMenu` with search; a short fixed list is a `USelect`.
 

@@ -823,6 +823,7 @@ No test functions.
 - TestNoStaticHostReturnsJSON404
 - TestOldDataHasAPlainMessage
 - TestOriginCheck
+- TestPartyChatGreeting
 - TestPartyChatLongRun
 - TestPartyChatLongRunWithWorld
 - TestPartyChatRules

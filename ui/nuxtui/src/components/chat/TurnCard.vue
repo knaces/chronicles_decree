@@ -115,7 +115,7 @@ const greetingError = computed(
 );
 
 const greetingPages = computed(
-  () => greetingTurn.value && greetingTotal.value > 1 && props.turn.isTail,
+  () => greetingTurn.value && greetingTotal.value > 1 && props.turn.isTail && !(chat.isPartyChat && props.turn.tailRows.length > 0),
 );
 
 async function switchGreeting(index: number): Promise<boolean> {

@@ -227,7 +227,8 @@ func (f *e2eFixture) newWorldCard(t *testing.T) string {
 			{Name: "setting", Instructions: "You are the narrator. The harbor never thaws.", DefaultToggle: true},
 			{Name: "own", Instructions: "Only the world reads this.", DefaultToggle: true, Scope: []string{"universe"}},
 		},
-		Scenarios: []universe.Scenario{{Name: "night", Instruction: "The scenario is a long night."}},
+		Scenarios: []universe.Scenario{{Name: "night", Instruction: "The scenario is a long night.",
+			Greetings: []string{"Lamps burn on the pier.", "The pier is dark."}}},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -290,4 +291,24 @@ func TestPartyChatWorld(t *testing.T) {
 	}
 	story := f.newChat(t, "Story")
 	f.submitAction(t, story, "party", map[string]any{"world": true}, "no-world").expect(t, http.StatusBadRequest)
+}
+
+// The greeting opens a party chat too: another one can be swiped to, the
+// members read the one that is shown, and none is written for.
+func TestPartyChatGreeting(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, ids := f.newPartyChatIn(t, "Greeting", f.newWorldCard(t), "", "Alice", "Bob")
+	if rows := f.dbRows(t, chatID); len(rows) != 1 || rows[0].Text != "Lamps burn on the pier." {
+		t.Fatalf("rows = %+v", rows)
+	}
+	f.patchSettings(t, chatID, map[string]any{"greeting_index": 1})
+	if next := f.nextSpeaker(t, chatID, nil); next.Name == "" {
+		t.Fatal("nobody can start after the greeting")
+	}
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: "Who put them out?"}}})
+	f.partyFlowJob(t, chatID, "party", askPayload(ids["Alice"]), "alice")
+	prompt := f.fake.LastRequest().AllMessageText()
+	if !strings.Contains(prompt, "The pier is dark.") || strings.Contains(prompt, "Lamps burn") {
+		t.Fatalf("the prompt has not the greeting shown:\n%s", prompt)
+	}
 }
