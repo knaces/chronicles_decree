@@ -103,37 +103,39 @@ async function save(): Promise<void> {
       :loading="busy"
     />
     <template #content>
-      <form data-save-to-gallery-form class="flex max-h-[70vh] w-80 max-w-[90vw] flex-col gap-3 overflow-y-auto p-3" @submit.prevent="save">
-        <FormField label="Whose gallery" name="gallery">
-          <USelect
-            data-save-to-gallery-target
-            type="button"
-            :items="targets"
-            :model-value="chosen ? `${chosen.kind}:${chosen.id}` : ''"
-            class="w-full"
-            @update:model-value="target = String($event)"
-          />
-        </FormField>
-        <FormField label="Mood" name="mood" help="Replies with that feeling show this picture.">
-          <UInput v-model="mood" data-save-to-gallery-mood placeholder="Such as joy" class="w-full" />
-        </FormField>
-        <FormField label="Tags" name="tags" help="Rules and commands find a picture by them.">
-          <TagListInput v-model="tags" aria-label="Tags" />
-        </FormField>
-        <FormField v-if="places.length > 0" label="Also show it in" name="place" help="An image field of the values this chat keeps. A list gets it added.">
-          <USelect
-            data-save-to-gallery-place
-            type="button"
-            :items="placeItems"
-            :model-value="place"
-            class="w-full"
-            @update:model-value="place = String($event)"
-          />
-        </FormField>
-        <USwitch v-model="avatar" data-save-to-gallery-avatar label="Use as avatar" />
-        <p v-if="outcome && !outcome.ok" class="m-0 text-sm text-error" role="alert">{{ outcome.text }}</p>
-        <UButton type="submit" data-save-to-gallery-submit label="Save" block :loading="busy" class="touch-target" />
-      </form>
+      <div class="flex max-h-[70vh] w-80 max-w-[90vw] flex-col">
+        <form data-save-to-gallery-form class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3" @submit.prevent="save">
+          <FormField label="Whose gallery" name="gallery">
+            <USelect
+              data-save-to-gallery-target
+              type="button"
+              :items="targets"
+              :model-value="chosen ? `${chosen.kind}:${chosen.id}` : ''"
+              class="w-full"
+              @update:model-value="target = String($event)"
+            />
+          </FormField>
+          <FormField label="Mood" name="mood" help="Replies with that feeling show this picture.">
+            <UInput v-model="mood" data-save-to-gallery-mood placeholder="Such as joy" class="w-full" />
+          </FormField>
+          <FormField label="Tags" name="tags" help="Rules and commands find a picture by them.">
+            <TagListInput v-model="tags" aria-label="Tags" />
+          </FormField>
+          <FormField v-if="places.length > 0" label="Also show it in" name="place" help="An image field of the values this chat keeps. A list gets it added.">
+            <USelect
+              data-save-to-gallery-place
+              type="button"
+              :items="placeItems"
+              :model-value="place"
+              class="w-full"
+              @update:model-value="place = String($event)"
+            />
+          </FormField>
+          <USwitch v-model="avatar" data-save-to-gallery-avatar label="Use as avatar" />
+          <p v-if="outcome && !outcome.ok" class="m-0 text-sm text-error" role="alert">{{ outcome.text }}</p>
+          <UButton type="submit" data-save-to-gallery-submit label="Save" block :loading="busy" class="touch-target" />
+        </form>
+      </div>
     </template>
   </UPopover>
   <span v-if="outcome && !open" data-save-to-gallery-outcome :class="outcome.ok ? '' : 'text-error'" role="status">{{ outcome.text }}</span>
