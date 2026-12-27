@@ -47,6 +47,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLocalGenerationCallsWaitLonger
 - TestMalformed200ModelsAndHealth
 - TestMapRouting
+- TestModelListStatesEffortsAndCacheWritePrices
 - TestModelListStatesPDFVisionAndRetirement
 - TestNonStreamingAndHTTPErrors
 - TestOddModelEntriesDoNotCostTheOthers
@@ -1082,6 +1083,7 @@ No test functions.
 - TestEntryCostTiersAndLongCache
 - TestFailedRefreshPreservesCache
 - TestListedIsKeptAndForgotten
+- TestListedPricesGoBeforeTheCatalogAndAreDueDaily
 - TestLookupHintAndPrecedence
 - TestLookupPrecedenceAndCorruptCache
 - TestModelsDevFallback
@@ -1182,6 +1184,7 @@ No test functions.
 - TestDecodeImageDataVariants
 - TestDeleteConnectionReferenceGuard
 - TestEnableWebSearch
+- TestEstimateUsesTheProvidersListedPrices
 - TestFetchImageURLGuards
 - TestGenerateImageCustomHeadersAndSecret
 - TestGenerateImageDefaultsAndConnectionDimensions

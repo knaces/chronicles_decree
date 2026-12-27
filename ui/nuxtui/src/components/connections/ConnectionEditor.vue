@@ -347,7 +347,14 @@ function speechOption(key: 'voice' | 'response_format' | 'instructions'): string
 }
 
 function setOption(
-  key: 'voice' | 'response_format' | 'speed' | 'instructions' | 'max_tokens' | 'min_similarity' | 'pdf_input',
+  key: | 'voice'
+    | 'response_format'
+    | 'speed'
+    | 'instructions'
+    | 'max_tokens'
+    | 'min_similarity'
+    | 'pdf_input'
+    | 'reasoning_effort',
   next: string | number | null,
 ): void {
   if (!value.value) return;
@@ -362,6 +369,23 @@ const PDF_INPUT_ITEMS = [
   { label: 'Off', value: 'off' },
 ];
 const pdfInput = computed(() => asText(value.value?.options.pdf_input) || 'auto');
+// The reasoning levels the provider's list gives the chosen model; where it
+// says nothing there is no picker and the options JSON takes any level.
+const reasoningEffort = computed(() => asText(value.value?.options.reasoning_effort) || 'default');
+const effortItems = computed(() => {
+  const levels =
+    chosenModel.value?.reasoning_efforts ?? savedModel(value.value)?.reasoning_efforts ?? [];
+  if (levels.length === 0) return [];
+  const set = reasoningEffort.value;
+  return [
+    { label: 'Model default', value: 'default' },
+    ...levels.map((level) => ({ label: level, value: level })),
+    // A level set before stays visible, so it can be changed.
+    ...(set === 'default' || levels.includes(set)
+      ? []
+      : [{ label: `${set} (not one of this model's)`, value: set }]),
+  ];
+});
 const replyLimit = computed(() => {
   const limit = value.value?.options.max_tokens;
   return typeof limit === 'number' ? limit : null;
@@ -1208,10 +1232,25 @@ const deleteMessage = computed(() => {
               />
             </FormField>
             <FormField
+              v-if="value.type === 'chat' && effortItems.length"
+              label="Reasoning effort"
+              name="reasoning_effort"
+              help="How long the model thinks before it answers. The levels are the ones the provider lists for this model."
+            >
+              <USelect
+                data-connection-reasoning-effort
+                :items="effortItems"
+                :model-value="reasoningEffort"
+                aria-label="Reasoning effort"
+                class="w-full max-w-56"
+                @update:model-value="(next) => setOption('reasoning_effort', next === 'default' ? null : String(next))"
+              />
+            </FormField>
+            <FormField
               v-if="value.type === 'chat'"
               label="PDF files"
               name="pdf_input"
-              help="Whether scanned PDF pages can be sent to this model as they are, in guided lorebooks. Automatic goes by the provider and the model list: OpenRouter takes them, NanoGPT and local models do not."
+              help="Whether scanned PDF pages can be sent to this model as they are, in guided lorebooks. Automatic goes by the provider and the model list: OpenRouter takes them, elsewhere the model list says, and local models do not."
             >
               <USelect
                 data-connection-pdf-input

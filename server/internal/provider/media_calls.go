@@ -35,6 +35,7 @@ func (t *callTracker) finishEmbedding(chars, tokens int, err error) {
 	if t == nil {
 		return
 	}
+	t.embedding = true
 	t.report.Request = nil
 	t.report.InputChars = chars
 	if tokens > 0 {
@@ -75,7 +76,12 @@ func (t *callTracker) finishMedia(err error, made bool, price func(modelinfo.Ent
 	if made && isFreeModel(r.Model) {
 		r.EstCostUSD = new(float64)
 	} else if made && t.m.models != nil {
-		if entry, ok := t.m.models.LookupHint(t.protocol, r.Model); ok {
+		entry, ok := t.m.models.LookupHint(t.protocol, r.Model)
+		// The lists state token prices; pictures and speech are priced otherwise.
+		if t.embedding {
+			entry, ok = t.m.models.Listed(t.apiID, r.Model).Priced(entry, ok)
+		}
+		if ok {
 			if cost, ok := price(entry); ok {
 				r.EstCostUSD = &cost
 			}

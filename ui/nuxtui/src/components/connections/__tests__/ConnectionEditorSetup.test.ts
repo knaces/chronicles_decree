@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
+import USelect from '@nuxt/ui/components/Select.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 
@@ -276,6 +277,36 @@ describe('ConnectionEditor model discovery', () => {
     await settle();
     expect(draftValue().context_size).toBe(9000000);
     expect(errors()).toHaveLength(0);
+  });
+
+  it('offers only the reasoning levels the provider lists for the model', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      connectionFixture('conn1', {
+        model: 'thinker',
+        options: { reasoning_effort: 'max' },
+        reasoning_efforts: ['low', 'high'],
+      }),
+    ]);
+    connHarness.apis.models.mockResolvedValue({ models: [{ id: 'plain' }], warnings: [] });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const select = () =>
+      app
+        .findAllComponents(USelect)
+        .find((found) => found.find('[data-connection-reasoning-effort]').exists()) as unknown as
+        | VueWrapper
+        | undefined;
+    const offered = () =>
+      (select()?.props() as { items: { value: string }[] }).items.map((item) => item.value);
+    // The saved level is not one of the model's: it stays, so it can be changed.
+    expect(offered()).toEqual(['default', 'low', 'high', 'max']);
+    select()?.vm.$emit('update:modelValue', 'high');
+    await settle();
+    expect(draftValue().options).toMatchObject({ reasoning_effort: 'high' });
+    // A model the provider says nothing about has no picker.
+    modelMenu(app).vm.$emit('update:modelValue', 'plain');
+    await settle();
+    expect(select()).toBeUndefined();
   });
 
   it('holds the size to what the provider lists, and sends that with the model', async () => {

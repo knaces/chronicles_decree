@@ -837,6 +837,11 @@ type providerModel struct {
 		Unit       string    `json:"unit"`
 		// NanoGPT: per thousand tokens whatever the unit of the others.
 		CacheReadPer1k flexFloat `json:"cacheReadInputPer1kTokens"`
+		// Cache writes: OpenRouter's names, then NanoGPT's.
+		CacheWrite        flexFloat `json:"input_cache_write"`
+		CacheWrite1h      flexFloat `json:"input_cache_write_1h"`
+		CacheWritePer1k   flexFloat `json:"cacheWriteInputPer1kTokens"`
+		CacheWrite1hPer1k flexFloat `json:"cacheWriteInputPer1kTokens1h"`
 	} `json:"pricing"`
 	// Chutes: dollars per million tokens; its pricing object names no unit.
 	Price struct {
@@ -858,6 +863,9 @@ type providerModel struct {
 	} `json:"capabilities"`
 	// OpenRouter lists what a model can be set to.
 	SupportedParameters []string `json:"supported_parameters"`
+	// OpenRouter and NanoGPT; raw, as the shape differs between providers.
+	Reasoning        json.RawMessage `json:"reasoning"`
+	ReasoningEfforts json.RawMessage `json:"reasoning_efforts"`
 	// OpenRouter and NanoGPT; raw, for one that gives no plain text here.
 	ExpirationDate json.RawMessage `json:"expiration_date"`
 	RetirementDate json.RawMessage `json:"retirement_date"`
@@ -926,6 +934,14 @@ func (row *providerModel) setCosts(model *Model) {
 	} {
 		if cost[0] > 0 || cost[1] > 0 {
 			model.InputCostPerMillion, model.OutputCostPerMillion, model.CachedInputCostPerMillion = cost[0], cost[1], cost[2]
+			write := func(listed, per1k flexFloat) float64 {
+				if cost := costPerMillion(listed, scale); cost > 0 {
+					return cost
+				}
+				return costPerMillion(per1k, 1000)
+			}
+			model.CacheWriteCostPerMillion = write(row.Pricing.CacheWrite, row.Pricing.CacheWritePer1k)
+			model.CacheWrite1hCostPerMillion = write(row.Pricing.CacheWrite1h, row.Pricing.CacheWrite1hPer1k)
 			return
 		}
 	}
@@ -973,6 +989,7 @@ func modelsFromProvider(rows []providerModel) []Model {
 			takes := slices.Contains(inputs, "file")
 			model.TakesPDF = &takes
 		}
+		model.ReasoningEfforts = row.efforts()
 		model.RetiresOn = plainDate(row.ExpirationDate)
 		if model.RetiresOn == "" {
 			model.RetiresOn = plainDate(row.RetirementDate)
@@ -998,6 +1015,39 @@ func modelsFromProvider(rows []providerModel) []Model {
 			model.MetadataSource = "provider"
 		}
 		out = append(out, model)
+	}
+	return out
+}
+
+// reasoningLevels are the effort levels a connection can set, weakest first.
+var reasoningLevels = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// efforts are the levels the row says the model has. A model that must reason
+// has no "none"; one that says it need not has it.
+func (row *providerModel) efforts() []string {
+	var reasoning struct {
+		Supported []string `json:"supported_efforts"`
+		Mandatory *bool    `json:"mandatory"`
+	}
+	_ = json.Unmarshal(row.Reasoning, &reasoning)
+	listed := reasoning.Supported
+	if len(listed) == 0 {
+		_ = json.Unmarshal(row.ReasoningEfforts, &listed)
+	}
+	must := reasoning.Mandatory != nil && *reasoning.Mandatory
+	if len(listed) == 0 {
+		if !must {
+			return nil
+		}
+		listed = reasoningLevels
+	} else if reasoning.Mandatory != nil && !must {
+		listed = append([]string{"none"}, listed...)
+	}
+	var out []string
+	for _, level := range reasoningLevels {
+		if slices.Contains(listed, level) && !(must && level == "none") {
+			out = append(out, level)
+		}
 	}
 	return out
 }

@@ -80,9 +80,12 @@ type callTracker struct {
 	reply    strings.Builder
 	messages []api.Message
 	protocol string
-	tokName  string
-	cacheTTL string
-	done     bool
+	apiID    string
+	// embedding is priced by tokens, as the model lists state prices.
+	embedding bool
+	tokName   string
+	cacheTTL  string
+	done      bool
 }
 
 func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target upstreamTarget, apiReq *api.Request) *callTracker {
@@ -97,6 +100,7 @@ func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target ups
 		start:    now,
 		messages: req.Messages,
 		protocol: target.apiRow.Protocol,
+		apiID:    target.apiRow.ID,
 		tokName:  target.connection.Tokenizer,
 		cacheTTL: cacheTTL(apiReq),
 		report: CallReport{
@@ -108,6 +112,7 @@ func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target ups
 			StartedAt:    m.clock().UTC().UnixMilli(),
 		},
 	}
+	m.refreshListed(t.apiID, t.protocol)
 	apiReq.OnBody = func(body []byte) { t.report.Request = append(json.RawMessage(nil), body...) }
 	return t
 }
@@ -155,14 +160,15 @@ func (t *callTracker) finish(stream *api.ChatStream, status string, err error) {
 		r.EstPromptTokens += counter.Count(msg.Content)
 	}
 	r.EstCompletionToks = counter.Count(t.reply.String())
-	r.EstCostUSD = t.m.estimateCost(t.protocol, t.cacheTTL, *r)
+	r.EstCostUSD = t.m.estimateCost(t.apiID, t.protocol, t.cacheTTL, *r)
 	t.m.onCall(t.ctx, *r)
 }
 
-// estimateCost prices one call from the model catalog, using provider token
-// counts when present and local estimates otherwise. A call that failed before
+// estimateCost prices one call from the provider's own model list, and the
+// model catalog for what it leaves out, using provider token counts when
+// present and local estimates otherwise. A call that failed before
 // any output or usage is not priced; one that broke off later is.
-func (m *Manager) estimateCost(protocol, cacheTTL string, r CallReport) *float64 {
+func (m *Manager) estimateCost(apiID, protocol, cacheTTL string, r CallReport) *float64 {
 	if m.models == nil || (r.Status == CallError && r.Reported == nil && r.EstCompletionToks == 0) {
 		return nil
 	}
@@ -170,7 +176,7 @@ func (m *Manager) estimateCost(protocol, cacheTTL string, r CallReport) *float64
 	if isFreeModel(r.Model) {
 		return new(float64)
 	}
-	entry, ok := m.models.LookupHint(protocol, r.Model)
+	entry, ok := m.models.Listed(apiID, r.Model).Priced(m.models.LookupHint(protocol, r.Model))
 	if !ok {
 		return nil
 	}

@@ -8,6 +8,15 @@ import (
 // knows about a model taking PDF files.
 const optionPDFInput = "pdf_input"
 
+// ListedEfforts are the reasoning levels the API's own model list gives model;
+// empty when it does not say.
+func (m *Manager) ListedEfforts(apiID, model string) []string {
+	if m.models == nil {
+		return nil
+	}
+	return m.models.Listed(apiID, model).Efforts
+}
+
 // TakesPDF reports whether a PDF file can be sent to a chat connection. The
 // user's setting goes first. OpenRouter takes a PDF for every model and reads
 // it for those that cannot. Elsewhere what the provider's own model list said

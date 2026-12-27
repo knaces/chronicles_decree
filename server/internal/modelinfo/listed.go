@@ -4,14 +4,76 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Listed is what a provider's own model list said about one model. It goes
 // before the catalog, and is kept so that it is there without asking again.
 type Listed struct {
 	// PDF is whether the model takes PDF files; nil is not said.
-	PDF       *bool `json:"pdf,omitempty"`
-	MaxOutput int64 `json:"max_output,omitempty"`
+	PDF       *bool    `json:"pdf,omitempty"`
+	MaxOutput int64    `json:"max_output,omitempty"`
+	Efforts   []string `json:"efforts,omitempty"`
+	// Prices in dollars per million tokens; 0 is not said.
+	Input        float64 `json:"input,omitempty"`
+	Output       float64 `json:"output,omitempty"`
+	CacheRead    float64 `json:"cache_read,omitempty"`
+	CacheWrite   float64 `json:"cache_write,omitempty"`
+	CacheWrite1h float64 `json:"cache_write_1h,omitempty"`
+}
+
+// listedAPI is what is kept of one API's lists.
+type listedAPI struct {
+	At     int64             `json:"at"`
+	Models map[string]Listed `json:"models"`
+}
+
+// listedMaxAge is how old kept rows get before the list is asked again, and
+// listedRetry how long a failed asking waits.
+const (
+	listedMaxAge = 24 * time.Hour
+	listedRetry  = time.Hour
+)
+
+// ListedDue says the API's kept rows are old or missing, once per listedRetry:
+// whoever gets true reads the list again.
+func (s *Service) ListedDue(apiID string) bool {
+	s.listedMu.Lock()
+	defer s.listedMu.Unlock()
+	s.loadListed()
+	now := time.Now()
+	if now.Sub(time.UnixMilli(s.listed[apiID].At)) < listedMaxAge || now.Sub(s.listedAsked[apiID]) < listedRetry {
+		return false
+	}
+	if s.listedAsked == nil {
+		s.listedAsked = map[string]time.Time{}
+	}
+	s.listedAsked[apiID] = now
+	return true
+}
+
+// Priced is the catalog's entry with the prices the provider's own list states
+// in place of the catalog's; ok is false when neither prices the model.
+func (l Listed) Priced(entry Entry, ok bool) (Entry, bool) {
+	perToken := func(base **float64, perMillion float64) {
+		if perMillion > 0 {
+			value := perMillion / 1e6
+			*base = &value
+		}
+	}
+	perToken(&entry.InputCostPerToken, l.Input)
+	perToken(&entry.OutputCostPerToken, l.Output)
+	perToken(&entry.CacheReadInputTokenCost, l.CacheRead)
+	perToken(&entry.CacheCreationInputTokenCost, l.CacheWrite)
+	if l.CacheWrite1h > 0 {
+		raw := map[string]any{}
+		for key, value := range entry.Raw {
+			raw[key] = value
+		}
+		raw["cache_creation_input_token_cost_above_1hr"] = l.CacheWrite1h / 1e6
+		entry.Raw = raw
+	}
+	return entry, ok || l.Input > 0
 }
 
 func (s *Service) listedPath() string {
@@ -24,11 +86,11 @@ func (s *Service) loadListed() {
 	if s.listed != nil {
 		return
 	}
-	s.listed = map[string]map[string]Listed{}
+	s.listed = map[string]listedAPI{}
 	if raw, err := os.ReadFile(s.listedPath()); err == nil {
 		_ = json.Unmarshal(raw, &s.listed)
 		if s.listed == nil {
-			s.listed = map[string]map[string]Listed{}
+			s.listed = map[string]listedAPI{}
 		}
 	}
 }
@@ -41,14 +103,16 @@ func (s *Service) RememberListed(apiID string, rows map[string]Listed) {
 	s.loadListed()
 	if rows == nil {
 		delete(s.listed, apiID)
+		delete(s.listedAsked, apiID)
 	} else {
 		kept := s.listed[apiID]
-		if kept == nil {
-			kept = map[string]Listed{}
+		if kept.Models == nil {
+			kept.Models = map[string]Listed{}
 		}
 		for model, row := range rows {
-			kept[model] = row
+			kept.Models[model] = row
 		}
+		kept.At = time.Now().UnixMilli()
 		s.listed[apiID] = kept
 	}
 	raw, err := json.Marshal(s.listed)
@@ -66,5 +130,5 @@ func (s *Service) Listed(apiID, model string) Listed {
 	s.listedMu.Lock()
 	defer s.listedMu.Unlock()
 	s.loadListed()
-	return s.listed[apiID][model]
+	return s.listed[apiID].Models[model]
 }

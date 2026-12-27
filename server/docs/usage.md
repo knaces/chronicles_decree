@@ -26,7 +26,7 @@ against the provider's own records.
   a call starts with the served provider ("via DeepInfra"), so that a cache lost
   to a switch of upstream can be seen.
 - `cost_usd` is only what the provider reported. `est_cost_usd` prices the call
-  from the model catalog at call time and is empty when the price is unknown.
+  from the prices the API's own model list states, else the model catalog's, at call time and is empty when the price is unknown (see [providers.md](providers.md)).
   On a subscription that charges nothing to the balance, the provider's list
   price (OpenCode `list_cost`) is recorded as its cost.
 - Picture and speech calls count what providers bill them by: `images`,

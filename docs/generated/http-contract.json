@@ -6756,6 +6756,13 @@
           ]
         },
         {
+          "json": "reasoning_efforts",
+          "go": "ReasoningEfforts",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "revision",
           "go": "Revision",
           "type": "int64",
@@ -8750,6 +8757,13 @@
           "json": "owned_by",
           "go": "OwnedBy",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "reasoning_efforts",
+          "go": "ReasoningEfforts",
+          "type": "[]string",
           "required": false,
           "nested": []
         },

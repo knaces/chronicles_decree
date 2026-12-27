@@ -5698,6 +5698,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `options` | Options | `map[string]any` | yes | - |
 | `party` | Party | `map[string]any` | yes | - |
 | `provider_config` | ProviderConfig | `ProviderConfigDTO` | yes | nested shape: ProviderConfigDTO |
+| `reasoning_efforts` | ReasoningEfforts | `[]string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `scroll` | Scroll | `map[string]any` | yes | - |
 | `takes_pdf` | TakesPDF | `bool` | no | - |
@@ -5871,6 +5872,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `mode` | Mode | `string` | no | - |
 | `output_cost_per_million` | OutputCostPerMillion | `float64` | no | - |
 | `owned_by` | OwnedBy | `string` | no | - |
+| `reasoning_efforts` | ReasoningEfforts | `[]string` | no | - |
 | `retires_on` | RetiresOn | `string` | no | - |
 | `subscription_included` | SubscriptionIncluded | `*bool` | no | - |
 | `subscription_input_multiplier` | SubscriptionInputMultiplier | `float64` | no | - |

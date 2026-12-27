@@ -169,10 +169,12 @@ type ConnectionDTO struct {
 	ModelContextWindow int `json:"model_context_window,omitempty"`
 	ModelMaxOutput     int `json:"model_max_output,omitempty"`
 	// TakesPDF says a PDF file can be sent to this chat connection.
-	TakesPDF  bool  `json:"takes_pdf,omitempty"`
-	CreatedAt int64 `json:"created_at"`
-	UpdatedAt int64 `json:"updated_at"`
-	Revision  int64 `json:"revision"`
+	TakesPDF bool `json:"takes_pdf,omitempty"`
+	// ReasoningEfforts are the levels the provider's list says the model has.
+	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
+	CreatedAt        int64    `json:"created_at"`
+	UpdatedAt        int64    `json:"updated_at"`
+	Revision         int64    `json:"revision"`
 }
 
 // ConnectionInput is POST /connections. Raw JSON fields are validated by the
@@ -233,15 +235,16 @@ type ModelInfoDTO struct {
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
 	// Prices and the plan come from the provider's list only; absent means not told.
-	CachedInputCostPerMillion   float64 `json:"cached_input_cost_per_million,omitempty"`
-	SubscriptionIncluded        *bool   `json:"subscription_included,omitempty"`
-	SubscriptionInputMultiplier float64 `json:"subscription_input_multiplier,omitempty"`
-	Mode                        string  `json:"mode,omitempty"`
-	SupportsVision              bool    `json:"supports_vision,omitempty"`
-	SupportsReasoning           bool    `json:"supports_reasoning,omitempty"`
-	TakesPDF                    *bool   `json:"takes_pdf,omitempty"`
-	RetiresOn                   string  `json:"retires_on,omitempty"`
-	MetadataSource              string  `json:"metadata_source,omitempty"`
+	CachedInputCostPerMillion   float64  `json:"cached_input_cost_per_million,omitempty"`
+	SubscriptionIncluded        *bool    `json:"subscription_included,omitempty"`
+	SubscriptionInputMultiplier float64  `json:"subscription_input_multiplier,omitempty"`
+	Mode                        string   `json:"mode,omitempty"`
+	SupportsVision              bool     `json:"supports_vision,omitempty"`
+	SupportsReasoning           bool     `json:"supports_reasoning,omitempty"`
+	TakesPDF                    *bool    `json:"takes_pdf,omitempty"`
+	RetiresOn                   string   `json:"retires_on,omitempty"`
+	ReasoningEfforts            []string `json:"reasoning_efforts,omitempty"`
+	MetadataSource              string   `json:"metadata_source,omitempty"`
 }
 
 // ModelsResponse is GET /apis/{id}/models.
@@ -413,6 +416,7 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 		if api, err := c.Space.Providers.GetAPI(c.Context, row.APIID); err == nil {
 			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row)
 			dto.ContextSize = c.Space.Providers.HeldContextSize(api.Protocol, row)
+			dto.ReasoningEfforts = c.Space.Providers.ListedEfforts(row.APIID, row.Model)
 			dto.TakesPDF = row.Type == "chat" && c.Space.Providers.TakesPDF(row.APIID, api.Protocol, row.Model, dto.Options)
 		}
 	}
@@ -474,6 +478,7 @@ func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
 		SupportsReasoning: m.SupportsReasoning,
 		TakesPDF:          m.TakesPDF,
 		RetiresOn:         m.RetiresOn,
+		ReasoningEfforts:  m.ReasoningEfforts,
 		MetadataSource:    m.MetadataSource,
 	}
 }

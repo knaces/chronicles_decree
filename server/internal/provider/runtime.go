@@ -238,13 +238,17 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 	if m.models != nil {
 		listed := map[string]modelinfo.Listed{}
 		for _, model := range models {
-			if model.TakesPDF != nil || model.MaxOutputTokens > 0 {
-				listed[model.ID] = modelinfo.Listed{PDF: model.TakesPDF, MaxOutput: model.MaxOutputTokens}
+			row := modelinfo.Listed{
+				PDF: model.TakesPDF, MaxOutput: model.MaxOutputTokens, Efforts: model.ReasoningEfforts,
+				Input: model.InputCostPerMillion, Output: model.OutputCostPerMillion,
+				CacheRead: model.CachedInputCostPerMillion, CacheWrite: model.CacheWriteCostPerMillion,
+				CacheWrite1h: model.CacheWrite1hCostPerMillion,
+			}
+			if row.PDF != nil || row.MaxOutput > 0 || len(row.Efforts) > 0 || row.Input > 0 {
+				listed[model.ID] = row
 			}
 		}
-		if len(listed) > 0 {
-			m.models.RememberListed(apiID, listed)
-		}
+		m.models.RememberListed(apiID, listed)
 	}
 	for _, model := range models {
 		model.ListedContext = model.ContextWindow
@@ -299,6 +303,20 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		result.Models = append(result.Models, model)
 	}
 	return result, nil
+}
+
+// refreshListed reads a router's model list again in the background when what
+// is kept of it is a day old, so that calls are priced by its current figures.
+func (m *Manager) refreshListed(apiID, protocol string) {
+	if m.models == nil || (protocol != api.ProtocolOpenRouter && protocol != api.ProtocolNanoGPT) || !m.models.ListedDue(apiID) {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), testPatience)
+		defer cancel()
+		// A list that cannot be read leaves the figures as they are.
+		_, _ = m.ListAPIModels(ctx, apiID, "")
+	}()
 }
 
 const clientHostHint = " (the model program on your computer must accept network connections)"

@@ -130,7 +130,9 @@ type Service struct {
 	upstreamWrite sync.Mutex
 
 	listedMu sync.Mutex
-	listed   map[string]map[string]Listed
+	listed   map[string]listedAPI
+	// listedAsked is when a list was last asked again for a price.
+	listedAsked map[string]time.Time
 
 	cancel context.CancelFunc
 	done   chan struct{}

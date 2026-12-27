@@ -251,8 +251,14 @@ type Model struct {
 	// TakesPDF is what the provider says about PDF files; nil is nothing.
 	TakesPDF *bool `json:"takes_pdf,omitempty"`
 	// RetiresOn is the day the provider says it takes the model away.
-	RetiresOn      string `json:"retires_on,omitempty"`
-	MetadataSource string `json:"metadata_source,omitempty"`
+	RetiresOn string `json:"retires_on,omitempty"`
+	// ReasoningEfforts are the levels the provider says the model has, none
+	// first; empty is not said.
+	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
+	// The provider's cache-write prices, for the cost estimate.
+	CacheWriteCostPerMillion   float64 `json:"-"`
+	CacheWrite1hCostPerMillion float64 `json:"-"`
+	MetadataSource             string  `json:"metadata_source,omitempty"`
 }
 
 // ProviderInfo is one selectable upstream provider of an aggregate router.
