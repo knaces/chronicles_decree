@@ -34,7 +34,8 @@ const mode = computed<AuthMode>(() => {
   return 'login';
 });
 
-const username = ref('');
+// The first account gets the usual name filled in; as a placeholder it only looked like it.
+const username = ref(mode.value === 'setup' ? 'admin' : '');
 const password = ref('');
 const confirmPassword = ref('');
 const setupCode = ref('');
@@ -204,7 +205,6 @@ async function submit(): Promise<void> {
               v-model="username"
               name="username"
               autocomplete="username"
-              placeholder="admin"
               :disabled="busy"
               autofocus
               class="w-full"
@@ -233,7 +233,7 @@ async function submit(): Promise<void> {
               codeRequired
                 ? `At least ${PASSWORD_MIN_LENGTH} characters.`
                 : mode === 'setup'
-                ? `Leave blank to auto-login on this machine; set a password to require login and allow multi-user. At least ${PASSWORD_MIN_LENGTH} characters when set.`
+                ? `At least ${PASSWORD_MIN_LENGTH} characters when set.`
                 : mode === 'invite'
                   ? `At least ${PASSWORD_MIN_LENGTH} characters.`
                   : undefined

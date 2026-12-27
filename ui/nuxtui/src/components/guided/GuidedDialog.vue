@@ -504,7 +504,7 @@ async function finish(): Promise<void> {
           </div>
 
           <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
-            <FormField label="Connection" help="The model that writes the draft." name="guided-connection" orientation="horizontal" class="justify-start gap-2">
+            <FormField label="Connection" help="The model that writes the draft." name="guided-connection" orientation="horizontal" class="max-w-full min-w-0 flex-wrap justify-start gap-2">
               <USelectMenu
                 data-guided-connection-select
                 :model-value="guided.activeConnectionId"
@@ -522,7 +522,7 @@ async function finish(): Promise<void> {
                 label="Scenario" help="Where the new greetings go."
                 name="guided-greeting-target"
                 orientation="horizontal"
-                class="justify-start gap-2"
+                class="max-w-full min-w-0 flex-wrap justify-start gap-2"
                 data-guided-greeting-fields
               >
                 <USelectMenu

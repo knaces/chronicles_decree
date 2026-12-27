@@ -957,7 +957,7 @@ watch(
             :model-value="isChecked(asEntry(item).id)"
             :disabled="controlsLocked"
             :aria-label="`Select entry ${entryLabel(asEntry(item))}`"
-            class="touch-target min-w-7 shrink-0"
+            class="touch-target shrink-0 px-0.5"
             @update:model-value="setChecked(asEntry(item).id, $event)"
           />
           <UButton
@@ -973,7 +973,7 @@ watch(
             @click="selectEntry(asEntry(item))"
           >
             <span class="flex min-w-0 flex-col items-start gap-0.5">
-              <span data-lorebook-entry-key class="max-w-full truncate text-sm font-medium">
+              <span data-lorebook-entry-key class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">
                 {{ entryLabel(asEntry(item)) }}
               </span>
               <span

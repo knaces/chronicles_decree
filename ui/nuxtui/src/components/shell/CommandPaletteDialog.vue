@@ -270,6 +270,17 @@ function actionItem(action: MenuActionDef): CommandPaletteItem | null {
   }
 }
 
+/** Where each chat plays, to tell chats of the same name apart. */
+const places = computed(
+  () =>
+    new Map(
+      chats.listItems.map(({ chat, universe, scenario }) => [
+        chat.id,
+        [universe, scenario].filter(Boolean).join(' / '),
+      ]),
+    ),
+);
+
 const groups = computed<CommandPaletteGroup[]>(() => {
   const pages: CommandPaletteItem[] = MENU_DESTINATIONS.map((dest) => ({
     id: `page:${dest.id}`,
@@ -284,7 +295,6 @@ const groups = computed<CommandPaletteGroup[]>(() => {
   ).map((tab) => ({
     id: `settings:${tab}`,
     label: SETTINGS_TAB_LABELS[tab],
-    description: `Settings / ${SETTINGS_TAB_LABELS[tab]}`,
     keywords: `settings preferences configuration ${tab}`,
     onSelect: () => navigateTo(`/settings/${tab}`),
   }));
@@ -295,7 +305,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
     .map((chat) => ({
       id: `chat:${chat.id}`,
       label: chat.name || 'Untitled chat',
-      description: `#${chat.id}`,
+      ...(places.value.get(chat.id) ? { description: places.value.get(chat.id) as string } : {}),
       keywords: `resume open conversation ${chat.id}`,
       icon: icons.messageSquare,
       onSelect: () => navigateTo(`/chat/${encodeURIComponent(chat.id)}`),
@@ -342,7 +352,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
           :input="INPUT_PROPS"
           preserve-group-order
           :back="false"
-          placeholder="Search pages, chats, and actions..."
+          placeholder="Search pages, chats, actions"
           @update:open="onPaletteOpen"
         >
           <template #match-description="{ item }">

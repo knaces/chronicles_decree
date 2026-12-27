@@ -143,6 +143,8 @@ function label(part: SizePart): string {
           :label="label(part)"
           color="neutral"
           variant="subtle"
+          class="max-w-full"
+          :ui="{ label: 'whitespace-normal wrap-anywhere' }"
         />
       </template>
       <template v-else>
@@ -154,7 +156,8 @@ function label(part: SizePart): string {
           size="xs"
           color="neutral"
           variant="outline"
-          class="touch-target"
+          class="touch-target max-w-full text-left"
+          :ui="{ label: 'whitespace-normal wrap-anywhere' }"
           @click="emit('open', part.tab)"
         />
       </template>
@@ -181,6 +184,8 @@ function label(part: SizePart): string {
           :label="label(part)"
           color="neutral"
           variant="subtle"
+          class="max-w-full"
+          :ui="{ label: 'whitespace-normal wrap-anywhere' }"
         />
       </template>
       <template v-else>
@@ -192,7 +197,8 @@ function label(part: SizePart): string {
           size="xs"
           color="neutral"
           variant="ghost"
-          class="touch-target"
+          class="touch-target max-w-full text-left"
+          :ui="{ label: 'whitespace-normal wrap-anywhere' }"
           @click="emit('open', part.tab)"
         />
       </template>

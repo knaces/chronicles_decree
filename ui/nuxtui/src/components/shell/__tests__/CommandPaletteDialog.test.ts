@@ -24,6 +24,7 @@ vi.mock('@/stores', async () => {
       { id: 'c1', name: 'Ember Tavern', created_at: 1, updated_at: 5, revision: 1 },
       { id: 'c2', name: 'Quiet Harbor', created_at: 2, updated_at: 4, revision: 1 },
     ] as any[],
+    listItems: [{ chat: { id: 'c1' }, universe: 'Tavern', scenario: 'Bar night' }] as any[],
     filterChats: vi.fn((text: string) => {
       const needle = text.trim().toLowerCase();
       if (!needle) return chats.chats;

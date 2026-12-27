@@ -248,7 +248,7 @@ function entryKey(item: unknown): string {
           data-lorebooks-search
           type="search"
           :icon="icons.search"
-          placeholder="Search names, texts and keywords"
+          placeholder="Search all entries"
           aria-label="Search entries"
           class="min-w-0 max-w-md flex-1 basis-32"
         />

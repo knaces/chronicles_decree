@@ -111,7 +111,7 @@ function entryKey(item: unknown): string {
           data-lorebook-reader-search
           type="search"
           :icon="icons.search"
-          placeholder="Search names, texts and keywords"
+          placeholder="Search all entries"
           aria-label="Search entries"
           :ui="{ base: 'touch-target' }"
           class="w-full max-w-md"

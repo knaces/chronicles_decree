@@ -210,6 +210,7 @@ function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   if (reply.shortcut) parts.push(reply.shortcut);
   if (reply.category) parts.push(reply.category);
   if (tags.length > 0) parts.push(tags.join(', '));
+  if (reply.text && reply.text !== reply.name) parts.push(reply.text);
   return parts.join(' - ');
 }
 

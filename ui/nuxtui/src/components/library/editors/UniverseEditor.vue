@@ -487,14 +487,16 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
       <UButton
         data-universe-new-chat
         :icon="icons.messageSquare"
-        label="Start chat with this universe"
+        aria-label="Start chat with this universe"
         size="sm"
         color="primary"
         variant="outline"
         class="touch-target"
         :disabled="loadState !== 'ready'"
         @click="openNewChat(entityId)"
-      />
+      >
+        <span>Start chat<span class="max-sm:hidden"> with this universe</span></span>
+      </UButton>
     </template>
 
     <template #status>
