@@ -582,11 +582,17 @@ describe('EntityGallery', () => {
       await settle();
     };
     await open();
-    expect(harness.media.pictureAvatars).toHaveBeenLastCalledWith({
-      entity_kind: 'character',
-      entity_id: 'ch1',
-      prompt: 'Portrait of Mara Vell',
-    });
+    // A changed prompt is asked about once it rests.
+    await vi.waitFor(
+      () =>
+        expect(harness.media.pictureAvatars).toHaveBeenLastCalledWith({
+          entity_kind: 'character',
+          entity_id: 'ch1',
+          prompt: 'Portrait of Mara Vell',
+        }),
+      { timeout: 5000 },
+    );
+    await settle();
     expect(row().dataset.sent).toBe('true');
     await press();
     expect(row().dataset.sent).toBe('false');
