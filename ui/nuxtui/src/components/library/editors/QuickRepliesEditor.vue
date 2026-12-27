@@ -6,7 +6,7 @@
 // inline field errors instead of Reload/Overwrite. List reorder lives in the
 // quick-replies collection list pane (complete `{ids}` permutation, no CAS).
 import TokenCount from '@/components/tokens/TokenCount.vue';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import FormField from '@/components/container/FormField.vue';
@@ -15,7 +15,6 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import CreatedDateField from './CreatedDateField.vue';
 import MetadataSection from './MetadataSection.vue';
-import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import EntityEditorShell from './EntityEditorShell.vue';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { QuickReply } from '@/contracts/wire.generated';
@@ -23,112 +22,67 @@ import type { SurfaceContext } from '@/surfaces/types';
 import {
   adoptQuickReply,
   buildQuickReplyUpdateBody,
-  editorEntityId,
   normalizeQuickReplyShortcut,
   quickReplyDraftValueFromEntry,
   quickReplyEchoFromEntry,
   quickReplyFieldErrors,
 } from './editor-helpers';
-import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { MetadataPatch, QuickReplyDraftValue } from './editor-helpers';
-import { useEditorDraft } from './use-editor-draft';
+import { useLibraryEditor } from './use-library-editor';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
 const collections = useCollectionsStore();
 const library = useLibraryStore();
 
-const entityId = computed(() => editorEntityId(props.context));
-const entity = computed<QuickReply | null>(() => {
-  const id = entityId.value;
-  if (!id) return null;
-  return collections.quickReplies.find((entry) => entry.id === id) ?? null;
-});
-const deleted = ref(false);
-
-watch(
-  entityId,
-  (id) => {
-    deleted.value = false;
-    if (id && !collections.loaded.quickReplies && !collections.loading.quickReplies) {
-      void collections.ensureLoaded('quickReplies');
-    }
-  },
-  { immediate: true },
-);
-
-const draft = useEditorDraft<QuickReplyDraftValue, QuickReply>({
-  kind: 'quick_reply',
+const {
   entityId,
   entity,
+  deleted,
+  draft,
+  value,
+  loadError,
+  loadState,
+  missingText,
+  retryLoad,
+  entityLabel,
+  conflictMessage,
+  updateDraft,
+  handleSave,
+  handleReload,
+  handleOverwrite,
+  handleCancel,
+  deleteMessage,
+  deleteOpen,
+  deleting,
+  deleteError,
+  deleteDisabled,
+  deleteDisabledReason,
+  requestDelete,
+  cancelDelete,
+  onDeleteOpen,
+  confirmDelete,
+} = useLibraryEditor<QuickReplyDraftValue, QuickReply>({
+  context: () => props.context,
+  kind: 'quick_reply',
+  collection: 'quickReplies',
+  list: () => collections.quickReplies,
+  noun: 'quick reply',
+  plural: 'quick replies',
   toValue: quickReplyDraftValueFromEntry,
   adopt: adoptQuickReply,
-  save: async (value, expectedRevision) => {
-    const id = entityId.value;
-    const body = buildQuickReplyUpdateBody(value, expectedRevision);
-    const updated = await library.updateQuickReply(id, body);
-    if (!updated) {
-      const ui = library.error ?? {
-        message: 'Failed to save quick reply',
-        code: 'save_failed',
-      };
-      const conflict = library.conflict;
-      library.clearError();
-      if (conflict && isForeignConflict(conflict.current, id)) {
-        const currentEntry =
-          conflict.current && typeof conflict.current === 'object'
-            ? (conflict.current as Partial<QuickReply>)
-            : {};
-        const otherShortcut =
-          typeof currentEntry.shortcut === 'string'
-            ? currentEntry.shortcut.toLowerCase()
-            : '';
-        const submittedShortcut = body.shortcut ?? '';
-        const code =
-          submittedShortcut.length > 0 && otherShortcut === submittedShortcut
-            ? 'duplicate_shortcut'
-            : 'duplicate_name';
-        throw { message: conflict.message, code };
-      }
-      throw ui;
-    }
-    return quickReplyEchoFromEntry(updated);
+  echo: quickReplyEchoFromEntry,
+  save: (id, value, revision) => library.updateQuickReply(id, buildQuickReplyUpdateBody(value, revision)),
+  duplicateCode: (current, value) => {
+    const shortcut = normalizeQuickReplyShortcut(value.shortcut);
+    const other = (current as Partial<QuickReply>).shortcut?.toLowerCase();
+    return shortcut && other === shortcut ? 'duplicate_shortcut' : 'duplicate_name';
   },
+  remove: (id, revision) => library.deleteQuickReply(id, revision),
+  saveDisabled: (): boolean => saveDisabled.value,
 });
 
-const value = computed<QuickReplyDraftValue | null>(() => draft.value.value);
-
-const loadError = computed(
-  () => collections.errors.quickReplies?.message ?? 'Failed to load quick replies.',
-);
-const loadState = computed<'ready' | 'loading' | 'error' | 'missing'>(() => {
-  if (deleted.value) return 'missing';
-  if (!entityId.value) return 'missing';
-  if (entity.value && value.value) return 'ready';
-  if (collections.errors.quickReplies) return 'error';
-  if (collections.loading.quickReplies || !collections.loaded.quickReplies) return 'loading';
-  if (entity.value && !value.value) return 'loading';
-  return 'missing';
-});
-const missingText = computed(() =>
-  deleted.value
-    ? 'Quick reply was deleted.'
-    : `Quick reply "${entityId.value || 'unknown'}" was not found.`,
-);
-
-function retryLoad(): void {
-  if (deleted.value) return;
-  collections.clearError('quickReplies');
-  void collections.refresh('quickReplies');
-}
-
-const title = computed(() => {
-  const label =
-    value.value?.name.trim() ||
-    (entity.value ? entityDisplayName(entity.value) : '') ||
-    entityId.value;
-  return `Quick reply: ${label || 'reply'}`;
-});
+const title = computed(() => `Quick reply: ${entityLabel.value || 'reply'}`);
 
 const localErrors = computed(() =>
   value.value
@@ -163,19 +117,10 @@ const hasFieldErrors = computed(
     Object.values(localErrors.value).some((message) => message.length > 0) ||
     fieldDraftError.value !== null,
 );
-const saveDisabled = computed(() => hasFieldErrors.value || draft.saving.value);
-const conflictMessage = computed(() => {
-  const conflict = draft.conflict.value;
-  return conflict ? { message: conflict.message, current: conflict.current } : null;
-});
+const saveDisabled = computed<boolean>(() => hasFieldErrors.value || draft.saving.value);
 const shortcutPreview = computed(() =>
   value.value ? normalizeQuickReplyShortcut(value.value.shortcut) : '',
 );
-
-function updateDraft(mutator: (prev: QuickReplyDraftValue) => QuickReplyDraftValue): void {
-  draft.clearError();
-  draft.update(mutator);
-}
 
 function asText(next: unknown): string {
   return next === null || next === undefined ? '' : String(next);
@@ -199,70 +144,6 @@ function setCategory(next: unknown): void {
 
 function setMetadata(patch: MetadataPatch): void {
   updateDraft((prev) => ({ ...prev, ...patch }));
-}
-
-async function handleSave(): Promise<void> {
-  if (saveDisabled.value) return;
-  await draft.save();
-}
-
-async function handleReload(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.reload();
-}
-
-async function handleOverwrite(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.overwrite();
-}
-
-async function handleCancel(): Promise<void> {
-  await draft.cancel();
-}
-
-// --- Delete ---------------------------------------------------------------
-
-const deleteMessage = computed(
-  () => `Delete quick reply "${value.value?.name.trim() || entityId.value}"? This cannot be undone.`,
-);
-
-const deletion = useConfirmDelete<void>({
-  doneMessage: 'Quick reply deleted',
-  fallbackMessage: 'Failed to delete quick reply',
-  revision: () => draft.revision.value,
-  precondition: () =>
-    entityId.value ? '' : 'Select a saved record before deleting.',
-  run: async (_payload, revision) => {
-    const id = entityId.value;
-    if (!id) return false;
-    const ok = await library.deleteQuickReply(id, revision);
-    if (!ok) {
-      return {
-        ok: false,
-        error: library.error ?? library.conflict ?? 'Failed to delete quick reply',
-      };
-    }
-    return true;
-  },
-  onSuccess: () => {
-    deleted.value = true;
-    draft.close({ discard: true });
-  },
-});
-const {
-  open: deleteOpen,
-  busy: deleting,
-  error: deleteError,
-  confirmDisabled: deleteDisabled,
-  disabledReason: deleteDisabledReason,
-  request: requestDeleteOpen,
-  cancel: cancelDelete,
-  onOpen: onDeleteOpen,
-  confirm: confirmDelete,
-} = deletion;
-
-function requestDelete(): void {
-  requestDeleteOpen();
 }
 </script>
 

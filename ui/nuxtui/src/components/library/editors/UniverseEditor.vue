@@ -31,7 +31,6 @@ import { cardRuleSet, regexValidationErrors, validateRegexDraft } from '@/compon
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
-import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import {
   useCollectionsStore,
@@ -60,7 +59,6 @@ import {
   adoptUniverseCard,
   buildUniverseUpdateBody,
   duplicateArrayItem,
-  editorEntityId,
   firstLine,
   moveArrayItem,
   uniqueName,
@@ -70,10 +68,9 @@ import {
   universeEchoFromCard,
 } from './editor-helpers';
 import { errorWithReasons } from '@/shared/errors';
-import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import { bundledCharacterKey } from '@/shared/universe-characters';
 import type { MetadataPatch, UniverseDraftValue } from './editor-helpers';
-import { useEditorDraft } from './use-editor-draft';
+import { useLibraryEditor } from './use-library-editor';
 import { useEditorTab } from './use-editor-tab';
 import { useUniverseDraftJson } from './use-draft-json';
 
@@ -117,81 +114,51 @@ const tabs: SurfaceTab[] = [
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
 ];
-const entityId = computed(() => editorEntityId(props.context));
-const { activeTab, onTab } = useEditorTab('universe', entityId, TAB_IDS);
-const entity = computed<Card | null>(() => {
-  const id = entityId.value;
-  if (!id) return null;
-  return collections.universes.find((card) => card.id === id) ?? null;
-});
-const deleted = ref(false);
-
-watch(
-  entityId,
-  (id) => {
-    deleted.value = false;
-    if (id && !collections.loaded.universes && !collections.loading.universes) {
-      void collections.ensureLoaded('universes');
-    }
-  },
-  { immediate: true },
-);
-
-const draft = useEditorDraft<UniverseDraftValue, Card>({
-  kind: 'universe',
+const {
   entityId,
   entity,
+  deleted,
+  draft,
+  value,
+  loadError,
+  loadState,
+  missingText,
+  retryLoad,
+  entityLabel,
+  conflictMessage,
+  updateDraft,
+  handleSave,
+  handleReload,
+  handleOverwrite,
+  handleCancel,
+  deleteMessage,
+  deleteOpen,
+  deleting,
+  deleteError,
+  deleteDisabled,
+  deleteDisabledReason,
+  requestDelete,
+  cancelDelete,
+  onDeleteOpen,
+  confirmDelete,
+} = useLibraryEditor<UniverseDraftValue, Card>({
+  context: () => props.context,
+  kind: 'universe',
+  collection: 'universes',
+  list: () => collections.universes,
+  noun: 'universe',
+  plural: 'universes',
   toValue: universeDraftValueFromCard,
   adopt: adoptUniverseCard,
-  save: async (value, expectedRevision) => {
-    const id = entityId.value;
-    const updated = await library.updateUniverse(
-      id,
-      buildUniverseUpdateBody(value, expectedRevision),
-    );
-    if (!updated) {
-      const ui = library.error ?? { message: 'Failed to save universe', code: 'save_failed' };
-      const conflict = library.conflict;
-      library.clearError();
-      if (conflict && isForeignConflict(conflict.current, id)) {
-        throw { message: conflict.message, code: 'duplicate_name' };
-      }
-      throw ui;
-    }
-    return universeEchoFromCard(updated);
-  },
+  echo: universeEchoFromCard,
+  save: (id, value, revision) => library.updateUniverse(id, buildUniverseUpdateBody(value, revision)),
+  remove: (id, revision) => library.deleteUniverse(id, revision),
+  removes: 'This deletes its scenarios, characters, embedded lorebook entries, and gallery media.',
+  saveDisabled: (): boolean => saveDisabled.value,
 });
-
-const value = computed<UniverseDraftValue | null>(() => draft.value.value);
+const { activeTab, onTab } = useEditorTab('universe', entityId, TAB_IDS);
 const json = useUniverseDraftJson(draft);
 
-const loadError = computed(
-  () => collections.errors.universes?.message ?? 'Failed to load universes.',
-);
-const loadState = computed<'ready' | 'loading' | 'error' | 'missing'>(() => {
-  if (deleted.value) return 'missing';
-  if (!entityId.value) return 'missing';
-  if (entity.value && value.value) return 'ready';
-  if (collections.errors.universes) return 'error';
-  if (collections.loading.universes || !collections.loaded.universes) return 'loading';
-  if (entity.value && !value.value) return 'loading';
-  return 'missing';
-});
-const missingText = computed(() =>
-  deleted.value
-    ? 'Universe was deleted.'
-    : `Universe "${entityId.value || 'unknown'}" was not found.`,
-);
-
-function retryLoad(): void {
-  if (deleted.value) return;
-  collections.clearError('universes');
-  void collections.refresh('universes');
-}
-
-const entityLabel = computed(
-  () => value.value?.name.trim() || (entity.value ? entityDisplayName(entity.value) : '') || entityId.value,
-);
 const title = computed(() => `Universe: ${entityLabel.value || 'universe'}`);
 
 // --- Validation / footer state ---------------------------------------------
@@ -218,7 +185,7 @@ const footerError = computed(() => {
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
   return '';
 });
-const saveDisabled = computed(
+const saveDisabled = computed<boolean>(
   () =>
     Boolean(nameLocalError.value) ||
     duplicateDraftError.value !== null ||
@@ -227,20 +194,8 @@ const saveDisabled = computed(
     json.invalid.value ||
     draft.saving.value,
 );
-const conflictMessage = computed(() => {
-  const conflict = draft.conflict.value;
-  return conflict ? { message: conflict.message, current: conflict.current } : null;
-});
-
 function asText(next: unknown): string {
   return next === null || next === undefined ? '' : String(next);
-}
-
-function updateDraft(
-  mutator: (prev: UniverseDraftValue) => UniverseDraftValue,
-): void {
-  draft.clearError();
-  draft.update(mutator);
 }
 
 function updateData(mutator: (data: CardData) => CardData): void {
@@ -498,73 +453,6 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
   };
   const open = landed.value.open.map(at).filter((index) => index >= 0);
   return open.length > 0 ? { open, scrollTo: at(landed.value.scrollTo) } : null;
-}
-
-// --- Footer actions ---------------------------------------------------------
-
-async function handleSave(): Promise<void> {
-  if (saveDisabled.value) return;
-  await draft.save();
-}
-
-async function handleReload(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.reload();
-}
-
-async function handleOverwrite(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.overwrite();
-}
-
-async function handleCancel(): Promise<void> {
-  await draft.cancel();
-}
-
-// --- Delete -----------------------------------------------------------------
-
-const deleteMessage = computed(
-  () =>
-    `Delete universe "${entityLabel.value || entityId.value}"? This deletes its scenarios, characters, embedded lorebook entries, and gallery media. This cannot be undone.`,
-);
-
-const deletion = useConfirmDelete<void>({
-  doneMessage: 'Universe deleted',
-  fallbackMessage: 'Failed to delete universe',
-  revision: () => draft.revision.value,
-  precondition: () =>
-    entityId.value ? '' : 'Select a saved record before deleting.',
-  run: async (_payload, revision) => {
-    const id = entityId.value;
-    if (!id) return false;
-    const ok = await library.deleteUniverse(id, revision);
-    if (!ok) {
-      return {
-        ok: false,
-        error: library.error ?? library.conflict ?? 'Failed to delete universe',
-      };
-    }
-    return true;
-  },
-  onSuccess: () => {
-    deleted.value = true;
-    draft.close({ discard: true });
-  },
-});
-const {
-  open: deleteOpen,
-  busy: deleting,
-  error: deleteError,
-  confirmDisabled: deleteDisabled,
-  disabledReason: deleteDisabledReason,
-  request: requestDeleteOpen,
-  cancel: cancelDelete,
-  onOpen: onDeleteOpen,
-  confirm: confirmDelete,
-} = deletion;
-
-function requestDelete(): void {
-  requestDeleteOpen();
 }
 </script>
 

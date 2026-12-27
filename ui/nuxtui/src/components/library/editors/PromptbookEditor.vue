@@ -5,7 +5,7 @@
 // including duplicate names, duplicate-name conflicts mapped to the name field
 // instead of Reload/Overwrite, and delete with revision CAS confirm.
 import TokenCount from '@/components/tokens/TokenCount.vue';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
@@ -16,7 +16,6 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import CreatedDateField from './CreatedDateField.vue';
 import MetadataSection from './MetadataSection.vue';
-import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import EntityEditorShell from './EntityEditorShell.vue';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { PromptbookEntry } from '@/contracts/wire.generated';
@@ -28,104 +27,61 @@ import {
   adoptPromptbookEntry,
   buildPromptbookUpdateBody,
   canonicalPromptScope,
-  editorEntityId,
   promptbookDraftValueFromEntry,
   promptbookEchoFromEntry,
   promptbookFieldErrors,
 } from './editor-helpers';
-import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { MetadataPatch, PromptbookDraftValue } from './editor-helpers';
-import { useEditorDraft } from './use-editor-draft';
+import { useLibraryEditor } from './use-library-editor';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
 const collections = useCollectionsStore();
 const library = useLibraryStore();
 
-const entityId = computed(() => editorEntityId(props.context));
-const entity = computed<PromptbookEntry | null>(() => {
-  const id = entityId.value;
-  if (!id) return null;
-  return collections.promptbookEntries.find((entry) => entry.id === id) ?? null;
-});
-const deleted = ref(false);
-
-watch(
-  entityId,
-  (id) => {
-    deleted.value = false;
-    if (id && !collections.loaded.promptbook && !collections.loading.promptbook) {
-      void collections.ensureLoaded('promptbook');
-    }
-  },
-  { immediate: true },
-);
-
-const draft = useEditorDraft<PromptbookDraftValue, PromptbookEntry>({
-  kind: 'promptbook',
+const {
   entityId,
   entity,
-  toValue: promptbookDraftValueFromEntity,
+  deleted,
+  draft,
+  value,
+  loadError,
+  loadState,
+  missingText,
+  retryLoad,
+  entityLabel,
+  conflictMessage,
+  updateDraft,
+  handleSave,
+  handleReload,
+  handleOverwrite,
+  handleCancel,
+  deleteMessage,
+  deleteOpen,
+  deleting,
+  deleteError,
+  deleteDisabled,
+  deleteDisabledReason,
+  requestDelete,
+  cancelDelete,
+  onDeleteOpen,
+  confirmDelete,
+} = useLibraryEditor<PromptbookDraftValue, PromptbookEntry>({
+  context: () => props.context,
+  kind: 'promptbook',
+  collection: 'promptbook',
+  list: () => collections.promptbookEntries,
+  noun: 'promptbook entry',
+  plural: 'promptbook entries',
+  toValue: promptbookDraftValueFromEntry,
   adopt: adoptPromptbookEntry,
-  save: async (value, expectedRevision) => {
-    const id = entityId.value;
-    const updated = await library.updatePromptbookEntry(
-      id,
-      buildPromptbookUpdateBody(value, expectedRevision),
-    );
-    if (!updated) {
-      const ui = library.error ?? {
-        message: 'Failed to save promptbook entry',
-        code: 'save_failed',
-      };
-      const conflict = library.conflict;
-      library.clearError();
-      if (conflict && isForeignConflict(conflict.current, id)) {
-        throw { message: conflict.message, code: 'duplicate_name' };
-      }
-      throw ui;
-    }
-    return promptbookEchoFromEntry(updated);
-  },
+  echo: promptbookEchoFromEntry,
+  save: (id, value, revision) => library.updatePromptbookEntry(id, buildPromptbookUpdateBody(value, revision)),
+  remove: (id, revision) => library.deletePromptbookEntry(id, revision),
+  saveDisabled: (): boolean => saveDisabled.value,
 });
 
-function promptbookDraftValueFromEntity(entry: PromptbookEntry): PromptbookDraftValue {
-  return promptbookDraftValueFromEntry(entry);
-}
-
-const value = computed<PromptbookDraftValue | null>(() => draft.value.value);
-
-const loadError = computed(
-  () => collections.errors.promptbook?.message ?? 'Failed to load promptbook entries.',
-);
-const loadState = computed<'ready' | 'loading' | 'error' | 'missing'>(() => {
-  if (deleted.value) return 'missing';
-  if (!entityId.value) return 'missing';
-  if (entity.value && value.value) return 'ready';
-  if (collections.errors.promptbook) return 'error';
-  if (collections.loading.promptbook || !collections.loaded.promptbook) return 'loading';
-  if (entity.value && !value.value) return 'loading';
-  return 'missing';
-});
-const missingText = computed(() =>
-  deleted.value
-    ? 'Promptbook entry was deleted.'
-    : `Promptbook entry "${entityId.value || 'unknown'}" was not found.`,
-);
-
-function retryLoad(): void {
-  if (deleted.value) return;
-  collections.clearError('promptbook');
-  void collections.refresh('promptbook');
-}
-
-const title = computed(() => {
-  const label =
-    value.value?.name.trim() ||
-    (entity.value ? entityDisplayName(entity.value) : '') ||
-    entityId.value;
-  return `Promptbook: ${label || 'entry'}`;
-});
+const title = computed(() => `Promptbook: ${entityLabel.value || 'entry'}`);
 
 const localErrors = computed(() =>
   value.value
@@ -153,17 +109,7 @@ const hasFieldErrors = computed(
     Object.values(localErrors.value).some((message) => message.length > 0) ||
     duplicateDraftError.value !== null,
 );
-const saveDisabled = computed(() => hasFieldErrors.value || draft.saving.value);
-const conflictMessage = computed(() => {
-  const conflict = draft.conflict.value;
-  return conflict ? { message: conflict.message, current: conflict.current } : null;
-});
-
-function updateDraft(mutator: (prev: PromptbookDraftValue) => PromptbookDraftValue): void {
-  draft.clearError();
-  draft.update(mutator);
-}
-
+const saveDisabled = computed<boolean>(() => hasFieldErrors.value || draft.saving.value);
 function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: next === null || next === undefined ? '' : String(next) }));
 }
@@ -190,70 +136,6 @@ function setText(next: unknown): void {
 
 function setMetadata(patch: MetadataPatch): void {
   updateDraft((prev) => ({ ...prev, ...patch }));
-}
-
-async function handleSave(): Promise<void> {
-  if (saveDisabled.value) return;
-  await draft.save();
-}
-
-async function handleReload(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.reload();
-}
-
-async function handleOverwrite(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.overwrite();
-}
-
-async function handleCancel(): Promise<void> {
-  await draft.cancel();
-}
-
-// --- Delete ---------------------------------------------------------------
-
-const deleteMessage = computed(
-  () => `Delete promptbook entry "${value.value?.name.trim() || entityId.value}"? This cannot be undone.`,
-);
-
-const deletion = useConfirmDelete<void>({
-  doneMessage: 'Promptbook entry deleted',
-  fallbackMessage: 'Failed to delete promptbook entry',
-  revision: () => draft.revision.value,
-  precondition: () =>
-    entityId.value ? '' : 'Select a saved record before deleting.',
-  run: async (_payload, revision) => {
-    const id = entityId.value;
-    if (!id) return false;
-    const ok = await library.deletePromptbookEntry(id, revision);
-    if (!ok) {
-      return {
-        ok: false,
-        error: library.error ?? library.conflict ?? 'Failed to delete promptbook entry',
-      };
-    }
-    return true;
-  },
-  onSuccess: () => {
-    deleted.value = true;
-    draft.close({ discard: true });
-  },
-});
-const {
-  open: deleteOpen,
-  busy: deleting,
-  error: deleteError,
-  confirmDisabled: deleteDisabled,
-  disabledReason: deleteDisabledReason,
-  request: requestDeleteOpen,
-  cancel: cancelDelete,
-  onOpen: onDeleteOpen,
-  confirm: confirmDelete,
-} = deletion;
-
-function requestDelete(): void {
-  requestDeleteOpen();
 }
 </script>
 

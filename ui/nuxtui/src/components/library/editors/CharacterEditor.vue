@@ -27,7 +27,6 @@ import type {
   Sheet,
   SheetData,
 } from '@/contracts/wire.generated';
-import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
@@ -37,12 +36,10 @@ import {
   characterDraftValueFromSheet,
   characterPictureCard,
   characterEchoFromSheet,
-  editorEntityId,
   withPart,
 } from './editor-helpers';
-import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { CharacterDraftValue } from './editor-helpers';
-import { useEditorDraft } from './use-editor-draft';
+import { useLibraryEditor } from './use-library-editor';
 import { useEditorTab } from './use-editor-tab';
 import { useCharacterDraftJson } from './use-draft-json';
 import ContentSize from './ContentSize.vue';
@@ -64,81 +61,51 @@ const tabs: SurfaceTab[] = [
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
 ];
-const entityId = computed(() => editorEntityId(props.context));
-const { activeTab, onTab } = useEditorTab('character', entityId, TAB_IDS);
-const entity = computed<Sheet | null>(() => {
-  const id = entityId.value;
-  if (!id) return null;
-  return collections.characters.find((sheet) => sheet.id === id) ?? null;
-});
-const deleted = ref(false);
-
-watch(
-  entityId,
-  (id) => {
-    deleted.value = false;
-    if (id && !collections.loaded.characters && !collections.loading.characters) {
-      void collections.ensureLoaded('characters');
-    }
-  },
-  { immediate: true },
-);
-
-const draft = useEditorDraft<CharacterDraftValue, Sheet>({
-  kind: 'character',
+const {
   entityId,
   entity,
+  deleted,
+  draft,
+  value,
+  loadError,
+  loadState,
+  missingText,
+  retryLoad,
+  entityLabel,
+  conflictMessage,
+  updateDraft,
+  handleSave,
+  handleReload,
+  handleOverwrite,
+  handleCancel,
+  deleteMessage,
+  deleteOpen,
+  deleting,
+  deleteError,
+  deleteDisabled,
+  deleteDisabledReason,
+  requestDelete,
+  cancelDelete,
+  onDeleteOpen,
+  confirmDelete,
+} = useLibraryEditor<CharacterDraftValue, Sheet>({
+  context: () => props.context,
+  kind: 'character',
+  collection: 'characters',
+  list: () => collections.characters,
+  noun: 'character',
+  plural: 'characters',
   toValue: characterDraftValueFromSheet,
   adopt: adoptCharacterSheet,
-  save: async (value, expectedRevision) => {
-    const id = entityId.value;
-    const updated = await library.updateCharacter(
-      id,
-      buildCharacterUpdateBody(value, expectedRevision),
-    );
-    if (!updated) {
-      const ui = library.error ?? { message: 'Failed to save character', code: 'save_failed' };
-      const conflict = library.conflict;
-      library.clearError();
-      if (conflict && isForeignConflict(conflict.current, id)) {
-        throw { message: conflict.message, code: 'duplicate_name' };
-      }
-      throw ui;
-    }
-    return characterEchoFromSheet(updated);
-  },
+  echo: characterEchoFromSheet,
+  save: (id, value, revision) => library.updateCharacter(id, buildCharacterUpdateBody(value, revision)),
+  remove: (id, revision) => library.deleteCharacter(id, revision),
+  removes: 'This deletes its sheet blocks, extra entries, and gallery media.',
+  saveDisabled: (): boolean => saveDisabled.value,
 });
-
-const value = computed<CharacterDraftValue | null>(() => draft.value.value);
+const { activeTab, onTab } = useEditorTab('character', entityId, TAB_IDS);
 const json = useCharacterDraftJson(draft);
 
-const loadError = computed(
-  () => collections.errors.characters?.message ?? 'Failed to load characters.',
-);
-const loadState = computed<'ready' | 'loading' | 'error' | 'missing'>(() => {
-  if (deleted.value) return 'missing';
-  if (!entityId.value) return 'missing';
-  if (entity.value && value.value) return 'ready';
-  if (collections.errors.characters) return 'error';
-  if (collections.loading.characters || !collections.loaded.characters) return 'loading';
-  if (entity.value && !value.value) return 'loading';
-  return 'missing';
-});
-const missingText = computed(() =>
-  deleted.value
-    ? 'Character was deleted.'
-    : `Character "${entityId.value || 'unknown'}" was not found.`,
-);
-
-function retryLoad(): void {
-  if (deleted.value) return;
-  collections.clearError('characters');
-  void collections.refresh('characters');
-}
-
-const entityLabel = computed(
-  () => value.value?.name.trim() || (entity.value ? entityDisplayName(entity.value) : '') || entityId.value,
-);
 const title = computed(() => `Character: ${entityLabel.value || 'character'}`);
 
 // --- Validation / footer state ---------------------------------------------
@@ -164,7 +131,7 @@ const footerError = computed(() => {
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
   return '';
 });
-const saveDisabled = computed(
+const saveDisabled = computed<boolean>(
   () =>
     Boolean(nameLocalError.value) ||
     duplicateDraftError.value !== null ||
@@ -172,20 +139,8 @@ const saveDisabled = computed(
     json.invalid.value ||
     draft.saving.value,
 );
-const conflictMessage = computed(() => {
-  const conflict = draft.conflict.value;
-  return conflict ? { message: conflict.message, current: conflict.current } : null;
-});
-
 function asText(next: unknown): string {
   return next === null || next === undefined ? '' : String(next);
-}
-
-function updateDraft(
-  mutator: (prev: CharacterDraftValue) => CharacterDraftValue,
-): void {
-  draft.clearError();
-  draft.update(mutator);
 }
 
 // --- Regex and stored data ---------------------------------------------------
@@ -204,73 +159,6 @@ function updateData(change: (prev: SheetData) => SheetData): void {
 
 function onJsonInput(next: unknown): void {
   json.setText(asText(next));
-}
-
-// --- Footer actions ---------------------------------------------------------
-
-async function handleSave(): Promise<void> {
-  if (saveDisabled.value) return;
-  await draft.save();
-}
-
-async function handleReload(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.reload();
-}
-
-async function handleOverwrite(): Promise<void> {
-  if (draft.saving.value) return;
-  await draft.overwrite();
-}
-
-async function handleCancel(): Promise<void> {
-  await draft.cancel();
-}
-
-// --- Delete -----------------------------------------------------------------
-
-const deleteMessage = computed(
-  () =>
-    `Delete character "${entityLabel.value || entityId.value}"? This deletes its sheet blocks, extra entries, and gallery media. This cannot be undone.`,
-);
-
-const deletion = useConfirmDelete<void>({
-  doneMessage: 'Character deleted',
-  fallbackMessage: 'Failed to delete character',
-  revision: () => draft.revision.value,
-  precondition: () =>
-    entityId.value ? '' : 'Select a saved record before deleting.',
-  run: async (_payload, revision) => {
-    const id = entityId.value;
-    if (!id) return false;
-    const ok = await library.deleteCharacter(id, revision);
-    if (!ok) {
-      return {
-        ok: false,
-        error: library.error ?? library.conflict ?? 'Failed to delete character',
-      };
-    }
-    return true;
-  },
-  onSuccess: () => {
-    deleted.value = true;
-    draft.close({ discard: true });
-  },
-});
-const {
-  open: deleteOpen,
-  busy: deleting,
-  error: deleteError,
-  confirmDisabled: deleteDisabled,
-  disabledReason: deleteDisabledReason,
-  request: requestDeleteOpen,
-  cancel: cancelDelete,
-  onOpen: onDeleteOpen,
-  confirm: confirmDelete,
-} = deletion;
-
-function requestDelete(): void {
-  requestDeleteOpen();
 }
 </script>
 

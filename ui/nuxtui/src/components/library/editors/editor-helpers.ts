@@ -21,6 +21,7 @@ import type {
   UniverseUpdateRequestStrict,
 } from '@/contracts/wire.generated';
 import type { DraftEcho } from '@/stores/drafts';
+import type { CharacterDraftValue, UniverseDraftValue } from '@/stores/guided-helpers';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { IDENTITY_PREFIX_RE, entityDisplayName } from '@/shared/entities';
 import { errorMessage } from '@/shared/errors';
@@ -140,24 +141,7 @@ export function uniqueName(base: string, existing: readonly string[]): string {
 
 // --- Draft value contracts (shared with guided host merge) -----------------
 
-export interface UniverseDraftValue {
-  name: string;
-  created_by: string;
-  created_date: string;
-  version: string;
-  tags: string[];
-  data: CardData;
-}
-
-export interface CharacterDraftValue {
-  name: string;
-  persona: boolean;
-  created_by: string;
-  created_date: string;
-  version: string;
-  tags: string[];
-  data: SheetData;
-}
+export type { CharacterDraftValue, UniverseDraftValue };
 
 export type PromptbookPlacement = 'instruction' | 'post';
 
