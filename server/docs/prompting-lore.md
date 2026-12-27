@@ -47,12 +47,19 @@
 For entries with relevance on, a model can add a second ranking. It is off until the administrator allows it (app `vectors.allowed`).
 
 - The model is the profile's embedding connection (`vectors.connection_id`), else the companion's (app `vectors.model`: `small-english` or `small-multilingual`).
-- The last two messages the entry scans and the entry's passages (name, then text) are compared by cosine. An entry qualifies when its closest pair reaches the model's threshold: the connection's `min_similarity` (default 0.4), or the companion model's fixed one.
+- The last two messages the entry scans and the entry's passages (name, then text) are compared by cosine. An entry qualifies when its closest pair reaches the model's threshold and is at least 0.8 of the closest entry's: the connection's `min_similarity` (default 0.4), or the companion model's fixed one.
 - BM25 and meaning are joined by reciprocal rank, `1/(60+rank)` summed over both; an entry either ranking has can join.
 - Vectors are made before the engine locks a pull and kept per model in `<data>/vectors`, keyed by a hash of the text. Up to 16 new passages are embedded in the pull; more are embedded in the background and count from a later pull.
 - A model that fails or takes more than 4 seconds is left alone for 30 seconds, and matching goes on with keywords and BM25. `GET /profile/vectors` says whether it works and what is missing.
 
-The companion thresholds (0.35 English, 0.83 multilingual) are estimates that have not been measured on real chats.
+The companion thresholds were measured with the real models on 11 short and long English entries, 18 messages that name their subject in other words, and 12 messages about nothing in the lore:
+
+| Model | Threshold | Right entry found | Entries brought by an unrelated message, on average |
+|---|---|---|---|
+| `small-english` | 0.22 | 15 of 18 | 0.33 |
+| `small-multilingual` | 0.80 | 9 of 18 | 0.08 |
+
+For English lore the English model is clearly better. The set is small and made for the test, not taken from real chats; the connection default of 0.4 is not measured.
 
 ## Placement and rendering
 

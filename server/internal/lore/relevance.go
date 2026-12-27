@@ -29,6 +29,8 @@ const (
 	freshTurns, olderWeight = 2, 0.5
 	// Reciprocal rank fusion: what both rankings place high comes first.
 	fusionK = 60
+	// By meaning, an entry far behind the closest one is left out.
+	meaningShare = 0.8
 )
 
 // commonWords carry little about what a story is on, on top of the stop words.
@@ -354,6 +356,10 @@ func relevant(entries []Entry, chosen map[string]Match, ctx Context) []Entry {
 			}
 		}
 		slices.SortStableFunc(near, order)
+		if len(near) > 0 {
+			floor := near[0].score * meaningShare
+			near = slices.DeleteFunc(near, func(h hit) bool { return h.score < floor })
+		}
 		fused := map[int]float64{}
 		for _, ranking := range [][]hit{found, near} {
 			for rank, h := range ranking {

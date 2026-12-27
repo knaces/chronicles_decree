@@ -264,7 +264,7 @@ func (f fakeMeaning) Similarity(_, passage string) (float64, bool) {
 
 func TestMeaningJoinsBM25ByReciprocalRank(t *testing.T) {
 	ctx := said("Is there a tax on salt here?")
-	ctx.Meaning = fakeMeaning{"Salt Tax": 0.6, "The Marsh": 0.9, "Old Mara": 0.2}
+	ctx.Meaning = fakeMeaning{"Salt Tax": 0.6, "The Marsh": 0.7, "Old Mara": 0.2}
 	book := harborBook(t, true)
 	// Both rankings have the tax, only meaning has the marsh, and what is far
 	// from the message stays out.

@@ -19,8 +19,9 @@ const (
 const embedResponseLimit = 16 << 20
 
 // embedThreshold is the lowest similarity that counts for each model: they
-// spread their scores very differently.
-var embedThreshold = map[string]float64{EmbedSmallEnglish: 0.35, EmbedSmallMultilingual: 0.83}
+// spread their scores very differently. Measured on a small set of English
+// lore and messages (2026-12-26).
+var embedThreshold = map[string]float64{EmbedSmallEnglish: 0.22, EmbedSmallMultilingual: 0.80}
 
 // Embedder is one of the sidecar's embedding models.
 type Embedder struct {
