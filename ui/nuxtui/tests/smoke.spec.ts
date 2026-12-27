@@ -1766,7 +1766,7 @@ test('workflows: new chat form, guided stepper, import accept', async ({ page })
   );
   await expect(page.locator('[data-import-submit]')).toBeDisabled();
   await expect(page.locator('[data-import-disabled-reason]')).toContainText(
-    'Choose a bundle or archive',
+    'Choose a file or paste a link',
   );
   const bundle = JSON.stringify({
     format: 'chronicles-decree',
