@@ -135,6 +135,27 @@ func IntValue(v any) (int, bool) {
 	}
 }
 
+// FloatValue converts a Go number as JSON decoding yields it into a finite
+// float64. NaN, Inf and all other types return (0, false).
+func FloatValue(v any) (float64, bool) {
+	var f float64
+	switch n := v.(type) {
+	case float64:
+		f = n
+	case float32:
+		f = float64(n)
+	case json.Number:
+		var err error
+		if f, err = n.Float64(); err != nil {
+			return 0, false
+		}
+	default:
+		i, ok := IntValue(v)
+		return float64(i), ok
+	}
+	return f, !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
 func int64ToInt(n int64) (int, bool) {
 	if int64(int(n)) != n {
 		return 0, false

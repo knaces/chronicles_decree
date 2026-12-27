@@ -97,36 +97,6 @@ func (p imageSettingsProvider) effectiveProfileValues(ctx context.Context) (map[
 	return effectiveProfileValues(ctx, p.profile, p.defs)
 }
 
-func imageFloat64(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) {
-			return 0, false
-		}
-		return n, true
-	case float32:
-		f := float64(n)
-		if math.IsNaN(f) || math.IsInf(f, 0) {
-			return 0, false
-		}
-		return f, true
-	case int:
-		return float64(n), true
-	case int32:
-		return float64(n), true
-	case int64:
-		return float64(n), true
-	case json.Number:
-		f, err := n.Float64()
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return 0, false
-		}
-		return f, true
-	default:
-		return 0, false
-	}
-}
-
 func imageProfileString(values map[string]any, path string) string {
 	raw, ok := config.GetPath(values, path)
 	if !ok || raw == nil {
@@ -151,7 +121,7 @@ func imageProfileFloat(values map[string]any, path string, target *float64) {
 	if !ok || raw == nil {
 		return
 	}
-	if f, ok := imageFloat64(raw); ok && f > 0 {
+	if f, ok := vals.FloatValue(raw); ok && f > 0 {
 		*target = f
 	}
 }
@@ -190,7 +160,7 @@ func imageChatFloat(values map[string]any, key string, target *float64) {
 	if !ok || raw == nil {
 		return
 	}
-	if f, ok := imageFloat64(raw); ok && f > 0 {
+	if f, ok := vals.FloatValue(raw); ok && f > 0 {
 		*target = f
 	}
 }

@@ -1,15 +1,14 @@
 package companion
 
 import (
-	"encoding/json"
 	"fmt"
-	"math"
 	"net"
 	"strconv"
 	"strings"
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	vals "chronicles-decree/server/internal/values"
 )
 
 // DefaultPort is the loopback compression sidecar port.
@@ -199,41 +198,11 @@ func readInt(section map[string]any, prefix, key string) (int, error) {
 	if !ok {
 		return 0, fieldErr(path, "missing")
 	}
-	n, ok := toInt(v)
+	n, ok := vals.IntValue(v)
 	if !ok {
 		return 0, fieldErr(path, "must be an integer")
 	}
 	return n, nil
-}
-
-func toInt(v any) (int, bool) {
-	switch n := v.(type) {
-	case int:
-		return n, true
-	case int32:
-		return int(n), true
-	case int64:
-		return int(n), true
-	case float32:
-		f := float64(n)
-		if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f {
-			return 0, false
-		}
-		return int(f), true
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
-			return 0, false
-		}
-		return int(n), true
-	case json.Number:
-		i, err := n.Int64()
-		if err != nil {
-			return 0, false
-		}
-		return int(i), true
-	default:
-		return 0, false
-	}
 }
 
 func readStringList(section map[string]any, prefix, key string) ([]string, error) {

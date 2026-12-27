@@ -6,7 +6,6 @@ package compressor
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/companion"
 	"chronicles-decree/server/internal/scroll"
+	vals "chronicles-decree/server/internal/values"
 )
 
 // EngineConfig is one entry of the profile compression.engines registry:
@@ -590,7 +590,7 @@ func reqInt(section map[string]any, prefix, key string) (int, error) {
 	if !ok {
 		return 0, validationErr(path, "missing")
 	}
-	n, ok := toIntValue(v)
+	n, ok := vals.IntValue(v)
 	if !ok {
 		return 0, validationErr(path, "must be an integer")
 	}
@@ -603,7 +603,7 @@ func reqFloat(section map[string]any, prefix, key string) (float64, error) {
 	if !ok {
 		return 0, validationErr(path, "missing")
 	}
-	f, ok := toFloatValue(v)
+	f, ok := vals.FloatValue(v)
 	if !ok {
 		return 0, validationErr(path, "must be a number")
 	}
@@ -631,61 +631,5 @@ func reqStringList(section map[string]any, prefix, key string) ([]string, error)
 		return out, nil
 	default:
 		return nil, validationErr(path, "must be an array of strings")
-	}
-}
-
-func toIntValue(v any) (int, bool) {
-	switch n := v.(type) {
-	case int:
-		return n, true
-	case int32:
-		return int(n), true
-	case int64:
-		return int(n), true
-	case float32:
-		f := float64(n)
-		if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f {
-			return 0, false
-		}
-		return int(f), true
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
-			return 0, false
-		}
-		return int(n), true
-	case json.Number:
-		i, err := n.Int64()
-		if err != nil {
-			return 0, false
-		}
-		return int(i), true
-	default:
-		return 0, false
-	}
-}
-
-func toFloatValue(v any) (float64, bool) {
-	switch n := v.(type) {
-	case int:
-		return float64(n), true
-	case int32:
-		return float64(n), true
-	case int64:
-		return float64(n), true
-	case float32:
-		return float64(n), true
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) {
-			return 0, false
-		}
-		return n, true
-	case json.Number:
-		f, err := n.Float64()
-		if err != nil {
-			return 0, false
-		}
-		return f, true
-	default:
-		return 0, false
 	}
 }
