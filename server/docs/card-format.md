@@ -67,6 +67,10 @@ This is the same in request, response, and display rules. A rule sees what the r
 
 A field's `default` is what a new entry starts with. A removal that fits no item, or several different ones, changes nothing.
 
+## Narrator and party
+
+A card works in a narrative chat and in a free-form party ([party-chat.md](party-chat.md)) when what only a narrator should read is an instruction of its own. Give that one the `scope` `["user", "universe"]`, and leave the scope of the world, its rules and its tone empty, so every member gets them. "You tell the story and play everyone" is for the narrator; "magic costs blood" is for all. `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for; they are a recommendation, and nothing is blocked.
+
 ## Displays
 
 `displays` lists what the State panel shows, in order; without it the panel shows everything. The person can reorder the displays and open each in its own window; the order is remembered by display `name`, so renaming one puts it back in the card's place. Each names a namespace (`data`) and may set `label`, `show` (`false`: closed until opened), `view` (`cards` or `table`), `fields`, and `actions`. A number with a `max` gets a bar. Every value can be edited there. With `layout` the card draws the entries itself, in a few HTML tags ([card-layout.md](card-layout.md)).

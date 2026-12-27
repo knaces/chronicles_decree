@@ -37,7 +37,8 @@ export function lineText(line: readonly PartyCandidate[], memberId: string): str
     named: 'was named',
     triggered: 'its trigger fired',
   };
-  return `${place}: ${why[one.reason] ?? `waited ${one.waited} ${one.waited === 1 ? 'message' : 'messages'}`}`;
+  const waited = one.waited === 0 ? 'just spoke' : `waited ${one.waited} ${one.waited === 1 ? 'message' : 'messages'}`;
+  return `${place}: ${why[one.reason] ?? waited}`;
 }
 
 export interface PartyRun {

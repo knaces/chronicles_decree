@@ -165,9 +165,11 @@ describe('a party chat', () => {
     const line = [
       { memberId: 'a', reason: 'named_by_user', waited: 1 },
       { memberId: 'b', reason: 'waited', waited: 3 },
+      { memberId: 'd', reason: 'waited', waited: 0 },
     ];
     expect(lineText(line, 'a')).toBe('Next: you named them');
     expect(lineText(line, 'b')).toBe('2nd: waited 3 messages');
+    expect(lineText(line, 'd')).toBe('3rd: just spoke');
     expect(lineText(line, 'c')).toBe('');
   });
 

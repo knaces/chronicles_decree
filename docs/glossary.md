@@ -8,6 +8,7 @@
 | Character | Reusable cast entity: specialized sheet (description, notes, extra lore entries, appearance and personality that join with the description, example dialogue, gallery); also usable as a user persona. |
 | Insertion foundation | One entry spec shared by lorebook entries, character sheet blocks, and starred notes: text, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults + hidden advanced overrides; instruction sets are structural instructions, not entries. |
 | Persona | Character marked as the user's self in a chat; controls `{{user}}` identity and the chat define. |
+| Free-form party | Chat type `party`: user and members as equals, no narrator; the server weighs who is next, the windows pace it. The other type is Narrative (`story`). |
 | Bundled character | Full character sheet stored in a universe card with a `key`; joins a chat only through the party, as a copy in the library. |
 | Party | Roster of user and LLM characters in a chat; LLM members generate stages beside the primary and trigger universe reactions; never open or advance a turn; chat may append party/universe instruction text. |
 | Lorebook / lore entry | Book of triggerable entries; homes `G1` chat, `G2` universe, `G4` user, `G5` character (`G3` reserved); natively supported in all scopes. |

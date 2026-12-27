@@ -19,6 +19,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [prompting-lore.md](prompting-lore.md) | Lore entries, triggers, surfaces, recursion, budgets, placement |
 | [actions.md](actions.md) | Command system, action tags, response transforms |
 | [chat.md](chat.md) | Chat log, turns, overlay, candidates, operations, guards, LLM loop |
+| [party-chat.md](party-chat.md) | Free-form party: a chat of equals, turn order, pace and pause, the world's turns |
 | [party.md](party.md) | Party roster, triggers, response modes, stages, reactions, positions |
 | [card-format.md](card-format.md) | Card files by hand: commented examples of every field, storage commands, a worked inventory |
 | [extensions.md](extensions.md) | Card extension definitions, extension-store chat data, command extraction, transient prompt injection, display |
