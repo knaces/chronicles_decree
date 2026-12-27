@@ -877,7 +877,7 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	chat := SchemaSQL(Chat)
-	if len(chat) != 15 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
+	if len(chat) != 16 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
 		t.Fatalf("Chat baseline = %v", chat)
 	}
 	for _, want := range []string{"chat_settings", "chat_row", "compression_lease", "chat_lorebook", "chat_lorebook_entry", "starred_note", "party_state", "party_member", "extension_store"} {
