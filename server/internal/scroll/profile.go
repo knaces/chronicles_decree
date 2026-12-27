@@ -126,13 +126,13 @@ func (p ProfilePlan) Blocks() []Block {
 		return blocks
 	case ProfileUniverseParty:
 		blocks := append([]Block{}, p.Prefix...)
-		blocks = appendOptionalBlock(blocks, p.MemberInfo)
 		blocks = append(blocks, p.Turns...)
 		blocks = appendMainBlocks(blocks, p.Main)
 		blocks = append(blocks, p.ActionWriter...)
 		blocks = append(blocks, p.Transient...)
 		blocks = append(blocks, p.Extension...)
 		blocks = append(blocks, p.Instructions...)
+		blocks = appendOptionalBlock(blocks, p.MemberInfo)
 		blocks = appendProfileReactions(blocks, p)
 		blocks = appendProfilePacing(blocks, p.Pacing)
 		if strings.TrimSpace(p.Post) != "" {

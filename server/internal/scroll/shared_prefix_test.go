@@ -141,6 +141,25 @@ func TestOwnInstructionsLeaveTheStorysPrefixAlone(t *testing.T) {
 	}
 }
 
+// The facts of the members a reaction answers differ from call to call, so they
+// follow the history: before it, every change of who spoke would lose the cache.
+func TestReactionsKeepTheHistoryWhateverWhoSpoke(t *testing.T) {
+	c := newStabilityChat(t, 8192, 4)
+	c.withMembers()
+	scene := c.send("open the gate")
+	c.commit("open the gate", "it opens")
+	for _, name := range []string{"Mira", "Tom"} {
+		c.src.snap.PartyPrompts.Members = []MemberFacts{{Name: name, More: []string{"Personality: dry"}}}
+		p := c.pullAs(ProfileUniverseParty, "universe:party:group", c.answerLast())
+		if !strings.HasPrefix(reusable(p), reusable(scene)) {
+			t.Errorf("the reaction to %s does not extend the story's prompt:\n%s", name, reusable(p))
+		}
+		if tail := tailTexts(p); !strings.Contains(tail, "Name: "+name) {
+			t.Errorf("%s is missing at the end: %s", name, tail)
+		}
+	}
+}
+
 func TestAnInstructionWithheldFromThePartySplitsThePrefix(t *testing.T) {
 	c := newStabilityChat(t, 8192, 4)
 	c.withMembers()

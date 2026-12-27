@@ -427,11 +427,11 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("universe-party Pull: %v", err)
 	}
-	uWant := append(append(append(append(append([][2]string{}, staticWant...), scrollWant...),
-		[2]string{string(SourceCharacterInfo), string(SectionVolatile)}),
+	uWant := append(append(append(append([][2]string{}, staticWant...), scrollWant...),
 		volatileWant...), mainWant, [2]string{string(SourceActionWriter), string(SectionVolatile)})
 	uWant = append(uWant, extWant...)
 	uWant = append(uWant,
+		[2]string{string(SourceCharacterInfo), string(SectionVolatile)},
 		[2]string{string(SourcePartyReaction), string(SectionVolatile)},
 		[2]string{string(SourceUniversePrompt), string(SectionVolatile)}, // pacing
 		[2]string{string(SourceUniversePrompt), string(SectionVolatile)}, // post
