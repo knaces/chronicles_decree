@@ -7,6 +7,7 @@ import (
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/universe"
 )
 
 // writerLooksIntro heads the characters given to the model that writes a
@@ -21,6 +22,9 @@ type CharacterLook struct {
 	// OnStage marks the user's character and present party members: a story
 	// often shows them without a name.
 	OnStage bool
+	// Avatars are the galleries that may hold this character's avatar, the
+	// first with a picture counts.
+	Avatars []AvatarOwner
 }
 
 // SheetLook is the picture text of one sheet.
@@ -36,24 +40,31 @@ func SheetLook(name string, sheet scroll.CharacterSheet) CharacterLook {
 // characters of the universe that are not in the party.
 func chatLooks(snap scroll.Snapshot) []CharacterLook {
 	var out []CharacterLook
-	seen := map[string]bool{}
-	add := func(look CharacterLook) {
+	seen := map[string]int{}
+	add := func(look CharacterLook, avatar AvatarOwner) {
 		key := strings.ToLower(look.Name)
-		if key == "" || seen[key] {
+		if key == "" {
 			return
 		}
-		seen[key] = true
-		out = append(out, look)
+		at, known := seen[key]
+		if !known {
+			at = len(out)
+			seen[key] = at
+			out = append(out, look)
+		}
+		if avatar.ID != "" {
+			out[at].Avatars = append(out[at].Avatars, avatar)
+		}
 	}
 	names, _ := imageRosterNames(snap.Party)
 	for i, member := range snap.Party.Members {
 		look := SheetLook(names[i], snap.Characters[member.CharacterID])
 		look.OnStage = member.IsUser || member.Present
-		add(look)
+		add(look, AvatarOwner{"character", member.CharacterID})
 	}
 	if snap.Card != nil {
 		for _, sheet := range snap.Card.Cast {
-			add(SheetLook(sheet.Name, sheet))
+			add(SheetLook(sheet.Name, sheet), AvatarOwner{"universe", universe.CharacterMediaID(snap.Card.ID, sheet.ID)})
 		}
 	}
 	return out

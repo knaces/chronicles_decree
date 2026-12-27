@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/universe"
 )
@@ -46,6 +47,12 @@ type EntityAvatarsResponse struct {
 type CardPicturePromptRequest struct {
 	Character *character.SheetInput `json:"character,omitempty"`
 	Universe  *universe.CardInput   `json:"universe,omitempty"`
+}
+
+// PictureAvatarsResponse is POST /media/picture-avatars: the avatars that would
+// go along with a picture, in the order they are sent.
+type PictureAvatarsResponse struct {
+	Avatars []images.AvatarReference `json:"avatars"`
 }
 
 // entityMediaAssetFrom maps a media manager asset to its wire DTO, keeping

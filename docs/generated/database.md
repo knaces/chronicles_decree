@@ -667,9 +667,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 14
+Schema version: 15
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 
 ### Tables
 
@@ -744,6 +744,7 @@ No foreign keys.
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | reply_row_id | TEXT | yes | '' | - |
+| without_avatars | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

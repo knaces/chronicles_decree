@@ -722,6 +722,9 @@ No test functions.
 - TestAskedReplyWithHiddenMain
 - TestAuthStatusSetupLoopbackOnly
 - TestAutomaticPictureFollowsEveryNthReply
+- TestAvatarsGoAlongAsReferences
+- TestAvatarsLeftOut
+- TestAvatarsStayUnlessSwitchedOn
 - TestBackupDetailAndSharedFileList
 - TestBrowserHTMLNavigationServesSPABeforeAPIRoutes
 - TestCacheIntentRoute

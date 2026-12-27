@@ -103,7 +103,8 @@ func TestEntityMediaRouteRegistrationMetadata(t *testing.T) {
 	wants := append(kindWants("/characters"), kindWants("/universes")...)
 	wants = append(wants,
 		wantRoute{http.MethodGet, "/media/avatars", noReq, reflect.TypeOf(httpapi.EntityAvatarsResponse{}), false},
-		wantRoute{http.MethodPost, "/media/picture-prompt", reflect.TypeOf(httpapi.CardPicturePromptRequest{}), reflect.TypeOf(images.CardPrompt{}), false})
+		wantRoute{http.MethodPost, "/media/picture-prompt", reflect.TypeOf(httpapi.CardPicturePromptRequest{}), reflect.TypeOf(images.CardPrompt{}), false},
+		wantRoute{http.MethodPost, "/media/picture-avatars", reflect.TypeOf(images.AvatarQuery{}), reflect.TypeOf(httpapi.PictureAvatarsResponse{}), false})
 	expected := make(map[string]wantRoute, len(wants))
 	for _, w := range wants {
 		expected[w.method+" "+w.path] = w

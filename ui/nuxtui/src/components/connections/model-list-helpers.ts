@@ -47,6 +47,8 @@ export function modelFactsText(model: ModelInfoDTO): string {
       : 'Context size not known',
     model.supports_vision ? 'sees pictures' : '',
     model.takes_pdf ? 'reads PDF files' : '',
+    model.reference_images ? `takes up to ${model.reference_images} reference pictures` : '',
+    model.reference_images === 0 ? 'takes no reference pictures' : '',
     model.retires_on ? `retires ${model.retires_on}` : '',
   ]
     .filter(Boolean)

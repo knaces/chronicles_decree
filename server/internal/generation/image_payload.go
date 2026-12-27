@@ -25,6 +25,9 @@ type ImagePayload struct {
 	VariantOf    string  `json:"variant_of"`
 	// ReplyRowID marks an automatic picture and names the reply it shows.
 	ReplyRowID string `json:"reply_row_id,omitempty"`
+	// WithoutAvatars are the avatars ("kind:id") left out of this picture where
+	// the connection sends them along.
+	WithoutAvatars []string `json:"without_avatars,omitempty"`
 	// Tags go on a gallery picture beside "generated"; a chat picture has none.
 	Tags     []string                `json:"tags,omitempty"`
 	Snapshot *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
@@ -114,6 +117,11 @@ func (p ImagePayload) Validate() error {
 	}
 	if mode == "raw" && strings.TrimSpace(p.Prompt) == "" {
 		return apperr.Validation("invalid action payload", "raw mode requires a prompt")
+	}
+	for _, avatar := range p.WithoutAvatars {
+		if kind, id, ok := strings.Cut(avatar, ":"); !ok || kind == "" || id == "" || strings.ContainsAny(avatar, " \t\r\n") {
+			return apperr.Validation("invalid action payload", `without_avatars entries must be "kind:id"`)
+		}
 	}
 	return nil
 }

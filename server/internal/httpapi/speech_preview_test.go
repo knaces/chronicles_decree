@@ -136,7 +136,7 @@ func TestModelListFollowsTheConnectionType(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, map[string]string{
 			"/r/models":                          `{"data":[{"id":"chat"}]}`,
-			"/r/models?output_modalities=image":  `{"data":[{"id":"picture","architecture":{"output_modalities":["image"]}}]}`,
+			"/r/images/models":                   `{"data":[{"id":"picture","architecture":{"output_modalities":["image"]}}]}`,
 			"/r/models?output_modalities=speech": `{"data":[{"id":"voice","architecture":{"output_modalities":["speech"]},"pricing":{"prompt":"0.000001"}}]}`,
 			"/n/api/v1/models?detailed=true":     `{"data":[{"id":"chat"}]}`,
 			"/n/api/v1/image-models":             `{"data":[{"id":"picture","category":"image","pricing":{"per_image":{"1k":0.1}}}]}`,

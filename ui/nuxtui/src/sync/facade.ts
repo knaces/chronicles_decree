@@ -87,7 +87,9 @@ import type {
   DeleteAccountRequestStrict,
   DeleteRequestStrict,
   CardPicturePromptRequestStrict,
+  AvatarQueryStrict,
   CardPrompt,
+  PictureAvatarsResponse,
   EntityAvatarsResponse,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
@@ -1567,6 +1569,9 @@ const mediaApi = {
   assetBytesUrl: entityMediaBytesUrl,
   /** Read the first picture of every gallery again into the `avatars` mirror. */
   avatars: (): Promise<EntityAvatarsResponse> => rpc('media.avatars'),
+  /** The avatars that would go along with a picture as references. */
+  pictureAvatars: (body: AvatarQueryStrict): Promise<PictureAvatarsResponse> =>
+    rpc('media.pictureAvatars', { body }),
   /** The picture prompt of a card as it stands in an editor; stores nothing. */
   picturePrompt: (body: CardPicturePromptRequestStrict): Promise<CardPrompt> =>
     rpc('media.picturePrompt', { body }),

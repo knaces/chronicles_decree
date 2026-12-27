@@ -4010,6 +4010,33 @@ Type: `EntityAvatarsResponse`
 |---|---|---|---|---|
 | `avatars` | Avatars | `[]media.Avatar` | yes | nested shape: media.Avatar |
 
+## POST /media/picture-avatars
+
+- Access: `session`
+- Summary: List the avatars that would go along with a picture as references
+- Request type: `images.AvatarQuery`
+- Response type: `PictureAvatarsResponse`
+
+### Request
+
+Type: `images.AvatarQuery`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chat_id` | ChatID | `string` | no | - |
+| `entity_id` | EntityID | `string` | no | - |
+| `entity_kind` | EntityKind | `string` | no | - |
+| `prompt` | Prompt | `string` | yes | - |
+| `without_avatars` | Without | `[]string` | no | - |
+
+### Response
+
+Type: `PictureAvatarsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `avatars` | Avatars | `[]images.AvatarReference` | yes | nested shape: images.AvatarReference |
+
 ## POST /media/picture-prompt
 
 - Access: `session`
@@ -6467,6 +6494,15 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `error` | Error | `string` | yes | - |
 | `state` | State | `string` | yes | - |
 | `url` | URL | `string` | yes | - |
+
+### images.AvatarReference
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `asset_id` | AssetID | `string` | yes | - |
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
 
 ### library.Tally
 

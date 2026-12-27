@@ -564,6 +564,47 @@ describe('EntityGallery', () => {
     app.unmount();
   });
 
+  it('shows whose avatars go along and leaves one out of one picture', async () => {
+    const mara = { entity_kind: 'character', entity_id: 'ch1', asset_id: 'a1', name: 'Mara Vell' };
+    harness.media.pictureAvatars.mockImplementation((async (query: { without_avatars?: string[] }) => ({
+      avatars: query.without_avatars?.length ? [] : [mara],
+    })) as never);
+    harness.media.picturePrompt.mockResolvedValue({ prompt: 'Portrait of Mara Vell', width: 768, height: 1024 });
+    const app = mountGallery();
+    await settle();
+    const open = async () => {
+      q<HTMLButtonElement>('[data-gallery-generate]').click();
+      await settle();
+    };
+    const row = () => q('[data-picture-avatar="character:ch1"]');
+    const press = async () => {
+      row().querySelector('button')!.click();
+      await settle();
+    };
+    await open();
+    expect(harness.media.pictureAvatars).toHaveBeenLastCalledWith({
+      entity_kind: 'character',
+      entity_id: 'ch1',
+      prompt: 'Portrait of Mara Vell',
+    });
+    expect(row().dataset.sent).toBe('true');
+    await press();
+    expect(row().dataset.sent).toBe('false');
+    await press();
+    expect(row().dataset.sent).toBe('true');
+    await press();
+    harness.characterImage.mockResolvedValue({ messageKey: 'mk', group: 'g', idempotencyKey: 'ik' });
+    q<HTMLButtonElement>('[data-image-job-generate]').click();
+    await settle();
+    expect(harness.characterImage).toHaveBeenLastCalledWith(
+      'ch1',
+      expect.objectContaining({ without_avatars: ['character:ch1'] }),
+    );
+    await open();
+    expect(row().dataset.sent).toBe('true');
+    app.unmount();
+  });
+
   it('makes a picture the avatar by moving it to the first place', async () => {
     harness.media.list.mockResolvedValue([assetFixture('a1'), assetFixture('a2')]);
     harness.media.reorder.mockResolvedValue([assetFixture('a2'), assetFixture('a1')]);

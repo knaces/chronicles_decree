@@ -58,11 +58,14 @@ type Image struct {
 	Provider     string  `json:"provider"`
 	Model        string  `json:"model"`
 	StoragePath  string  `json:"-"`
-	MIME         string  `json:"mime"`
-	Error        string  `json:"error"`
-	CreatedAt    int64   `json:"created_at"`
-	UpdatedAt    int64   `json:"updated_at"`
-	Revision     int64   `json:"revision"`
+	// WithoutAvatars are the avatars the user took out of this picture; making
+	// it again leaves them out too.
+	WithoutAvatars []string `json:"-"`
+	MIME           string   `json:"mime"`
+	Error          string   `json:"error"`
+	CreatedAt      int64    `json:"created_at"`
+	UpdatedAt      int64    `json:"updated_at"`
+	Revision       int64    `json:"revision"`
 }
 
 // ImageSettings is the effective image configuration for one chat or profile.
@@ -133,6 +136,9 @@ type Deps struct {
 	Store *media.Store
 	Media *media.Manager
 
+	// ReferenceLimit is how many avatars a picture of a connection may take
+	// along, 0 while it does not send them.
+	ReferenceLimit func(ctx context.Context, connectionID string) (int, error)
 	// ImagesToday is the count and the daily maximum of an image connection.
 	ImagesToday   func(ctx context.Context, connectionID string) (count, limit int, err error)
 	GenerateImage func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error)

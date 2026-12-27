@@ -247,6 +247,32 @@ export const AvatarSchema = z.looseObject({
 });
 export type Avatar = z.infer<typeof AvatarSchema>;
 
+export const AvatarQuerySchema = z.looseObject({
+  chat_id: z.string().optional(),
+  entity_id: z.string().optional(),
+  entity_kind: z.string().optional(),
+  prompt: z.string(),
+  without_avatars: z.array(z.string()).optional(),
+});
+export type AvatarQuery = z.infer<typeof AvatarQuerySchema>;
+
+export const AvatarQueryStrictSchema = z.strictObject({
+  chat_id: z.string().optional(),
+  entity_id: z.string().optional(),
+  entity_kind: z.string().optional(),
+  prompt: z.string(),
+  without_avatars: z.array(z.string()).optional(),
+});
+export type AvatarQueryStrict = z.infer<typeof AvatarQueryStrictSchema>;
+
+export const AvatarReferenceSchema = z.looseObject({
+  asset_id: z.string(),
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  name: z.string(),
+});
+export type AvatarReference = z.infer<typeof AvatarReferenceSchema>;
+
 export const BackupSchema = z.looseObject({
   bytes: z.number().int(),
   created_at: z.number().int(),
@@ -2616,6 +2642,11 @@ export const PendingBackupResponseSchema = z.looseObject({
   restore: PendingRestoreSchema.nullable().optional(),
 });
 export type PendingBackupResponse = z.infer<typeof PendingBackupResponseSchema>;
+
+export const PictureAvatarsResponseSchema = z.looseObject({
+  avatars: z.array(AvatarReferenceSchema),
+});
+export type PictureAvatarsResponse = z.infer<typeof PictureAvatarsResponseSchema>;
 
 export const ProfileConfigPatchRequestSchema = z.looseObject({
   clear: z.array(z.string()).optional(),

@@ -11,9 +11,11 @@ import (
 // before the catalog, and is kept so that it is there without asking again.
 type Listed struct {
 	// PDF is whether the model takes PDF files; nil is not said.
-	PDF       *bool    `json:"pdf,omitempty"`
-	MaxOutput int64    `json:"max_output,omitempty"`
-	Efforts   []string `json:"efforts,omitempty"`
+	PDF *bool `json:"pdf,omitempty"`
+	// References is how many reference pictures the model takes; nil is not said.
+	References *int     `json:"references,omitempty"`
+	MaxOutput  int64    `json:"max_output,omitempty"`
+	Efforts    []string `json:"efforts,omitempty"`
 	// Prices in dollars per million tokens; 0 is not said.
 	Input        float64 `json:"input,omitempty"`
 	Output       float64 `json:"output,omitempty"`

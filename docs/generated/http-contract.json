@@ -2860,6 +2860,23 @@
     },
     {
       "method": "POST",
+      "path": "/media/picture-avatars",
+      "access": "session",
+      "summary": "List the avatars that would go along with a picture as references",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "images.AvatarQuery",
+        "shape": "images.AvatarQuery"
+      },
+      "response": {
+        "kind": "json",
+        "type": "PictureAvatarsResponse",
+        "shape": "PictureAvatarsResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/media/picture-prompt",
       "access": "session",
       "summary": "Build the picture prompt and size for a character or universe that may be unsaved",
@@ -9647,6 +9664,21 @@
         }
       ]
     },
+    "PictureAvatarsResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "avatars",
+          "go": "Avatars",
+          "type": "[]images.AvatarReference",
+          "required": true,
+          "nested": [
+            "images.AvatarReference"
+          ]
+        }
+      ]
+    },
     "ProfileConfigPatchRequest": {
       "custom": false,
       "empty": false,
@@ -13639,6 +13671,81 @@
         {
           "json": "url",
           "go": "URL",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "images.AvatarQuery": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "prompt",
+          "go": "Prompt",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "without_avatars",
+          "go": "Without",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "images.AvatarReference": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "asset_id",
+          "go": "AssetID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
           "type": "string",
           "required": true,
           "nested": []

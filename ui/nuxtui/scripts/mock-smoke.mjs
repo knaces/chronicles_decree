@@ -5985,6 +5985,8 @@ async function main() {
     'POST /media/picture-prompt describes an unsaved card',
     picturePrompt.status === 200 && picturePrompt.body.prompt === 'Portrait of Ada\nA baker.' && picturePrompt.body.width > 0,
   );
+  const pictureAvatars = await request('POST', '/media/picture-avatars', { body: { entity_kind: 'character', entity_id: 'ch1', prompt: 'a smile' } });
+  check('POST /media/picture-avatars is empty while no connection sends them', pictureAvatars.status === 200 && pictureAvatars.body.avatars.length === 0);
   expectError('POST /media/picture-prompt without a card -> 400', await request('POST', '/media/picture-prompt', { body: {} }), 400, 'validation');
 
   // Universe owner actions SSE + gallery asset (Part A)

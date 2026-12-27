@@ -1511,6 +1511,7 @@ const IMAGE_OPTION_KEYS = new Set([
   'seed',
   'n',
   'daily_max',
+  'send_avatars',
   'quality',
   'style',
   'response_format',
@@ -1645,6 +1646,10 @@ export function normalizeConnectionOptions(type, raw) {
   if (optionPresent(raw.daily_max)) {
     if (!Number.isInteger(raw.daily_max) || raw.daily_max < 0) return { error: 'daily_max must be >= 0' };
     if (raw.daily_max > 0) out.daily_max = raw.daily_max;
+  }
+  if (optionPresent(raw.send_avatars)) {
+    if (typeof raw.send_avatars !== 'boolean') return { error: 'send_avatars must be true or false' };
+    if (raw.send_avatars) out.send_avatars = true;
   }
   if (optionPresent(raw.speed)) {
     if (typeof raw.speed !== 'number' || raw.speed <= 0) return { error: 'speed must be > 0' };

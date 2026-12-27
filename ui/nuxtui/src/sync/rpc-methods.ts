@@ -29,6 +29,7 @@ import type {
   DefaultsResponse,
   EntityMediaAssetResponse,
   CardPrompt,
+  PictureAvatarsResponse,
   EntityAvatarsResponse,
   EntityMediaListResponse,
   EntryRecord,
@@ -1759,6 +1760,8 @@ const rpcMethodHandlers = {
         await mirrorSingleton('avatars', res);
         return res;
       },
+      'media.pictureAvatars': async (p) =>
+        requestRoute<PictureAvatarsResponse>('media.pictureAvatars', { body: reqBody(p) }),
       'media.picturePrompt': async (p) =>
         requestRoute<CardPrompt>('media.picturePrompt', { body: reqBody(p) }),
       'media.tags': async (p) => {

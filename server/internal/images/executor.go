@@ -157,6 +157,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			row.AnchorTurnID = anchor
 			row.VariantOf = variantOf
 			row.Origin = originForMode(mode)
+			row.WithoutAvatars = payload.WithoutAvatars
 			row.Prompt = strings.TrimSpace(payload.Prompt)
 			row.Negative = strings.TrimSpace(payload.Negative)
 			row.Focus = strings.TrimSpace(payload.Focus)
@@ -348,6 +349,16 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		CFG:          &cfg,
 		Seed:         seed,
 		Style:        admit.Style,
+	}
+	refs, err := m.chatReferences(ctx, chatID, connID, row.Origin, row.Prompt, row.WithoutAvatars)
+	if err == nil {
+		err = m.attach(ctx, &req, refs)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, cancel()
+		}
+		return fail(err)
 	}
 	result, genErr := m.generateImage(ctx, job, snap, req)
 	if genErr != nil {
@@ -1009,7 +1020,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		v := payload.Seed
 		seed = &v
 	}
-	result, genErr := m.generateImage(ctx, job, snap, provider.GenerateImageRequest{
+	req := provider.GenerateImageRequest{
 		ConnectionID: connID,
 		Prompt:       prompt,
 		Negative:     negative,
@@ -1019,7 +1030,15 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		CFG:          &cfg,
 		Seed:         seed,
 		Style:        admit.Style,
-	})
+	}
+	refs, err := m.entityReferences(ctx, entityKind, entityID, connID, prompt, payload.WithoutAvatars)
+	if err == nil {
+		err = m.attach(ctx, &req, refs)
+	}
+	if err != nil {
+		return nil, err
+	}
+	result, genErr := m.generateImage(ctx, job, snap, req)
 	if genErr != nil {
 		if ctx.Err() != nil || errors.Is(genErr, context.Canceled) {
 			return nil, cancelErr(ctx)

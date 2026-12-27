@@ -28,6 +28,11 @@ type openAIKind struct {
 	imageModelsPath  string
 	speechModelsPath string
 	providerCatalog  string // "" | openrouter | nanogpt
+
+	// editsPath is where a picture with references is asked for, when it is not
+	// imagesPath; maxReferences is for a model the list says nothing about.
+	editsPath     string
+	maxReferences int
 }
 
 var (
@@ -35,9 +40,12 @@ var (
 		name:       ProtocolOpenAI,
 		chatPath:   "/chat/completions",
 		imagesPath: "/images/generations",
-		speechPath: "/audio/speech",
-		voicesPath: "/audio/voices",
-		modelsPath: "/models",
+		editsPath:  "/images/edits",
+		// The most the edits address takes.
+		maxReferences: 16,
+		speechPath:    "/audio/speech",
+		voicesPath:    "/audio/voices",
+		modelsPath:    "/models",
 
 		embeddingsPath: "/embeddings",
 	}
@@ -50,7 +58,8 @@ var (
 		embeddingsPath: "/embeddings",
 
 		embeddingModelsPath: "/embeddings/models",
-		imageModelsPath:     "/models?output_modalities=image",
+		imageModelsPath:     "/images/models",
+		maxReferences:       1,
 		speechModelsPath:    "/models?output_modalities=speech",
 		providerCatalog:     ProtocolOpenRouter,
 	}
@@ -62,6 +71,7 @@ var (
 		embeddingsPath:   "/api/v1/embeddings",
 		modelsPath:       "/api/v1/models?detailed=true",
 		imageModelsPath:  "/api/v1/image-models",
+		maxReferences:    1,
 		speechModelsPath: "/api/v1/audio-models?type=tts",
 		providerCatalog:  ProtocolNanoGPT,
 	}
@@ -86,14 +96,48 @@ func (p *openAIProtocol) ChatPath(req *Request) (string, error) {
 	return p.kind.chatPath, nil
 }
 
+// MaxReferences implements ReferenceProtocol.
+func (p *openAIProtocol) MaxReferences() int { return p.kind.maxReferences }
+
+// frameReferences puts reference pictures where each provider looks for them.
+func (p *openAIProtocol) frameReferences(body map[string]any, refs []ImageReference) {
+	if len(refs) == 0 {
+		return
+	}
+	urls := make([]string, len(refs))
+	parts := make([]map[string]any, len(refs))
+	for i, ref := range refs {
+		urls[i] = ref.DataURL()
+		parts[i] = map[string]any{"image_url": urls[i]}
+		if p.kind.name == ProtocolOpenRouter {
+			parts[i] = map[string]any{"type": "image_url", "image_url": map[string]any{"url": urls[i]}}
+		}
+	}
+	switch {
+	case p.kind.name == ProtocolOpenRouter:
+		body["input_references"] = parts
+	case p.kind.name != ProtocolNanoGPT:
+		body["images"] = parts
+	case len(urls) == 1:
+		body["imageDataUrl"] = urls[0]
+	default:
+		body["imageDataUrls"] = urls
+	}
+}
+
 // ImagePath returns the OpenAI-style images generation endpoint path.
 func (p *openAIProtocol) ImagePath(req *Request) (string, error) {
+	if len(req.References) > 0 && p.kind.editsPath != "" {
+		return p.kind.editsPath, nil
+	}
 	return p.kind.imagesPath, nil
 }
 
 func (p *openAIProtocol) Frame(req *Request) (map[string]any, error) {
 	if req != nil && (req.Kind == "speech" || strings.EqualFold(strings.TrimSpace(req.Kind), "images")) {
-		return map[string]any{"model": req.Model}, nil
+		body := map[string]any{"model": req.Model}
+		p.frameReferences(body, req.References)
+		return body, nil
 	}
 	messages := req.Messages
 	if messages == nil {
@@ -859,10 +903,10 @@ type providerModel struct {
 		Reasoning flexBool `json:"reasoning"`
 		Speech    flexBool `json:"text_to_speech"`
 		// NanoGPT.
-		PDFUpload *flexBool `json:"pdf_upload"`
+		PDFUpload    *flexBool `json:"pdf_upload"`
+		ImageToImage flexBool  `json:"image_to_image"`
 	} `json:"capabilities"`
-	// OpenRouter lists what a model can be set to.
-	SupportedParameters []string `json:"supported_parameters"`
+	SupportedParameters modelParameters `json:"supported_parameters"`
 	// OpenRouter and NanoGPT; raw, as the shape differs between providers.
 	Reasoning        json.RawMessage `json:"reasoning"`
 	ReasoningEfforts json.RawMessage `json:"reasoning_efforts"`
@@ -896,6 +940,51 @@ type providerModel struct {
 		OutputModalities []string `json:"output_modalities"`
 	} `json:"architecture"`
 	Category string `json:"category"`
+}
+
+// modelParameters is what a list says a model can be set to: names, or for
+// image models an object with their limits.
+type modelParameters struct {
+	names []string
+	// limits is whether it was an object, and references the most reference
+	// pictures it states (0 = states none).
+	limits     bool
+	references int
+}
+
+func (p *modelParameters) UnmarshalJSON(raw []byte) error {
+	var stated struct {
+		// OpenRouter, then NanoGPT.
+		InputReferences struct {
+			Max flexInt `json:"max"`
+		} `json:"input_references"`
+		MaxInputImages flexInt `json:"max_input_images"`
+	}
+	if json.Unmarshal(raw, &p.names) == nil {
+		return nil
+	}
+	p.names = nil
+	if json.Unmarshal(raw, &stated) == nil {
+		p.limits = true
+		p.references = int(max(stated.InputReferences.Max, stated.MaxInputImages))
+	}
+	return nil
+}
+
+// referenceImages is how many reference pictures an image model takes; nil when
+// the row says nothing about it.
+func (row *providerModel) referenceImages() *int {
+	if !row.SupportedParameters.limits {
+		return nil
+	}
+	takes := 0
+	if slices.Contains(row.Architecture.InputModalities, "image") {
+		takes = row.SupportedParameters.references
+		if takes == 0 && bool(row.Capabilities.ImageToImage) {
+			takes = 1 // it takes a picture, but not how many
+		}
+	}
+	return &takes
 }
 
 type usdPrice struct {
@@ -978,7 +1067,7 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if slices.Contains(inputs, "image") {
 			model.SupportsVision = true
 		}
-		if slices.Contains(row.SupportedParameters, "reasoning") {
+		if slices.Contains(row.SupportedParameters.names, "reasoning") {
 			model.SupportsReasoning = true
 		}
 		if stated := row.Capabilities.PDFUpload; stated != nil {
@@ -989,6 +1078,7 @@ func modelsFromProvider(rows []providerModel) []Model {
 			takes := slices.Contains(inputs, "file")
 			model.TakesPDF = &takes
 		}
+		model.ReferenceImages = row.referenceImages()
 		model.ReasoningEfforts = row.efforts()
 		model.RetiresOn = plainDate(row.ExpirationDate)
 		if model.RetiresOn == "" {

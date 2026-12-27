@@ -148,6 +148,7 @@
   { "id": "connections.replace", "method": "POST", "path": "/connections/{id}/replace", "request": "ConnectionReplaceRequestStrictSchema", "response": "ConnectionUsesResponseSchema" },
   { "id": "connections.test", "method": "POST", "path": "/connections/{id}/test", "request": "EmptyRequestSchema", "response": "TestConnectionResponseSchema" },
   { "id": "media.avatars", "method": "GET", "path": "/media/avatars", "response": "EntityAvatarsResponseSchema" },
+  { "id": "media.pictureAvatars", "method": "POST", "path": "/media/picture-avatars", "request": "AvatarQueryStrictSchema", "response": "PictureAvatarsResponseSchema" },
   { "id": "media.picturePrompt", "method": "POST", "path": "/media/picture-prompt", "request": "CardPicturePromptRequestStrictSchema", "response": "CardPromptSchema" },
   { "id": "extensions.preview", "method": "POST", "path": "/extensions/preview", "request": "ExtensionPreviewRequestStrictSchema", "response": "ChatExtensionsResponseSchema" },
   { "id": "defaults.get", "method": "GET", "path": "/defaults", "response": "DefaultsResponseSchema" },

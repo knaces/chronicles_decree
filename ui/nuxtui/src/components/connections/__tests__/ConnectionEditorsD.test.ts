@@ -666,6 +666,25 @@ describe('ConnectionEditor', () => {
     expect(options()).not.toHaveProperty('daily_max');
   });
 
+  it('sends avatars along only once it is switched on', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      initialConnection({ id: 'pics', name: 'Pictures', type: 'image', options: { steps: 20 } }),
+    ]);
+    mountInApp(ConnectionEditor, { context: connectionContext('pics') });
+    await settle();
+    const toggle = query<HTMLButtonElement>('[data-connection-send-avatars]');
+    const sends = (): unknown =>
+      (useDraftsStore().drafts[draftKey('connection', 'pics')]?.value as { options: Record<string, unknown> }).options
+        .send_avatars;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    toggle.click();
+    await settle();
+    expect(sends()).toBe(true);
+    toggle.click();
+    await settle();
+    expect(sends()).toBeUndefined();
+  });
+
   it('names what uses a connection and moves it to another one before deleting', async () => {
     connHarness.connections.list.mockResolvedValue([
       initialConnection({ revision: 6 }),

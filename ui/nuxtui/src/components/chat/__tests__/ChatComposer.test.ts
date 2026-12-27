@@ -130,6 +130,8 @@ vi.mock('@/stores', async () => {
   mocks.draft = draft;
   return {
     useChatStore: () => chat,
+    useLibraryStore: () => ({ pictureAvatars: vi.fn(async () => []) }),
+    useAvatarsStore: () => ({ urlFor: () => '' }),
     useSettingsStore: () => settings,
     useCollectionsStore: () => collections,
     useUiStateStore: () => uiState,

@@ -94,12 +94,25 @@ type Request struct {
 	CacheControl *CacheControl
 	// NoStreamOptions leaves stream_options out, for a host that refuses it.
 	NoStreamOptions bool
+	// References are pictures an image request goes by, in the order its prompt
+	// names them. Only a ReferenceProtocol sends them.
+	References []ImageReference
 	// OnBody, when set, receives the exact request body about to be sent.
 	OnBody func([]byte)
 	// OnProgress, when set, hears how far a picture is, from a program that
 	// tells.
 	OnProgress func(ImageProgress)
 }
+
+// ImageReference is one picture sent along with an image request, its bytes in
+// base64.
+type ImageReference struct {
+	MIME string
+	Data string
+}
+
+// DataURL is the reference as the data URL the OpenAI-shaped addresses take.
+func (r ImageReference) DataURL() string { return "data:" + r.MIME + ";base64," + r.Data }
 
 // ImageData is one image payload returned by a provider: inline base64
 // (b64_json), a URL or data URL, an optional declared MIME type, and an
@@ -257,6 +270,9 @@ type Model struct {
 	SupportsReasoning           bool    `json:"supports_reasoning,omitempty"`
 	// TakesPDF is what the provider says about PDF files; nil is nothing.
 	TakesPDF *bool `json:"takes_pdf,omitempty"`
+	// ReferenceImages is how many reference pictures the provider says an image
+	// model takes; nil is nothing.
+	ReferenceImages *int `json:"reference_images,omitempty"`
 	// RetiresOn is the day the provider says it takes the model away.
 	RetiresOn string `json:"retires_on,omitempty"`
 	// ReasoningEfforts are the levels the provider says the model has, none
@@ -331,6 +347,13 @@ type ImageProtocol interface {
 	ImagePath(req *Request) (string, error)
 	ParseImages(body []byte) (*ImageResult, error)
 	ParseChatImages(body []byte) (*ImageResult, error)
+}
+
+// ReferenceProtocol is the optional capability of an ImageProtocol to send
+// Request.References. MaxReferences is how many a model takes that the
+// provider's list says nothing about.
+type ReferenceProtocol interface {
+	MaxReferences() int
 }
 
 // SupportsImageGeneration reports whether p implements the image generation

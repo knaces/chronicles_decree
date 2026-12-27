@@ -607,7 +607,8 @@ function openPicture(): void {
   fromLast.value = true;
 }
 
-async function generateImage(request: PictureRequest): Promise<void> {
+const pictureOwner = computed(() => ({ entity_kind: props.entityKind, entity_id: props.entityId }));
+async function generateImage({ withoutAvatars, ...request }: PictureRequest & { withoutAvatars: string[] }): Promise<void> {
   const { prompt, width, height, mood } = request;
   const tags = withExpressionTag([], mood ?? '');
   const sent = await library.submitEntityImage(props.entityKind, props.entityId, {
@@ -616,6 +617,7 @@ async function generateImage(request: PictureRequest): Promise<void> {
     width,
     height,
     ...(tags.length > 0 ? { tags } : {}),
+    ...(withoutAvatars.length > 0 ? { without_avatars: withoutAvatars } : {}),
   });
   if (!sent) return;
   lastPicture.value = request;
@@ -1145,6 +1147,7 @@ function dismissError(): void {
       v-model:open="pictureOpen"
       :prompt="picture.prompt"
       :card="picture"
+      :owner="pictureOwner"
       :loading="pictureLoading"
       :busy="submittingImage"
       :error="pictureError || imageError?.message || null"

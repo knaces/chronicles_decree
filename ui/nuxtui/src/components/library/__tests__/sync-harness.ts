@@ -91,6 +91,7 @@ export const harness = {
     tags: vi.fn(),
     reorder: vi.fn(),
     avatars: vi.fn(),
+    pictureAvatars: vi.fn(async () => ({ avatars: [] as unknown[] })),
     picturePrompt: vi.fn(),
   },
   writeUiStateValue: vi.fn(),

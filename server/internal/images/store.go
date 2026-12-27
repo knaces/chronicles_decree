@@ -12,20 +12,22 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-const imageColumns = `SELECT id, position, anchor_turn_id, variant_of, status, origin, reply_row_id, prompt, negative,
+const imageColumns = `SELECT id, position, anchor_turn_id, variant_of, status, origin, reply_row_id, without_avatars, prompt, negative,
 	focus, width, height, seed, steps, cfg, provider, model, storage_path, mime, error,
 	created_at, updated_at, revision FROM chat_image`
 
 func scanImage(row storage.Row) (Image, error) {
 	var img Image
+	var without string
 	if err := row.Scan(
-		&img.ID, &img.Position, &img.AnchorTurnID, &img.VariantOf, &img.Status, &img.Origin, &img.ReplyRowID,
+		&img.ID, &img.Position, &img.AnchorTurnID, &img.VariantOf, &img.Status, &img.Origin, &img.ReplyRowID, &without,
 		&img.Prompt, &img.Negative, &img.Focus, &img.Width, &img.Height, &img.Seed,
 		&img.Steps, &img.Cfg, &img.Provider, &img.Model, &img.StoragePath, &img.MIME,
 		&img.Error, &img.CreatedAt, &img.UpdatedAt, &img.Revision,
 	); err != nil {
 		return Image{}, err
 	}
+	img.WithoutAvatars = strings.Fields(without)
 	if img.AnchorTurnID != nil && strings.TrimSpace(*img.AnchorTurnID) == "" {
 		img.AnchorTurnID = nil
 	}
@@ -46,12 +48,12 @@ func getImageTx(ctx context.Context, tx storage.Tx, id string) (Image, error) {
 func insertImageTx(ctx context.Context, tx storage.Tx, img Image) error {
 	_, err := tx.Exec(ctx,
 		`INSERT INTO chat_image
-		 (id, position, anchor_turn_id, variant_of, status, origin, reply_row_id, prompt, negative, focus,
+		 (id, position, anchor_turn_id, variant_of, status, origin, reply_row_id, without_avatars, prompt, negative, focus,
 		  width, height, seed, steps, cfg, provider, model, storage_path, mime, error,
 		  created_at, updated_at, revision)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.ID, img.Position, anchorValue(img.AnchorTurnID), img.VariantOf, img.Status,
-		img.Origin, img.ReplyRowID, img.Prompt, img.Negative, img.Focus, img.Width, img.Height, img.Seed,
+		img.Origin, img.ReplyRowID, strings.Join(img.WithoutAvatars, " "), img.Prompt, img.Negative, img.Focus, img.Width, img.Height, img.Seed,
 		img.Steps, img.Cfg, img.Provider, img.Model, img.StoragePath, img.MIME, img.Error,
 		img.CreatedAt, img.UpdatedAt, img.Revision)
 	return err

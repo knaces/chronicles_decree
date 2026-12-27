@@ -4431,6 +4431,22 @@ handlers['media.avatars'] = () =>
     ),
   });
 
+// The mock names nobody by reading the prompt: every character whose name is in
+// it and who has an avatar goes along, once a connection sends avatars.
+handlers['media.pictureAvatars'] = (ctx) => {
+  const { prompt = '', without_avatars: without = [] } = ctx.body;
+  const sends = state.connections.some((conn) => conn.type === 'image' && conn.options?.send_avatars);
+  const avatars = !sends
+    ? []
+    : state.characters
+        .filter((one) => prompt.includes(one.name.split(' ')[0]) && !without.includes(`character:${one.id}`))
+        .flatMap((one) => {
+          const first = state.media.character[one.id]?.[0];
+          return first ? [{ entity_kind: 'character', entity_id: one.id, asset_id: first.id, name: one.name }] : [];
+        });
+  return ok({ avatars });
+};
+
 handlers['media.picturePrompt'] = (ctx) => {
   const { character, universe } = ctx.body;
   if (Boolean(character) === Boolean(universe)) {

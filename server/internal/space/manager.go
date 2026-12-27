@@ -458,6 +458,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Media:             mediaMgr,
 		GenerateImage:     imageGenerateFunc(prov),
 		ImagesToday:       prov.ImagesToday,
+		ReferenceLimit:    prov.ReferenceLimit,
 		GenerateText:      imageGenerateTextFunc(prov),
 		ShareReplyPrompt:  imageShareReplyFunc(m.defs, m.modelInfo, m.clock),
 		ResolveConnection: imageResolveConnectionFunc(prov),

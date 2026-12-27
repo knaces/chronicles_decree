@@ -19,6 +19,8 @@ import type {
   Card,
   CardInputStrict,
   CardPicturePromptRequestStrict,
+  AvatarQueryStrict,
+  AvatarReference,
   CardPrompt,
   CharacterUpdateRequestStrict,
   EntityMediaAssetResponse,
@@ -164,6 +166,8 @@ export interface EntityImagePayload {
   connection_id?: string;
   anchor_turn_id?: string;
   variant_of?: string;
+  /** Avatars (`kind:id`) not to send along. */
+  without_avatars?: string[];
   /** Go on the finished picture, such as the mood it shows. */
   tags?: string[];
 }
@@ -232,6 +236,7 @@ const ENTITY_IMAGE_PAYLOAD_KEYS: readonly (keyof EntityImagePayload)[] = [
   'connection_id',
   'anchor_turn_id',
   'variant_of',
+  'without_avatars',
   'tags',
 ];
 
@@ -821,6 +826,15 @@ export const useLibraryStore = defineStore('library', () => {
     return result.ok ? result.value : null;
   }
 
+  /** The avatars that would go along with a picture; none when asking fails. */
+  async function pictureAvatars(query: AvatarQueryStrict): Promise<AvatarReference[]> {
+    try {
+      return (await sync.media.pictureAvatars(query)).avatars;
+    } catch {
+      return [];
+    }
+  }
+
   /** The picture prompt and size for a card as it stands in an editor. */
   async function picturePrompt(
     card: CardPicturePromptRequestStrict,
@@ -1138,6 +1152,7 @@ export const useLibraryStore = defineStore('library', () => {
     deleteEntityMedia,
     entityMediaBytesUrl,
     submitEntityImage,
+    pictureAvatars,
     picturePrompt,
     galleryChanges,
     entityImageJobDocs,

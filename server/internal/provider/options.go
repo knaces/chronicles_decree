@@ -307,6 +307,9 @@ func normalizeImageOptions(opts ImageOptions) (map[string]any, error) {
 	if opts.DailyMax != nil && *opts.DailyMax > 0 {
 		out["daily_max"] = *opts.DailyMax
 	}
+	if opts.SendAvatars != nil && *opts.SendAvatars {
+		out["send_avatars"] = true
+	}
 	if opts.Quality != nil {
 		if value := strings.TrimSpace(*opts.Quality); value != "" {
 			out["quality"] = value

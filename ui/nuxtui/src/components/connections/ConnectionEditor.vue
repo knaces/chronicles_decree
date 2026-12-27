@@ -20,6 +20,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -383,8 +384,9 @@ function setOption(
     | 'min_similarity'
     | 'pdf_input'
     | 'daily_max'
+    | 'send_avatars'
     | 'reasoning_effort',
-  next: string | number | null,
+  next: string | number | boolean | null,
 ): void {
   if (!value.value) return;
   updateDraft((prev) => {
@@ -809,7 +811,7 @@ const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 const CHAT_OPTION_KEYS =
   'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, pdf_input, extra_params';
 const IMAGE_OPTION_KEYS =
-  'size, width, height, steps, cfg, negative_prompt, seed, n, daily_max, quality, style, response_format, sampler, scheduler, workflow, extra_params';
+  'size, width, height, steps, cfg, negative_prompt, seed, n, daily_max, send_avatars, quality, style, response_format, sampler, scheduler, workflow, extra_params';
 const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
 const optionKeys = computed(() => {
   if (isSpeech.value) return SPEECH_OPTION_KEYS;
@@ -1431,6 +1433,19 @@ const deleteMessage = computed(() => {
               <p v-if="imagesToday !== null" data-connection-images-today class="m-0 mt-1 text-xs text-muted">
                 Made today: {{ imagesToday }}
               </p>
+            </FormField>
+            <FormField
+              v-if="!pictureProgram"
+              label="Reference pictures"
+              name="send_avatars"
+              help="Sends the avatars of the characters a prompt names along with it, so they look like themselves in every picture. The avatars go to the provider, and may cost extra. How many a model takes, if any, stands in the model list. The dialog for a picture shows whose avatars go along and lets you leave some out."
+            >
+              <USwitch
+                data-connection-send-avatars
+                :model-value="value.options.send_avatars === true"
+                label="Send avatars along"
+                @update:model-value="(next) => setOption('send_avatars', next || null)"
+              />
             </FormField>
           </PictureFields>
 

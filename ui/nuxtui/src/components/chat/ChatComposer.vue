@@ -787,6 +787,7 @@ const imageDialogPrompt = ref('');
 const imageDialogError = ref('');
 let imageDialogOriginalDraft: string | null = null;
 
+const imageOwner = computed(() => (chat.activeChatId ? { chat_id: chat.activeChatId } : null));
 function openImageDialog(modeArg: ImageMode, promptArg: string, originalDraft: string): void {
   imageDialogMode.value = modeArg;
   imageDialogPrompt.value = promptArg;
@@ -811,7 +812,7 @@ function onImageDialogOpen(open: boolean): void {
 }
 
 async function runImageJob(
-  args: { mode: ImageMode; prompt: string },
+  args: { mode: ImageMode; prompt: string; withoutAvatars?: string[] },
   originalDraft: string | null,
   surface: 'composer' | 'dialog',
 ): Promise<boolean> {
@@ -825,7 +826,11 @@ async function runImageJob(
   submitting.value = true;
   if (surface === 'dialog') imageDialogError.value = '';
   else clearComposerError();
-  const res = await chat.generateImage({ mode: args.mode, prompt });
+  const res = await chat.generateImage({
+    mode: args.mode,
+    prompt,
+    ...(args.withoutAvatars?.length ? { without_avatars: args.withoutAvatars } : {}),
+  });
   submitting.value = false;
   if (!res.ok) {
     const message = res.reason ?? res.error?.message ?? 'Image generation failed';
@@ -841,7 +846,7 @@ async function runImageJob(
   return true;
 }
 
-async function onImageDialogSubmit(payload: { mode: ImageMode; prompt: string }): Promise<void> {
+async function onImageDialogSubmit(payload: { mode: ImageMode; prompt: string; withoutAvatars: string[] }): Promise<void> {
   const ok = await runImageJob(payload, imageDialogOriginalDraft, 'dialog');
   if (!ok) return;
   imageDialogOpen.value = false;
@@ -1563,6 +1568,7 @@ onMounted(() => {
       :open="imageDialogOpen"
       :mode="imageDialogMode"
       :prompt="imageDialogPrompt"
+      :owner="imageOwner"
       :busy="submitting"
       :error="imageDialogError"
       @update:open="onImageDialogOpen"

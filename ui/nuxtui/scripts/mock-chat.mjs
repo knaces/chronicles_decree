@@ -924,6 +924,7 @@ function validateImagePayload(payload) {
       'connection_id',
       'anchor_turn_id',
       'variant_of',
+      'without_avatars',
       'tags',
     ],
     'invalid action payload',

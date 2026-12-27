@@ -1046,6 +1046,14 @@ FROM party_state_v11`,
 				`ALTER TABLE party_member ADD COLUMN cooldown INTEGER NOT NULL DEFAULT 0 CHECK (cooldown >= 0)`,
 			},
 		},
+		{
+			// v15: the avatars the user took out of a picture, "kind:id" with
+			// spaces between.
+			version: 15,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN without_avatars TEXT NOT NULL DEFAULT ''`,
+			},
+		},
 	},
 }
 

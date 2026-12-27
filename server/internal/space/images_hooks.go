@@ -407,7 +407,11 @@ func imageEntityInfo(characters *character.Manager, universes *universe.Manager)
 		if own, ok := card.Data.Character(key); ok {
 			return CharacterPicture(own.Name, own.Data), nil
 		}
-		return UniversePicture(card.Name, card.Data), nil
+		out := UniversePicture(card.Name, card.Data)
+		for i, own := range card.Data.Characters {
+			out.Cast[i].Avatars = []images.AvatarOwner{{Kind: "universe", ID: universe.CharacterMediaID(cardID, own.Key)}}
+		}
+		return out, nil
 	}
 }
 

@@ -12,6 +12,7 @@ import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
+import PictureAvatars, { type PictureOwner } from '@/components/media/PictureAvatars.vue';
 import { withMoodLine } from '@/shared/expressions';
 import { IMAGE_MODES, type ImageMode } from './commands';
 
@@ -28,6 +29,8 @@ const props = withDefaults(
     mode?: ImageMode;
     prompt?: string;
     card?: CardPicture | null;
+    /** Whose picture it is, to show the avatars that go along. */
+    owner?: PictureOwner | null;
     /** The prompt is on its way. */
     loading?: boolean;
     busy?: boolean;
@@ -38,6 +41,7 @@ const props = withDefaults(
     mode: 'scene',
     prompt: '',
     card: null,
+    owner: null,
     loading: false,
     busy: false,
     error: null,
@@ -46,12 +50,13 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:open': [open: boolean];
-  submit: [payload: { mode: ImageMode; prompt: string }];
-  submitCard: [payload: CardPicture & { prompt: string }];
+  submit: [payload: { mode: ImageMode; prompt: string; withoutAvatars: string[] }];
+  submitCard: [payload: CardPicture & { prompt: string; withoutAvatars: string[] }];
 }>();
 
 const localMode = ref<ImageMode>(props.mode ?? 'scene');
 const localPrompt = ref(props.prompt ?? '');
+const withoutAvatars = ref<string[]>([]);
 const size = ref<CardPicture>({ width: 0, height: 0, mood: null });
 const modeItems = IMAGE_MODES.map((mode) => ({
   label: `${mode.charAt(0).toUpperCase()}${mode.slice(1)}`,
@@ -75,6 +80,12 @@ const setSize = (key: 'width' | 'height', value: number | null | undefined): voi
   size.value = { ...size.value, [key]: value ?? 0 };
 };
 
+watch(
+  () => props.open,
+  (open) => {
+    if (open) withoutAvatars.value = [];
+  },
+);
 watch(
   () => [props.open, props.mode, props.prompt, props.card] as const,
   ([open]) => {
@@ -108,10 +119,10 @@ function onOpen(open: boolean): void {
 function generate(): void {
   if (!canGenerate.value) return;
   if (props.card) {
-    emit('submitCard', { ...size.value, prompt: localPrompt.value.trim() });
+    emit('submitCard', { ...size.value, prompt: localPrompt.value.trim(), withoutAvatars: withoutAvatars.value });
     return;
   }
-  emit('submit', { mode: localMode.value, prompt: localPrompt.value.trim() });
+  emit('submit', { mode: localMode.value, prompt: localPrompt.value.trim(), withoutAvatars: withoutAvatars.value });
 }
 </script>
 
@@ -174,6 +185,13 @@ function generate(): void {
             />
           </FormField>
         </div>
+        <PictureAvatars
+          v-if="props.owner && props.open && !props.loading && (props.card || localMode !== 'raw')"
+          v-model:without="withoutAvatars"
+          :owner="props.owner"
+          :prompt="localPrompt"
+          :disabled="props.busy"
+        />
         <slot name="note" />
         <UAlert v-if="props.error" color="error" variant="subtle" :title="props.error" role="alert" />
       </div>

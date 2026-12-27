@@ -92,9 +92,12 @@ type ImageOptions struct {
 	DailyMax *int `json:"daily_max,omitempty"`
 	// Sampler, Scheduler and Workflow are for programs such as Automatic1111 and
 	// ComfyUI. Workflow is a ComfyUI workflow in API format.
-	Sampler     *string        `json:"sampler,omitempty"`
-	Scheduler   *string        `json:"scheduler,omitempty"`
-	Workflow    map[string]any `json:"workflow,omitempty"`
+	Sampler   *string        `json:"sampler,omitempty"`
+	Scheduler *string        `json:"scheduler,omitempty"`
+	Workflow  map[string]any `json:"workflow,omitempty"`
+	// SendAvatars sends the avatars of the characters a prompt names along as
+	// reference pictures. It is never sent itself.
+	SendAvatars *bool          `json:"send_avatars,omitempty"`
 	ExtraParams map[string]any `json:"extra_params,omitempty"`
 }
 

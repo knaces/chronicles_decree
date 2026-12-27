@@ -31,6 +31,8 @@ func RegisterEntityMediaRoutes(reg *Registry, deps Deps) {
 		"List the first picture of every character and universe gallery", AccessSession, h.entityAvatars)
 	Register[CardPicturePromptRequest, images.CardPrompt](reg, http.MethodPost, "/media/picture-prompt",
 		"Build the picture prompt and size for a character or universe that may be unsaved", AccessSession, h.cardPicturePrompt)
+	Register[images.AvatarQuery, PictureAvatarsResponse](reg, http.MethodPost, "/media/picture-avatars",
+		"List the avatars that would go along with a picture as references", AccessSession, h.pictureAvatars)
 
 	// Bulk gallery operations.
 	for _, g := range []struct{ path, kind string }{
@@ -143,6 +145,17 @@ func (h *handlers) cardPicturePrompt(c *Call, req CardPicturePromptRequest) (ima
 		return c.Space.Images.CardPrompt(c.Context, space.UniversePicture(req.Universe.Name, req.Universe.Data))
 	}
 	return images.CardPrompt{}, apperr.Validation("invalid picture prompt request", "send either a character or a universe")
+}
+
+func (h *handlers) pictureAvatars(c *Call, req images.AvatarQuery) (PictureAvatarsResponse, error) {
+	if c.Space == nil || c.Space.Images == nil {
+		return PictureAvatarsResponse{}, apperr.NotConfigured("httpapi: images manager is not configured")
+	}
+	avatars, err := c.Space.Images.ReferencesFor(c.Context, req)
+	if avatars == nil {
+		avatars = []images.AvatarReference{}
+	}
+	return PictureAvatarsResponse{Avatars: avatars}, err
 }
 
 func (h *handlers) listEntityMedia(c *Call, kind string) (EntityMediaListResponse, error) {

@@ -261,12 +261,12 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		listed := map[string]modelinfo.Listed{}
 		for _, model := range models {
 			row := modelinfo.Listed{
-				PDF: model.TakesPDF, MaxOutput: model.MaxOutputTokens, Efforts: model.ReasoningEfforts,
+				PDF: model.TakesPDF, References: model.ReferenceImages, MaxOutput: model.MaxOutputTokens, Efforts: model.ReasoningEfforts,
 				Input: model.InputCostPerMillion, Output: model.OutputCostPerMillion,
 				CacheRead: model.CachedInputCostPerMillion, CacheWrite: model.CacheWriteCostPerMillion,
 				CacheWrite1h: model.CacheWrite1hCostPerMillion,
 			}
-			if row.PDF != nil || row.MaxOutput > 0 || len(row.Efforts) > 0 || row.Input > 0 {
+			if row.PDF != nil || row.References != nil || row.MaxOutput > 0 || len(row.Efforts) > 0 || row.Input > 0 {
 				listed[model.ID] = row
 			}
 		}

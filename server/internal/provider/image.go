@@ -63,6 +63,15 @@ type GenerateImageRequest struct {
 	Tag            CallTag
 	// OnProgress hears how far the picture is, from a program that tells.
 	OnProgress func(api.ImageProgress)
+	// References are pictures to go by, in the order the prompt names them. The
+	// caller asks ReferenceLimit first.
+	References []ReferenceImage
+}
+
+// ReferenceImage is one picture sent along with an image request.
+type ReferenceImage struct {
+	MIME string
+	Data []byte
 }
 
 // GenerateImageResult is the decoded result of one image generation request.
@@ -144,6 +153,9 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 	allowLocal := upstreamBaseAllowsLocalResult(target.apiRow)
 	errs := m.errorReporter(target.auth, target.headers)
 	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, apiReq)
+	if keep := apiReq.OnBody; keep != nil && len(apiReq.References) > 0 {
+		apiReq.OnBody = func(body []byte) { keep(sentPicture.ReplaceAll(body, []byte("$1..."))) }
+	}
 	result, err := m.client.GenerateImage(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	if err == nil && (result == nil || len(result.Images) == 0) {
 		err = imageParseError("image: provider returned no images")
@@ -197,6 +209,10 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 	if len(opts.ExtraParams) > 0 {
 		params = vals.CloneMap(opts.ExtraParams)
 	}
+	var references []api.ImageReference
+	for _, ref := range req.References {
+		references = append(references, api.ImageReference{MIME: ref.MIME, Data: base64.StdEncoding.EncodeToString(ref.Data)})
+	}
 	negative := imageStringOverride(req.Negative, opts.NegativePrompt)
 	n := 1
 	if opts.N != nil {
@@ -213,13 +229,19 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 		quality := imageStringOverride(req.Quality, opts.Quality)
 		style := imageStringOverride(req.Style, opts.Style)
 		responseFormat := imageStringOverride(req.ResponseFormat, opts.ResponseFormat)
-		if responseFormat == "" {
+		typed := map[string]any{"prompt": prompt, "n": n}
+		if strings.HasPrefix(conn.Model, "gpt-image") || strings.HasPrefix(conn.Model, "chatgpt-image") {
+			// They always answer with the bytes and refuse a request that says
+			// so. Nor do they have a field for a style, so the prompt says it.
+			if style != "" && !strings.Contains(prompt, style) {
+				typed["prompt"] = prompt + "\n" + style
+			}
+			style = ""
+		} else if responseFormat == "" {
 			responseFormat = "b64_json"
 		}
-		typed := map[string]any{
-			"prompt":          prompt,
-			"n":               n,
-			"response_format": responseFormat,
+		if responseFormat != "" {
+			typed["response_format"] = responseFormat
 		}
 		if negative != "" {
 			typed["negative_prompt"] = negative
@@ -245,10 +267,11 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 			typed["style"] = style
 		}
 		return &api.Request{
-			Kind:   "images",
-			Model:  conn.Model,
-			Typed:  typed,
-			Params: params,
+			Kind:       "images",
+			Model:      conn.Model,
+			Typed:      typed,
+			Params:     params,
+			References: references,
 		}, nil
 	case ImageBackendLocal:
 		typed := map[string]any{"prompt": prompt}
