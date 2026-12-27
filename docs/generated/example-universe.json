@@ -247,7 +247,8 @@
       },
       "name": "Inventory Example",
       "tags": [
-        "example"
+        "example",
+        "Narrative"
       ],
       "version": "1.0.0"
     }

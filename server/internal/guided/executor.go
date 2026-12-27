@@ -3,9 +3,13 @@ package guided
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/provider"
 )
@@ -72,6 +76,9 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 			"guided output did not match the kind contract", out.raw,
 			out.finishReason, out.responseID, false, "", fieldErrors)
 	}
+	if entry, ok := e.m.registry.get(prepared.Kind); ok && payload.Style != "" {
+		tagStyle(artifact, entry.spec.Styles, payload.Style)
+	}
 	row := map[string]any{
 		"kind":     prepared.Kind,
 		"artifact": artifact,
@@ -85,6 +92,22 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 		"response_id":   out.responseID,
 		"finish_reason": out.finishReason,
 	}, nil
+}
+
+// tagStyle gives an artifact the tag of the style it was written for, and takes
+// away those of the others.
+func tagStyle(artifact map[string]any, styles map[string]defaults.GuidedStyle, chosen string) {
+	raw, _ := artifact["tags"].([]any)
+	tags := make([]any, 0, len(raw)+1)
+	for _, item := range raw {
+		text, _ := item.(string)
+		if !slices.ContainsFunc(slices.Collect(maps.Values(styles)), func(style defaults.GuidedStyle) bool {
+			return strings.EqualFold(strings.TrimSpace(text), style.Tag)
+		}) {
+			tags = append(tags, item)
+		}
+	}
+	artifact["tags"] = append(tags, styles[chosen].Tag)
 }
 
 type streamResult struct {

@@ -80,8 +80,7 @@
     "mystery",
     "detective",
     "investigation",
-    "Narrative",
-    "Free-form party"
+    "Narrative"
   ],
-  "version": "2.0.0"
+  "version": "2.0.1"
 }

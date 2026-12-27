@@ -86,3 +86,33 @@ func TestResearchValidation(t *testing.T) {
 		t.Errorf("router search refused: %v", err)
 	}
 }
+
+func TestStyleOfChat(t *testing.T) {
+	f := newGuidedFixture(t)
+	ctx := context.Background()
+	req := guided.Request{Kind: "universe", Brief: "A harbor town", ConnectionID: f.conn.ID}
+	plain, err := f.mgr.Preview(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain.Prompt, "# STYLE OF CHAT") {
+		t.Fatal("without a style the prompt must not lean towards one")
+	}
+	// The app's own instruction, so an override of the template keeps it.
+	req.Style, req.Template = "party", "Write {{SCHEMA}} {{BRIEF}}"
+	styled, err := f.mgr.Preview(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if system := styled.Blocks[0].Text; !strings.Contains(system, "STYLE OF CHAT: FREE-FORM PARTY") || !strings.Contains(styled.Prompt, system) {
+		t.Fatalf("system = %s", system)
+	}
+	for _, bad := range []guided.Request{
+		{Kind: "universe", Brief: "x", ConnectionID: f.conn.ID, Style: "chatroom"},
+		{Kind: "lorebook", Brief: "x", ConnectionID: f.conn.ID, Style: "party"},
+	} {
+		if _, err := f.mgr.Preview(ctx, bad); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("%s with style %q: err = %v", bad.Kind, bad.Style, err)
+		}
+	}
+}

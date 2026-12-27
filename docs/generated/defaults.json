@@ -6259,6 +6259,16 @@
           ],
           "type": "object"
         },
+        "styles": {
+          "party": {
+            "instruction": "# STYLE OF CHAT: FREE-FORM PARTY\n\nThis universe is for a free-form party: there is no narrator. Several characters and {{user}} talk as equals, each reply is written by one character, and every one of them reads these instructions. This decides how the instructions are written; the subject stays that of the brief.\n\n* Describe a setting and a situation to be in, not a story to be told. Never address a narrator or game master, and never ask to play everyone, describe scenes for others, or move time or place along.\n* Address the instructions to whoever is speaking: what they know, how people here deal with each other, what there is to want, disagree about, or do together.\n* Give reasons to talk to each other, not only to {{user}}. {{user}} is one of them, not the center.\n* Keep each reply to one person's words and actions, short enough that others get their turn.\n* No status lines, choices, summaries, or anything else that needs one author.\n* Do not write the characters themselves; they are added separately.",
+            "tag": "Free-form party"
+          },
+          "story": {
+            "instruction": "# STYLE OF CHAT: NARRATIVE\n\nThis universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. This decides how the instructions are written; the subject stays that of the brief.\n\n* Address the instructions to that narrator: how to describe the scene, play the people, let actions have consequences, and pace a reply.\n* Say where a reply ends, so that {{user}} always has something to act on.\n* Devices only a narrator can keep up (hidden truths, stakes, status lines, choices) are welcome where the brief calls for them.",
+            "tag": "Narrative"
+          }
+        },
         "template": "# TASK: GENERATE ONE UNIVERSE\n\nGenerate the JSON object for a Chronicles Decree Universe matching the schema below.\n\n## 1. SCOPE DIRECTION AND ARCHITECTURE\n\nInfer the target scope implicitly from the brief:\n\n* Framework / Engine (Macro Ruleset): a setting-agnostic mechanical, narrative, or systemic ruleset (for example an RPG system, pacing engine, or behavioral style) with zero hardcoded lore unless explicitly requested. Later Scenarios supply the actual world, setting, and cast.\n* Lore World / Setting (Macro World): a persistent world, tone, factions, physics, and cultural norms built as an open-ended backdrop. Later Scenarios layer narrower locales, timeframes, or situations on top.\n* Character Anchor (Micro Focus): a standalone persona's voice, psyche, and core behavioral matrix. Later Scenarios supply the surrounding environment, relationship dynamic, and meeting context.\n* Hybrid Scope: blend world rules, system mechanics, and character anchors as needed to match the brief.\n\nAutomatic scope, pacing, and exceptions:\n* Default to an open, general scope: establish how the environment, system, or persona operates continuously as a reusable foundation without inventing unrequested plots, crises, narrow locations, or forced events.\n* Explicit request exception: only bake in a specific event, fixed crisis, narrow setting, or strict linear progression when the brief explicitly asks for it. Even then, keep unmentioned elements open enough for Scenarios to expand upon.\n* Respect scenario modularity: Scenarios are generated in a separate step and hold their own greetings. Do not generate opening dialogue, starting scene prose, or lorebooks here unless explicitly requested by the brief.\n\n## 2. CORE RULES AND FIELD REQUIREMENTS\n\n* Strict input fidelity: build only what the brief specifies. Do not pad a blank framework with sample worldbuilding, and do not turn a single character into a multi-NPC sandbox unless requested.\n* Base instructions (instructions, 2-3 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.\n* Post instruction (post_instructions, exactly one required item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions.\n* Macros and agency: use {{user}}, {{self}}, and {{party}} where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for {{user}}.\n* Optional example: populate only if it clarifies the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.\n* Metadata: provide name, a one-line note, created_by, version, and 3-6 lowercase tags.\n* Structure rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character cast. Instruction and post-instruction names are unique lower_snake_case.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, no API or runtime details, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nGenerate the Universe JSON strictly following the brief above. Default to a reusable, open-ended scope unless the brief explicitly requests specific events, lore, or constraints.",
         "version": "1"
       }
@@ -6828,6 +6838,16 @@
             "post_instructions"
           ],
           "type": "object"
+        },
+        "styles": {
+          "party": {
+            "tag": "Free-form party",
+            "instruction": "# STYLE OF CHAT: FREE-FORM PARTY\n\nThis universe is for a free-form party: there is no narrator. Several characters and {{user}} talk as equals, each reply is written by one character, and every one of them reads these instructions. This decides how the instructions are written; the subject stays that of the brief.\n\n* Describe a setting and a situation to be in, not a story to be told. Never address a narrator or game master, and never ask to play everyone, describe scenes for others, or move time or place along.\n* Address the instructions to whoever is speaking: what they know, how people here deal with each other, what there is to want, disagree about, or do together.\n* Give reasons to talk to each other, not only to {{user}}. {{user}} is one of them, not the center.\n* Keep each reply to one person's words and actions, short enough that others get their turn.\n* No status lines, choices, summaries, or anything else that needs one author.\n* Do not write the characters themselves; they are added separately."
+          },
+          "story": {
+            "tag": "Narrative",
+            "instruction": "# STYLE OF CHAT: NARRATIVE\n\nThis universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. This decides how the instructions are written; the subject stays that of the brief.\n\n* Address the instructions to that narrator: how to describe the scene, play the people, let actions have consequences, and pace a reply.\n* Say where a reply ends, so that {{user}} always has something to act on.\n* Devices only a narrator can keep up (hidden truths, stakes, status lines, choices) are welcome where the brief calls for them."
+          }
         }
       }
     ]
@@ -6855,8 +6875,16 @@
         "display_name": "Long Interactive Ensemble Simulation"
       },
       {
+        "name": "7L7_Long Road",
+        "display_name": "Long Road"
+      },
+      {
         "name": "7L7_Mystery",
         "display_name": "Mystery"
+      },
+      {
+        "name": "7L7_Open Table",
+        "display_name": "Open Table"
       },
       {
         "name": "7L7_TTRPG",

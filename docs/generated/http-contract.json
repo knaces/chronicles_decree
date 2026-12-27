@@ -8151,6 +8151,13 @@
           ]
         },
         {
+          "json": "style",
+          "go": "Style",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "template",
           "go": "Template",
           "type": "string",
@@ -8329,6 +8336,13 @@
           "json": "shipped_version",
           "go": "ShippedVersion",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "styles",
+          "go": "Styles",
+          "type": "[]string",
           "required": false,
           "nested": []
         },

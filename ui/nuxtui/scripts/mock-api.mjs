@@ -84,6 +84,7 @@ import {
   validateExtensionDefinitions,
   validateGuidedOverrides,
   resolveGuidedPromptConfig,
+  guidedStyles,
   prepareGuidedPrompt,
   GUIDED_WEB_SEARCH_PROTOCOLS,
 } from './mock-contract.mjs';
@@ -1610,6 +1611,8 @@ function guidedCatalogView() {
     if (Array.isArray(scope.next_kinds) && scope.next_kinds.length > 0) item.next_kinds = [...scope.next_kinds];
     if (scope.version) item.shipped_version = scope.version;
     if (scope.research) item.research = true;
+    const styles = Object.keys(guidedStyles(scope.kind)).sort();
+    if (styles.length > 0) item.styles = styles;
     scopes.push(item);
   }
   const out = {

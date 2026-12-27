@@ -3527,6 +3527,7 @@ Type: `GuidedPreviewRequest`
 | `kind` | Kind | `string` | yes | - |
 | `schema` | Schema | `string` | no | - |
 | `sources` | Sources | `[]GuidedSource` | no | nested shape: GuidedSource |
+| `style` | Style | `string` | no | - |
 | `template` | Template | `string` | no | - |
 | `web_search` | WebSearch | `bool` | no | - |
 
@@ -6002,6 +6003,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `research` | Research | `bool` | no | - |
 | `schema_source` | SchemaSource | `string` | yes | - |
 | `shipped_version` | ShippedVersion | `string` | no | - |
+| `styles` | Styles | `[]string` | no | - |
 | `template_source` | TemplateSource | `string` | yes | - |
 
 ### GuidedShippedResponse

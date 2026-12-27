@@ -13,6 +13,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import ExpandablePreview from '@/components/container/ExpandablePreview.vue';
 import FormField from '@/components/container/FormField.vue';
+import URadioGroup from '@nuxt/ui/components/RadioGroup.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UStepper from '@nuxt/ui/components/Stepper.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -23,6 +24,7 @@ import GuidedRequestCard from './GuidedRequestCard.vue';
 import GuidedSources from './GuidedSources.vue';
 import GuidedDocument from './GuidedDocument.vue';
 import { icons } from '@/design/icons';
+import { CHAT_STYLES, CHAT_STYLE_TAGS } from '@/shared/chat-style';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useDocumentLoreStore, useGuidedStore } from '@/stores';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
@@ -126,6 +128,13 @@ function onBlockOpen(index: number, value: unknown): void {
   setBlockOpen(index, value === true);
 }
 
+const styleItems = computed(() => [
+  { label: 'No preference', value: 'none' },
+  ...CHAT_STYLES.filter((style) => guided.styles.includes(style)).map((style) => ({
+    label: CHAT_STYLE_TAGS[style],
+    value: style,
+  })),
+]);
 const connectionItems = computed(() => guided.connectionOptions);
 const stepperItems = computed(() =>
   guided.stepList.map((step) => ({
@@ -590,6 +599,22 @@ async function finish(): Promise<void> {
               @update:model-value="onBriefInput"
             />
             <TokenCount :text="guided.activeInput.brief" />
+          </FormField>
+
+          <FormField
+            v-if="guided.styles.length > 0"
+            label="Write it for"
+            help="A style of chat changes how the instructions are written, and the universe gets its tag. No preference adds nothing."
+            name="guided-style"
+          >
+            <URadioGroup
+              data-guided-style
+              :model-value="guided.activeInput.style || 'none'"
+              :items="styleItems"
+              orientation="horizontal"
+              :ui="{ fieldset: 'flex-wrap gap-x-4 gap-y-1' }"
+              @update:model-value="guided.setStyle"
+            />
           </FormField>
 
           <GuidedSources v-if="guided.researchStep" />

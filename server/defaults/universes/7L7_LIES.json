@@ -720,7 +720,8 @@
         "note": "Hard-SF transhumanist simulation set in the 10,600 AD Terragen Sphere—built around strict lightspeed limits, wormhole-nexus geopolitics, radical clade diversity, and incomprehensible transapient archai.",
         "post_instruction": "## WORLDVIEW & HARD-SF / TOPOSOPHIC CONSTRAINTS\n\t\tEnforce Orion's Arm's hard-SF rules strictly: zero FTL ships or sensors (only fixed, heavily controlled wormhole gates and lightspeed tightbeams), strict thermodynamic/nanotech limits, and an absolute cognitive gulf between modosophont/low-transapient characters and S4+ Archailects. Never import Star Trek/Star Wars space-opera tropes, rubber-forehead alien empires, or human characters outwitting godlike AIs; ground dialogue and behavior in 10,600 AD Terragen culture, clade diversity, and exocortex-mediated life."
       }
-    ]
+    ],
+    "world_turn": "It is the turn of the world. Write what the world does next by its own logic: an event that was already under way arrives, someone outside the party acts on their own stakes, or something just said or done has its consequence. Keep to established lore and causality, and start at most one new thing. Two to four sentences. {{party}} and {{user}} speak and decide for themselves: never write their words, actions, thoughts, or feelings. Do not sum up, and leave something to react to."
   },
   "name": "7L7_Long Interactive Ensemble Simulation",
   "tags": [
@@ -730,5 +731,5 @@
     "Narrative",
     "Free-form party"
   ],
-  "version": "1.0"
+  "version": "1.1"
 }

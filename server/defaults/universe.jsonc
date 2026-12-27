@@ -24,7 +24,10 @@
       "created_date": "2026-01-15", // [optional] [app] default: the day it is added
       "created_by": "Example",      // [optional] [app] same creator + higher version updates on import
       "version": "1.0.0",           // [optional] [app] version of your content
-      "tags": ["example"],          // [optional] [app] for finding it in the library
+      // [optional] [app] for finding it in the library. "Narrative" and "Free-form
+      // party" also say which style of chat suits the card: a new chat starts
+      // with it when only one of them is there.
+      "tags": ["example", "Narrative"],
       "data": {
         "note": "Shows every field of a universe card.", // [optional] [app]
         "example": "The door gives way with a long groan.", // [optional] [model] sample of the writing style

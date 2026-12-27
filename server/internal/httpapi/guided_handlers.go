@@ -46,6 +46,7 @@ func (h *handlers) getGuidedCatalog(c *Call, _ NoRequest) (GuidedCatalogResponse
 			ProfileSchema:    scope.ProfileSchema,
 			ShippedVersion:   scope.ShippedVersion,
 			Research:         scope.Research,
+			Styles:           scope.Styles,
 		})
 	}
 	for kind, shipped := range catalog.Shipped {
@@ -81,6 +82,7 @@ func (h *handlers) guidedPreview(c *Call, req GuidedPreviewRequest) (GuidedPrevi
 		Context:      req.Context,
 		Sources:      sources,
 		WebSearch:    req.WebSearch,
+		Style:        req.Style,
 	})
 	if err != nil {
 		return GuidedPreviewResponse{}, err

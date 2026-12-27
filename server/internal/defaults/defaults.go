@@ -70,6 +70,14 @@ type GuidedDefine struct {
 	Version  string         `json:"version"`
 	Template string         `json:"template"`
 	Schema   map[string]any `json:"schema"`
+	// Styles are the chat types the result can be written for, by type.
+	Styles map[string]GuidedStyle `json:"styles,omitempty"`
+}
+
+// GuidedStyle is what a guided request adds for one chat type.
+type GuidedStyle struct {
+	Tag         string `json:"tag"`         // given to the finished card
+	Instruction string `json:"instruction"` // end of the system message
 }
 
 // Manager holds loaded and validated shipped content.
@@ -470,6 +478,28 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 	return version, seeds, nil
 }
 
+func guidedStyles(raw any) (map[string]GuidedStyle, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil, err
+	}
+	var styles map[string]GuidedStyle
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&styles); err != nil {
+		return nil, err
+	}
+	for name, style := range styles {
+		if strings.TrimSpace(style.Tag) == "" || strings.TrimSpace(style.Instruction) == "" {
+			return nil, fmt.Errorf("%s: tag and instruction are required", name)
+		}
+	}
+	return styles, nil
+}
+
 func isGuidedDefinePath(rel string) bool {
 	if !strings.EqualFold(path.Ext(rel), ".jsonc") {
 		return false
@@ -485,7 +515,7 @@ func validateGuidedDefine(obj map[string]any, display, rel string) (GuidedDefine
 	}
 	for _, k := range sortedKeys(obj) {
 		switch k {
-		case "kind", "version", "template", "schema":
+		case "kind", "version", "template", "schema", "styles":
 		default:
 			return GuidedDefine{}, fmt.Errorf("%s: %s: unknown guided define key", display, k)
 		}
@@ -534,7 +564,12 @@ func validateGuidedDefine(obj map[string]any, display, rel string) (GuidedDefine
 	if _, err := grammar.ParseSchema(schema); err != nil {
 		return GuidedDefine{}, fmt.Errorf("%s: schema: %v", display, err)
 	}
+	styles, err := guidedStyles(obj["styles"])
+	if err != nil {
+		return GuidedDefine{}, fmt.Errorf("%s: styles: %v", display, err)
+	}
 	return GuidedDefine{
+		Styles:   styles,
 		Kind:     kind,
 		Version:  version,
 		Template: template,

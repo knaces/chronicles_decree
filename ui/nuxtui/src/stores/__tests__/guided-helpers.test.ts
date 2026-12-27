@@ -1197,7 +1197,8 @@ describe('guided research helpers', () => {
       sources: [{ url: 'https://example.com', title: 'T', text: 'facts' }, { text: 'facts' }],
       web_search: true,
     });
-    expect(buildGuidedPayload({ ...input, sources: [], webSearch: false })).toEqual({ kind: 'lorebook', brief: 'b' });
+    expect(buildGuidedPayload({ ...input, sources: [], webSearch: false, style: '' })).toEqual({ kind: 'lorebook', brief: 'b' });
+    expect(buildGuidedPayload({ ...input, style: 'party' })).toEqual({ kind: 'lorebook', brief: 'b', style: 'party' });
   });
 
   it('offers only http and https pages as links', () => {

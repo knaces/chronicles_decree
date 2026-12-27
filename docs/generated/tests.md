@@ -682,6 +682,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSchemaParseStrictErrors
 - TestShippedCatalogAndPreview
 - TestSourcesAreQuotedBeforeTheBrief
+- TestStyleOfChat
+- TestTagStyleLeavesOnlyTheChosenOne
 - TestTemplateGrammarErrors
 - TestTemplateParseAndRender
 - TestTemplateRenderUnresolved
@@ -827,6 +829,7 @@ No test functions.
 - TestGuidedLorebookWithSearchAndSources
 - TestGuidedPageRefusesLocalAddress
 - TestGuidedRouteRegistrationMetadata
+- TestGuidedUniverseForAStyleOfChat
 - TestGuidedValidationAtAdmissionKeyOrderAndReplay
 - TestHTTPErrorsNeverLogRawUpstreamBody
 - TestHealthCapabilitiesAndSecurityHeaders

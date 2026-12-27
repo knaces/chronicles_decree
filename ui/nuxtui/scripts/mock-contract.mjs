@@ -2145,6 +2145,11 @@ export function guidedDefinitions() {
   return defaultsSnapshot.guided?.definitions ?? [];
 }
 
+/** The chat types a kind can be written for, with their tag and instruction. */
+export function guidedStyles(kind) {
+  return guidedDefinitions().find((def) => def.kind === kind)?.styles ?? {};
+}
+
 export function guidedCatalogVersion() {
   return defaultsSnapshot.guided?.catalog_version ?? '';
 }
@@ -2152,7 +2157,7 @@ export function guidedCatalogVersion() {
 /** Strict guided card payload shape/type validation (fields and string types). */
 export function guidedPayloadShapeError(payload) {
   if (!isPlainObject(payload)) return 'payload must be a JSON object';
-  const allowed = new Set(['kind', 'brief', 'template', 'schema', 'connection_id', 'context']);
+  const allowed = new Set(['kind', 'brief', 'template', 'schema', 'connection_id', 'context', 'style']);
   for (const key of Object.keys(payload)) {
     if (key !== 'sources' && key !== 'web_search' && !allowed.has(key)) return `unknown field "${key}"`;
   }
@@ -2414,6 +2419,14 @@ export function prepareGuidedPrompt({ payload, profileValues, connections, apis 
   );
   let messages = guidedMessages(rendered);
   let prompt = rendered.prompt;
+  if (body.style) {
+    const style = guidedStyles(kind)[body.style];
+    if (!style) throw new HttpError(400, 'validation', 'invalid guided request', { detail: `${kind} has no style "${body.style}"` });
+    messages = messages.map((message, i) =>
+      i === 0 ? { ...message, content: `${message.content}\n\n${style.instruction}` } : message,
+    );
+    prompt = messages.map((message) => message.content).join('\n\n');
+  }
   const research = guidedResearch(kind, body, connection, apis);
   if (research) {
     const last = messages.at(-1);

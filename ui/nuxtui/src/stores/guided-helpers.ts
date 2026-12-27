@@ -23,6 +23,7 @@ import type { JsonObject } from '../contracts/common';
 import { cloneValue, isRecord, jsonEqual } from './helpers';
 import { errorMessage } from '@/shared/errors';
 import { bundledCharacterKey } from '@/shared/universe-characters';
+import type { ChatStyle } from '@/shared/chat-style';
 import type { EntityOwnerKind } from '@/shared/entity-kinds';
 import type { UiError } from './types';
 
@@ -55,6 +56,8 @@ export interface GuidedStepInput {
   /** Material for the brief, in the order it was added. */
   sources: GuidedSourceInput[];
   webSearch: boolean;
+  /** Style of chat to write for; empty for none in particular. */
+  style: ChatStyle | '';
 }
 
 /** A web page read by the server, or pasted text (`url` is then empty). */
@@ -695,6 +698,7 @@ export interface GuidedRequestPayload {
   context?: string;
   sources?: GuidedSource[];
   web_search?: boolean;
+  style?: string;
   /** PDF pages sent as they are. */
   files?: { name: string; data: string }[];
 }
@@ -708,6 +712,7 @@ export interface GuidedPayloadInput {
   context: string;
   sources?: readonly GuidedSourceInput[];
   webSearch?: boolean;
+  style?: string;
 }
 
 /**
@@ -733,6 +738,7 @@ export function buildGuidedPayload(input: GuidedPayloadInput): GuidedRequestPayl
     }));
   }
   if (input.webSearch) payload.web_search = true;
+  if (input.style) payload.style = input.style;
   return payload;
 }
 

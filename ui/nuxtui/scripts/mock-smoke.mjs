@@ -883,6 +883,13 @@ async function main() {
     body: { kind: 'lorebook', brief: 'x', web_search: true },
   });
   expectError('POST /guided/preview search without provider support -> 400', previewSearch, 400, 'validation');
+  const previewStyle = await request('POST', '/guided/preview', { body: { kind: 'universe', brief: 'x', style: 'party' } });
+  check(
+    'POST /guided/preview writes for a style of chat at the end of the system message',
+    previewStyle.status === 200 && previewStyle.body.blocks[0].text.includes('# STYLE OF CHAT: FREE-FORM PARTY'),
+  );
+  const previewBadStyle = await request('POST', '/guided/preview', { body: { kind: 'lorebook', brief: 'x', style: 'party' } });
+  expectError('POST /guided/preview style on another kind -> 400', previewBadStyle, 400, 'validation');
   const previewUnknownKey = await request('POST', '/guided/preview', { body: { kind: 'universe', brief: 'x', extra: 1 } });
   expectError('POST /guided/preview unknown field -> 400 validation', previewUnknownKey, 400, 'validation');
   const previewTrailing = await request('POST', '/guided/preview', {

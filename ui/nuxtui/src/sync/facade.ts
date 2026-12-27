@@ -1207,6 +1207,7 @@ export interface GuidedCardPayload {
   context?: string;
   sources?: GuidedSource[];
   web_search?: boolean;
+  style?: string;
 }
 
 const libraryApi = {

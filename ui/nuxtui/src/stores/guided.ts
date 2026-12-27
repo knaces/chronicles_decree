@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { sync } from '@/sync';
 import type { JobDoc, LiveDoc, OutboxRow, RecordDoc } from '@/sync';
 import type { GuidedCatalogResponse, GuidedPreviewResponse } from '../contracts/wire.generated';
+import { CHAT_STYLES } from '@/shared/chat-style';
 import { prefixedId } from '@/shared/ids';
 import { collectionKindForOwnerKind } from '@/shared/entity-kinds';
 import { isGuidedWork } from '@/shared/jobs';
@@ -191,6 +192,7 @@ function defaultStepInput(kind: string): GuidedStepInput {
     greetingIndex: null,
     sources: [],
     webSearch: false,
+    style: '',
   };
 }
 
@@ -506,6 +508,9 @@ export const useGuidedStore = defineStore('guided', () => {
     () => researchStep.value && activeInput.value.webSearch && webSearchBlock.value === null,
   );
 
+  /** The styles of chat this step can be written for. */
+  const styles = computed<string[]>(() => activeScope.value?.styles ?? []);
+
   // --- Host context projection (ONE consumer for preview and generation) ----
   const greetingScenarioOptions = computed<string[]>(() =>
     guidedGreetingScenarioOptions(boundHost.value?.hostKind ?? null, projectedValue.value),
@@ -581,6 +586,7 @@ export const useGuidedStore = defineStore('guided', () => {
       context: activeContext.value,
       sources: researchStep.value ? activeInput.value.sources : [],
       webSearch: webSearchActive.value,
+      style: styles.value.length > 0 ? activeInput.value.style : '',
     }),
   );
 
@@ -854,6 +860,11 @@ export const useGuidedStore = defineStore('guided', () => {
 
   function setSchemaOverride(text: unknown): void {
     patchStepInput(activeKind.value, { schemaOverride: editOf(text, defaultSchema.value) });
+  }
+
+  /** The style of chat to write for; empty for none in particular. */
+  function setStyle(style: unknown): void {
+    patchStepInput(activeKind.value, { style: CHAT_STYLES.find((known) => known === style) ?? '' });
   }
 
   function setGreetingTarget(scenario: unknown): void {
@@ -1596,6 +1607,7 @@ export const useGuidedStore = defineStore('guided', () => {
       body.sources = payload.sources as unknown as GuidedRequestPayload['sources'];
     }
     if (payload.web_search === true) body.web_search = true;
+    if (typeof payload.style === 'string') body.style = payload.style;
     return cloneValue(body);
   }
 
@@ -1792,6 +1804,7 @@ export const useGuidedStore = defineStore('guided', () => {
       () => activeInput.value.greetingTargetScenario,
       () => activeInput.value.sources,
       () => webSearchActive.value,
+      () => activeInput.value.style,
       () => catalogLoaded.value,
       () => catalogError.value,
       () => settings.loaded,
@@ -1877,6 +1890,8 @@ export const useGuidedStore = defineStore('guided', () => {
     pageLoading,
     pageError,
     setWebSearch,
+    styles,
+    setStyle,
     readPage,
     addSourceText,
     updateSource,

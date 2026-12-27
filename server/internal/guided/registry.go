@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/lore"
 )
 
@@ -18,8 +19,9 @@ type KindSpec struct {
 	AllowedInputs   []string // extra template context variable names supplied by the kind
 	ShippedTemplate string
 	ShippedSchema   map[string]any
-	Research        bool // takes source texts and the provider's web search
-	Files           bool // takes PDF pages sent as they are
+	Styles          map[string]defaults.GuidedStyle // chat types it can be written for
+	Research        bool                            // takes source texts and the provider's web search
+	Files           bool                            // takes PDF pages sent as they are
 	Validate        func(artifact map[string]any) []FieldError
 }
 

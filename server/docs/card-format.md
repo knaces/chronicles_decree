@@ -69,7 +69,7 @@ A field's `default` is what a new entry starts with. A removal that fits no item
 
 ## Narrator and party
 
-A card works in a narrative chat and in a free-form party ([party-chat.md](party-chat.md)) when what only a narrator should read is an instruction of its own. Give that one the `scope` `["user", "universe"]`, and leave the scope of the world, its rules and its tone empty, so every member gets them. "You tell the story and play everyone" is for the narrator; "magic costs blood" is for all. `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for; they are a recommendation, and nothing is blocked. The New chat window can start with the style a card is tagged for ([party-chat.md](party-chat.md#type)).
+A card works in a narrative chat and in a free-form party ([party-chat.md](party-chat.md)) when what only a narrator should read is an instruction of its own. Give that one the `scope` `["user", "universe"]`, and leave the scope of the world, its rules and its tone empty, so every member gets them. "You tell the story and play everyone" is for the narrator; "magic costs blood" is for all. `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for ([chat-styles.md](chat-styles.md)); they are a recommendation, and nothing is blocked. The New chat window can start with the style a card is tagged for ([party-chat.md](party-chat.md#type)).
 
 ## Displays
 

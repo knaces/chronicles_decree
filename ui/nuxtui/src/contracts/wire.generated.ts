@@ -2124,6 +2124,7 @@ export const GuidedScopeResponseSchema = z.looseObject({
   research: z.boolean().optional(),
   schema_source: z.string(),
   shipped_version: z.string().optional(),
+  styles: z.array(z.string()).optional(),
   template_source: z.string(),
 });
 export type GuidedScopeResponse = z.infer<typeof GuidedScopeResponseSchema>;
@@ -2193,6 +2194,7 @@ export const GuidedPreviewRequestSchema = z.looseObject({
   kind: z.string(),
   schema: z.string().optional(),
   sources: z.array(GuidedSourceSchema).optional(),
+  style: z.string().optional(),
   template: z.string().optional(),
   web_search: z.boolean().optional(),
 });
@@ -2205,6 +2207,7 @@ export const GuidedPreviewRequestStrictSchema = z.strictObject({
   kind: z.string(),
   schema: z.string().optional(),
   sources: z.array(GuidedSourceStrictSchema).optional(),
+  style: z.string().optional(),
   template: z.string().optional(),
   web_search: z.boolean().optional(),
 });

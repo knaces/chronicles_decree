@@ -21,7 +21,7 @@
       "created_date": "2026-12-26",
       "created_by": "Example",
       "version": "1.0.0",
-      "tags": ["example", "stats"],
+      "tags": ["example", "stats", "Narrative"],
       "data": {
         "note": "Tracks health, energy, experience, gold, status, belongings, day, and place.",
 

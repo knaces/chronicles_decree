@@ -20,6 +20,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [prompting-lore.md](prompting-lore.md) | Lore entries, triggers, surfaces, recursion, budgets, placement |
 | [actions.md](actions.md) | Command system, action tags, response transforms |
 | [chat.md](chat.md) | Chat log, turns, overlay, candidates, operations, guards, LLM loop |
+| [chat-styles.md](chat-styles.md) | Narrative and Free-form party: how they differ, what makes a universe suit one or both, shipped universes |
 | [party-chat.md](party-chat.md) | Free-form party: a chat of equals, turn order, pace and pause, the world's turns |
 | [party.md](party.md) | Party roster, triggers, response modes, stages, reactions, positions |
 | [card-format.md](card-format.md) | Card files by hand: commented examples of every field, storage commands, a worked inventory |

@@ -34,7 +34,10 @@ vi.mock('@/stores', async () => {
       greetingIndex: null,
       sources: [],
       webSearch: false,
+      style: '',
     } as any,
+    styles: [] as string[],
+    setStyle: vi.fn(),
     researchStep: false,
     webSearchBlock: null as string | null,
     webSearchActive: false,
@@ -208,7 +211,9 @@ function resetGuided(): void {
     greetingIndex: null,
     sources: [],
     webSearch: false,
+    style: '',
   };
+  g.styles = [];
   g.researchStep = false;
   g.webSearchBlock = null;
   g.webSearchActive = false;
@@ -337,6 +342,19 @@ describe('GuidedDialog web sources', () => {
     mocks.guided.researchStep = true;
     await flush();
     expect(q('[data-guided-sources]')).not.toBeNull();
+  });
+
+  it('offers a style of chat only where the step has one, with none chosen', async () => {
+    mountDialog();
+    await flush();
+    expect(q('[data-guided-style]')).toBeNull();
+    mocks.guided.styles = ['party', 'story'];
+    await flush();
+    const options = [...q('[data-guided-style]')!.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(options.map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    options[2]!.click();
+    await flush();
+    expect(mocks.guided.setStyle).toHaveBeenCalledWith('party');
   });
 
   it('reads pages, lists sources as plain text, and explains a missing search', async () => {

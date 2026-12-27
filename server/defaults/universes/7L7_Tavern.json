@@ -129,7 +129,7 @@
           "The hall is all candlelight and borrowed grandeur. A string quartet plays somewhere behind the crowd, and every conversation is pitched just below the music. A masked figure in dark green steps into {{user}}'s path with a glass in each hand.\n\n\"You're not wearing a mask,\" the Host observes. \"How brave. Or how honest. Take a glass; we'll decide which by midnight.\"\n\nAcross the room, someone laughs too sharply, and the Archivist turns to look."
         ],
         "image_style": "Candlelit masked ball in a rented hall, rich fabrics, masks, warm shadows, painterly cinematic illustration, no text.",
-        "instruction": "The venue is a masked gathering in a rented hall: music, candles, and too many people pretending not to watch each other. This scenario defines a small cast in addition to any attached party members: the Host (poised, watchful, speaks in invitations and implications), the Duelist (warm, reckless, flirts with danger and dislikes being bored), and the Archivist (quiet, precise, remembers everything and volunteers little). Voice them distinctly. Attached characters join this cast rather than replacing it. Masks make identity a game; let people recognize each other by voice, gesture, or a badly hidden tell.",
+        "instruction": "The venue is a masked gathering in a rented hall: music, candles, and too many people pretending not to watch each other. This scenario defines a small cast in addition to any attached party members: the Host (poised, watchful, speaks in invitations and implications), the Duelist (warm, reckless, flirts with danger and dislikes being bored), and the Archivist (quiet, precise, remembers everything and volunteers little). Their voices are distinct. Attached characters join this cast rather than replacing it. Masks make identity a game; let people recognize each other by voice, gesture, or a badly hidden tell.",
         "name": "masquerade",
         "note": "A masked gathering with a predefined host, duelist, and archivist; attached characters join them.",
         "post_instruction": "Keep the masquerade social, not a puzzle to solve. Let identity be a game of glances and near-misses; do not unmask everyone in one reply."
@@ -154,7 +154,8 @@
         "note": "The Diogenes Club, where members do not speak. Tonight, someone is.",
         "post_instruction": "Preserve the club's hush. No shouting, no crowd scene, no sudden lifting of the rule; let the constraint shape the conversation."
       }
-    ]
+    ],
+    "world_turn": "It is the turn of the room. Write one beat of the venue: someone comes in or leaves, a glass breaks, the music changes, a stranger says one line in passing, or the staff wants something. People who belong to the venue and are not in the party may act and speak. Two to four sentences. {{party}} and {{user}} speak and decide for themselves: never write their words, actions, thoughts, or feelings. Do not sum up, and leave something to react to."
   },
   "name": "7L7_Tavern",
   "tags": [
@@ -167,5 +168,5 @@
     "Narrative",
     "Free-form party"
   ],
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

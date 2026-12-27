@@ -16,6 +16,8 @@ type GuidedScopeResponse struct {
 	ShippedVersion   string   `json:"shipped_version,omitempty"`
 	// Research marks a kind that takes sources and web search.
 	Research bool `json:"research,omitempty"`
+	// Styles are the chat types the kind can be written for.
+	Styles []string `json:"styles,omitempty"`
 }
 
 // GuidedOverrideStateResponse reports which profile overrides are active.
@@ -79,6 +81,8 @@ type GuidedPreviewRequest struct {
 	Context      string         `json:"context,omitempty"`
 	Sources      []GuidedSource `json:"sources,omitempty"`
 	WebSearch    bool           `json:"web_search,omitempty"`
+	// Style is the chat type the result is written for; empty for none.
+	Style string `json:"style,omitempty"`
 }
 
 // GuidedPreviewBlockResponse is one rendered message block and token count.

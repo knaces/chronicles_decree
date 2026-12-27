@@ -139,3 +139,41 @@ func TestGuidedDocumentSendsPDFPages(t *testing.T) {
 		t.Errorf("last message = %s", last)
 	}
 }
+
+func TestGuidedUniverseForAStyleOfChat(t *testing.T) {
+	artifact := `{"name":"Dock","note":"n","created_by":"m","version":"1","tags":["harbor","city","trade"],` +
+		`"instructions":[{"name":"one","instructions":"a"},{"name":"two","instructions":"b"}],"post_instructions":[{"name":"three","instructions":"c"}]}`
+	var sent string
+	f := newGuidedProviderFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent = string(body)
+		writeArtifactSSE(w, "r1", artifact, "stop")
+	}))
+	for style, want := range map[string]string{"": "[harbor city trade]", "party": "[harbor city trade Free-form party]"} {
+		payload := map[string]any{"kind": "universe", "brief": "a harbor"}
+		if style != "" {
+			payload["style"] = style
+		}
+		res := f.h.jsonReq(t, f.client, http.MethodPost, "/guided/actions", map[string]any{"type": "card", "payload": payload},
+			map[string]string{"Accept": "text/event-stream", "Idempotency-Key": "style-" + style})
+		res.expect(t, http.StatusOK)
+		frames, err := scanActionSSEFrames(bytes.NewReader(res.Body), nil)
+		if err != nil || len(frames) != 3 || frames[1].Event != "artifact" {
+			t.Fatalf("style %q: frames = %+v err = %v", style, frames, err)
+		}
+		var event struct {
+			Row struct {
+				Artifact struct{ Tags []string } `json:"artifact"`
+			} `json:"row"`
+		}
+		if err := json.Unmarshal([]byte(frames[1].Data), &event); err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(event.Row.Artifact.Tags); got != want {
+			t.Errorf("style %q: tags = %s, want %s", style, got, want)
+		}
+		if got := strings.Contains(sent, "# STYLE OF CHAT"); got != (style != "") {
+			t.Errorf("style %q: instruction sent = %v", style, got)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import {
   guidedArtifactError,
   guidedArtifactFieldErrors,
   guidedPayloadShapeError,
+  guidedStyles,
   prepareGuidedPrompt,
 } from './mock-contract.mjs';
 import {
@@ -2522,6 +2523,7 @@ function runGuidedJob(job, action, spec) {
           validationErrors,
         });
       }
+      if (p.style) artifact.tags = [...artifact.tags, guidedStyles(artifactKind)[p.style].tag];
       const sources = (p.sources ?? [])
         .filter((source) => source.url)
         .map((source) => ({ url: source.url, ...(source.title ? { title: source.title } : {}) }));

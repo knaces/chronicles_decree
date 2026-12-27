@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -62,6 +64,7 @@ func New(opts Options) (*Manager, error) {
 		}
 		spec.ShippedTemplate = def.Template
 		spec.ShippedSchema = def.Schema
+		spec.Styles = def.Styles
 		if err := registry.Register(spec); err != nil {
 			return nil, fmt.Errorf("guided: register kind %q: %w", spec.Kind, err)
 		}
@@ -95,6 +98,7 @@ type Request struct {
 	Inputs       map[string]string
 	Sources      []Source // texts the user picked as material
 	WebSearch    bool     // let the provider search the web
+	Style        string   // chat type the result is written for; empty for none
 	Files        []File   // PDF pages sent as they are
 }
 
@@ -107,6 +111,7 @@ type cardPayload struct {
 	Context      string   `json:"context,omitempty"`
 	Sources      []Source `json:"sources,omitempty"`
 	WebSearch    bool     `json:"web_search,omitempty"`
+	Style        string   `json:"style,omitempty"`
 	Files        []File   `json:"files,omitempty"`
 }
 
@@ -120,6 +125,7 @@ func (p cardPayload) request() Request {
 		Context:      p.Context,
 		Sources:      p.Sources,
 		WebSearch:    p.WebSearch,
+		Style:        p.Style,
 		Files:        p.Files,
 	}
 }
@@ -189,6 +195,7 @@ type ScopeInfo struct {
 	ProfileSchema    bool     `json:"profile_schema_override"`
 	ShippedVersion   string   `json:"shipped_version,omitempty"`
 	Research         bool     `json:"research,omitempty"`
+	Styles           []string `json:"styles,omitempty"`
 }
 
 // ShippedPrompt is what a kind uses without any override.
@@ -419,12 +426,16 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 		return nil, err
 	}
 	research := researchText(req.Sources)
-	messages := withResearch(rendered.Messages(), research, req.WebSearch)
+	style, known := entry.spec.Styles[req.Style]
+	if req.Style != "" && !known {
+		return nil, apperr.Validation("invalid guided request", fmt.Sprintf("%s has no style %q", entry.spec.Kind, req.Style))
+	}
+	messages := withResearch(withSystemNote(rendered.Messages(), style.Instruction), research, req.WebSearch)
 	if err := m.attachFiles(entry.spec, req.Files, snapshot, messages); err != nil {
 		return nil, err
 	}
 	prompt := rendered.Prompt
-	if research != "" || req.WebSearch {
+	if research != "" || req.WebSearch || known {
 		parts := make([]string, len(messages))
 		for i, msg := range messages {
 			parts[i] = msg.Content
@@ -558,6 +569,7 @@ func (m *Manager) Catalog(ctx context.Context) (Catalog, error) {
 			ProfileSchema:    profileSchema,
 			ShippedVersion:   entry.version,
 			Research:         entry.spec.Research,
+			Styles:           slices.Sorted(maps.Keys(entry.spec.Styles)),
 		})
 		out.Templates[kind] = eff.template
 		out.Schemas[kind] = eff.schema

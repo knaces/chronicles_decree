@@ -2,6 +2,33 @@
 {
   "kind": "universe",
   "version": "1",
+  // What the user may ask for with the style of chat: "instruction" goes to the
+  // end of the system message, and the finished universe gets the tag.
+  "styles": {
+    "story": {
+      "tag": "Narrative",
+      "instruction": <<<# STYLE OF CHAT: NARRATIVE
+
+This universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. This decides how the instructions are written; the subject stays that of the brief.
+
+* Address the instructions to that narrator: how to describe the scene, play the people, let actions have consequences, and pace a reply.
+* Say where a reply ends, so that {{user}} always has something to act on.
+* Devices only a narrator can keep up (hidden truths, stakes, status lines, choices) are welcome where the brief calls for them.>>>
+    },
+    "party": {
+      "tag": "Free-form party",
+      "instruction": <<<# STYLE OF CHAT: FREE-FORM PARTY
+
+This universe is for a free-form party: there is no narrator. Several characters and {{user}} talk as equals, each reply is written by one character, and every one of them reads these instructions. This decides how the instructions are written; the subject stays that of the brief.
+
+* Describe a setting and a situation to be in, not a story to be told. Never address a narrator or game master, and never ask to play everyone, describe scenes for others, or move time or place along.
+* Address the instructions to whoever is speaking: what they know, how people here deal with each other, what there is to want, disagree about, or do together.
+* Give reasons to talk to each other, not only to {{user}}. {{user}} is one of them, not the center.
+* Keep each reply to one person's words and actions, short enough that others get their turn.
+* No status lines, choices, summaries, or anything else that needs one author.
+* Do not write the characters themselves; they are added separately.>>>
+    }
+  },
   "template": <<<# TASK: GENERATE ONE UNIVERSE
 
 Generate the JSON object for a Chronicles Decree Universe matching the schema below.

@@ -92,11 +92,7 @@ var attrEscape = strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", "
 // user message, so our own instruction stays out of it.
 func withResearch(messages []api.Message, sources string, webSearch bool) []api.Message {
 	if webSearch {
-		if len(messages) > 0 && messages[0].Role == "system" {
-			messages[0].Content += "\n\n" + webSearchIntro
-		} else {
-			messages = append([]api.Message{{Role: "system", Content: webSearchIntro}}, messages...)
-		}
+		messages = withSystemNote(messages, webSearchIntro)
 	}
 	if sources == "" {
 		return messages
@@ -107,6 +103,19 @@ func withResearch(messages []api.Message, sources string, webSearch bool) []api.
 	}
 	messages[last].Content = sources + "\n\n# BRIEF\n\n" + messages[last].Content
 	return messages
+}
+
+// withSystemNote adds an instruction of the app itself to the end of the system
+// message, so a template override cannot drop it.
+func withSystemNote(messages []api.Message, note string) []api.Message {
+	if note == "" {
+		return messages
+	}
+	if len(messages) > 0 && messages[0].Role == "system" {
+		messages[0].Content += "\n\n" + note
+		return messages
+	}
+	return append([]api.Message{{Role: "system", Content: note}}, messages...)
 }
 
 // consulted lists the pages behind a result: those the user picked, then those
