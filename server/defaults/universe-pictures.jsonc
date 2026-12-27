@@ -86,7 +86,7 @@ The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of:
               "flags": "im",
               "find": <<<^[ \t]*scene[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\r?$>>>,
               "replace": "",
-              "command": <<</scene now add {"look": {{= json(picture("$1")) }}, "seen": {{= json(picture("$1")) }}} ;; /scene now update {"place": {{= json("$1") }}}>>>
+              "command": <<</place now add {"look": {{= json(picture("$1")) }}, "seen": {{= json(picture("$1")) }}} ;; /place now update {"place": {{= json("$1") }}}>>>
             },
             {
               // Mara | angry
@@ -184,7 +184,7 @@ The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of:
               { "name": "bag", "data": "things", "label": "Carried", "view": "table" }
             ],
             "commands": [
-              { "name": "scene", "target": "scene", "description": "Where the story is." },
+              { "name": "place", "target": "scene", "description": "Where the story is." },
               { "name": "person", "target": "people", "description": "Someone in the scene." },
               { "name": "thing", "target": "things", "description": "Something carried." }
             ],

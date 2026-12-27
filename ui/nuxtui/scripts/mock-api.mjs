@@ -135,6 +135,7 @@ import {
   mockStreamDiagnostics,
   recordMockCacheIntent,
   mockCacheIntentDiagnostics,
+  newShortId,
 } from './mock-chat.mjs';
 
 const MAX_BODY = 64 * 1024 * 1024;
@@ -4331,15 +4332,6 @@ function reorderEntityMedia(ctx, kind) {
   }
   state.media[kind][id] = ids.map((x) => byId.get(x));
   return ok({ assets: state.media[kind][id].map(entityMediaAssetDto) });
-}
-
-/** `tag-1`, `tag-2`: the first free id after the picture's first telling tag. */
-function newShortId(assets, tags) {
-  const base = tags.map((tag) => tag.slice(tag.lastIndexOf(':') + 1).trim().toLowerCase().replace(/\s+/g, '-'))
-    .find((tag) => /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(tag) && tag !== 'generated') ?? 'picture';
-  let n = 1;
-  while (assets.some((asset) => asset.short_id === `${base}-${n}`)) n += 1;
-  return `${base}-${n}`;
 }
 
 function uploadEntityMedia(ctx, kind) {

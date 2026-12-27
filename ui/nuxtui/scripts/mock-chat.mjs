@@ -246,6 +246,15 @@ export function extensionRecordDto(rec) {
   };
 }
 
+/** `tag-1`, `tag-2`: the first free id after the picture's first telling tag. */
+export function newShortId(assets, tags) {
+  const base = tags.map((tag) => tag.slice(tag.lastIndexOf(':') + 1).trim().toLowerCase().replace(/\s+/g, '-'))
+    .find((tag) => /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(tag) && tag !== 'generated') ?? 'picture';
+  let n = 1;
+  while (assets.some((asset) => asset.short_id === `${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
 export function entityMediaAssetDto(asset) {
   return {
     id: asset.id,
@@ -2403,6 +2412,7 @@ function runEntityImageJob(job, action, spec) {
       };
       const buckets = isUniverse ? state.media.universe : state.media.character;
       const bucket = (buckets[job.owner.id] ??= []);
+      asset.short_id = newShortId(bucket, asset.tags);
       bucket.push(asset);
       job.image_id = asset.id;
       jobEmit(job, 'artifact', { kind: 'entity_image', row: entityMediaAssetDto(asset) });

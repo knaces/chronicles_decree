@@ -110,34 +110,36 @@ function choose(name: string): void {
         data-picture-choose
       />
       <template #content>
-        <div class="flex max-h-96 w-80 max-w-[90vw] flex-col gap-3 overflow-y-auto p-3">
-          <p v-if="shown.length === 0" class="m-0 text-sm text-muted" role="status">
-            {{ loading ? 'Loading pictures' : 'The card and its characters have no pictures yet. Add some on the Gallery tab of the card.' }}
-          </p>
-          <section v-for="gallery in shown" :key="gallery.id" class="min-w-0">
-            <h4 class="m-0 mb-1 break-words text-meta font-medium text-muted">{{ gallery.name || 'The card' }}</h4>
-            <div class="grid grid-cols-3 gap-2">
-              <button
-                v-for="asset in gallery.assets"
-                :key="asset.id"
-                type="button"
-                class="min-w-0 cursor-pointer rounded-md border-2 p-0 text-left focus-visible:outline-2 focus-visible:outline-primary"
-                :class="names.includes(pictureRef(gallery.name, asset.short_id)) ? 'border-primary' : 'border-transparent'"
-                :aria-pressed="names.includes(pictureRef(gallery.name, asset.short_id))"
-                :title="asset.tags.join(', ')"
-                :data-picture-choice="asset.short_id"
-                @click="choose(pictureRef(gallery.name, asset.short_id))"
-              >
-                <img
-                  :src="library.entityMediaBytesUrl(gallery.kind, gallery.id, asset.id)"
-                  alt=""
-                  loading="lazy"
-                  class="aspect-square w-full rounded-sm bg-elevated object-cover"
-                />
-                <span class="block truncate text-meta text-muted">{{ asset.short_id }}</span>
-              </button>
-            </div>
-          </section>
+        <div class="flex max-h-96 w-80 max-w-[90vw] flex-col">
+          <div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
+            <p v-if="shown.length === 0" class="m-0 text-sm text-muted" role="status">
+              {{ loading ? 'Loading pictures' : 'The card and its characters have no pictures yet. Add some on the Gallery tab of the card.' }}
+            </p>
+            <section v-for="gallery in shown" :key="gallery.id" class="min-w-0">
+              <h4 class="m-0 mb-1 break-words text-meta font-medium text-muted">{{ gallery.name || 'The card' }}</h4>
+              <div class="grid grid-cols-3 gap-2">
+                <button
+                  v-for="asset in gallery.assets"
+                  :key="asset.id"
+                  type="button"
+                  class="min-w-0 cursor-pointer rounded-md border-2 p-0 text-left focus-visible:outline-2 focus-visible:outline-primary"
+                  :class="names.includes(pictureRef(gallery.name, asset.short_id)) ? 'border-primary' : 'border-transparent'"
+                  :aria-pressed="names.includes(pictureRef(gallery.name, asset.short_id))"
+                  :title="asset.tags.join(', ')"
+                  :data-picture-choice="asset.short_id"
+                  @click="choose(pictureRef(gallery.name, asset.short_id))"
+                >
+                  <img
+                    :src="library.entityMediaBytesUrl(gallery.kind, gallery.id, asset.id)"
+                    alt=""
+                    loading="lazy"
+                    class="aspect-square w-full rounded-sm bg-elevated object-cover"
+                  />
+                  <span class="block truncate text-meta text-muted">{{ asset.short_id }}</span>
+                </button>
+              </div>
+            </section>
+          </div>
         </div>
       </template>
     </UPopover>

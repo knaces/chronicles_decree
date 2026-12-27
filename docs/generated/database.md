@@ -349,6 +349,7 @@ No foreign keys.
 | revision | INTEGER | yes | 1 | - |
 | position | INTEGER | yes | 0 | - |
 | short_id | TEXT | yes | '' | - |
+| made_json | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

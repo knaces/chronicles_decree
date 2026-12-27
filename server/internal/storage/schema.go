@@ -858,7 +858,8 @@ var tierMigrations = map[Tier][]migration{
 			version: 20,
 		},
 		{
-			// v21: gallery pictures have a short id of their own.
+			// v21: gallery pictures have a short id of their own, and keep how they
+			// were generated.
 			version: 21,
 			statements: []string{
 				`ALTER TABLE entity_media ADD COLUMN short_id TEXT NOT NULL DEFAULT ''`,
@@ -866,6 +867,7 @@ var tierMigrations = map[Tier][]migration{
 					SELECT id, ROW_NUMBER() OVER (PARTITION BY entity_kind, entity_id ORDER BY position, created_at, id) AS at
 					FROM entity_media) AS n WHERE n.id = entity_media.id`,
 				`CREATE UNIQUE INDEX idx_entity_media_short ON entity_media(entity_kind, entity_id, short_id) WHERE short_id <> ''`,
+				`ALTER TABLE entity_media ADD COLUMN made_json TEXT NOT NULL DEFAULT ''`,
 			},
 		},
 	},
