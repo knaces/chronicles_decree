@@ -15,6 +15,14 @@ func newSSETestCall(rec *httptest.ResponseRecorder) *Call {
 	return &Call{Context: context.Background(), ResponseWriter: rec}
 }
 
+// writtenSoFar reads the recorder under the writer's lock, because the
+// heartbeat goroutine writes to it until Close returns.
+func writtenSoFar(w *sseWriter, rec *httptest.ResponseRecorder) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return rec.Body.String()
+}
+
 func TestSSEWriterStartHeadersAndFrames(t *testing.T) {
 	rec := httptest.NewRecorder()
 	w := newSSEWriter(newSSETestCall(rec))
@@ -83,21 +91,20 @@ func TestSSEWriterHeartbeatAndClose(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for !strings.Contains(rec.Body.String(), ": ping\n\n") {
+	for !strings.Contains(writtenSoFar(w, rec), ": ping\n\n") {
 		if time.Now().After(deadline) {
-			t.Fatalf("heartbeat not written; body = %q", rec.Body.String())
+			t.Fatalf("heartbeat not written; body = %q", writtenSoFar(w, rec))
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
+	w.Close()
 	body := rec.Body.String()
 	if strings.Count(body, "id: ") != 1 {
 		t.Fatalf("heartbeat advanced seq: %q", body)
 	}
-	w.Close()
-	afterClose := rec.Body.Len()
 	time.Sleep(30 * time.Millisecond)
-	if rec.Body.Len() != afterClose {
-		t.Fatalf("heartbeat continued after Close: %d -> %d", afterClose, rec.Body.Len())
+	if got := rec.Body.String(); got != body {
+		t.Fatalf("heartbeat continued after Close: %q -> %q", body, got)
 	}
 	if err := w.Write(8, "delta", map[string]string{"text": "late"}); !errors.Is(err, errSSEClosed) {
 		t.Fatalf("Write after Close err = %v, want errSSEClosed", err)
@@ -115,7 +122,7 @@ func TestSSEWriterHeartbeatStopsOnContextCancel(t *testing.T) {
 	w.heartbeat = 5 * time.Millisecond
 	w.Start()
 	deadline := time.Now().Add(2 * time.Second)
-	for !strings.Contains(rec.Body.String(), ": ping\n\n") {
+	for !strings.Contains(writtenSoFar(w, rec), ": ping\n\n") {
 		if time.Now().After(deadline) {
 			t.Fatal("heartbeat not written")
 		}
