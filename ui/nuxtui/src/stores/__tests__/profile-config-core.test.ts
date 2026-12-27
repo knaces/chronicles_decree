@@ -81,6 +81,8 @@ const DEFAULT_PATHS = [
   'guided.lorebook.schema',
   'guided.lore_entry.template',
   'guided.lore_entry.schema',
+  'guided.document.template',
+  'guided.document.schema',
   'party.user_character_id',
   'prompting.scene.action_writer_enabled',
   'prompting.scene.action_writer',

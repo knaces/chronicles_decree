@@ -125,6 +125,8 @@ export interface GuidedAbout {
   /** The scenario a greeting goes to. */
   scenario: string | null;
   rewrites: GuidedRewrite | null;
+  /** One part of a document run; the run shows it, not a draft of its own. */
+  document?: true;
 }
 
 /** `about` as a job stores it: without the card a chat's lorebook was opened from. */

@@ -600,6 +600,20 @@ const partyRunApi = {
   watch: watchPartyChat,
 };
 
+// --- Document runs (local-only) ---------------------------------------------
+
+async function getDocumentRun(key: string): Promise<JsonValue | null> {
+  return (await db.documentRuns.get(key))?.data ?? null;
+}
+
+async function putDocumentRun(key: string, data: JsonValue): Promise<void> {
+  await db.documentRuns.put({ key, data, updatedAt: Date.now() });
+}
+
+async function deleteDocumentRun(key: string): Promise<void> {
+  await db.documentRuns.delete(key);
+}
+
 // --- UI-state (optimistic local + outbox nudge) -----------------------------
 
 async function readUiState(options: UiStateReadOptions = {}): Promise<UIStateReadResponse> {
@@ -1833,6 +1847,10 @@ export const sync = {
 
   partyRun: partyRunApi,
 
+  // document runs (local-only)
+  getDocumentRun,
+  putDocumentRun,
+  deleteDocumentRun,
   // drafts (local-only)
   setDraft,
   getDraft,

@@ -130,10 +130,10 @@ func TestShippedCatalogAndPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Catalog: %v", err)
 	}
-	if len(cat.Scopes) != 6 {
+	if len(cat.Scopes) != 7 {
 		t.Fatalf("catalog scopes = %+v", cat.Scopes)
 	}
-	order := []string{"universe", "scenario", "greeting", "character", "lorebook", "lore_entry"}
+	order := []string{"universe", "scenario", "greeting", "character", "lorebook", "lore_entry", "document"}
 	wantNext := map[string][]string{
 		"universe":   {"scenario", "lorebook", "character"},
 		"scenario":   {"greeting"},
@@ -353,7 +353,7 @@ func TestRegistryRegisterNewKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Catalog: %v", err)
 	}
-	if len(cat.Scopes) != 7 || cat.Scopes[6].Kind != "timeline" {
+	if len(cat.Scopes) != 8 || cat.Scopes[7].Kind != "timeline" {
 		t.Fatalf("catalog after register = %+v", cat.Scopes)
 	}
 	if _, err := f.mgr.Preview(ctx, guided.Request{Kind: "timeline", Brief: "a book"}); err != nil {

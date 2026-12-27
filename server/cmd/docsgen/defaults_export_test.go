@@ -77,10 +77,10 @@ func TestGenerateDefaultsJSONSnapshot(t *testing.T) {
 	if len(snap.ProfileSchema) == 0 || len(snap.ProfileUnits) == 0 {
 		t.Fatal("profile schema/units missing from snapshot")
 	}
-	if len(snap.Defines) != 7 {
-		t.Fatalf("defines = %d, want 7", len(snap.Defines))
+	if len(snap.Defines) != 8 {
+		t.Fatalf("defines = %d, want 8", len(snap.Defines))
 	}
-	if snap.Guided.CatalogVersion != "1" || len(snap.Guided.Kinds) != 6 || len(snap.Guided.Definitions) != 6 {
+	if snap.Guided.CatalogVersion != "1" || len(snap.Guided.Kinds) != 7 || len(snap.Guided.Definitions) != 7 {
 		t.Fatalf("guided = version %q kinds %d definitions %d", snap.Guided.CatalogVersion, len(snap.Guided.Kinds), len(snap.Guided.Definitions))
 	}
 	for _, def := range snap.Guided.Definitions {

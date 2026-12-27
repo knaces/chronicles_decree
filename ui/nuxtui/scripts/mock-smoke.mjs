@@ -594,7 +594,7 @@ async function main() {
       defaults.body.configs.find((c) => c.id === 'profile').version === '21' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
-      defaults.body.defines.length === 7 &&
+      defaults.body.defines.length === 8 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
       /^[a-f0-9]{64}$/.test(defaults.body.catalog_hash) &&
@@ -809,7 +809,7 @@ async function main() {
   check(
     'GET /guided returns generated catalog with next_kinds + per-kind versions',
     guided.status === 200 &&
-      guided.body.scopes.length === 6 &&
+      guided.body.scopes.length === 7 &&
       guided.body.connection_id === 'conn2' &&
       typeof guided.body.templates.universe === 'string' &&
       typeof guided.body.schemas.universe === 'object' &&

@@ -17,7 +17,7 @@
 
 - Layout: per-project intermediates (`server/build/<target>/`, `ui/<project>/dist/`), root `dist/` completed bundles/archives, `packaging/` installer/container assets consuming `dist/`.
 - Linux install creates a service user, a private data directory, documented env/flags precedence, and a systemd restart policy; `VERSION` and `-version` must match the build tag.
-- `server/THIRD_PARTY_NOTICES.txt` holds the notices of the token tables and their library; every bundle, install and image carries it.
+- `server/THIRD_PARTY_NOTICES.txt` holds the notices of the token tables, their library, and the document-reading libraries of the web interface; every bundle, install and image carries it.
 - Pre-1.0: version bumps make stale data fail loudly; schema tiers version independently; bundle formats carry their own version.
 - Deployment overrides are validated defaults (see configuration).
 

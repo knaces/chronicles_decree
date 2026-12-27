@@ -16,6 +16,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import GuidedArtifactReview from './GuidedArtifactReview.vue';
+import GuidedLoreList from './GuidedLoreList.vue';
 import GuidedDiagnostics from './GuidedDiagnostics.vue';
 import {
   computeGuidedAcceptBlockReason,
@@ -269,7 +270,7 @@ onBeforeUnmount(() => {
       How it ended: {{ props.request.finishReason }}
     </p>
 
-    <UCollapsible :open="frozenOpen" @update:open="setFrozenOpen">
+    <UCollapsible v-if="!props.request.assembled" :open="frozenOpen" @update:open="setFrozenOpen">
       <template v-slot:default="{ open }">
         <UButton
           data-guided-card-frozen-toggle
@@ -291,7 +292,7 @@ onBeforeUnmount(() => {
     </UCollapsible>
 
     <div v-if="props.request.rawJson" class="flex min-w-0 flex-col gap-2">
-      <UCollapsible :open="rawOpen" @update:open="setRawOpen">
+      <UCollapsible v-if="!props.request.assembled" :open="rawOpen" @update:open="setRawOpen">
         <template v-slot:default="{ open }">
           <UButton
             data-guided-card-raw-toggle
@@ -312,7 +313,13 @@ onBeforeUnmount(() => {
         </template>
       </UCollapsible>
 
+      <GuidedLoreList
+        v-if="resultKind === 'lorebook' && draftEditable"
+        :json="props.request.draftJson"
+        @update="(json) => emit('update-draft', props.request.id, json)"
+      />
       <GuidedArtifactReview
+        v-else
         :kind="resultKind"
         :json="props.request.draftJson"
       />

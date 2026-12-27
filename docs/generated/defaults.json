@@ -637,6 +637,18 @@
               "connection_id": {
                 "type": "string"
               },
+              "document": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
               "greeting": {
                 "additionalProperties": false,
                 "properties": {
@@ -1475,6 +1487,10 @@
             "template": ""
           },
           "connection_id": "",
+          "document": {
+            "schema": "",
+            "template": ""
+          },
           "greeting": {
             "schema": "",
             "template": ""
@@ -2641,6 +2657,18 @@
           },
           "connection_id": {
             "type": "string"
+          },
+          "document": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "greeting": {
             "additionalProperties": false,
@@ -3817,6 +3845,10 @@
         "template": ""
       },
       "connection_id": "",
+      "document": {
+        "schema": "",
+        "template": ""
+      },
       "greeting": {
         "schema": "",
         "template": ""
@@ -4420,6 +4452,10 @@
           "template": ""
         },
         "connection_id": "",
+        "document": {
+          "schema": "",
+          "template": ""
+        },
         "greeting": {
           "schema": "",
           "template": ""
@@ -4458,6 +4494,18 @@
           },
           "connection_id": {
             "type": "string"
+          },
+          "document": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "greeting": {
             "additionalProperties": false,
@@ -5704,6 +5752,77 @@
       }
     },
     {
+      "path": "guided_document.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "document",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "entries": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "spec": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "match": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "keyword": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "list": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "list"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "keyword"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "match"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "key",
+                  "spec"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: TAKE LOREBOOK ENTRIES FROM A DOCUMENT\n\nYou turn source material into lorebook entries for Chronicles Decree. Each entry is a short, self-contained fact sheet that is placed in the prompt only when the story mentions its subject. A long document arrives in parts, and the brief says which part this is.\n\n## 1. ENTRIES\n\n- key names the subject: a short unique title such as \"Harbor Guild\".\n- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write \"see above\" or \"as mentioned\".\n- spec.match.keyword.list holds the words that bring the entry in: the names, nicknames, titles and spellings a player would really type. Avoid everyday words such as \"city\", \"king\" or \"magic\" on their own.\n\n## 2. RULES\n\n- One subject per entry: a person, place, faction, object, creature, custom, event, rule or term.\n- Take only what the source states. Invent nothing and add nothing from memory.\n- Make an entry for every subject a story could need. Leave out page numbers, headers, tables of contents, credits, licence text and advice to the reader.\n- Keep each entry short and concrete, at most about 90 words. Keep names, numbers and relations; drop repetition and flourish.\n- A source may list the entries made from earlier parts. When the part says something about one of those subjects, use exactly its key and write only what is new. When it says nothing new, leave the entry out.\n- Write in the language of the document.\n- A part with nothing worth an entry gives an empty list.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}",
+        "version": "1"
+      }
+    },
+    {
       "path": "guided_greeting.jsonc",
       "format": "jsonc",
       "json": {
@@ -6137,6 +6256,12 @@
         "label": "Lore entry",
         "description": "Generate one entry for an open lorebook",
         "research": true
+      },
+      {
+        "kind": "document",
+        "label": "Document",
+        "description": "Take lorebook entries from one part of a document",
+        "research": true
       }
     ],
     "definitions": [
@@ -6213,6 +6338,73 @@
             "personality",
             "example",
             "description"
+          ],
+          "type": "object"
+        }
+      },
+      {
+        "kind": "document",
+        "version": "1",
+        "template": "# TASK: TAKE LOREBOOK ENTRIES FROM A DOCUMENT\n\nYou turn source material into lorebook entries for Chronicles Decree. Each entry is a short, self-contained fact sheet that is placed in the prompt only when the story mentions its subject. A long document arrives in parts, and the brief says which part this is.\n\n## 1. ENTRIES\n\n- key names the subject: a short unique title such as \"Harbor Guild\".\n- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write \"see above\" or \"as mentioned\".\n- spec.match.keyword.list holds the words that bring the entry in: the names, nicknames, titles and spellings a player would really type. Avoid everyday words such as \"city\", \"king\" or \"magic\" on their own.\n\n## 2. RULES\n\n- One subject per entry: a person, place, faction, object, creature, custom, event, rule or term.\n- Take only what the source states. Invent nothing and add nothing from memory.\n- Make an entry for every subject a story could need. Leave out page numbers, headers, tables of contents, credits, licence text and advice to the reader.\n- Keep each entry short and concrete, at most about 90 words. Keep names, numbers and relations; drop repetition and flourish.\n- A source may list the entries made from earlier parts. When the part says something about one of those subjects, use exactly its key and write only what is new. When it says nothing new, leave the entry out.\n- Write in the language of the document.\n- A part with nothing worth an entry gives an empty list.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "entries": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "spec": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "match": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "keyword": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "list": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "list"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "keyword"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "match"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "key",
+                  "spec"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "entries"
           ],
           "type": "object"
         }

@@ -195,6 +195,13 @@ func builtinKindSpecs() []KindSpec {
 			Research:    true,
 			Validate:    func(a map[string]any) []FieldError { return validateLoreEntry("", a, map[string]bool{}) },
 		},
+		{
+			Kind:        "document",
+			Label:       "Document",
+			Description: "Take lorebook entries from one part of a document",
+			Research:    true,
+			Validate:    validateDocumentArtifact,
+		},
 	}
 }
 
@@ -262,6 +269,22 @@ func validateLorebookArtifact(a map[string]any) []FieldError {
 	for i, item := range entries {
 		entry, _ := item.(map[string]any)
 		errs = append(errs, validateLoreEntry(fmt.Sprintf("entries[%d].", i), entry, seen)...)
+	}
+	return errs
+}
+
+// validateDocumentArtifact checks the entries of one document part. A part may
+// hold nothing, and a repeated key is left to the app, which joins the entries
+// of all parts.
+func validateDocumentArtifact(a map[string]any) []FieldError {
+	entries, ok := a["entries"].([]any)
+	if !ok {
+		return []FieldError{{Path: "entries", Message: "expected array"}}
+	}
+	var errs []FieldError
+	for i, item := range entries {
+		entry, _ := item.(map[string]any)
+		errs = append(errs, validateLoreEntry(fmt.Sprintf("entries[%d].", i), entry, map[string]bool{})...)
 	}
 	return errs
 }
