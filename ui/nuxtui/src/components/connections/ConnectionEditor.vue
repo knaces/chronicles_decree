@@ -71,6 +71,7 @@ import type {
   TestConnectionResponse,
 } from '@/contracts/wire.generated';
 import {
+  CONTEXT_SIZE_GUIDE,
   CONTEXT_SIZE_PICKS,
   REPLY_SIZE_PICKS,
   contextSizeAdvice,
@@ -595,6 +596,12 @@ const replyPicks = computed(() => [
   ...picksWithin(REPLY_SIZE_PICKS, modelLimits.value.maxOutput, 'Model max'),
 ]);
 const contextSize = computed(() => value.value?.context_size ?? 0);
+const contextSizeHelp = computed(
+  () =>
+    'The most that is sent with one message, in tokens. More keeps more of the story in view and costs more. ' +
+    (value.value?.type === 'chat' ? `${CONTEXT_SIZE_GUIDE} ` : '') +
+    'Model max is the size of the model you chose; a little of it stays free for the reply.',
+);
 const replyHelp = computed(() =>
   replyLimit.value === null
     ? 'Nothing cuts a reply short; the model decides when it is done. It has no part in how the context is split.'
@@ -1393,7 +1400,7 @@ const deleteMessage = computed(() => {
               label="Context size"
               name="context_size"
               required
-              help="The most that is sent with one message, in tokens. More keeps more of the story in view and costs more. Model max is the size of the model you chose; a little of it stays free for the reply."
+              :help="contextSizeHelp"
               :note="contextSizeNote"
               :error="fieldError('context_size') || undefined"
             >

@@ -7,7 +7,7 @@
 // `booleans`, arrays, bool-map objects) while in-progress text inputs may hold
 // raw strings. Parsing/validation normalize both forms, so a numeric string
 // equal to a numeric baseline is not dirty.
-import { CONTEXT_SIZE_PICKS, tokenPicks, type NumberPick } from '@/shared/number-picks';
+import { CONTEXT_SIZE_GUIDE, CONTEXT_SIZE_PICKS, tokenPicks, type NumberPick } from '@/shared/number-picks';
 import type { ChatStyle } from '@/shared/chat-style';
 import { scopeFitsStyle } from '@/shared/instruction-scope';
 import type { JsonObject, JsonValue } from '@/contracts/common';
@@ -91,7 +91,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'general',
     type: 'int',
     label: 'Context size for this chat',
-    hint: 'Used in place of the context size of the connection; empty uses the one of the connection. Never more than the model takes.',
+    hint: `Used in place of the context size of the connection; empty uses the one of the connection. Never more than the model takes. ${CONTEXT_SIZE_GUIDE}`,
     picks: CONTEXT_SIZE_PICKS,
     min: 1,
   },

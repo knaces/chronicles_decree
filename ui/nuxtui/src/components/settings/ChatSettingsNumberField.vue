@@ -6,7 +6,7 @@
 import { computed, ref } from 'vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import NumberPicks from '@/components/config-form/NumberPicks.vue';
-import { contextSizeLimitText, picksWithin } from '@/shared/number-picks';
+import { contextSizeLimitText, picksWithin, smallContextNote } from '@/shared/number-picks';
 import ChatSettingsField from './ChatSettingsField.vue';
 import { formatNumberInput, type ChatSettingDef } from './chat-settings-helpers';
 
@@ -40,6 +40,11 @@ const limitError = computed(() => {
     ? contextSizeLimitText(props.limit.model, max.value)
     : null;
 });
+const smallNote = computed(() =>
+  props.def.key === 'context.settings.max_tokens' && props.override
+    ? smallContextNote(Number(heldText.value))
+    : '',
+);
 const picks = computed(() =>
   props.def.picks ? picksWithin(props.def.picks, max.value, 'Model max') : null,
 );
@@ -77,5 +82,6 @@ function onInput(value: unknown): void {
       class="mt-1.5"
       @update:model-value="onInput"
     />
+    <p v-if="smallNote" data-context-size-note class="m-0 mt-1 text-xs text-muted">{{ smallNote }}</p>
   </ChatSettingsField>
 </template>

@@ -467,8 +467,11 @@ describe('ChatSettingsDialog', () => {
       maxTokens.find('[data-slot="help"]').attributes('id'),
     );
 
+    expect(maxTokens.find('[data-context-size-note]').text()).toContain('Below 8k is not supported');
+
     await clickClear(wrapper, 'context.settings.max_tokens');
     expect(maxTokens.attributes('data-setting-override')).toBe('false');
+    expect(maxTokens.find('[data-context-size-note]').exists()).toBe(false);
     expect(maxTokens.find('[data-setting-state]').exists()).toBe(false);
     expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe(
       'From the connection',

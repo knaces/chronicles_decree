@@ -21,6 +21,16 @@ export const DEFAULT_CONTEXT_SIZE = 32768;
 /** The most a new connection starts with; larger sizes are set by hand. */
 export const RECOMMENDED_CONTEXT_SIZE = 65536;
 
+/**
+ * The smallest size the app is meant to work well with. A smaller one is
+ * allowed and only gets a note.
+ */
+export const SUPPORTED_CONTEXT_SIZE = 8192;
+
+/** For the help of a context size field. */
+export const CONTEXT_SIZE_GUIDE =
+  '8k is the smallest supported size, 24k or more is recommended, and 32k to 64k is ideal for most roleplay.';
+
 /** Up to 64k in powers of two; above that the round sizes services state. */
 export const CONTEXT_SIZE_PICKS: readonly NumberPick[] = tokenPicks([
   2048, 4096, 8192, 16384, 32768, 65536, 128000, 200000,
@@ -35,11 +45,20 @@ export function startingContextSize(modelMax: number): number {
   return modelMax > 0 ? Math.min(modelMax, RECOMMENDED_CONTEXT_SIZE) : DEFAULT_CONTEXT_SIZE;
 }
 
-/** Why the recommended sizes are recommended, or a quiet word above them. */
+/** A mild note for a size below the supported ones, else nothing. */
+export function smallContextNote(size: number | null | undefined): string {
+  return size && size > 0 && size < SUPPORTED_CONTEXT_SIZE
+    ? 'Below 8k is not supported. It may work, but there is little room for the story beside the instructions and lore.'
+    : '';
+}
+
+/** Why the recommended sizes are recommended, or a quiet word above or below them. */
 export function contextSizeAdvice(size: number): string {
+  const small = smallContextNote(size);
+  if (small) return small;
   return size > RECOMMENDED_CONTEXT_SIZE
     ? 'More than 64k is fine to use, but models lose track of the middle of a very long context. 32k to 64k is enough for most roleplay.'
-    : '32k to 64k is recommended: enough for most roleplay, while in a very long context models lose track of the middle.';
+    : '24k or more is recommended and 32k to 64k is ideal for most roleplay. In a very long context models lose track of the middle.';
 }
 
 /** Said at a context size field after a larger number was replaced. */

@@ -150,7 +150,7 @@ flowchart LR
 
 Two tips:
 
-- **You rarely want a model's full context.** Even if a model takes 1M tokens, long prompts cost more and models lose track of the middle. A new connection therefore starts at 64k or less, and 32k to 64k is enough for most roleplay. You can change it for a connection or for a single chat.
+- **You rarely want a model's full context.** Even if a model takes 1M tokens, long prompts cost more and models lose track of the middle. For most roleplay 32k to 64k is ideal, 24k or more is recommended, and 8k is the smallest supported size. A new connection starts at 64k or less. You can change it for a connection or for a single chat.
 - **Switching to another model or provider in the middle of a chat costs a little extra.** If your provider gives a discount for text it has seen before, the next message is sent without it. After that the discount is back.
 
 The details are in [prompting](server/docs/prompting.md), [budgets](server/docs/prompting-scroll.md) and [compression](server/docs/companion.md).

@@ -253,7 +253,7 @@ describe('ConnectionEditor model discovery', () => {
     modelMenu(app).vm.$emit('update:modelValue', 'big-model');
     await settle();
     expect(size()).toBe(65536);
-    expect(advice()).toContain('32k to 64k is recommended');
+    expect(advice()).toContain('32k to 64k is ideal');
     // Model max is a choice for the next model too.
     max().click();
     await settle();
@@ -270,6 +270,15 @@ describe('ConnectionEditor model discovery', () => {
     expect(query('[data-connection-context]').textContent).toContain(
       "This model doesn't report its maximum. Enter the size you loaded it with.",
     );
+
+    // Below 8k is allowed, with a note.
+    setInput('[data-connection-context-size]', '4096');
+    await settle();
+    expect(size()).toBe(4096);
+    expect(advice()).toContain('Below 8k is not supported');
+    setInput('[data-connection-context-size]', '8192');
+    await settle();
+    expect(advice()).not.toContain('not supported');
 
     // A size set by hand stays when the list is read again or a model is picked.
     setInput('[data-connection-context-size]', '16384');

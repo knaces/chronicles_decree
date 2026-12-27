@@ -20,7 +20,7 @@ Elsewhere: cache identity and invalidation in [prompting-cache.md](prompting-cac
 ## Context size
 
 - **One size:** the chat's context setting, else the connection's. The split, the rebuild interval, and every budget come from the resolved `MCW`; no setting, default, or override holds a second size or a threshold beside it.
-- It must be a positive number. The server never fills in a hidden value; the connection form puts 32768 into its visible field when a model's maximum is unknown.
+- It must be a positive number. 8k is the smallest supported size, 24k or more is recommended, 32k to 64k is ideal; the UI says so, and a smaller size gets a note there and is never refused. The server never fills in a hidden value; the connection form puts 32768 into its visible field when a model's maximum is unknown.
 - `MCW` is held under the model's window less a reply buffer (4096, or an eighth of a small window), because many models count prompt and reply together. A chat's size may be above its connection's, never above this, whichever connection answers.
 - **The reply has no part in the split.** The connection `max_tokens` is only the limit sent with the request; unset sends none. A size too large for what the window has left beside the prompt is lowered for that request only. KoboldCpp's own API is the exception: it is told what its window has left beside the prompt (at least 1024).
 
