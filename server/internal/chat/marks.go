@@ -24,10 +24,24 @@ type TextMarks struct {
 	Choices []string `json:"choices,omitempty"`
 	// CutOff is set when a length limit ended the text.
 	CutOff bool `json:"cut_off,omitempty"`
+	// Picture waits until the limit of automatic pictures has room
+	// (internal/images/auto.go). It goes with the text it was asked for.
+	Picture *HeldPicture `json:"picture,omitempty"`
 }
 
+// HeldPicture is an automatic picture that was asked for and not made yet.
+type HeldPicture struct {
+	Mode   string `json:"mode"`
+	Prompt string `json:"prompt,omitempty"`
+	// EveryN is set when the chat's own rule asked, not the text.
+	EveryN bool `json:"every_n,omitempty"`
+}
+
+// HeldPicture returns the picture the row's selected text waits for, or nil.
+func (r Row) HeldPicture() *HeldPicture { return r.Marks[textKey(r.Text)].Picture }
+
 func (t TextMarks) empty() bool {
-	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff
+	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil
 }
 
 const (
@@ -114,6 +128,12 @@ func (m *Manager) SetReplyChoices(ctx context.Context, chatID, rowID string, cho
 	return "", nil, apperr.NotFound("reply not found")
 }
 
+// SetHeldPicture stores the picture a row's selected text waits for; nil clears
+// it. Nobody sees it, so the row keeps its revision.
+func (m *Manager) SetHeldPicture(ctx context.Context, chatID, rowID string, held *HeldPicture) error {
+	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Picture = held })
+}
+
 // setRowMarks changes the marks of a row's selected text. It changes no text,
 // so no search data or cached prompt changes.
 func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change func(*TextMarks)) error {
@@ -135,10 +155,10 @@ func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change 
 		before := row.Marks[key]
 		after := before
 		change(&after)
-		if after.Expression == before.Expression && slices.Equal(after.Choices, before.Choices) {
+		changed = after.Expression != before.Expression || !slices.Equal(after.Choices, before.Choices)
+		if !changed && after.Picture == before.Picture {
 			return nil
 		}
-		changed = true
 		row.Marks = keepMarks(row.Marks, row)
 		if row.Marks == nil {
 			row.Marks = map[string]TextMarks{}
@@ -149,6 +169,10 @@ func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change 
 		}
 		raw, err := encodeRowMeta(row)
 		if err != nil {
+			return err
+		}
+		if !changed {
+			_, err = tx.Exec(ctx, `UPDATE chat_row SET meta_json = ? WHERE id = ?`, raw, row.ID)
 			return err
 		}
 		_, err = tx.Exec(ctx,

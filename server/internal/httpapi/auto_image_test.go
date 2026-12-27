@@ -18,6 +18,15 @@ import (
 // newAutoImageFixture answers every text call with a numbered reply and every
 // image call with a picture. The chat connection knows its cache prices.
 func newAutoImageFixture(t *testing.T, scroll map[string]any) *e2eFixture {
+	f := newPictureFixture(t, scroll)
+	for i := range 20 {
+		f.queueTexts(fmt.Sprintf("Answer %d.", i+1))
+	}
+	return f
+}
+
+// newPictureFixture is newAutoImageFixture without any replies in store.
+func newPictureFixture(t *testing.T, scroll map[string]any) *e2eFixture {
 	f := newE2EFixture(t)
 	png := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"))
 	pictures := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -48,9 +57,6 @@ func newAutoImageFixture(t *testing.T, scroll map[string]any) *e2eFixture {
 	}
 	if _, err := f.sp.Providers.UpdateConnection(f.ctx, f.conn.ID, f.conn.Revision, provider.ConnectionPatch{Scroll: raw}); err != nil {
 		t.Fatal(err)
-	}
-	for i := range 20 {
-		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: fmt.Sprintf("Answer %d.", i+1)}}})
 	}
 	return f
 }

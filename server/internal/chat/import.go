@@ -237,6 +237,7 @@ func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptR
 	r.Stage, r.Summary = in.Stage, in.Summary
 	for key, marks := range in.Marks {
 		marks.Choices = NormalizeChoices(marks.Choices)
+		marks.Picture = nil // a file does not order pictures
 		in.Marks[key] = marks
 	}
 	r.Marks = keepMarks(in.Marks, r)

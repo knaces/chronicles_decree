@@ -2,10 +2,13 @@
 // Chat settings Images tab: connections, style, and what each picture asks for.
 // Connection options come from settings store connections (any connection for
 // image.connection_id, chat connections only for image.text_connection_id).
-import { inject } from 'vue';
+import { computed, inject } from 'vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import FieldGroup from '@/components/container/FieldGroup.vue';
+import { AUTO_PICTURE_KEYS, autoPictureSummary } from '@/stores/auto-pictures';
 import ChatSettingsField from './ChatSettingsField.vue';
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
 import { CHAT_DEFAULTS, FROM_SETTINGS, NO_CHAT_DEFAULTS } from './chat-settings-inherited';
@@ -41,15 +44,21 @@ const emit = defineEmits<{
 const connectionDef = chatSettingDef('image.connection_id') as ChatSettingDef;
 const textConnectionDef = chatSettingDef('image.text_connection_id') as ChatSettingDef;
 const styleDef = chatSettingDef('image.style') as ChatSettingDef;
-const numericDefs = chatTabDefs('images').filter(
-  (def) => def.type === 'int' || def.type === 'float-positive',
-);
+const autoKeys: readonly string[] = AUTO_PICTURE_KEYS;
+const isNumber = (def: ChatSettingDef): boolean => def.type === 'int' || def.type === 'float-positive';
+const numericDefs = chatTabDefs('images').filter((def) => isNumber(def) && !autoKeys.includes(def.key));
+const autoDefs = chatTabDefs('images').filter((def) => isNumber(def) && autoKeys.includes(def.key));
+const perSpeakerDef = chatSettingDef('image.auto_per_speaker') as ChatSettingDef;
 
 const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
 
-/** The one this chat holds; a chat that holds none yet uses the default. */
+/** What this chat holds; a chat that holds nothing yet uses the default. */
+const current = (key: string): unknown =>
+  hasOverride(key, props.draft) ? props.draft[key] : defaults.value(key);
+const autoSummary = computed(() => autoPictureSummary(current));
+
 function currentConnectionId(key: string): string {
-  const raw = hasOverride(key, props.draft) ? props.draft[key] : defaults.value(key);
+  const raw = current(key);
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
@@ -59,9 +68,9 @@ function optionsFor(def: ChatSettingDef): SelectOption[] {
     { label: 'None', value: NO_CONNECTION_VALUE },
     ...base,
   ];
-  const current = currentConnectionId(def.key);
-  if (current.length > 0 && !base.some((option) => option.value === current)) {
-    items.push({ label: `Unavailable connection "${current}"`, value: current });
+  const chosen = currentConnectionId(def.key);
+  if (chosen.length > 0 && !base.some((option) => option.value === chosen)) {
+    items.push({ label: `Unavailable connection "${chosen}"`, value: chosen });
   }
   return items;
 }
@@ -165,6 +174,32 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           @clear="emit('clear-value', def.key)"
         />
       </div>
+      <FieldGroup title="Automatic pictures" :hint="autoSummary" :fields="autoDefs.length + 1">
+        <ChatSettingsNumberField
+          v-for="def in autoDefs"
+          :key="def.key"
+          :def="def"
+          :draft-value="props.draft[def.key]"
+          :override="hasOverride(def.key, props.draft)"
+          :error="props.errors[def.key]"
+          :placeholder="props.inherited(def.key)"
+          @set-value="(value) => emit('set-value', def.key, value)"
+          @clear="emit('clear-value', def.key)"
+        />
+        <ChatSettingsField
+          :def="perSpeakerDef"
+          :override="hasOverride(perSpeakerDef.key, props.draft)"
+          :error="props.errors[perSpeakerDef.key]"
+          @clear="emit('clear-value', perSpeakerDef.key)"
+        >
+          <USwitch
+            :data-setting-input="perSpeakerDef.key"
+            :aria-label="perSpeakerDef.label"
+            :model-value="current(perSpeakerDef.key) === true"
+            @update:model-value="(value) => emit('set-value', perSpeakerDef.key, Boolean(value))"
+          />
+        </ChatSettingsField>
+      </FieldGroup>
     </section>
   </div>
 </template>

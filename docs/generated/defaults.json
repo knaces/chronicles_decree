@@ -741,6 +741,21 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "auto_max": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "auto_per_speaker": {
+                "type": "boolean"
+              },
+              "auto_rest": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "auto_turns": {
+                "minimum": 1,
+                "type": "integer"
+              },
               "cfg": {
                 "exclusiveMinimum": 0,
                 "type": "number"
@@ -1520,6 +1535,10 @@
         },
         "image": {
           "auto_every": 0,
+          "auto_max": 0,
+          "auto_per_speaker": false,
+          "auto_rest": 0,
+          "auto_turns": 5,
           "cfg": 6.5,
           "connection_id": "",
           "height": 1024,
@@ -2762,6 +2781,21 @@
             "minimum": 0,
             "type": "integer"
           },
+          "auto_max": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_per_speaker": {
+            "type": "boolean"
+          },
+          "auto_rest": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
           "cfg": {
             "exclusiveMinimum": 0,
             "type": "number"
@@ -3878,6 +3912,10 @@
     },
     "image": {
       "auto_every": 0,
+      "auto_max": 0,
+      "auto_per_speaker": false,
+      "auto_rest": 0,
+      "auto_turns": 5,
       "cfg": 6.5,
       "connection_id": "",
       "height": 1024,
@@ -4608,6 +4646,10 @@
       "version": "21",
       "values": {
         "auto_every": 0,
+        "auto_max": 0,
+        "auto_per_speaker": false,
+        "auto_rest": 0,
+        "auto_turns": 5,
         "cfg": 6.5,
         "connection_id": "",
         "height": 1024,
@@ -4622,6 +4664,21 @@
         "properties": {
           "auto_every": {
             "minimum": 0,
+            "type": "integer"
+          },
+          "auto_max": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_per_speaker": {
+            "type": "boolean"
+          },
+          "auto_rest": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_turns": {
+            "minimum": 1,
             "type": "integer"
           },
           "cfg": {

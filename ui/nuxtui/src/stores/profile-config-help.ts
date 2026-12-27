@@ -112,7 +112,15 @@ export const PROFILE_HELP: Record<string, string> = {
   'generation.adaptive.max_attempts':
     'Counts the first one. A reply that has started writing is never tried again.',
   'image.auto_every':
-    'A picture after every this many replies (0 = off). Each one costs a text call and an image.',
+    'Makes a picture after every this many replies (0 = off). Each one costs a text call and an image.',
+  'image.auto_max':
+    'Pictures you ask for yourself always work and do not count (0 = no limit).',
+  'image.auto_turns':
+    'In a chat of the party alone, every message is a turn.',
+  'image.auto_rest':
+    'No automatic picture in the next turns after one (0 = none).',
+  'image.auto_per_speaker':
+    'The universe and each party member get a limit of their own. Off counts the whole chat.',
   'image.max_tokens':
     'For the text model that describes the scene. Raise it when a thinking model returns nothing.',
   'image.max_turns':

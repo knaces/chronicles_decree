@@ -1,11 +1,12 @@
 <script setup lang="ts" generic="T extends { path: string; subgroup?: string }">
 // The fields of one form section: first those on their own, then one titled
 // FieldGroup per `subgroup`, side by side while they fit. Used in the body of a
-// FormSection with `form`. `wide` tells which fields hold long text.
+// FormSection with `form`. `wide` tells which fields hold long text, `hint` what
+// to say under a group.
 import { computed } from 'vue';
 import FieldGroup from './FieldGroup.vue';
 
-const props = defineProps<{ fields: readonly T[]; wide?: (field: T) => boolean }>();
+const props = defineProps<{ fields: readonly T[]; wide?: (field: T) => boolean; hint?: (title: string) => string }>();
 defineSlots<{ default(props: { field: T }): unknown }>();
 
 const single = computed(() => props.fields.filter((field) => !field.subgroup));
@@ -32,6 +33,7 @@ const groups = computed(() => {
       v-for="group in groups"
       :key="group.title"
       :title="group.title"
+      :hint="props.hint?.(group.title)"
       :fields="group.fields.length"
       :cell="group.wide ? 'text' : 'short'"
     >

@@ -836,6 +836,10 @@ No test functions.
 - TestPartySpeaksBeforeImageInItsPlace
 - TestPartyStaysParallelAfterOneRefusal
 - TestPartyWaitsPerConnection
+- TestPictureLimitCountsTwoOfOneReply
+- TestPictureLimitForgetsASwipedReply
+- TestPictureLimitInAFreeFormParty
+- TestPictureLimitKeepsTheNewestWaiting
 - TestPictureOfABundledCharacter
 - TestPicturePromptOfAnUnsavedCard
 - TestPicturePromptStaysSeparateWhenSharingCostsMoreOrIsUnknown
@@ -940,6 +944,7 @@ No test functions.
 - TestAdmissionSnapshotFreezesSettingsBetweenSubmitAndRun
 - TestAnchorDefaultsAndExplicit
 - TestAnchorDefaultsNoBoundaryRowsIsNull
+- TestAutoLimitAllows
 - TestBranchHookCopiesMediaRollsBackAndDeleteChat
 - TestBranchHookErrorCompensatesDestinationDir
 - TestBranchWithMissingImageFile

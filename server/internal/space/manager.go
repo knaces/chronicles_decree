@@ -464,7 +464,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		PromptSource:      promptSource,
 		Settings:          imageSettings,
 		EntityInfo:        imageEntityInfo(characters, universes),
-		Clock:             m.clock,
+		QueuedImages: func(ctx context.Context, chatID string) ([]generation.ImagePayload, error) {
+			return genManager.QueuedImages(ctx, chatID)
+		},
+		Clock: m.clock,
 	})
 	if err != nil {
 		return fail(fmt.Errorf("space: build images manager for %q: %w", accountID, err))
@@ -506,15 +509,16 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
 		FollowExpression:   expressionMgr.Follow,
+		AutoPicture:        imagesMgr.AskPicture,
 		AfterReply: func(ctx context.Context, job *generation.JobHandle, replyRowID string) error {
-			payload, err := imagesMgr.AutoImage(ctx, job, replyRowID)
-			if err != nil || payload == nil {
-				return err
+			payloads, err := imagesMgr.AutoImage(ctx, job, replyRowID)
+			for _, payload := range payloads {
+				_, serr := genManager.Submit(ctx, generation.SubmitRequest{
+					Owner: generation.Owner{Kind: generation.OwnerChat, ID: job.ChatID()}, Type: "image",
+					Payload: payload, IdempotencyKey: images.AutoKey(payload),
+				})
+				err = errors.Join(err, serr)
 			}
-			_, err = genManager.Submit(ctx, generation.SubmitRequest{
-				Owner: generation.Owner{Kind: generation.OwnerChat, ID: job.ChatID()}, Type: "image",
-				Payload: payload, IdempotencyKey: "auto-image-" + replyRowID,
-			})
 			return err
 		},
 		JobHold: func() (func(), bool) {

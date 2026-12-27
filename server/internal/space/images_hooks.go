@@ -30,6 +30,10 @@ const (
 	imageSettingTextConnectionID = "image.text_connection_id"
 	imageSettingStyle            = "image.style"
 	imageSettingAutoEvery        = "image.auto_every"
+	imageSettingAutoMax          = "image.auto_max"
+	imageSettingAutoTurns        = "image.auto_turns"
+	imageSettingAutoRest         = "image.auto_rest"
+	imageSettingAutoPerSpeaker   = "image.auto_per_speaker"
 	imageSettingMaxTokens        = "image.max_tokens"
 	imageSettingMaxTurns         = "image.max_turns"
 	imageSettingWidth            = "image.width"
@@ -63,6 +67,10 @@ func imageSettingKeys() []chat.SettingKey {
 		{Key: imageSettingTextConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
 		{Key: imageSettingStyle, Parse: chat.ParseStringSetting},
 		{Key: imageSettingAutoEvery, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
+		{Key: imageSettingAutoMax, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
+		{Key: imageSettingAutoTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: imageSettingAutoRest, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
+		{Key: imageSettingAutoPerSpeaker, Parse: chat.ParseBoolSetting},
 		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1")},
@@ -197,6 +205,19 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 		ConnectionID: imageProfileString(effective, imageSettingConnectionID),
 	}
 	imageProfileInt(effective, imageSettingAutoEvery, &out.AutoEvery)
+	limit := func(values func(key string) any) {
+		for key, target := range map[string]*int{
+			imageSettingAutoMax: &out.AutoLimit.Max, imageSettingAutoTurns: &out.AutoLimit.Every, imageSettingAutoRest: &out.AutoLimit.Rest,
+		} {
+			if n, ok := vals.IntValue(values(key)); ok {
+				*target = n // 0 switches a bound of the profile off for this chat
+			}
+		}
+		if on, ok := values(imageSettingAutoPerSpeaker).(bool); ok {
+			out.AutoLimit.PerSpeaker = on
+		}
+	}
+	limit(func(key string) any { v, _ := config.GetPath(effective, key); return v })
 	imageProfileInt(effective, imageSettingMaxTokens, &out.MaxTokens)
 	imageProfileInt(effective, imageSettingMaxTurns, &out.MaxTurns)
 	imageProfileInt(effective, imageSettingWidth, &out.Width)
@@ -212,6 +233,7 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 		if n, ok := vals.IntValue(settings.Values[imageSettingAutoEvery]); ok {
 			out.AutoEvery = n // 0 switches the profile's rule off for this chat
 		}
+		limit(func(key string) any { return settings.Values[key] })
 		imageChatInt(settings.Values, imageSettingMaxTokens, &out.MaxTokens)
 		imageChatInt(settings.Values, imageSettingMaxTurns, &out.MaxTurns)
 		imageChatInt(settings.Values, imageSettingWidth, &out.Width)

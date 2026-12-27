@@ -1,4 +1,5 @@
 import { PROFILE_HELP } from './profile-config-help';
+import { AUTO_PICTURE_GROUP } from './auto-pictures';
 import type { ConnectionDTO, ProfileConfigPatchRequestStrict } from '../contracts/wire.generated';
 import { tokenPicks, type NumberPick } from '@/shared/number-picks';
 import { cloneValue, deleteByPath, getByPath, isRecord, jsonEqual, setByPath } from './helpers';
@@ -793,9 +794,50 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     path: 'image.auto_every',
     tab: 'images',
     section: 'Image defaults',
-    label: 'Automatic scene pictures',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Automatic picture after this many replies',
+    groupLabel: 'Replies per picture',
     control: 'integer',
     min: 0,
+  },
+  {
+    path: 'image.auto_max',
+    tab: 'images',
+    section: 'Image defaults',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Most automatic pictures',
+    groupLabel: 'At most',
+    control: 'integer',
+    min: 0,
+  },
+  {
+    path: 'image.auto_turns',
+    tab: 'images',
+    section: 'Image defaults',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Turns the picture limit covers',
+    groupLabel: 'In this many turns',
+    control: 'integer',
+    min: 1,
+  },
+  {
+    path: 'image.auto_rest',
+    tab: 'images',
+    section: 'Image defaults',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Turns of rest after an automatic picture',
+    groupLabel: 'Rest in turns',
+    control: 'integer',
+    min: 0,
+  },
+  {
+    path: 'image.auto_per_speaker',
+    tab: 'images',
+    section: 'Image defaults',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Limit automatic pictures for each speaker',
+    groupLabel: 'Count each speaker alone',
+    control: 'boolean',
   },
   {
     path: 'image.max_tokens',

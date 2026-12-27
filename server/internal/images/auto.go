@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/chat"
@@ -12,42 +13,43 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-// AutoImage follows one committed main reply. It removes the automatic
-// pictures of the replies this one replaced, then returns the payload of the
-// image action the chat's rule asks for, or nil when none is due. The rule
-// counts main replies, so replacing a pictured reply asks for a new picture.
-func (m *Manager) AutoImage(ctx context.Context, job *generation.JobHandle, replyRowID string) (json.RawMessage, error) {
+// AutoImage follows one committed reply. It removes the automatic pictures of
+// the replies this one replaced, then returns the payloads of the image actions
+// that are due: the one of the chat's rule and those that waited for room. The
+// rule counts turns as the limit does, so replacing a pictured reply asks for a
+// new picture.
+func (m *Manager) AutoImage(ctx context.Context, job *generation.JobHandle, replyRowID string) ([]json.RawMessage, error) {
 	chatID := job.ChatID()
-	if err := requireChat(m); err != nil {
-		return nil, err
-	}
-	rows, err := m.deps.Chat.AllRows(ctx, chatID)
+	s, err := m.autoState(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
-	turnID, replies := "", 0
-	for _, row := range rows {
-		if chat.IsBoundary(row) {
-			turnID = row.ID
-		}
-		if chat.IsPrimaryReplyRow(row) {
-			replies++
-		}
-		if row.ID == replyRowID {
-			break
-		}
-	}
-	if turnID == "" {
+	i, ok := s.index[replyRowID]
+	if !ok {
 		return nil, nil
 	}
-	if err := m.dropStaleImages(ctx, job, &turnID); err != nil {
-		return nil, err
+	for _, row := range slices.Backward(s.rows[:i+1]) {
+		if !chat.IsBoundary(row) {
+			continue
+		}
+		if err := m.dropStaleImages(ctx, job, &row.ID); err != nil {
+			return nil, err
+		}
+		break
 	}
-	settings, err := m.effectiveSettings(ctx, chatID)
-	if err != nil || settings.AutoEvery <= 0 || replies%settings.AutoEvery != 0 {
-		return nil, err
+	if every := s.settings.AutoEvery; every > 0 && s.turns[i]%every == 0 {
+		payload, err := m.askPicture(ctx, chatID, s, replyRowID, chat.HeldPicture{Mode: "scene", EveryN: true})
+		if err != nil {
+			return nil, err
+		}
+		if payload != nil {
+			return []json.RawMessage{payload}, nil
+		}
+		if s, err = m.autoState(ctx, chatID); err != nil {
+			return nil, err
+		}
 	}
-	return json.Marshal(map[string]any{"mode": "scene", "anchor_turn_id": turnID, "reply_row_id": replyRowID})
+	return m.releaseHeld(ctx, chatID, s)
 }
 
 // dropStaleImages deletes the turn's automatic pictures whose reply is gone. A

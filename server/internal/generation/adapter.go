@@ -7,7 +7,28 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/storage"
 )
+
+// QueuedImages returns the image requests of a chat that wait in its queue.
+func (m *Manager) QueuedImages(ctx context.Context, chatID string) ([]ImagePayload, error) {
+	var out []ImagePayload
+	err := m.chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		actions, err := listNonTerminalActionsTx(ctx, tx, Owner{Kind: OwnerChat, ID: chatID})
+		for _, act := range actions {
+			if act.Type != "image" || act.State != "queued" {
+				continue
+			}
+			p, derr := DecodeImagePayload(act.Payload)
+			if derr != nil {
+				return derr
+			}
+			out = append(out, p)
+		}
+		return err
+	})
+	return out, err
+}
 
 // SubmitAction implements commands.ActionQueue for /image and /party. The chat
 // id comes from inv.Meta.ChatID; a fresh server idempotency key is assigned
@@ -39,6 +60,14 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 		payload, err := json.Marshal(map[string]any{"mode": mode, "prompt": prompt})
 		if err != nil {
 			return commands.Result{}, apperr.Internal(err)
+		}
+		if rowID := inv.Meta.Reply.RowID; m.opts.AutoPicture != nil && inv.Meta.Context != commands.ContextComposer && rowID != "" {
+			if payload, err = m.opts.AutoPicture(ctx, chatID, rowID, mode, prompt); err != nil {
+				return commands.Result{}, err
+			}
+			if payload == nil {
+				return commands.Result{Kind: commands.ResultToast, Message: "The picture waits until the limit has room"}, nil
+			}
 		}
 		res, err := m.Submit(ctx, SubmitRequest{
 			Owner:          owner,

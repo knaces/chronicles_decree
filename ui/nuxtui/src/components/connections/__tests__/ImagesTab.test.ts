@@ -66,6 +66,10 @@ const IMAGE_PROVENANCE = [
 
 const IMAGE_FIELDS = [
   'image.auto_every',
+  'image.auto_max',
+  'image.auto_turns',
+  'image.auto_rest',
+  'image.auto_per_speaker',
   'image.max_tokens',
   'image.max_turns',
   'image.width',

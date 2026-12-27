@@ -69,6 +69,10 @@
           "connection_id": { "type": "string" },
           "text_connection_id": { "type": "string" },
           "auto_every": { "type": "integer", "minimum": 0 },
+          "auto_max": { "type": "integer", "minimum": 0 },
+          "auto_turns": { "type": "integer", "minimum": 1 },
+          "auto_rest": { "type": "integer", "minimum": 0 },
+          "auto_per_speaker": { "type": "boolean" },
           "max_tokens": { "type": "integer", "minimum": 1 },
           "max_turns": { "type": "integer", "minimum": 1 },
           "width": { "type": "integer", "minimum": 1 },
@@ -443,6 +447,14 @@
       // A picture after every N main replies; 0 = off. Each one costs a
       // prompt-writing call and an image.
       "auto_every": 0,
+      // Limit of the pictures nobody asked for by hand: at most auto_max in
+      // auto_turns turns (0 = no limit), and none in the auto_rest turns after
+      // one. One that finds no room waits; a newer request replaces it.
+      "auto_max": 0,
+      "auto_turns": 5,
+      "auto_rest": 0,
+      // Count the universe and each party member on its own.
+      "auto_per_speaker": false,
       "max_tokens": 4000,
       "max_turns": 8,
       "width": 1024,

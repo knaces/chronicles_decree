@@ -283,8 +283,13 @@ type Options struct {
 	JobHold func() (release func(), ok bool)
 	// FollowExpression runs for each committed reply row after its commands.
 	FollowExpression func(ctx context.Context, chatID, rowID string) error
+	// AutoPicture decides on a picture a reply asked for (a card's rule or the
+	// model): the image payload to queue, or nil when it is held back. Nil
+	// queues every one.
+	AutoPicture func(ctx context.Context, chatID, replyRowID, mode, prompt string) (json.RawMessage, error)
 	// AfterReply runs once a reply action committed its main reply without an
-	// error. Its own error is noted on the job and never fails the reply.
+	// error, or any reply of a free-form party; replyRowID is the newest one.
+	// Its own error is noted on the job and never fails the reply.
 	AfterReply func(ctx context.Context, job *JobHandle, replyRowID string) error
 	// AuxCall is a test seam for the auxiliary lane's provider call; nil uses
 	// the provider manager's non-stream call.

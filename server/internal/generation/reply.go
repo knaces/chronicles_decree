@@ -59,6 +59,8 @@ type runState struct {
 	deferredNotice bool
 	// silent holds the ids of asked members that answered without writing anything.
 	silent []string
+	// lastStageRowID is the newest row a party or universe stage committed.
+	lastStageRowID string
 	// direction is a regenerate's one-off guidance for the main reply.
 	direction string
 	// replacedAfter is the kept row id once a regenerate deleted its tail.
@@ -134,8 +136,14 @@ func (m *Manager) runReplyJob(j *job, rec actionRecord) jobResult {
 	actxCtx := withJob(withReplyState(ownerCtx, st), j)
 	r := &replyRun{m: m, j: j, ctx: actxCtx, chatID: chatID, st: st}
 	res := r.dispatch(rec)
-	if m.opts.AfterReply != nil && res.Err == nil && !res.Canceled && st.mainCommitted && st.mainErr == nil && st.mainRowID != "" {
-		if err := m.opts.AfterReply(r.settleCtx(), j.handle, st.mainRowID); err != nil {
+	replyRowID := ""
+	if chat.IsPartyChat(settings.Values) {
+		replyRowID = st.lastStageRowID
+	} else if st.mainCommitted && st.mainErr == nil {
+		replyRowID = st.mainRowID
+	}
+	if m.opts.AfterReply != nil && res.Err == nil && !res.Canceled && replyRowID != "" {
+		if err := m.opts.AfterReply(r.settleCtx(), j.handle, replyRowID); err != nil {
 			r.recordAttempt("", err)
 		}
 	}

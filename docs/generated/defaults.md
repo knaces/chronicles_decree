@@ -204,6 +204,10 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | history.older_turns | integer | yes | minimum: 1 |
 | image | object | yes | additionalProperties: false |
 | image.auto_every | integer | yes | minimum: 0 |
+| image.auto_max | integer | yes | minimum: 0 |
+| image.auto_per_speaker | boolean | yes | - |
+| image.auto_rest | integer | yes | minimum: 0 |
+| image.auto_turns | integer | yes | minimum: 1 |
 | image.cfg | number | yes | - |
 | image.connection_id | string | yes | - |
 | image.height | integer | yes | minimum: 1 |
@@ -385,6 +389,10 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | history.older_images | 50 |
 | history.older_turns | 100 |
 | image.auto_every | 0 |
+| image.auto_max | 0 |
+| image.auto_per_speaker | false |
+| image.auto_rest | 0 |
+| image.auto_turns | 5 |
 | image.cfg | 6.5 |
 | image.connection_id | "" |
 | image.height | 1024 |
@@ -609,7 +617,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | generation | 21 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
 | guided | 21 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
 | history | 21 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 21 | image.auto_every, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
+| image | 21 | image.auto_every, image.auto_max, image.auto_per_speaker, image.auto_rest, image.auto_turns, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
 | party | 21 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
 | prompting | 21 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | speech | 21 | speech.connection_id, speech.narrator_voice, speech.read |

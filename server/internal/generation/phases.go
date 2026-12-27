@@ -1141,6 +1141,7 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			continue
 		}
 		r.j.emitCommit(call.stage, []EventRow{RowToEventRow(row)})
+		r.st.lastStageRowID = row.ID
 		if call.kind == "party" {
 			r.partyRowIDs = append(r.partyRowIDs, row.ID)
 		}
