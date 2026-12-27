@@ -33,6 +33,8 @@ func TestCacheBreakpointGate(t *testing.T) {
 		{"anthropic", "anthropic", "claude-opus-5-6", "auto", nil, "5m"},
 		{"anthropic off", "anthropic", "claude-opus-5-6", "off", nil, ""},
 		{"anthropic user cache_control", "anthropic", "claude-opus-5-6", "auto", extra("cache_control"), ""},
+		{"nanogpt claude forced", "nanogpt", claude, "on", nil, "5m"},
+		{"nanogpt subscription model forced", "nanogpt", "deepseek/deepseek-v4-pro", "on", nil, ""},
 		{"openrouter other model", "openrouter", "deepseek/deepseek-chat", "auto", nil, ""},
 		{"openrouter claude in another vendor's name", "openrouter", "someone/claude-distill", "auto", nil, ""},
 		{"openai claude", "openai", "claude-sonnet-5-6", "auto", nil, ""},

@@ -14,7 +14,7 @@ var ownCacheParams = []string{"cache_control", "promptCaching", "prompt_caching"
 // cacheControlFor decides whether a request carries explicit cache
 // breakpoints. Auto sends them only where the provider documents them for the
 // model; on also covers other OpenAI-compatible endpoints the user knows to
-// accept them. Protocols without the capability never get them.
+// accept them, but on NanoGPT no model besides Claude. Protocols without the capability never get them.
 func cacheControlFor(protocol api.Protocol, model string, options map[string]any, policy scroll.BreakpointPolicy) *api.CacheControl {
 	capable, ok := protocol.(api.CacheBreakpointProtocol)
 	if !ok {
@@ -22,6 +22,11 @@ func cacheControlFor(protocol api.Protocol, model string, options map[string]any
 	}
 	switch policy.Mode {
 	case "on":
+		// NanoGPT bills a marked request per token, outside the subscription,
+		// and takes markers for Claude only, which no subscription covers.
+		if protocol.Name() == api.ProtocolNanoGPT && !capable.DocumentsCacheBreakpoints(model) {
+			return nil
+		}
 	case "auto":
 		if !capable.DocumentsCacheBreakpoints(model) {
 			return nil

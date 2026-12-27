@@ -194,7 +194,7 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.connection.cache.prompt_cache_key':
     'Helps services such as OpenAI find the cache of this chat again. Auto sends it where it is known to work.',
   'scroll.connection.cache.breakpoints':
-    'Breakpoints mark which part of the prompt to cache. Claude caches only what the request marks. Auto marks Claude models on Anthropic, OpenRouter and NanoGPT; choose On only for another service that takes cache_control.',
+    'Breakpoints mark which part of the prompt to cache. Claude caches only what the request marks. Auto marks Claude models on Anthropic, OpenRouter and NanoGPT; choose On only for another service that takes cache_control. NanoGPT bills marked requests per token, so only Claude is marked there, which its subscription does not cover anyway.',
   'scroll.connection.cache.breakpoint_ttl':
     'How long a marked part stays cached. Each use renews it. One hour costs more to write (2x input price instead of 1.25x) and pays off when turns are often more than 5 minutes apart.',
   'scroll.connection.cache.billing_mode':
