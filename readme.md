@@ -76,7 +76,7 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 
 ## Install
 
-There are no ready-made downloads yet, so you build the app from this source once. The result is a folder with one program to start.
+There is no download yet. For now you build the app yourself with the steps below, and you get a folder with one program to start.
 
 ### Windows or Linux computer
 
