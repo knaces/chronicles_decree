@@ -167,7 +167,7 @@ func (m *Manager) payload(ctx context.Context, chatID string, s *autoState, i in
 	if ask.Background {
 		out["background"], out["tags"] = true, ask.Tags
 		// The chat keeps its background until this picture is there.
-		if err := m.deps.Chat.SetRowBackground(ctx, chatID, row.ID, &chat.Background{Picture: id}); err != nil {
+		if err := m.deps.Chat.AwaitRowBackground(ctx, chatID, row.ID, id); err != nil {
 			return nil, err
 		}
 	}

@@ -48,7 +48,7 @@ func (m *Manager) AskScene(ctx context.Context, req SceneRequest) (payload json.
 			return nil, "", err
 		}
 		if id != "" {
-			return nil, SceneMaking, m.deps.Chat.SetRowBackground(ctx, req.ChatID, req.RowID, &chat.Background{Picture: id})
+			return nil, SceneMaking, m.deps.Chat.AwaitRowBackground(ctx, req.ChatID, req.RowID, id)
 		}
 	}
 	ask := chat.HeldPicture{Mode: "scene", Background: true, Tags: req.Tags}
@@ -77,7 +77,7 @@ func (m *Manager) scenePayload(ctx context.Context, chatID string, s *autoState,
 	if err != nil {
 		return nil, err
 	}
-	return raw, m.deps.Chat.SetRowBackground(ctx, chatID, s.rows[i].ID, &chat.Background{Picture: out["id"].(string)})
+	return raw, m.deps.Chat.AwaitRowBackground(ctx, chatID, s.rows[i].ID, out["id"].(string))
 }
 
 // sceneInTheMaking finds a background of the place that is queued or being made.

@@ -231,7 +231,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(65 + 12 + 21 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(66 + 12 + 23 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

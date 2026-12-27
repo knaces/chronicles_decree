@@ -188,6 +188,11 @@
   box-shadow: 0 0 0 0.75rem var(--chat-veil-color);
 }
 
+/* The composer covers the picture as wide as the messages do. */
+[data-veil] [data-chat-composer] {
+  box-shadow: -0.75rem 0 var(--ui-bg), 0.75rem 0 var(--ui-bg);
+}
+
 /* Long text fields side by side while each keeps a readable line. */
 .long-text-grid {
   display: grid;

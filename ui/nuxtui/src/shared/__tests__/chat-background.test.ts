@@ -16,9 +16,9 @@ describe('shownBackground', () => {
   });
 
   it('never lets more than a little of the picture through under text', () => {
-    for (const opacity of [10, 15, 40, 100]) {
+    for (const opacity of [8, 15, 40, 100]) {
       const look = shownBackground({ opacity }, { ...own, backgroundMax: 100 })!;
-      expect((look.opacity * (100 - look.veil)) / 100).toBeLessThanOrEqual(15);
+      expect((look.opacity * (100 - look.veil)) / 100).toBeLessThanOrEqual(10);
     }
   });
 });

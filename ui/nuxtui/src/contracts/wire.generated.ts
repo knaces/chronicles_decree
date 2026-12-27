@@ -274,6 +274,7 @@ export const AvatarReferenceSchema = z.looseObject({
 export type AvatarReference = z.infer<typeof AvatarReferenceSchema>;
 
 export const BackgroundSchema = z.looseObject({
+  before: z.array(z.string()).optional(),
   fit: z.string().optional(),
   opacity: z.number().int().optional(),
   picture: z.string().optional(),

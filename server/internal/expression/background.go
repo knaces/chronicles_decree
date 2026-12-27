@@ -35,16 +35,18 @@ func (m *Manager) Background(ctx context.Context, chatID string) (*ShownBackgrou
 		if shown == nil {
 			continue
 		}
-		if shown.Picture == "" {
-			return nil, nil
-		}
 		if galleries == nil {
 			if galleries, err = m.deps.Galleries(ctx, chatID); err != nil {
 				return nil, err
 			}
 		}
-		if found, name, ok := pictures.FindRef(galleries, "", shown.Picture); ok {
-			return &ShownBackground{RowID: row.ID, Name: name, Opacity: shown.Opacity, Fit: shown.Fit, Picture: found}, nil
+		for _, picture := range append([]string{shown.Picture}, shown.Before...) {
+			if picture == "" {
+				return nil, nil
+			}
+			if found, name, ok := pictures.FindRef(galleries, "", picture); ok {
+				return &ShownBackground{RowID: row.ID, Name: name, Opacity: shown.Opacity, Fit: shown.Fit, Picture: found}, nil
+			}
 		}
 	}
 	return nil, nil

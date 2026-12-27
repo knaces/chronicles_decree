@@ -79,6 +79,22 @@ func TestSceneBackgrounds(t *testing.T) {
 	places(2)
 	shown("chat, the-old-inn-1")
 
+	// What the same reply showed stays while another is being made for it.
+	await := func(picture string) {
+		t.Helper()
+		if err := f.sp.Chat.AwaitRowBackground(f.ctx, chatID, f.newestReply(t, chatID).ID, picture); err != nil {
+			t.Fatal(err)
+		}
+	}
+	await("not-made-1")
+	await("not-made-2")
+	shown("chat, the-old-inn-1")
+	rule("/background none")
+	await("not-made-3")
+	shown("")
+	rule("/scene inn")
+	shown("chat, the-old-inn-1")
+
 	// A swiped reply takes its background along, and the pictures stay.
 	f.queueTexts("They stay on the road.")
 	f.partyFlowJob(t, chatID, "regenerate", map[string]any{}, "swipe")

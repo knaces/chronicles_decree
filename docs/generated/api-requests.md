@@ -6475,6 +6475,7 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `before` | Before | `[]string` | no | - |
 | `fit` | Fit | `string` | no | - |
 | `opacity` | Opacity | `int` | no | - |
 | `picture` | Picture | `string` | no | - |

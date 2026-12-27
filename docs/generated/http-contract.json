@@ -13336,6 +13336,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "before",
+          "go": "Before",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "fit",
           "go": "Fit",
           "type": "string",

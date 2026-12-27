@@ -47,7 +47,7 @@ it('keeps the picture before until the new one is loaded', async () => {
   expect(shown()).toBe('/universe/u/inn');
   expect(wrapper.find('img').attributes('style')).toContain('0.3');
   expect(wrapper.find('img').classes()).toContain('object-contain');
-  expect(wrapper.emitted('veil')!.at(-1)).toEqual([50]);
+  expect(wrapper.emitted('veil')!.at(-1)).toEqual([67]);
 
   mocks.chat.background = picture('road');
   await nextTick();

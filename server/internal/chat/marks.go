@@ -41,6 +41,9 @@ type Background struct {
 	// the user's settings.
 	Opacity int    `json:"opacity,omitempty"`
 	Fit     string `json:"fit,omitempty"`
+	// Before are the pictures the same reply showed before one that is being
+	// made, the last first; they show until it is there. An empty one is none.
+	Before []string `json:"before,omitempty"`
 }
 
 // HeldPicture is an automatic picture that was asked for and not made yet.
@@ -132,6 +135,22 @@ func (m *Manager) SetRowExpression(ctx context.Context, chatID, rowID, name stri
 // SetRowBackground stores the background that a row's selected text sets.
 func (m *Manager) SetRowBackground(ctx context.Context, chatID, rowID string, background *Background) error {
 	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Background = background })
+}
+
+// AwaitRowBackground sets a picture that is still to be made as the background.
+func (m *Manager) AwaitRowBackground(ctx context.Context, chatID, rowID, picture string) error {
+	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) {
+		was := marks.Background
+		if was != nil && was.Picture == picture {
+			return
+		}
+		next := &Background{Picture: picture}
+		if was != nil {
+			next.Before = append([]string{was.Picture}, was.Before...)
+			next.Before = next.Before[:min(len(next.Before), 3)]
+		}
+		marks.Background = next
+	})
 }
 
 // AddReplyPicture ties an automatic picture to the row's selected text, so it

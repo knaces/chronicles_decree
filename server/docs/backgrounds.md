@@ -14,7 +14,7 @@ A rule whose search finds nothing changes nothing.
 ## Model
 
 - **The reply keeps it**, in `meta.background` (`picture`, `opacity`, `fit`) of the chat row, per version: a swipe, an undo or a deleted turn brings the one before back. The background of a chat is the one of its last reply that names one.
-- A name whose picture is still being made, failed, or is gone is passed over, so the background before it stays until the new one is ready.
+- A name whose picture is still being made, failed, or is gone is passed over, so the background before it stays until the new one is ready; `before` keeps those of the same reply.
 - `GET /chats/{id}/expressions` returns it as `background`, resolved to a gallery or chat picture.
 - **The user's settings win.** They live in the app's appearance settings: whether backgrounds show at all (off by default), the opacity of one that names none, and the highest any gets.
 
@@ -24,7 +24,7 @@ A rule whose search finds nothing changes nothing.
 
 ## Making a picture
 
-- The picture goes through the normal scene path ([images-media](images-media.md)): the text model writes the description, with `prompting.image.background` in place of the focus, and the picture style is added. It is made wide, without the looks or avatars of characters, and saved in the chat with the place and the rest as tags, so the next visit finds it.
+- The picture goes through the normal scene path ([images-media](images-media.md)): the text model writes the description, with `prompting.image.background` in place of the focus, and the picture style is added. It is as large as the pictures of the chat and never taller than wide, without the looks or avatars of characters, and saved in the chat with the place and the rest as tags, so the next visit finds it.
 - By a rule it happens only while the chat has `image.scene_backgrounds` on (off by default, copied from the profile). It shares the limit of automatic pictures; while there is no room, the newest request waits. By hand it always works and is not limited.
 - A place already being made is not made twice.
 

@@ -467,10 +467,10 @@ export function shouldToastTerminal(
   // One part of a document read: the run reports the whole. A failed part still says so.
   if (job.state !== 'error' && (job as { about?: { document?: boolean } }).about?.document) return false;
   // A picture the story asked for appears beside its reply, a background behind
-  // the chat; nobody waits for word of it.
+  // the chat; nobody waits for word of it. One asked for by hand says when it fails.
   if (
     job.artifacts?.some(
-      (artifact) => artifact.kind === 'image' && (artifact.row.reply_row_id || artifact.row.background),
+      (artifact) => artifact.kind === 'image' && (artifact.row.reply_row_id || (artifact.row.background && job.state !== 'error')),
     )
   )
     return false;
