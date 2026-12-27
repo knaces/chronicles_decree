@@ -61,7 +61,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); bu
 ## Invariants
 
 - One pipeline: preview, reply, party rounds, universe reactions, image textgen, and view transform share the window/profile/renderer and macro/regex definitions.
-- Order is never sorted; post instructions, transient lore, action writer, volatile turns, extension state, and main never enter the cached prefix; static scope changes can split the prefix per surface.
+- Order is never sorted; post instructions, transient lore, action writer, volatile turns, extension state, and main never enter the cached prefix; an instruction scoped away from party or universe calls gives them a prefix of their own ([prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls)).
 - Assembly is deterministic for identical state and inputs and performs no provider I/O or storage writes.
 - Invalidation after commit through notify: source edits dirty affected entries; chat appends are no-ops; lore edits append or go pending.
 

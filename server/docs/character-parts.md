@@ -16,7 +16,8 @@
 | A member's reply | that member; one call for several members gets those of each |
 | The universe's reaction | the members it reacts to |
 
-- Each text stands under a heading with the character's name. In the story's reply they stand in the cached prefix; in a member's or reaction call near the end. So as soon as a character has `instructions`, these calls no longer share the prefix of the story's reply and pay for one of their own. `post_instructions` stand near the end everywhere and do not split it.
+- Each text stands under a heading with the character's name. In the story's reply `instructions` stand in the cached prefix.
+- A member's or reaction call sends that prefix unchanged, so it reads what the story's reply put into the provider's cache, and adds its own part behind the history: `instructions` of the characters it is about, the call's own instruction, then `post_instructions`. The `instructions` are repeated there on purpose: the prefix lists those of everyone, the tail says whose count now. Order and exceptions: [prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls).
 - `scope`, `default_toggle` and `required` work as on a universe card. A chat switches one off by the name `<character id>/<name>`.
 
 ## Whose messages a rule reads

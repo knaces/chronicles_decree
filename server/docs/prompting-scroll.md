@@ -58,7 +58,7 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 
 ## Rebuild or append
 
-- **Rebuild when:** never built; marked dirty ([what does that](prompting-cache.md#reuse-rebuild-invalidation)); the cache TTL ran out; `RBT` turns have passed; `total + pending > MCW`; or added, transient, or other lore would push the prompt over `MCW`. Idle time alone never rebuilds.
+- **Rebuild when:** never built; marked dirty ([what does that](prompting-cache.md#reuse-rebuild-invalidation)); the cache TTL ran out; `RBT` turns have passed; `total + pending > MCW`; or added, transient, or other lore would push the prompt over `MCW`. Idle time alone never rebuilds the story; a member's or reaction call is built anew once its provider has dropped the prompt ([when](prompting-cache.md#the-storys-prefix-in-other-calls)).
 - **A rebuild** works out all shares, the baked lore, and the prefix hash again. Compressed text and summaries that arrived since the last one come into use only now.
 - **An append** keeps static and scroll blocks as sent, runs the same lore evaluation, and places newly triggered lore after the last history turn, where it stays until the next rebuild. Lore over its append cap but within `MCW` is deferred, not a reason to rebuild.
 - An append never drops history: a prompt that only fits by trimming turns is rebuilt, so no hole opens between older and recent turns.

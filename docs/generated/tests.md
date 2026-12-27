@@ -204,6 +204,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDecideHybridRefreshEconomics
 - TestDecideNoRefreshForDiskProfile
 - TestDecideSafetyGates
+- TestGoneAfterSecs
 - TestInterpret
 - TestIsActiveInteraction
 - TestMatchGlob
@@ -1346,7 +1347,10 @@ No test functions.
 
 ## internal/scroll
 
+- TestAMemberWithItsOwnPrefixCatchesUp
+- TestAPrefixUsedByTheStoryIsNotGone
 - TestAdvancedSharesFractionRule
+- TestAnInstructionWithheldFromThePartySplitsThePrefix
 - TestAppendAndTransientGrowthForcesRebuildOrError
 - TestAppendPathRebuildsInsteadOfDroppingTurns
 - TestAppendedLoreIsPlacedByPriority
@@ -1406,6 +1410,7 @@ No test functions.
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestMemberDescriptionIsSentOnce
 - TestNilExtensionsContributorOmitted
+- TestOwnInstructionsLeaveTheStorysPrefixAlone
 - TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers
 - TestPartyCallsReadThePrefixTheSceneSent
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
