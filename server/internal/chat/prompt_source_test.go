@@ -237,6 +237,26 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 	}
 }
 
+// A reaction to one member names that member, but the universe speaks in it.
+func TestPromptSourceKeepsReactionsTheUniverses(t *testing.T) {
+	env := newChatEnv(t)
+	created := env.createChat(CreateInput{Name: "Reactions"})
+	env.appendRow(created.ID, RowInput{Role: "assistant", Text: "I knock.", Origin: "party", MemberID: "1"})
+	env.appendRow(created.ID, RowInput{Role: "assistant", Text: "The door creaks.", Origin: "universe", MemberID: "1"})
+	src := NewPromptSource(env.mgr, PromptSourceDeps{
+		ResolveProfile: func(context.Context, map[string]any, scroll.PartyRoster) (PromptProfileData, error) {
+			return PromptProfileData{}, nil
+		},
+	})
+	snap, err := src.Snapshot(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Rows) != 2 || snap.Rows[0].Member != "1" || snap.Rows[1].Member != "" {
+		t.Fatalf("rows = %+v", snap.Rows)
+	}
+}
+
 func TestPromptSourceSkipsSystemRowsFromPromptHistory(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()

@@ -182,13 +182,18 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 				// The user left this message out of every prompt.
 				continue
 			}
+			member := r.MemberID
+			if r.Origin == "universe" {
+				// Whom the reaction answers. The words are the universe's.
+				member = ""
+			}
 			scrollRows = append(scrollRows, scroll.Row{
 				ID:              r.ID,
 				Position:        int(r.Position),
 				Turn:            r.TurnOrdinal,
 				Role:            r.Role,
 				Text:            r.Text,
-				Member:          r.MemberID,
+				Member:          member,
 				Origin:          r.Origin,
 				Summary:         r.Summary,
 				CompressedText:  r.CompressedText,

@@ -139,7 +139,7 @@ func lineUp(rows []chat.Row, roster []speaker, passed map[string]string, w order
 	last := make(map[string]int, len(roster)) // member -> messages up to its last turn
 	for i, row := range rows {
 		at[row.ID] = i
-		if row.MemberID != "" && row.Role != "user" {
+		if row.MemberID != "" && row.Role != "user" && row.Origin != "universe" {
 			last[row.MemberID] = i + 1
 		}
 	}

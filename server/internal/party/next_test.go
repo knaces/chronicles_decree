@@ -61,6 +61,8 @@ func TestLineUp(t *testing.T) {
 		{"everyone passed", trio, withIDs(says("a", "Well.")), map[string]string{"b": "r0", "c": "r0"}, ""},
 		{"one member answers the user", trio[:1], withIDs(says("a", "Hi"), says("", "Hi")), nil, "a waited"},
 		{"one member does not talk to itself", trio[:1], withIDs(says("", "Hi"), says("a", "Hi")), nil, ""},
+		{"a reaction of the world to a member is not its turn", trio,
+			withIDs(says("a", "x"), says("b", "x"), says("c", "x"), chat.Row{Role: "assistant", Origin: "universe", MemberID: "a"}), nil, "a waited"},
 		{"no members", nil, withIDs(says("", "Hi")), nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
