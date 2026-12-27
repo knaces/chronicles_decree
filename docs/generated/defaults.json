@@ -6529,7 +6529,7 @@
             "tag": "Free-form party"
           },
           "story": {
-            "instruction": "# STYLE OF CHAT: NARRATIVE\n\nThis universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. The subject stays that of the brief.\n\n* Put what only the narrator does into one instruction with \"scope\": [\"narrator\", \"narrative\"]: telling the scene, playing the people, consequences, pace, where a reply ends so that {{user}} has something to act on, and whatever needs one author (hidden truths, status lines, choices).\n* Everything else stays without a scope, because characters may join as party members and read it too.",
+            "instruction": "# STYLE OF CHAT: NARRATIVE\n\nThis universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. The subject stays that of the brief.\n\n* Write exactly one instruction for the narrator, and give it the field \"scope\": [\"narrator\", \"narrative\"]. Without that field the characters would read it too. It holds what only the narrator does: telling the scene, playing the people, consequences, pace, where a reply ends so that {{user}} has something to act on, and whatever needs one author (hidden truths, status lines, choices).\n* The other instructions describe the world, its rules and its tone. They never mention the narrator and stay without a scope, because characters may join as party members and read them too.",
             "tag": "Narrative"
           }
         },
@@ -7108,7 +7108,7 @@
           },
           "story": {
             "tag": "Narrative",
-            "instruction": "# STYLE OF CHAT: NARRATIVE\n\nThis universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. The subject stays that of the brief.\n\n* Put what only the narrator does into one instruction with \"scope\": [\"narrator\", \"narrative\"]: telling the scene, playing the people, consequences, pace, where a reply ends so that {{user}} has something to act on, and whatever needs one author (hidden truths, status lines, choices).\n* Everything else stays without a scope, because characters may join as party members and read it too."
+            "instruction": "# STYLE OF CHAT: NARRATIVE\n\nThis universe is for a narrative chat: one narrator tells the story, plays everyone except {{user}}, and answers {{user}} turn by turn. The subject stays that of the brief.\n\n* Write exactly one instruction for the narrator, and give it the field \"scope\": [\"narrator\", \"narrative\"]. Without that field the characters would read it too. It holds what only the narrator does: telling the scene, playing the people, consequences, pace, where a reply ends so that {{user}} has something to act on, and whatever needs one author (hidden truths, status lines, choices).\n* The other instructions describe the world, its rules and its tone. They never mention the narrator and stay without a scope, because characters may join as party members and read them too."
           }
         }
       }
