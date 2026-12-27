@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/modelinfo"
 )
 
@@ -25,6 +26,25 @@ func (t *callTracker) finishSpeech(text string, audio []byte, responseID string,
 	t.finishMedia(err, len(audio) > 0, func(entry modelinfo.Entry) (float64, bool) {
 		tokens := t.m.tok.ForConnection(t.tokName, t.report.Model).Count(text)
 		return entry.SpeechCost(t.report.InputChars, tokens, t.report.AudioSeconds)
+	})
+}
+
+// finishEmbedding reports one embedding call. The texts are lore and chat the
+// app already holds, so only their size is kept.
+func (t *callTracker) finishEmbedding(chars, tokens int, err error) {
+	if t == nil {
+		return
+	}
+	t.report.Request = nil
+	t.report.InputChars = chars
+	if tokens > 0 {
+		t.report.Reported = &api.Usage{PromptTokens: tokens}
+	}
+	t.finishMedia(err, err == nil, func(entry modelinfo.Entry) (float64, bool) {
+		if tokens == 0 {
+			return 0, false
+		}
+		return entry.Cost(tokens, 0, 0, 0, false)
 	})
 }
 

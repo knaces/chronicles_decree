@@ -38,6 +38,7 @@ import (
 	"chronicles-decree/server/internal/uistate"
 	"chronicles-decree/server/internal/universe"
 	"chronicles-decree/server/internal/usage"
+	"chronicles-decree/server/internal/vectors"
 )
 
 // Space is one open account profile space: the profile-tier DB handle, the
@@ -49,8 +50,10 @@ type Space struct {
 	Seeds     *seed.Manager
 	Notify    *NotifyBus
 
-	Secrets      *secrets.Manager
-	Providers    *provider.Manager
+	Secrets   *secrets.Manager
+	Providers *provider.Manager
+	// vectorModel is the embedding model of the profile, or why it has none.
+	vectorModel  func(context.Context) (vectors.Embedder, VectorStatus)
 	Universes    *universe.Manager
 	Characters   *character.Manager
 	Lorebooks    *lorebook.Manager

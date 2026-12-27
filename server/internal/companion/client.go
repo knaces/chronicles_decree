@@ -87,6 +87,7 @@ func (c *Client) Probe(ctx context.Context) (Health, error) {
 		Models  []string `json:"models"`
 		Default string   `json:"default"`
 		Error   string   `json:"error"`
+		Embed   bool     `json:"embed"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return Health{Status: "ok", Ready: false, Error: "invalid health response"}, nil
@@ -107,6 +108,7 @@ func (c *Client) Probe(ctx context.Context) (Health, error) {
 		Ready:   ready,
 		Models:  payload.Models,
 		Default: payload.Default,
+		Embed:   payload.Embed,
 	}
 	if !ready {
 		health.Error = strings.TrimSpace(payload.Error)

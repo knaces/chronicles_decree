@@ -201,6 +201,16 @@ type Context struct {
 	// ReplyCount at which the entry last fired before this turn.
 	ReplyCount int
 	LastPlaced map[string]int
+	// Meaning also finds relevant entries by meaning; nil leaves BM25 alone.
+	Meaning Meaning
+}
+
+// Meaning compares texts by an embedding model. It only answers from vectors
+// that are already made, so evaluation never waits.
+type Meaning interface {
+	Similarity(query, passage string) (float64, bool)
+	// Threshold is the lowest similarity that counts.
+	Threshold() float64
 }
 
 // Match is one triggered reference and its placement.

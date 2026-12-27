@@ -39,6 +39,7 @@ import (
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/syscontrol"
 	"chronicles-decree/server/internal/tokenizer"
+	"chronicles-decree/server/internal/vectors"
 )
 
 // version is stamped via -ldflags "-X main.version=...".
@@ -299,6 +300,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	// Load the table most models use now, so the first message after a start
 	// does not wait for it.
 	tokFactory.ReadyDefault()
+	vectorService := vectors.NewService(filepath.Join(opts.dataDir, "vectors"), clock)
 	spaceMgr = space.NewManager(opts.dataDir, defs, clock, space.Options{
 		IdleTTL:          defaultSpaceIdleTTL,
 		ModelInfo:        modelInfo,
@@ -309,6 +311,10 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		},
 		SidecarAvailable: func(ctx context.Context, endpoint string) (bool, string) {
 			return compMgr.Available(ctx, endpoint)
+		},
+		Vectors: vectorService,
+		Companion: func(model string) vectors.Embedder {
+			return compMgr.Embedder(model)
 		},
 	})
 

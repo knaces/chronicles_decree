@@ -19,6 +19,9 @@ type openAIKind struct {
 	speechPath string
 	voicesPath string
 	modelsPath string
+	// embeddingsPath is empty where the provider has no embeddings.
+	embeddingsPath      string
+	embeddingModelsPath string
 	// Lists that leave out other models have one of their own per connection type.
 	imageModelsPath  string
 	speechModelsPath string
@@ -33,22 +36,28 @@ var (
 		speechPath: "/audio/speech",
 		voicesPath: "/audio/voices",
 		modelsPath: "/models",
+
+		embeddingsPath: "/embeddings",
 	}
 	openAIOpenRouter = openAIKind{
-		name:             ProtocolOpenRouter,
-		chatPath:         "/chat/completions",
-		imagesPath:       "/images/generations",
-		speechPath:       "/audio/speech",
-		modelsPath:       "/models",
-		imageModelsPath:  "/models?output_modalities=image",
-		speechModelsPath: "/models?output_modalities=speech",
-		providerCatalog:  ProtocolOpenRouter,
+		name:           ProtocolOpenRouter,
+		chatPath:       "/chat/completions",
+		imagesPath:     "/images/generations",
+		speechPath:     "/audio/speech",
+		modelsPath:     "/models",
+		embeddingsPath: "/embeddings",
+
+		embeddingModelsPath: "/embeddings/models",
+		imageModelsPath:     "/models?output_modalities=image",
+		speechModelsPath:    "/models?output_modalities=speech",
+		providerCatalog:     ProtocolOpenRouter,
 	}
 	openAINanoGPT = openAIKind{
 		name:             ProtocolNanoGPT,
 		chatPath:         "/api/v1/chat/completions",
 		imagesPath:       "/api/v1/images/generations",
 		speechPath:       "/api/v1/audio/speech",
+		embeddingsPath:   "/api/v1/embeddings",
 		modelsPath:       "/api/v1/models?detailed=true",
 		imageModelsPath:  "/api/v1/image-models",
 		speechModelsPath: "/api/v1/audio-models?type=tts",
@@ -161,6 +170,8 @@ func (p *openAIProtocol) TypedModelsPath(connectionType string) string {
 		return p.kind.imageModelsPath
 	case "tts":
 		return p.kind.speechModelsPath
+	case "embedding":
+		return p.kind.embeddingModelsPath
 	}
 	return ""
 }

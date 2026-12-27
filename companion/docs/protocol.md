@@ -6,8 +6,9 @@
 
 | Route | Contract |
 |---|---|
-| `GET /health` | Liveness always returns 200 JSON: `{status: "ok"\|"not_ready", ready, models, default, error?}`. `ready` is false until the runtime libraries have loaded, or when they cannot. |
+| `GET /health` | Liveness always returns 200 JSON: `{status: "ok"\|"not_ready", ready, models, default, embed, error?}` (`embed` says this build has `/embed`). `ready` is false until the runtime libraries have loaded, or when they cannot. |
 | `POST /compress` | JSON `{text, rate?, model?, quantize?, force_tokens?, drop_consecutive?}` -> 200 `{text, model, quantize}`. `text` is required; `rate` defaults to 0.65 and clamps to 0.1..0.95; `model` defaults to the mbert model (aliases `default`/`mbert`/`mbert-base`/`large`); `quantize` is `auto\|int8` (both run the int8 model; `fp16` is rejected); `force_tokens` is a list of strings preserved verbatim (default punctuation/pronoun/negation set; matched exactly, including case); line breaks survive when `force_tokens` contains a newline; `drop_consecutive` is a bool (default true). 400 on invalid input or an unknown or disallowed model, 503 `{error}` while the runtime or the model is loading or unavailable, 500 on model load or inference failure. |
+| `POST /embed` | JSON `{model: "small-english"\|"small-multilingual", texts, query?}` (1 to 64 texts) -> 200 `{vectors, model}`, one vector of length 1 per text. `query` marks what is searched for, which some models are told. 400 on invalid input or an unknown model, 503 `{error}` while the model is downloading or loading, 500 on load or inference failure. |
 | `POST /shutdown` | Requires the launch `X-Shutdown-Token`; the launch token is supplied by the `CHRONICLES_SHUTDOWN_TOKEN` environment variable (never argv); empty/absent disables the endpoint (403). |
 
 ## Behavior

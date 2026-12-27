@@ -497,6 +497,8 @@ type Snapshot struct {
 	rolls *rollTape
 	// state fills the expressions of one pull's tail text.
 	state *promptState
+	// meaning compares lore with the chat by meaning; nil without a model.
+	meaning lore.Meaning
 }
 
 // PromptSource provides a read-only snapshot for one chat.

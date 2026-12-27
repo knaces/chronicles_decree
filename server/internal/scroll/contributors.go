@@ -480,6 +480,7 @@ func buildLoreContext(snap Snapshot, surface promptscope.Surface, rows []Row, co
 		ReplyCount:  lore.UniverseReplyCount(turns),
 		LastPlaced:  snap.loreLastPlaced,
 		ActiveParty: renderActiveParty(snap),
+		Meaning:     snap.meaning,
 	}
 	self := cardSelf(snap)
 	var inst strings.Builder

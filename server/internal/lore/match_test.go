@@ -252,3 +252,27 @@ func TestPassagesOverlap(t *testing.T) {
 		}
 	}
 }
+
+type fakeMeaning map[string]float64 // by the name a passage starts with
+
+func (f fakeMeaning) Threshold() float64 { return 0.5 }
+func (f fakeMeaning) Similarity(_, passage string) (float64, bool) {
+	name, _, _ := strings.Cut(passage, "\n")
+	sim, ok := f[name]
+	return sim, ok
+}
+
+func TestMeaningJoinsBM25ByReciprocalRank(t *testing.T) {
+	ctx := said("Is there a tax on salt here?")
+	ctx.Meaning = fakeMeaning{"Salt Tax": 0.6, "The Marsh": 0.9, "Old Mara": 0.2}
+	book := harborBook(t, true)
+	// Both rankings have the tax, only meaning has the marsh, and what is far
+	// from the message stays out.
+	if got := names(Evaluate(book, ctx, nil)); got != "Salt Tax,The Marsh" {
+		t.Errorf("got %q", got)
+	}
+	queries, passages := MeaningTexts(book, ctx)
+	if len(queries) != 1 || len(passages) != len(book) || !strings.HasPrefix(passages[1], "Salt Tax\n") {
+		t.Errorf("texts = %d %d %q", len(queries), len(passages), passages)
+	}
+}

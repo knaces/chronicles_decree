@@ -5,6 +5,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/seed"
+	"chronicles-decree/server/internal/space"
 )
 
 func (h *handlers) profileEffective(c *Call, _ NoRequest) (ProfileEffectiveResponse, error) {
@@ -30,6 +31,13 @@ func (h *handlers) profileEffective(c *Call, _ NoRequest) (ProfileEffectiveRespo
 		ServerCompressionAvailable: available == true,
 		ServerCompressionReady:     available == true && c.Space.ServerCompressionReady(c.Context),
 	}, nil
+}
+
+func (h *handlers) profileVectors(c *Call, _ NoRequest) (space.VectorStatus, error) {
+	if c.Space == nil {
+		return space.VectorStatus{}, apperr.Internal(errors.New("httpapi: space is not available"))
+	}
+	return c.Space.Vectors(c.Context), nil
 }
 
 func (h *handlers) defaults(c *Call, _ NoRequest) (DefaultsResponse, error) {

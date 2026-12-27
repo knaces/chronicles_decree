@@ -4157,6 +4157,28 @@ Type: `SeedsSkipResponse`
 | `catalog_hash` | CatalogHash | `string` | yes | - |
 | `skipped` | Skipped | `bool` | yes | - |
 
+## GET /profile/vectors
+
+- Access: `session`
+- Summary: Whether lore is matched by meaning, and what is missing
+- Request type: `NoRequest`
+- Response type: `space.VectorStatus`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `space.VectorStatus`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `allowed` | Allowed | `bool` | yes | - |
+| `ready` | Ready | `bool` | yes | - |
+| `reason` | Reason | `string` | no | - |
+| `source` | Source | `string` | yes | - |
+
 ## GET /promptbook
 
 - Access: `session`

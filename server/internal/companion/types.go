@@ -17,6 +17,8 @@ type Health struct {
 	Models  []string `json:"models"`
 	Default string   `json:"default"`
 	Error   string   `json:"error,omitempty"`
+	// Embed says this build of the sidecar can also embed text.
+	Embed bool `json:"embed,omitempty"`
 }
 
 // Status states reported by Manager.Status.

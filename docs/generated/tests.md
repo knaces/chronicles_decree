@@ -999,6 +999,7 @@ No test functions.
 - TestLoreBudgetFor
 - TestLoreScanReadsOnlyJoinedEntries
 - TestMalformedStoredEntrySkipped
+- TestMeaningJoinsBM25ByReciprocalRank
 - TestMethodOrderAndAlwaysOn
 - TestNamesIn
 - TestNormalizeDefaultsAndValidation
@@ -1686,6 +1687,12 @@ No test functions.
 - TestIntValue
 - TestNormalizeAndMergeRefs
 - TestStringSliceValue
+
+## internal/vectors
+
+- TestAFailedModelIsLeftAloneForAWhile
+- TestManyNewPassagesAreEmbeddedInTheBackground
+- TestPassagesAreEmbeddedOnceAndKept
 
 ## internal/webfetch
 

@@ -7,6 +7,7 @@ import {
   buildServer,
   DEFAULT_MODEL,
   dropPartialDownloads,
+  Embedders,
   LARGE_MODEL,
   Models,
   tierFor,
@@ -51,7 +52,7 @@ test('the first request loads the model and answers 503 until it is ready', asyn
   const models = new Models(fakeBackend({ load: () => new Promise((done) => { release = done; }) }));
   const api = await serve(t, models);
   await models.warm();
-  assert.deepEqual(await api.health(), { status: 'ok', ready: true, models: [], default: DEFAULT_MODEL });
+  assert.deepEqual(await api.health(), { status: 'ok', ready: true, models: [], default: DEFAULT_MODEL, embed: true });
   assert.equal((await api.compress({ text: 'hello', rate: 0.5 })).status, 503);
   assert.equal((await api.health()).ready, true);
   release();
@@ -154,4 +155,24 @@ test('a cut-off model download is removed', async (t) => {
   await assert.rejects(stat(file));
   await assert.rejects(stat(cut));
   await stat(whole);
+});
+
+test('embedding loads the model first, adds its prefix, and rejects unknown models', async (t) => {
+  let release;
+  const embedders = new Embedders({
+    loadEmbedding: () => new Promise((done) => { release = done; }),
+    embed: async (name, texts) => texts.map((text) => [text.length]),
+  });
+  const server = buildServer(new Models(fakeBackend()), '', () => {}, embedders);
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const post = (body) =>
+    fetch(`http://127.0.0.1:${server.address().port}/embed`, { method: 'POST', body: JSON.stringify(body) });
+  const request = { model: 'small-multilingual', texts: ['hello'], query: true };
+  assert.equal((await post(request)).status, 503);
+  release();
+  await tick();
+  assert.deepEqual((await (await post(request)).json()).vectors, [['query: hello'.length]]);
+  assert.equal((await post({ model: 'gpt2', texts: ['x'] })).status, 400);
+  assert.equal((await post({ model: 'small-english', texts: [] })).status, 400);
 });

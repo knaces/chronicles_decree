@@ -49,6 +49,8 @@ func DefaultAppConfigEffects() *SystemConfigEffects {
 	// Compression policy is resolved per scan/status read.
 	e.Register("compression.server.", "")
 	e.Register("compression.browser.", "")
+	// Vector matching is read for each prompt.
+	e.Register("vectors.", "")
 	// Companion supervision config is read at boot.
 	e.Register("companion.", "companion")
 	return e

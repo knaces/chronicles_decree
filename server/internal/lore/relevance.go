@@ -27,6 +27,8 @@ const (
 	topShare = 0.5
 	// Messages before the last two count half.
 	freshTurns, olderWeight = 2, 0.5
+	// Reciprocal rank fusion: what both rankings place high comes first.
+	fusionK = 60
 )
 
 // commonWords carry little about what a story is on, on top of the stop words.
@@ -68,6 +70,8 @@ func relevanceTerms(text string) []string {
 
 // passage is one part of an entry as BM25 counts it.
 type passage struct {
+	// text is what a model reads: the name, then the passage.
+	text   string
 	counts map[string]int
 	length int
 }
@@ -99,7 +103,7 @@ func documentOf(e Entry) *document {
 	d := &document{heading: tokenSet(heading), terms: tokenSet(heading)}
 	for _, text := range passagesOf(key[1]) {
 		terms := append(relevanceTerms(text), heading...)
-		p := passage{counts: map[string]int{}, length: len(terms)}
+		p := passage{text: strings.TrimSpace(e.Name + "\n" + text), counts: map[string]int{}, length: len(terms)}
 		for _, term := range terms {
 			p.counts[term]++
 			d.terms[term] = true
@@ -158,6 +162,47 @@ func passagesOf(text string) []string {
 	return append(out, strings.Join(pieces[first:], ""))
 }
 
+// meaningQueries are the passages of the last messages an entry reads, which a
+// model compares with the entry's passages.
+func (e Entry) meaningQueries(ctx Context) []string {
+	if !e.Scope.Chat || e.MatchTurns <= 0 {
+		return nil
+	}
+	turns := e.scannedTurns(ctx, windowTurns(ctx.Chat, e.MatchTurns, 0))
+	var out []string
+	for _, t := range turns[max(0, len(turns)-freshTurns):] {
+		if text := strings.TrimSpace(t.Text); text != "" {
+			out = append(out, passagesOf(text)...)
+		}
+	}
+	return out
+}
+
+// MeaningTexts lists what Evaluate would compare by meaning, so that the
+// vectors can be made before it runs.
+func MeaningTexts(entries []Entry, ctx Context) (queries, passages []string) {
+	seen := map[string]bool{}
+	add := func(list []string, text string) []string {
+		if seen[text] {
+			return list
+		}
+		seen[text] = true
+		return append(list, text)
+	}
+	for _, e := range entries {
+		if !e.Enabled || !e.Relevance || e.Scope.RecursionOnly > 0 || !e.Scope.Chat {
+			continue
+		}
+		for _, q := range e.meaningQueries(ctx) {
+			queries = add(queries, q)
+		}
+		for _, p := range documentOf(e).passages {
+			passages = add(passages, p.text)
+		}
+	}
+	return queries, passages
+}
+
 // query is the terms of the messages an entry reads for relevance, with their
 // weights.
 func (e Entry) query(ctx Context) map[string]float64 {
@@ -179,9 +224,9 @@ func (e Entry) query(ctx Context) map[string]float64 {
 }
 
 // relevant returns the entries with relevance on, not yet chosen, that are
-// about the recent messages, best first and ranked from 1. An entry needs two
-// words in common with them, or one from its name or keywords, and words that
-// many entries share count for little.
+// about the recent messages, best first and ranked from 1. BM25 ranks those
+// that share words with them; with a model, a second ranking by meaning is
+// joined to it by reciprocal rank.
 func relevant(entries []Entry, chosen map[string]Match, ctx Context) []Entry {
 	var wanted []int
 	for i, e := range entries {
@@ -202,9 +247,7 @@ func relevant(entries []Entry, chosen map[string]Match, ctx Context) []Entry {
 		}
 	}
 	average := float64(words) / float64(max(passages, 1))
-	if average == 0 {
-		return nil
-	}
+	average = max(average, 1)
 
 	type queryKey struct {
 		turnType           string
@@ -282,7 +325,7 @@ func relevant(entries []Entry, chosen map[string]Match, ctx Context) []Entry {
 		}
 	}
 	found = slices.DeleteFunc(found, func(h hit) bool { return h.score < best*topShare })
-	slices.SortStableFunc(found, func(a, b hit) int {
+	order := func(a, b hit) int {
 		switch {
 		case a.score > b.score:
 			return -1
@@ -292,7 +335,39 @@ func relevant(entries []Entry, chosen map[string]Match, ctx Context) []Entry {
 			return -1
 		}
 		return 1
-	})
+	}
+	slices.SortStableFunc(found, order)
+	if ctx.Meaning != nil {
+		var near []hit
+		for _, i := range wanted {
+			e := entries[i]
+			closest := 0.0
+			for _, q := range e.meaningQueries(ctx) {
+				for _, p := range docs[i].passages {
+					if sim, ok := ctx.Meaning.Similarity(q, p.text); ok {
+						closest = max(closest, sim)
+					}
+				}
+			}
+			if closest >= ctx.Meaning.Threshold() {
+				near = append(near, hit{i, closest})
+			}
+		}
+		slices.SortStableFunc(near, order)
+		fused := map[int]float64{}
+		for _, ranking := range [][]hit{found, near} {
+			for rank, h := range ranking {
+				fused[h.at] += 1 / float64(fusionK+rank+1)
+			}
+		}
+		found = found[:0]
+		for _, i := range wanted {
+			if score, ok := fused[i]; ok {
+				found = append(found, hit{i, score})
+			}
+		}
+		slices.SortStableFunc(found, order)
+	}
 	out := make([]Entry, len(found))
 	for n, h := range found {
 		out[n] = entries[h.at]

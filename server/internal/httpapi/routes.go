@@ -1,6 +1,10 @@
 package httpapi
 
-import "net/http"
+import (
+	"net/http"
+
+	"chronicles-decree/server/internal/space"
+)
 
 // handlers holds the edge dependencies for handler methods.
 type handlers struct {
@@ -74,6 +78,8 @@ func RegisterRoutes(reg *Registry, deps Deps) {
 		"Patch system config overrides", AccessAdmin, h.patchSystemConfig)
 
 	// Profile / defaults / seeds.
+	Register[NoRequest, space.VectorStatus](reg, http.MethodGet, "/profile/vectors",
+		"Whether lore is matched by meaning, and what is missing", AccessSession, h.profileVectors)
 	Register[NoRequest, ProfileEffectiveResponse](reg, http.MethodGet, "/profile/effective",
 		"Effective profile config values (defaults overlaid by user config)", AccessSession, h.profileEffective)
 

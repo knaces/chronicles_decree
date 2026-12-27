@@ -181,6 +181,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/profile/seeds/apply` | session | Apply missing shipped seed leaves |
 | POST | `/profile/seeds/reimport` | session | Reimport selected seed units or leaves from shipped defaults |
 | POST | `/profile/seeds/skip` | session | Record a skip marker for the current defaults catalog hash |
+| GET | `/profile/vectors` | session | Whether lore is matched by meaning, and what is missing |
 | GET | `/promptbook` | session | List promptbook entries |
 | POST | `/promptbook` | session | Create a promptbook entry |
 | DELETE | `/promptbook/{id}` | session | Delete a promptbook entry with revision CAS |

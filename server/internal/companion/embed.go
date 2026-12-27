@@ -1,0 +1,86 @@
+package companion
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// Embedding models the sidecar ships (companion/src/embed.ts).
+const (
+	EmbedSmallEnglish      = "small-english"
+	EmbedSmallMultilingual = "small-multilingual"
+)
+
+const embedResponseLimit = 16 << 20
+
+// embedThreshold is the lowest similarity that counts for each model: they
+// spread their scores very differently.
+var embedThreshold = map[string]float64{EmbedSmallEnglish: 0.35, EmbedSmallMultilingual: 0.83}
+
+// Embedder is one of the sidecar's embedding models.
+type Embedder struct {
+	manager *Manager
+	model   string
+}
+
+// Embedder returns the sidecar's model of that name, the English one when the
+// name is unknown.
+func (m *Manager) Embedder(model string) Embedder {
+	if _, ok := embedThreshold[model]; !ok {
+		model = EmbedSmallEnglish
+	}
+	return Embedder{manager: m, model: model}
+}
+
+// Key names the model for its stored vectors.
+func (e Embedder) Key() string { return "companion/" + e.model }
+
+// Threshold is the lowest similarity that counts.
+func (e Embedder) Threshold() float64 { return embedThreshold[e.model] }
+
+// Embed asks the sidecar. It starts loading a model it has not loaded, and
+// answers ErrNotReady until it has.
+func (e Embedder) Embed(ctx context.Context, texts []string, query bool) ([][]float32, error) {
+	if e.manager == nil {
+		return nil, fmt.Errorf("%w: not configured", ErrUnavailable)
+	}
+	body, err := json.Marshal(map[string]any{"model": e.model, "texts": texts, "query": query})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.manager.endpoint+"/embed", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the companion does not answer", ErrUnavailable)
+	}
+	defer func() { _ = res.Body.Close() }()
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return nil, fmt.Errorf("%w: the companion that answers is older than the server; restart it", ErrUnavailable)
+	case res.StatusCode == http.StatusServiceUnavailable:
+		return nil, fmt.Errorf("%w: the companion is still loading the model", ErrNotReady)
+	case res.StatusCode != http.StatusOK:
+		snippet, _ := io.ReadAll(io.LimitReader(res.Body, errorSnippetLimit))
+		return nil, fmt.Errorf("companion: embed status %d: %s", res.StatusCode, strings.TrimSpace(string(snippet)))
+	}
+	var out struct {
+		Vectors [][]float32 `json:"vectors"`
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, embedResponseLimit))
+	if err == nil {
+		err = json.Unmarshal(data, &out)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("companion: invalid embed response: %w", err)
+	}
+	return out.Vectors, nil
+}

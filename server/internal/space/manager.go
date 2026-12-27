@@ -42,6 +42,7 @@ import (
 	"chronicles-decree/server/internal/uistate"
 	"chronicles-decree/server/internal/universe"
 	"chronicles-decree/server/internal/usage"
+	"chronicles-decree/server/internal/vectors"
 )
 
 // Options configures the space manager. IdleTTL <= 0 disables idle sweeping.
@@ -59,6 +60,10 @@ type Options struct {
 	// ShowProviderText reports whether an account may read the provider's own
 	// (redacted) error text; nil means nobody.
 	ShowProviderText func(ctx context.Context, accountID string) bool
+	// Vectors keeps the embedding vectors of all accounts; nil leaves lore
+	// matching by words alone. Companion is the sidecar's model of a name.
+	Vectors   *vectors.Service
+	Companion func(model string) vectors.Embedder
 }
 
 // ErrOpenFailed wraps every failure to open a profile space (unreadable or
@@ -436,7 +441,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr))
 	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr})
 
-	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock})
+	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock, Meaning: m.meaningFunc(profile, prov)})
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr, mediaMgr)
 	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, universes))
 	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
@@ -552,13 +557,16 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	notifyStop, notifyDone := startChangeSubscriber(bus, scrollEngine)
 
 	sp = &Space{
-		AccountID:    accountID,
-		DB:           db,
-		Profile:      profile,
-		Seeds:        seeds,
-		Notify:       bus,
-		Secrets:      sec,
-		Providers:    prov,
+		AccountID: accountID,
+		DB:        db,
+		Profile:   profile,
+		Seeds:     seeds,
+		Notify:    bus,
+		Secrets:   sec,
+		Providers: prov,
+		vectorModel: func(ctx context.Context) (vectors.Embedder, VectorStatus) {
+			return m.embedder(ctx, profile, prov)
+		},
 		Universes:    universes,
 		Characters:   characters,
 		Lorebooks:    lorebooks,

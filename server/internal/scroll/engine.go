@@ -22,6 +22,9 @@ import (
 type EngineOptions struct {
 	Clock func() time.Time
 	Rand  func() float64
+	// Meaning prepares what relevant lore is compared with by meaning; it is
+	// called before the engine locks, and may return nil.
+	Meaning func(ctx context.Context, queries, passages []string) lore.Meaning
 }
 
 type entryState struct {
@@ -93,6 +96,8 @@ type entryState struct {
 // and are rebuilt from PromptSource snapshots; the engine never writes chat
 // rows or provider state.
 type ScrollEngine struct {
+	meaning func(ctx context.Context, queries, passages []string) lore.Meaning
+
 	mu      sync.Mutex
 	entries map[EntryKey]*entryState
 	// cooldowns holds the reply counts at which each entry that stays or rests fired and was
@@ -125,6 +130,7 @@ func NewEngine(opts EngineOptions) *ScrollEngine {
 		cooldowns: make(map[cooldownScope]map[string][]int),
 		clock:     clock,
 		rand:      randFn,
+		meaning:   opts.Meaning,
 	}
 }
 
@@ -313,6 +319,19 @@ func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSour
 	if err != nil {
 		return pullContext{}, err
 	}
+	count := tokenizerCount(req.Connection)
+	if e.meaning != nil && profileIncludesLore(profile) {
+		turns := buildLoreContext(snap, surface, loreRows(snap.Rows, req.Window.Main), count)
+		var shown []lore.Entry
+		for _, entry := range collectLoreEntries(snap) {
+			if entry.Surfaces.Includes(surface) {
+				shown = append(shown, entry)
+			}
+		}
+		if queries, passages := lore.MeaningTexts(shown, turns); len(queries) > 0 {
+			snap.meaning = e.meaning(ctx, queries, passages)
+		}
+	}
 	return pullContext{
 		snap:     snap,
 		profile:  profile,
@@ -320,7 +339,7 @@ func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSour
 		grouping: grouping,
 		mcw:      mcw,
 		key:      key,
-		count:    tokenizerCount(req.Connection),
+		count:    count,
 		cacheCfg: resolveCacheConfig(req.Connection),
 		now:      e.nowMs(),
 	}, nil

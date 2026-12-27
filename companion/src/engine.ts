@@ -14,6 +14,8 @@ import {
 import type { CompressionTierId } from '../../ui/nuxtui/src/compression/manifest';
 import { loadForSelection } from '../../ui/nuxtui/src/compression/runtime';
 import type { CompressionRuntime, TransformersShape } from '../../ui/nuxtui/src/compression/runtime';
+import { EMBED_MODELS } from './embed';
+import type { EmbedBackend } from './embed';
 import { dropPartialDownloads } from './models';
 import type { Backend } from './models';
 
@@ -25,7 +27,13 @@ function hideContentLengthWarning(): void {
   };
 }
 
-export function createEngine(cacheDir: string): Backend {
+/** The part of the library's feature pipeline that is used. */
+type Extractor = (
+  texts: string[],
+  options: { pooling: 'mean'; normalize: boolean },
+) => Promise<{ tolist(): number[][] }>;
+
+export function createEngine(cacheDir: string): Backend & EmbedBackend {
   hideContentLengthWarning();
   const runtimes = new Map<CompressionTierId, CompressionRuntime>();
   let library: Promise<TransformersShape> | null = null;
@@ -39,7 +47,26 @@ export function createEngine(cacheDir: string): Backend {
     return library;
   }
 
+  const extractors = new Map<string, Extractor>();
+
   return {
+    async loadEmbedding(name) {
+      await transformers();
+      const { pipeline } = await import('@huggingface/transformers');
+      const model = EMBED_MODELS[name];
+      const extractor = await pipeline('feature-extraction', model.repo, {
+        revision: model.revision,
+        dtype: 'q8',
+      });
+      extractors.set(name, extractor as unknown as Extractor);
+    },
+
+    async embed(name, texts) {
+      const extractor = extractors.get(name);
+      if (!extractor) throw new Error(`embedding model ${name} is not loaded`);
+      return (await extractor(texts, { pooling: 'mean', normalize: true })).tolist();
+    },
+
     async check() {
       await transformers();
       await import('js-tiktoken');
@@ -83,7 +110,7 @@ export function createEngine(cacheDir: string): Backend {
 
 interface Call {
   id: number;
-  method: keyof Backend;
+  method: keyof Backend | keyof EmbedBackend;
   args: unknown[];
 }
 

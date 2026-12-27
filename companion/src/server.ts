@@ -9,12 +9,15 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import type { CompressionOptions } from '../../ui/nuxtui/src/compression/algorithm';
+import { EMBED_MODELS, Embedders } from './embed';
+import type { EmbedBackend } from './embed';
 import { serveEngine } from './engine';
 import { DEFAULT_MODEL, modelId, Models, NotReadyError, tierFor } from './models';
 import type { Backend } from './models';
 
 const MAX_BODY = 16 * 1024 * 1024;
 
+export { EMBED_MODELS, Embedders } from './embed';
 export { DEFAULT_MODEL, dropPartialDownloads, LARGE_MODEL, Models, NotReadyError, tierFor } from './models';
 
 function log(line: string): void {
@@ -84,15 +87,53 @@ async function compress(models: Models, req: IncomingMessage, res: ServerRespons
   }
 }
 
+const MAX_EMBED_TEXTS = 64;
+
+async function embed(embedders: Embedders, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const raw = await readBody(req);
+  if (!raw) return reply(res, 413, { error: 'invalid body size' });
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
+  } catch {
+    return reply(res, 400, { error: 'invalid JSON' });
+  }
+  const model = typeof body?.model === 'string' ? body.model : '';
+  if (!Object.hasOwn(EMBED_MODELS, model)) return reply(res, 400, { error: `unknown model ${model}` });
+  const texts = body.texts;
+  if (
+    !Array.isArray(texts) ||
+    texts.length < 1 ||
+    texts.length > MAX_EMBED_TEXTS ||
+    !texts.every((text) => typeof text === 'string')
+  ) {
+    return reply(res, 400, { error: `texts must be 1 to ${MAX_EMBED_TEXTS} strings` });
+  }
+  try {
+    const vectors = await embedders.embed(model, texts as string[], body.query === true);
+    if (!vectors) return reply(res, 503, { error: `loading model ${EMBED_MODELS[model].repo}` });
+    reply(res, 200, { vectors, model: EMBED_MODELS[model].repo });
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    log(`embedding failed: ${error}`);
+    reply(res, 500, { error });
+  }
+}
+
 /** The HTTP surface over a model set; stop() ends the process after /shutdown. */
-export function buildServer(models: Models, shutdownToken: string, stop: () => void): Server {
+export function buildServer(
+  models: Models,
+  shutdownToken: string,
+  stop: () => void,
+  embedders?: Embedders,
+): Server {
   return createServer((req, res) => {
     const path = (req.url ?? '').split('?', 1)[0].replace(/\/+$/, '');
     if (req.method === 'GET' && path === '') {
       return reply(res, 200, {
         service: 'chronicles-compressor',
         protocol: 'http',
-        endpoints: ['/health', '/compress'],
+        endpoints: ['/health', '/compress', '/embed'],
         hint: 'loopback compression sidecar; the web UI is served by chronicles-server',
       });
     }
@@ -104,6 +145,7 @@ export function buildServer(models: Models, shutdownToken: string, stop: () => v
         ready: models.ready,
         models: models.loaded(),
         default: DEFAULT_MODEL,
+        embed: true,
         ...(models.error ? { error: models.error } : {}),
       });
     }
@@ -122,12 +164,19 @@ export function buildServer(models: Models, shutdownToken: string, stop: () => v
       });
       return;
     }
+    if (req.method === 'POST' && path === '/embed' && embedders) {
+      embed(embedders, req, res).catch((err: unknown) => {
+        log(`request failed: ${err instanceof Error ? err.message : String(err)}`);
+        if (!res.headersSent) reply(res, 500, { error: 'request failed' });
+      });
+      return;
+    }
     reply(res, 404, { error: 'not found' });
   });
 }
 
 /** Runs the engine on a worker thread; a crashed worker ends the process so the supervisor restarts it. */
-function workerBackend(script: string, cacheDir: string): Backend {
+function workerBackend(script: string, cacheDir: string): Backend & EmbedBackend {
   const worker = new Worker(script, { workerData: { cacheDir } });
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>();
   let next = 0;
@@ -141,7 +190,7 @@ function workerBackend(script: string, cacheDir: string): Backend {
     log(`engine stopped: ${err.message}`);
     process.exit(1);
   });
-  function call<T>(method: keyof Backend, ...args: unknown[]): Promise<T> {
+  function call<T>(method: keyof Backend | keyof EmbedBackend, ...args: unknown[]): Promise<T> {
     return new Promise<T>((ok, fail) => {
       const id = ++next;
       pending.set(id, { resolve: ok as (value: unknown) => void, reject: fail });
@@ -153,6 +202,8 @@ function workerBackend(script: string, cacheDir: string): Backend {
     load: (tier) => call('load', tier),
     unload: (tier) => call('unload', tier),
     compress: (tier, text, options) => call('compress', tier, text, options),
+    loadEmbedding: (name) => call('loadEmbedding', name),
+    embed: (name, texts) => call('embed', name, texts),
   };
 }
 
@@ -195,7 +246,12 @@ async function main(script: string): Promise<void> {
     process.exit(0);
   }
   const models = new Models(backend, log, { allowed, maxResident });
-  const server = buildServer(models, process.env.CHRONICLES_SHUTDOWN_TOKEN ?? '', () => process.exit(0));
+  const server = buildServer(
+    models,
+    process.env.CHRONICLES_SHUTDOWN_TOKEN ?? '',
+    () => process.exit(0),
+    new Embedders(backend, log),
+  );
   const host = values.host;
   const port = Number(values.port);
   server.on('error', (err) => {

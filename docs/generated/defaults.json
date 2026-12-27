@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "6eeda0617cb8b744e7a81b31bb4c039031c204ec5b65d12db065ff676da70212",
+  "catalog_hash": "9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd",
   "catalogs": [
     {
       "id": "app",
@@ -269,6 +269,22 @@
               }
             },
             "type": "object"
+          },
+          "vectors": {
+            "additionalProperties": false,
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "model": {
+                "enum": [
+                  "small-english",
+                  "small-multilingual"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -404,6 +420,10 @@
         },
         "sharing": {
           "public_links": false
+        },
+        "vectors": {
+          "allowed": false,
+          "model": "small-english"
         }
       }
     },
@@ -1206,6 +1226,27 @@
               }
             },
             "type": "object"
+          },
+          "vectors": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": {
+                "type": "string"
+              },
+              "min_similarity": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "source": {
+                "enum": [
+                  "companion",
+                  "connection"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -1567,6 +1608,11 @@
           "connection_id": "",
           "narrator_voice": "",
           "read": "all"
+        },
+        "vectors": {
+          "connection_id": "",
+          "min_similarity": 0.4,
+          "source": "companion"
         }
       }
     },
@@ -3505,6 +3551,27 @@
           }
         },
         "type": "object"
+      },
+      "vectors": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "min_similarity": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "companion",
+              "connection"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
       }
     },
     "type": "object"
@@ -3901,6 +3968,11 @@
       "connection_id": "",
       "narrator_voice": "",
       "read": "all"
+    },
+    "vectors": {
+      "connection_id": "",
+      "min_similarity": 0.4,
+      "source": "companion"
     }
   },
   "profile_units": [
@@ -5086,6 +5158,36 @@
             "enum": [
               "all",
               "dialogue"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "vectors",
+      "version": "21",
+      "values": {
+        "connection_id": "",
+        "min_similarity": 0.4,
+        "source": "companion"
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "min_similarity": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "companion",
+              "connection"
             ],
             "type": "string"
           }
@@ -6558,6 +6660,10 @@
     },
     "sharing": {
       "public_links": false
+    },
+    "vectors": {
+      "allowed": false,
+      "model": "small-english"
     }
   }
 }

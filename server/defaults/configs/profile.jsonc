@@ -171,6 +171,18 @@
           }
         }
       },
+      "vectors": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Where this profile's vectors come from when the administrator
+          // allows matching lore by meaning.
+          "source": { "type": "string", "enum": ["companion", "connection"] },
+          "connection_id": { "type": "string" },
+          // Lowest similarity that counts for a connection's model.
+          "min_similarity": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      },
       "compression": {
         "type": "object",
         "additionalProperties": false,
@@ -464,6 +476,11 @@
       "character": { "template": "", "schema": "" },
       "lorebook": { "template": "", "schema": "" },
       "lore_entry": { "template": "", "schema": "" }
+    },
+    "vectors": {
+      "source": "companion",
+      "connection_id": "",
+      "min_similarity": 0.4
     },
     "compression": {
       "keep_turns": 8,

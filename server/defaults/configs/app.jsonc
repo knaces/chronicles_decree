@@ -54,6 +54,14 @@
           "public_links": { "type": "boolean" }
         }
       },
+      "vectors": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allowed": { "type": "boolean" },
+          "model": { "type": "string", "enum": ["small-english", "small-multilingual"] }
+        }
+      },
       "compression": {
         "type": "object",
         "additionalProperties": false,
@@ -155,6 +163,14 @@
     "sharing": {
       // Lets accounts make links that show one picture to anyone who has them.
       "public_links": false
+    },
+    // Matching lore by meaning uses a model: the companion's, or an embedding
+    // connection of the profile. Off, lore matches by words alone.
+    "vectors": {
+      "allowed": false,
+      // The companion's model: small-english (about 23 MB) or
+      // small-multilingual (about 135 MB), downloaded on first use.
+      "model": "small-english"
     },
     "compression": {
       "server": {

@@ -2979,6 +2979,23 @@
     },
     {
       "method": "GET",
+      "path": "/profile/vectors",
+      "access": "session",
+      "summary": "Whether lore is matched by meaning, and what is missing",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "space.VectorStatus",
+        "shape": "space.VectorStatus"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/promptbook",
       "access": "session",
       "summary": "List promptbook entries",
@@ -15185,6 +15202,40 @@
           "nested": [
             "space.CompressionBrowserSettings"
           ]
+        }
+      ]
+    },
+    "space.VectorStatus": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "allowed",
+          "go": "Allowed",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "ready",
+          "go": "Ready",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reason",
+          "go": "Reason",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "source",
+          "go": "Source",
+          "type": "string",
+          "required": true,
+          "nested": []
         }
       ]
     },

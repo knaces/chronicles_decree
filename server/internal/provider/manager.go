@@ -1184,7 +1184,7 @@ func (m *Manager) ModelLimits(protocol string, conn Connection) (window, maxOutp
 	if conn.ListedContext > 0 {
 		window = conn.ListedContext
 	}
-	if conn.Type == "tts" {
+	if conn.Type == "tts" || conn.Type == "embedding" {
 		window = 0
 	}
 	return window, maxOutput

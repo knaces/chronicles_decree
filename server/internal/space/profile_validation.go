@@ -32,6 +32,7 @@ var profileConnectionRefs = []profileConnectionRef{
 	{key: "party.role.generation_connection_id", wantType: "chat"},
 	{key: "guided.connection_id", wantType: "chat"},
 	{key: "compression.llm.connection_id", wantType: "chat"},
+	{key: vectorsConnectionID, wantType: "embedding"},
 }
 
 // profileConnectionID reads one trimmed non-empty string connection reference

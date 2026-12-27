@@ -202,9 +202,9 @@ func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api
 // lists them apart; empty is the provider's ordinary list.
 func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType string) (ModelsResult, error) {
 	switch connectionType {
-	case "", "chat", "image", "tts":
+	case "", "chat", "image", "tts", "embedding":
 	default:
-		return ModelsResult{}, apperr.Validation("invalid model type", "type must be chat, image, or tts")
+		return ModelsResult{}, apperr.Validation("invalid model type", "type must be chat, image, tts, or embedding")
 	}
 	apiRow, err := m.GetAPI(ctx, apiID)
 	if err != nil {
