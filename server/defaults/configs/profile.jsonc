@@ -357,6 +357,7 @@
               "party_footer": { "type": "string" },
               "party_post": { "type": "string" },
               "party_post_name": { "type": "string" },
+              "chat_turn": { "type": "string" },
               "party_cot": { "type": "string" },
               "party_final": { "type": "string" },
               "party_final_name": { "type": "string" }
@@ -619,7 +620,7 @@ If {{party}} is onstage and silent, output an empty <turn> block: <turn characte
 
 {{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.>>>,
         // Used in party chats, where members and the user talk as equals.
-        "single_chat": <<<This is a group conversation between equals: nobody narrates and nobody leads. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a <turn> block using their exact name:
+        "single_chat": <<<This is a group conversation between equals: nobody narrates and nobody leads. The setting may come with instructions written for a narrator. Take the world, its rules, its facts and its tone from them, and leave out every task of narrating, of playing the other people, or of moving the story. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a <turn> block using their exact name:
 
 <turn character="{{party}}">
 *Physical actions or expressions* "Spoken dialogue."
@@ -669,6 +670,7 @@ Cover only that character: no summary of the scene and nothing about what others
         "party_footer": "</party_turn>",
         "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
         "party_post_name": "party",
+        "chat_turn": "This is a group conversation between equals, and now it is the turn of the world around them. Write one short beat, two to four sentences, in which the surroundings or the situation change: weather, a sound, an arrival, or what follows from something that was just said or done. Build on what is already there, and leave something to react to. {{party}} and {{user}} speak and decide for themselves: never write their words, actions, thoughts or feelings, whatever the instructions above say about playing everyone. Do not sum up and do not end the scene.",
         "party_cot": "Before writing the response, open a <preplan> block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n<preplan>\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
         "party_final": "",
         "party_final_name": "final"

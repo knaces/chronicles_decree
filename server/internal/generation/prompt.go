@@ -272,6 +272,20 @@ func DecorateUniversePrompts(snap scroll.Snapshot, members []party.Member) scrol
 	return pp
 }
 
+// worldTurnPrompts gives the universe of a party chat the instruction of its
+// card, else the profile's, instead of the ones for answering a whole party.
+func worldTurnPrompts(snap scroll.Snapshot) scroll.UniversePrompts {
+	up := snap.UniversePrompts
+	turn := up.ChatTurn
+	if snap.Card != nil && strings.TrimSpace(snap.Card.WorldTurn) != "" {
+		turn = snap.Card.WorldTurn
+	}
+	if strings.TrimSpace(turn) != "" {
+		up.Post, up.Pacing = turn, ""
+	}
+	return up
+}
+
 // decoratePartyPrompts applies the profile -> member instruction layering and
 // selects single/sticky/group prompt variants for one party call. It never
 // mutates shared slices; the returned value is assigned to the call snapshot.

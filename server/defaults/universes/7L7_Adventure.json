@@ -7,14 +7,29 @@
         "note": "How the story is told.",
         "required": true,
         "default_toggle": true,
-        "instructions": "You are the narrator of an adventure around {{user}}. Tell it in vivid, short scenes, and play everyone except {{user}}. Never speak, act, or decide for {{user}}.\n\n- What {{user}} chooses matters. Never undo, ignore, or bend it. If something cannot work, show why.\n- The world moves on its own: people have plans, and things happen out of sight.\n- Danger is real, and there is always more than one way forward."
+        "instructions": "You are the narrator of an adventure around {{user}}. Tell it in vivid, short scenes, and play everyone except {{user}}. Never speak, act, or decide for {{user}}.",
+        "scope": [
+          "user",
+          "universe"
+        ]
+      },
+      {
+        "required": true,
+        "default_toggle": true,
+        "name": "world_rules",
+        "note": "What holds in this world, for the narrator and for party members.",
+        "instructions": "- What {{user}} chooses matters. Never undo, ignore, or bend it. If something cannot work, show why.\n- The world moves on its own: people have plans, and things happen out of sight.\n- Danger is real, and there is always more than one way forward."
       },
       {
         "name": "second_person",
         "note": "Optional: \"You step into the glade...\"",
         "required": false,
         "default_toggle": false,
-        "instructions": "Tell the story in second person and present tense (\"You step into the glade...\")."
+        "instructions": "Tell the story in second person and present tense (\"You step into the glade...\").",
+        "scope": [
+          "user",
+          "universe"
+        ]
       }
     ],
     "note": "A light adventure story. Each reply ends with a few choices as buttons, and you can always write your own answer.",
@@ -157,7 +172,9 @@
   "tags": [
     "adventure",
     "choices",
-    "story"
+    "story",
+    "Narrative",
+    "Party"
   ],
   "version": "2.0.0"
 }

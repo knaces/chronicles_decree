@@ -233,7 +233,8 @@
             "post_instruction": "Keep the mood quiet and uneasy."
           }
         ],
-        "voice": ""
+        "voice": "",
+        "world_turn": "Write what changes around them in two sentences. Never write for anyone in the party."
       },
       "name": "Inventory Example",
       "tags": [

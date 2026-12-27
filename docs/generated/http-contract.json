@@ -15639,6 +15639,13 @@
           "type": "string",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "world_turn",
+          "go": "WorldTurn",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },

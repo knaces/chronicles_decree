@@ -29,6 +29,11 @@
         "note": "Shows every field of a universe card.", // [optional] [app]
         "example": "The door gives way with a long groan.", // [optional] [model] sample of the writing style
 
+        // In a party chat the universe is the setting, and its characters talk as
+        // equals. It writes there only when the chat lets the world take turns or
+        // the user asks for one, and then gets this text.
+        "world_turn": "Write what changes around them in two sentences. Never write for anyone in the party.", // [optional] [model] default: the text of the profile
+
         // Instruction sets sit at the start of the prompt. A chat can switch
         // each one on or off. Names are unique across instructions,
         // post_instructions, and scenarios.

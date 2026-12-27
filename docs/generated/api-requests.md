@@ -6738,6 +6738,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `regex` | Regex | `json.RawMessage` | no | - |
 | `scenarios` | Scenarios | `[]universe.Scenario` | no | nested shape: universe.Scenario |
 | `voice` | Voice | `string` | no | - |
+| `world_turn` | WorldTurn | `string` | no | - |
 
 ### universe.CardInput
 

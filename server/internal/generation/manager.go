@@ -527,16 +527,22 @@ func (m *Manager) checkPartyAction(ctx context.Context, chatID string, canonical
 	if err != nil {
 		return err
 	}
+	if p.World {
+		if !chat.IsPartyChat(settings.Values) {
+			return apperr.Validation("the world reacts on request only in a party chat", "world")
+		}
+		return nil
+	}
 	if !party.PartyEnabled(settings.Values) {
 		return apperr.Validation("party is disabled for this chat", "party")
 	}
 	return nil
 }
 
-// checkChatType refuses in a party chat the actions that write the universe's
-// reply: it has none.
+// checkChatType refuses in a party chat the actions that belong to a narrator:
+// it has none.
 func (m *Manager) checkChatType(ctx context.Context, chatID, typ string, canonical []byte) error {
-	var asksMember bool
+	var fits bool
 	switch typ {
 	case "continue":
 	case "party":
@@ -544,17 +550,17 @@ func (m *Manager) checkChatType(ctx context.Context, chatID, typ string, canonic
 		if err != nil {
 			return err
 		}
-		asksMember = len(p.MemberIDs) > 0
+		fits = len(p.MemberIDs) > 0 || p.World
 	case "regenerate":
 		var p regeneratePayload
 		if err := decodeStrict(canonical, &p); err != nil {
 			return err
 		}
-		asksMember = p.RowID != ""
+		fits = p.RowID != ""
 	default:
 		return nil
 	}
-	if asksMember {
+	if fits {
 		return nil
 	}
 	settings, err := m.chat.GetSettings(ctx, chatID)

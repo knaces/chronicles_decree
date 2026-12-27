@@ -50,9 +50,47 @@ func TestPickNext(t *testing.T) {
 		{"no members", nil, withIDs(says("", "Hi")), nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := pickNext(tc.rows, tc.roster, tc.passed); got != tc.want {
+			if got := pickNext(tc.rows, tc.roster, tc.passed, false); got != tc.want {
 				t.Fatalf("next = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWorldTakesTurns(t *testing.T) {
+	world := func(text string) chat.Row { return chat.Row{Role: "assistant", Origin: "universe", Text: text} }
+	talk := withIDs(says("", "Hello"), says("a", "One"), says("b", "Two"), says("a", "The door creaks."))
+	soon := withIDs(says("", "Hello"), world("Rain."), says("a", "One"), says("b", "The door creaks."))
+	later := withIDs(says("", "Hello"), world("Rain."), says("a", "One"), says("b", "Two"), says("a", "The door creaks."))
+	for _, tc := range []struct {
+		name     string
+		rows     []chat.Row
+		passed   map[string]string
+		triggers []string
+		want     bool
+	}{
+		{"no trigger", talk, nil, nil, false},
+		{"due by messages", talk, nil, []string{"turn:any:4"}, true},
+		{"not due yet", talk, nil, []string{"turn:any:5"}, false},
+		{"a word in the newest message", talk, nil, []string{"keyword:door"}, true},
+		{"a word said earlier", talk, nil, []string{"keyword:hello"}, false},
+		{"certain chance", talk, nil, []string{"probability:1"}, true},
+		{"no chance", talk, nil, []string{"probability:0"}, false},
+		{"had nothing to add", talk, map[string]string{WorldID: "r3"}, []string{"probability:1"}, false},
+		{"not before a round of the members", soon, nil, []string{"keyword:door", "probability:1"}, false},
+		{"after a round", later, nil, []string{"keyword:door"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := worldWants(tc.rows, 3, tc.passed, tc.triggers); got != tc.want {
+				t.Fatalf("wants = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	duo := []speaker{{"a", "Alice"}, {"b", "Bob"}}
+	if got := pickNext(talk, duo, nil, true); got != WorldID {
+		t.Errorf("next = %q, want the world", got)
+	}
+	if got := pickNext(withIDs(says("a", "x"), says("", "Bob?")), duo, nil, true); got != "b" {
+		t.Errorf("next = %q, want the member the user named", got)
 	}
 }

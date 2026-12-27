@@ -71,7 +71,7 @@ func (h *handlers) nextSpeaker(c *Call, req PartyNextRequest) (PartyNextResponse
 	if err != nil {
 		return PartyNextResponse{}, err
 	}
-	next, err := m.Next(c.Context, chatID, rows, req.Passed)
+	next, err := m.Next(c.Context, chatID, settings.Values, rows, req.Passed)
 	if err != nil {
 		return PartyNextResponse{}, err
 	}

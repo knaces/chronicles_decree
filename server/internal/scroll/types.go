@@ -185,7 +185,9 @@ type Card struct {
 	Instructions     []Instruction `json:"instructions,omitempty"`
 	PostInstructions []Instruction `json:"post_instructions,omitempty"`
 	Example          string        `json:"example,omitempty"`
-	Regex            regex.RuleSet `json:"regex,omitempty"`
+	// WorldTurn is the card's own UniversePrompts.ChatTurn.
+	WorldTurn string        `json:"world_turn,omitempty"`
+	Regex     regex.RuleSet `json:"regex,omitempty"`
 	// Cast is the universe's own characters, for picture prompts only: name and
 	// appearance. They reach other prompts by joining the party.
 	Cast []CharacterSheet `json:"cast,omitempty"`
@@ -428,9 +430,11 @@ type UniversePrompts struct {
 	Pacing         string `json:"pacing,omitempty"`
 	Post           string `json:"post,omitempty"`
 	PostName       string `json:"post_name,omitempty"`
-	COT            string `json:"cot,omitempty"`
-	Final          string `json:"final,omitempty"`
-	FinalName      string `json:"final_name,omitempty"`
+	// ChatTurn takes the place of Post and Pacing in a party chat.
+	ChatTurn  string `json:"chat_turn,omitempty"`
+	COT       string `json:"cot,omitempty"`
+	Final     string `json:"final,omitempty"`
+	FinalName string `json:"final_name,omitempty"`
 }
 
 // ImagePrompts carries image-textgen profile pieces.

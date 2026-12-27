@@ -605,6 +605,9 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	if len(p.MemberIDs) > 0 {
 		return r.runAskedMembers(p.MemberIDs, p.AfterRowID)
 	}
+	if p.World {
+		return r.runWorldReaction(p.AfterRowID)
+	}
 	if !party.PartyEnabled(r.st.settings.Values) {
 		return jobResult{Err: apperr.Validation("party is disabled for this chat", "party")}
 	}
@@ -673,6 +676,24 @@ func (r *replyRun) runAskedMembers(memberIDs []string, afterRowID string) jobRes
 		return jobResult{Err: err}
 	}
 	plans := r.stagePlansForSelection(sel, "")
+	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
+	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans, afterRowID))
+}
+
+// runWorldReaction is one turn of the universe in a party chat.
+func (r *replyRun) runWorldReaction(afterRowID string) jobResult {
+	if r.m.party == nil {
+		return jobResult{Err: apperr.NotConfigured("party manager is not configured")}
+	}
+	sel, err := r.m.party.SelectWorld(r.ctx, r.chatID)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	plans := r.stagePlansForSelection(sel, universeDisplayName(snap))
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
 	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans, afterRowID))
 }

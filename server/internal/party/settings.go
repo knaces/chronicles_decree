@@ -29,6 +29,8 @@ func SettingKeys() []chat.SettingKey {
 		{Key: SettingChatWaitForMe, Parse: chat.ParseBoolSetting},
 		{Key: SettingChatReplyLimit, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: SettingChatCutOnPause, Parse: chat.ParseBoolSetting},
+		{Key: SettingChatWorld, Parse: chat.ParseBoolSetting},
+		{Key: SettingChatWorldTriggers, Parse: parseWorldTriggers},
 	}
 }
 
@@ -41,4 +43,23 @@ func parsePace(raw json.RawMessage) (any, error) {
 		return nil, errors.New("must be 0 or more")
 	}
 	return *pace, nil
+}
+
+func parseWorldTriggers(raw json.RawMessage) (any, error) {
+	value, err := chat.ParseStringArraySetting(raw)
+	if err != nil {
+		return nil, err
+	}
+	for _, token := range value.([]string) {
+		parsed, err := parseTriggerToken(token)
+		if err != nil {
+			return nil, err
+		}
+		switch parsed.kind {
+		case triggerKeyword, triggerTurn, triggerProbability:
+		default:
+			return nil, errors.New("the world takes keyword, turn and probability triggers")
+		}
+	}
+	return value, nil
 }

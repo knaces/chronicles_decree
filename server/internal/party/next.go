@@ -2,6 +2,9 @@ package party
 
 import (
 	"context"
+	"fmt"
+	"hash/fnv"
+	"math/rand"
 	"slices"
 	"strings"
 
@@ -21,10 +24,22 @@ const (
 	SettingChatReplyLimit = "party.chat.reply_limit"
 	// SettingChatCutOnPause has Pause stop the reply being written.
 	SettingChatCutOnPause = "party.chat.cut_on_pause"
+	// SettingChatWorld lets the universe take turns of its own.
+	SettingChatWorld = "party.chat.world"
+	// SettingChatWorldTriggers says when: trigger tokens of a member, of the
+	// kinds keyword, turn (messages since its last turn, whatever the basis),
+	// and probability (rolled once per message). Unset is every six messages.
+	SettingChatWorldTriggers = "party.chat.world_triggers"
 )
 
+// WorldID stands for the universe where a party chat names who writes next.
+const WorldID = "world"
+
+const defaultWorldEvery = 6
+
 // NextSpeaker is who writes next in a party chat. MemberID is empty when
-// nobody has anything to add to the newest message.
+// nobody has anything to add to the newest message, and WorldID for the
+// universe.
 type NextSpeaker struct {
 	AfterRowID string
 	MemberID   string
@@ -48,7 +63,10 @@ type speaker struct {
 //
 // Among several, the one who waited longest is picked. The author of the
 // newest message and members who passed on it are never picked.
-func pickNext(rows []chat.Row, roster []speaker, passed map[string]string) string {
+//
+// world says whether the universe wants this turn. It then goes before
+// everyone but the members the user named.
+func pickNext(rows []chat.Row, roster []speaker, passed map[string]string, world bool) string {
 	if len(rows) == 0 {
 		return ""
 	}
@@ -98,10 +116,85 @@ func pickNext(rows []chat.Row, roster []speaker, passed map[string]string) strin
 			best, bestRank = i, rank
 		}
 	}
+	if world && bestRank < 4 {
+		return WorldID
+	}
 	if best < 0 {
 		return ""
 	}
 	return roster[best].id
+}
+
+// worldWants reports whether the universe takes the turn after the newest of
+// rows. It leaves room for a round of the members (at least two messages)
+// between its turns, so it cannot crowd them out.
+func worldWants(rows []chat.Row, members int, passed map[string]string, triggers []string) bool {
+	newest := rows[len(rows)-1]
+	if passed[WorldID] == newest.ID {
+		return false
+	}
+	since := len(rows)
+	for i := len(rows) - 1; i >= 0; i-- {
+		if rows[i].Origin == "universe" || rows[i].ID == passed[WorldID] {
+			since = len(rows) - 1 - i
+			if since < max(2, members) {
+				return false
+			}
+			break
+		}
+	}
+	for _, token := range triggers {
+		parsed, err := parseTriggerToken(token)
+		if err != nil {
+			continue
+		}
+		switch parsed.kind {
+		case triggerTurn:
+			if since >= parsed.every {
+				return true
+			}
+		case triggerKeyword:
+			story := lore.Context{Chat: []lore.Turn{{Role: newest.Role, Text: newest.Text}}}
+			if len(lore.Evaluate([]lore.Entry{Member{ID: WorldID, Fuzzy: true}.loreEntry(parsed.keywords)}, story, nil)) > 0 {
+				return true
+			}
+		case triggerProbability:
+			// The same message always rolls the same, however often it is asked.
+			h := fnv.New64a()
+			_, _ = h.Write([]byte(newest.ID))
+			if rand.New(rand.NewSource(int64(h.Sum64()))).Float64() < parsed.chance {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func worldTriggers(values map[string]any) []string {
+	if on, _ := values[SettingChatWorld].(bool); !on {
+		return nil
+	}
+	if triggers := settingStrings(values[SettingChatWorldTriggers]); triggers != nil {
+		return triggers
+	}
+	return []string{fmt.Sprintf("turn:any:%d", defaultWorldEvery)}
+}
+
+// settingStrings reads a string list as parsed or as decoded from storage.
+func settingStrings(value any) []string {
+	switch list := value.(type) {
+	case []string:
+		return list
+	case []any:
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // namedByUser is lore.NamesIn for what the user typed, who may not bother with
@@ -119,8 +212,8 @@ func namedByUser(text string, names []string) []bool {
 }
 
 // Next picks who writes next in a party chat. A muted member and one without a
-// character are never picked. It writes nothing.
-func (m *Manager) Next(ctx context.Context, chatID string, rows []chat.Row, passed map[string]string) (NextSpeaker, error) {
+// character are never picked; values are the chat's settings. It writes nothing.
+func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any, rows []chat.Row, passed map[string]string) (NextSpeaker, error) {
 	if len(rows) == 0 {
 		return NextSpeaker{}, apperr.New(apperr.CodeGenerateRequired, "there is nothing to reply to yet", nil)
 	}
@@ -146,11 +239,27 @@ func (m *Manager) Next(ctx context.Context, chatID string, rows []chat.Row, pass
 		}
 		roster = append(roster, speaker{id: mem.ID, name: name})
 	}
-	out := NextSpeaker{AfterRowID: rows[len(rows)-1].ID, MemberID: pickNext(rows, roster, passed)}
+	out := NextSpeaker{AfterRowID: rows[len(rows)-1].ID, MemberID: pickNext(rows, roster, passed, len(roster) > 0 && worldWants(rows, len(roster), passed, worldTriggers(values)))}
 	for _, s := range roster {
 		if s.id == out.MemberID {
 			out.Name = s.name
 		}
 	}
 	return out, nil
+}
+
+// SelectWorld is the selection of one turn of the universe in a party chat. It
+// names every member, since the universe must not write for any of them.
+func (m *Manager) SelectWorld(ctx context.Context, chatID string) (Selection, error) {
+	p, err := m.loadRoster(ctx, chatID)
+	if err != nil {
+		return Selection{}, err
+	}
+	if len(p.Members) == 0 {
+		return Selection{}, apperr.Validation("the party has no members", "world")
+	}
+	return Selection{
+		ResponseMode: ResponseParallel, UniverseMode: UniverseReactionGrouped,
+		Reacting: p.Members, PresenceChanges: map[string]bool{},
+	}, nil
 }

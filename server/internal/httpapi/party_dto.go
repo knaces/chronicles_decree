@@ -176,7 +176,8 @@ type PartyNextRequest struct {
 }
 
 // PartyNextResponse names who writes next, after which row. An empty member id
-// means nobody has anything to add.
+// means nobody has anything to add; "world" is a turn of the universe, which the
+// party action takes as world instead of member_ids.
 type PartyNextResponse struct {
 	AfterRowID string `json:"after_row_id"`
 	MemberID   string `json:"member_id"`

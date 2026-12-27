@@ -102,7 +102,10 @@ func (e ExtensionDefinition) MarshalJSON() ([]byte, error) {
 
 // CardData is the validated card content stored in data_json.
 type CardData struct {
-	Note             string                `json:"note,omitempty"`
+	Note string `json:"note,omitempty"`
+	// WorldTurn replaces the profile's instruction for a turn the universe
+	// takes in a party chat.
+	WorldTurn        string                `json:"world_turn,omitempty"`
 	Example          string                `json:"example,omitempty"`
 	Instructions     []InstructionSet      `json:"instructions,omitempty"`
 	PostInstructions []InstructionSet      `json:"post_instructions,omitempty"`

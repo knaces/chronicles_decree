@@ -283,6 +283,7 @@ func applyPromptProfilePieces(effective, own map[string]any, out *chat.PromptPro
 		Pacing:         advanceInstruction(effective, own, party.SettingWorldAdvance),
 		Post:           promptStringPath(effective, "prompting.universe.party_post"),
 		PostName:       promptStringPath(effective, "prompting.universe.party_post_name"),
+		ChatTurn:       promptStringPath(effective, "prompting.universe.chat_turn"),
 		COT:            promptStringPath(effective, "prompting.universe.party_cot"),
 		Final:          promptStringPath(effective, "prompting.universe.party_final"),
 		FinalName:      promptStringPath(effective, "prompting.universe.party_final_name"),
@@ -528,6 +529,7 @@ func mapCard(card universe.Card, cardRegex regex.RuleSet) (*scroll.Card, error) 
 		Instructions:     instructions,
 		PostInstructions: postInstructions,
 		Example:          card.Data.Example,
+		WorldTurn:        card.Data.WorldTurn,
 		Regex:            cardRegex,
 	}, nil
 }

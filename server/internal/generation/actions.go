@@ -127,7 +127,9 @@ type emptyPayload struct{}
 // everything the turn already has.
 type partyPayload struct {
 	MemberIDs []string `json:"member_ids"`
-	// AfterRowID is the message the members answer. The action is refused when
+	// World gives the universe of a party chat one turn.
+	World bool `json:"world"`
+	// AfterRowID is the message this answers. The action is refused when
 	// another one was added since, so two windows never both go on.
 	AfterRowID string `json:"after_row_id"`
 }
@@ -142,8 +144,11 @@ func decodePartyPayload(canonical []byte) (partyPayload, error) {
 	if p.MemberIDs != nil && len(p.MemberIDs) == 0 {
 		return partyPayload{}, apperr.Validation("invalid action payload", "member_ids must name at least one member")
 	}
-	if p.AfterRowID != "" && len(p.MemberIDs) == 0 {
-		return partyPayload{}, apperr.Validation("invalid action payload", "after_row_id needs member_ids")
+	if p.World && len(p.MemberIDs) > 0 {
+		return partyPayload{}, apperr.Validation("invalid action payload", "world and member_ids are two actions")
+	}
+	if p.AfterRowID != "" && len(p.MemberIDs) == 0 && !p.World {
+		return partyPayload{}, apperr.Validation("invalid action payload", "after_row_id needs member_ids or world")
 	}
 	for i, id := range p.MemberIDs {
 		if strings.TrimSpace(id) == "" || slices.Contains(p.MemberIDs[:i], id) {

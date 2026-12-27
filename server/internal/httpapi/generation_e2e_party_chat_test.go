@@ -7,13 +7,25 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/httpapi"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/universe"
 )
 
 // newPartyChat creates a party chat over HTTP. Members in muted never speak.
 func (f *e2eFixture) newPartyChat(t *testing.T, name string, muted string, names ...string) (chatID string, ids map[string]string) {
 	t.Helper()
+	return f.newPartyChatIn(t, name, "", muted, names...)
+}
+
+// newPartyChatIn is newPartyChat in the first scenario of a universe.
+func (f *e2eFixture) newPartyChatIn(t *testing.T, name, universeID, muted string, names ...string) (chatID string, ids map[string]string) {
+	t.Helper()
+	scenario := ""
+	if universeID != "" {
+		scenario = "night"
+	}
 	resp := f.h.jsonReq(t, f.client, http.MethodPost, "/chats", map[string]any{
-		"name": name, "type": "party", "universe_id": "", "scenario": "", "connection_id": f.conn.ID, "promptbook_refs": []string{},
+		"name": name, "type": "party", "universe_id": universeID, "scenario": scenario, "connection_id": f.conn.ID, "promptbook_refs": []string{},
 	})
 	resp.expect(t, http.StatusOK)
 	var created httpapi.ChatResponse
@@ -159,4 +171,76 @@ func TestPartyChatRules(t *testing.T) {
 	}
 	story := f.newChat(t, "Story")
 	f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+story+"/party/next", map[string]any{}).expect(t, http.StatusBadRequest)
+}
+
+func (f *e2eFixture) newWorldCard(t *testing.T) string {
+	t.Helper()
+	card, err := f.sp.Universes.Create(f.ctx, universe.CardInput{Name: "Frozen Harbor", Data: universe.CardData{
+		Instructions: []universe.InstructionSet{
+			{Name: "setting", Instructions: "You are the narrator. The harbor never thaws.", DefaultToggle: true},
+			{Name: "own", Instructions: "Only the world reads this.", DefaultToggle: true, Scope: []string{"universe"}},
+		},
+		Scenarios: []universe.Scenario{{Name: "night", Instruction: "The scenario is a long night."}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return card.ID
+}
+
+// The universe of a party chat is the setting: every member reads it, none is
+// told to respond as it, and it writes only when the user asks for that.
+func TestPartyChatWorld(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, ids := f.newPartyChatIn(t, "World", f.newWorldCard(t), "", "Alice", "Bob")
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello"}, "send")
+	run := func(payload map[string]any, text, key string) string {
+		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
+		if job := f.partyFlowJob(t, chatID, "party", payload, key); job.State != "done" {
+			t.Fatalf("%s: job = %+v", key, job)
+		}
+		return f.fake.LastRequest().AllMessageText()
+	}
+	const respondAs, pacing, framing, turn = "Respond to all actions/dialog of", "Never advance the scene while responding.", "instructions written for a narrator", "the turn of the world around them"
+	check := func(who, prompt string, want, not []string) {
+		t.Helper()
+		for _, text := range want {
+			if !strings.Contains(prompt, text) {
+				t.Errorf("the prompt of %s misses %q", who, text)
+			}
+		}
+		for _, text := range not {
+			if strings.Contains(prompt, text) {
+				t.Errorf("the prompt of %s holds %q", who, text)
+			}
+		}
+	}
+	setting := []string{"The harbor never thaws.", "The scenario is a long night."}
+	check("a member", run(askPayload(ids["Alice"]), "The lamp went out.", "alice"),
+		append(setting, framing), []string{respondAs, pacing, turn, "Only the world reads this."})
+	check("the world", run(map[string]any{"world": true}, "Wind rattles the door.", "world"),
+		append(setting, turn, "Alice, Bob and", "Only the world reads this."), []string{respondAs, pacing, framing})
+	rows := f.dbRows(t, chatID)
+	last := rows[len(rows)-1]
+	if last.Origin != "universe" || last.MemberID != "" || last.Text != "Wind rattles the door." {
+		t.Fatalf("row = %+v", last)
+	}
+	f.patchSettings(t, chatID, map[string]any{"party.chat.world": true, "party.chat.world_triggers": []string{"turn:any:2"}})
+	if next := f.nextSpeaker(t, chatID, nil); next.AfterRowID != last.ID || next.Name != "Bob" {
+		t.Fatalf("next = %+v", next)
+	}
+	run(askPayload(ids["Bob"]), "Cold.", "bob")
+	run(askPayload(ids["Alice"]), "Very.", "alice-2")
+	if next := f.nextSpeaker(t, chatID, nil); next.MemberID != party.WorldID {
+		t.Fatalf("the world is due, next = %+v", next)
+	}
+	settings, err := f.sp.Chat.GetSettings(f.ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sp.Chat.PatchSettings(f.ctx, chatID, settings.Revision, map[string]any{"party.chat.world_triggers": []string{"always"}}, nil); err == nil {
+		t.Error("a trigger that never rests was taken")
+	}
+	story := f.newChat(t, "Story")
+	f.submitAction(t, story, "party", map[string]any{"world": true}, "no-world").expect(t, http.StatusBadRequest)
 }

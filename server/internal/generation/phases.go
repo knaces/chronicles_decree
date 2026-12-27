@@ -707,6 +707,9 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 		snap.PartyPrompts = DecoratePartyPrompts(snap, call.members, call.grouped, call.sticky, piggyback)
 	} else {
 		snap.PartyPrompts = DecorateUniversePrompts(snap, call.members)
+		if chat.IsPartyChat(r.st.settings.Values) {
+			snap.UniversePrompts = worldTurnPrompts(snap)
+		}
 	}
 	engine := compileRules(snap)
 	win := scroll.Window{

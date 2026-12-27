@@ -825,6 +825,7 @@ No test functions.
 - TestOriginCheck
 - TestPartyChatLongRun
 - TestPartyChatRules
+- TestPartyChatWorld
 - TestPartyRouteRegistrationMetadata
 - TestPartyRoutesRoundtripAndEnvelopes
 - TestPartySpeaksBeforeImageInItsPlace
@@ -1141,6 +1142,7 @@ No test functions.
 - TestSettingKeys
 - TestSlotMathVectors
 - TestTriggerTokens
+- TestWorldTakesTurns
 
 ## internal/promptbook
 
