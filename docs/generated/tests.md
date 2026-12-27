@@ -1303,6 +1303,7 @@ No test functions.
 - TestOpenChatProviderPreDeltaOpenBeforeDeltaAndNoRetry
 - TestOpenChatProviderStreamingAndBody
 - TestOpenChatWithoutOverrideKeepsStoredOptions
+- TestOutputLimitKeepsReasoningSetting
 - TestPictureProgramConnection
 - TestPictureProgramReferenceLimit
 - TestProviderIdentityKey

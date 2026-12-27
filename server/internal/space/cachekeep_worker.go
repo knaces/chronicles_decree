@@ -190,6 +190,8 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 	} else if provider.CacheBreakpointTTL(resolved.Snapshot, warm.Breakpoints) != "" {
 		messages = endWithUser(messages)
 	}
+	// Only the answer's length changes: a reasoning level of its own would be
+	// another prompt on many models (cache-keepalive.md).
 	one := 1
 	k.noteCall(bucket, now)
 	result, err := k.callAux(ctx, generation.AuxChatRequest{

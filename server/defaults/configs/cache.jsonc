@@ -270,7 +270,8 @@
       },
       // Qwen 3.8: measured through NanoGPT on 2026-12-27, all but the last few
       // blocks kept after 40 minutes. No probe: a start loses its last blocks
-      // too, and the model ignores the one-token limit and thinks for thousands.
+      // too, and the model ignores the one-token limit and thinks for thousands;
+      // reasoning off would stop that but misses the chat's cache.
       {
         "id": "qwen-memory",
         "match": {
