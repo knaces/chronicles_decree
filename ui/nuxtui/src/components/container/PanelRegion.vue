@@ -174,9 +174,17 @@ function tabItems(tab: SurfaceTab): DropdownMenuItem[] {
       icon: props.side === 'left' ? icons.panelRightOpen : icons.panelLeftOpen,
       onSelect: () => emit('move-tab', tab.id),
     },
-    ...(props.drawer || (props.popped && tab.id === props.activeId)
+    // Disabled, not left out: a window can close while the menu is open, and the entries must stay put.
+    ...(props.drawer
       ? []
-      : [{ label: 'Float over the chat', icon: icons.float, onSelect: () => emit('float-tab', tab.id) }]),
+      : [
+          {
+            label: 'Float over the chat',
+            icon: icons.float,
+            disabled: props.popped && tab.id === props.activeId,
+            onSelect: () => emit('float-tab', tab.id),
+          },
+        ]),
     { label: 'Pop out', icon: icons.popout, onSelect: () => emit('popout', tab.id) },
     { label: 'Close', icon: icons.close, onSelect: () => emit('close-tab', tab.id) },
   ];

@@ -141,6 +141,25 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('popout')).toEqual([['lore']]);
   });
 
+  it('keeps the tab menu entries in place while the tab is popped out', async () => {
+    const entries = async (popped: boolean) => {
+      const wrapper = mountInApp(PanelRegion, {
+        props: { side: 'left', tabs: TABS, activeId: 'party', popped },
+      });
+      await wrapper.vm.$nextTick();
+      const menu = wrapper
+        .findAllComponents({ name: 'DropdownMenu' })
+        .find((item) => item.find('[data-tab-menu]').exists())!;
+      return menu.props('items') as { label: string; disabled?: boolean }[];
+    };
+    const docked = await entries(false);
+    const popped = await entries(true);
+    expect(popped.map((item) => item.label)).toEqual(docked.map((item) => item.label));
+    const float = (items: typeof docked) => items.find((item) => item.label === 'Float over the chat');
+    expect(float(docked)?.disabled).toBe(false);
+    expect(float(popped)?.disabled).toBe(true);
+  });
+
   it('an empty side offers the tabs that are not open anywhere', async () => {
     const wrapper = mountInApp(PanelRegion, {
       props: { side: 'left', choices: [{ ...TABS[0]!, elsewhere: 'window' }, { ...TABS[1]!, elsewhere: 'other-side' }, TABS[2]!] },
