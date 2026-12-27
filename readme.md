@@ -1,29 +1,16 @@
 # Chronicles Decree
 
-Chronicles Decree (with "ScrollCache Engine") is a local-first LLM chat platform built for long-form interactive narrative and world-building. It pairs a Go API server and three SQLite storage tiers with a browser interface, a server-owned prompt pipeline that keeps provider prefix caches reusable across turns, and an optional Node.js compression sidecar.
+Chronicles Decree is a chat app for long stories and roleplay with language models. It runs on your own computer, opens in the browser, and keeps your chats and cards in a local folder. You bring the model: an API key for a provider, or a model program on your own machine.
 
-## Where the documentation is
+- **One card for any size of story:** a universe card holds a single character, a scene or a whole world, with scenarios, greetings, characters and lore.
+- **A party beside the narrator:** other characters can answer in the same turn, each with its own model if you like.
+- **Made for long chats:** older turns are compressed or summarized, and the prompt is ordered so that providers can reuse their cache, which lowers cost.
+- **Several windows:** open chats, panels and editors side by side or on another monitor; they stay in sync.
+- **Also built in:** pictures, speech, tracked stats, import of SillyTavern cards, and accounts for sharing one server.
 
-Each project keeps its own design docs in its own folder. Every page says what its part is for, the rules it keeps, and how it works today.
+> **Status:** pre-1.0, with no ready-made downloads yet: [build it from source](#build-package--run). Data formats may still change between versions; a database the server cannot read stops with an error instead of being changed silently.
 
-| Looking for | Go to |
-|---|---|
-| Design principles, product decisions and their reasons | [docs/DESIGN.md](docs/DESIGN.md) |
-| How the parts fit together | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| **Prompt building (scroll)**: order, budgets, cache, lore | [prompting](server/docs/prompting.md) (start here), [prompting-scroll](server/docs/prompting-scroll.md) (budgets and rebuilds, the main rules), [prompting-cache](server/docs/prompting-cache.md), [prompting-lore](server/docs/prompting-lore.md), [prompting-blocks](server/docs/prompting-blocks.md) |
-| **Writing cards by hand**: every field, storage, regex rules | [card-format](server/docs/card-format.md) |
-| Every other server part (chat, party, generation, images, providers, storage, ...) | [server/docs/index.md](server/docs/index.md) |
-| The interface: behavior, layout, look, sync | [functional-spec](ui/nuxtui/docs/functional-spec.md), [design-rules](ui/nuxtui/docs/design-rules.md), [information-architecture](ui/nuxtui/docs/information-architecture.md), [surface-composition](ui/nuxtui/docs/surface-composition.md), [design-system](ui/nuxtui/docs/design-system.md), [blueprint](ui/nuxtui/docs/blueprint.md) |
-| The compression companion | [companion/README.md](companion/README.md) |
-| What is planned or open | [docs/plans/PLAN.md](docs/plans/PLAN.md), [docs/plans/backlog.md](docs/plans/backlog.md) |
-| Terms, folder layout | [docs/glossary.md](docs/glossary.md), [docs/layout.md](docs/layout.md) |
-| Generated lists (routes, database, defaults, tests) and card examples | [docs/generated/](docs/generated/) |
-| What changed, by day | [docs/changelog/](docs/changelog/), older days in [docs/archive/changelog/](docs/archive/changelog/) |
-| Docs from before the December 2026 rebuild | `git show a634dc28^:docs/<path>` |
-
-This page is the overview for users.
-
-> **Status:** pre-1.0. Data formats may still change between versions; a database the server cannot read stops with an error instead of being changed silently.
+Jump to: [Install](#installation--security) | [Features](#key-features) | [How it works](#core-design--architecture) | [Privacy](#privacy--remote-access) | [Documentation](#where-the-documentation-is)
 
 ---
 
@@ -190,6 +177,33 @@ Details: [prompting](server/docs/prompting.md), [budgets and rebuilds](server/do
 - **Branching:** continue from any turn in a copy of the chat, with its party, lore, state and images. The original stays as it is.
 - **Sharing:** export and import universes, characters, lorebooks, promptbook entries, connections and chats. Secrets are never included. SillyTavern character cards can be imported ([libraries and sharing](server/docs/libraries-sharing.md)).
 - **Backups:** admins can create backups and restore them from the app ([storage](server/docs/storage.md)).
+
+---
+
+## Where the documentation is
+
+Each project keeps its own design docs in its own folder. Every page says what its part is for, the rules it keeps, and how it works today.
+
+| Looking for | Go to |
+|---|---|
+| Design principles, product decisions and their reasons | [docs/DESIGN.md](docs/DESIGN.md) |
+| How the parts fit together | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| **Prompt building (scroll)**: order, budgets, cache, lore | [prompting](server/docs/prompting.md) (start here), [prompting-scroll](server/docs/prompting-scroll.md) (budgets and rebuilds, the main rules), [prompting-cache](server/docs/prompting-cache.md), [prompting-lore](server/docs/prompting-lore.md), [prompting-blocks](server/docs/prompting-blocks.md) |
+| **Writing cards by hand**: every field, storage, regex rules | [card-format](server/docs/card-format.md) |
+| Every other server part (chat, party, generation, images, providers, storage, ...) | [server/docs/index.md](server/docs/index.md) |
+| The interface: behavior, layout, look, sync | [functional-spec](ui/nuxtui/docs/functional-spec.md), [design-rules](ui/nuxtui/docs/design-rules.md), [information-architecture](ui/nuxtui/docs/information-architecture.md), [surface-composition](ui/nuxtui/docs/surface-composition.md), [design-system](ui/nuxtui/docs/design-system.md), [blueprint](ui/nuxtui/docs/blueprint.md) |
+| The compression companion | [companion/README.md](companion/README.md) |
+| What is planned or open | [docs/plans/PLAN.md](docs/plans/PLAN.md), [docs/plans/backlog.md](docs/plans/backlog.md) |
+| Terms, folder layout | [docs/glossary.md](docs/glossary.md), [docs/layout.md](docs/layout.md) |
+| Generated lists (routes, database, defaults, tests) and card examples | [docs/generated/](docs/generated/) |
+| What changed, by day | [docs/changelog/](docs/changelog/), older days in [docs/archive/changelog/](docs/archive/changelog/) |
+| Docs from before the December 2026 rebuild | `git show a634dc28^:docs/<path>` |
+
+---
+
+## License
+
+[AGPL-3.0](LICENSE): anyone may use, change and share the app. Whoever shares a changed version, or lets others use one over a network, must offer them its source under the same license. Code and data by others: [third-party notices](server/THIRD_PARTY_NOTICES.txt).
 
 ---
 

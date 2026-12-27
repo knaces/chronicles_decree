@@ -71,6 +71,7 @@ $requiredDirs = @(
 )
 $requiredFiles = @(
     (Join-Path $Root 'server/go.mod'),
+    (Join-Path $Root 'LICENSE'),
     (Join-Path $Root 'server/THIRD_PARTY_NOTICES.txt'),
     (Join-Path $Root 'ui/nuxtui/package.json'),
     (Join-Path $CompanionDir 'package.json'),
@@ -239,6 +240,7 @@ foreach ($currentTarget in $targets) {
     Copy-Item -LiteralPath $binary -Destination (Join-Path $targetDist $exeName) -Force
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $targetDist 'VERSION'), "$Version`n", $utf8NoBom)
+    Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $targetDist -Force
     Copy-Item -LiteralPath (Join-Path $ServerDir 'THIRD_PARTY_NOTICES.txt') -Destination $targetDist -Force
     Copy-Tree -SourceDir (Join-Path $ServerDir 'defaults') -DestDir (Join-Path $targetDist 'defaults') -Exclude @('AGENTS.md')
     if (Test-Path -LiteralPath (Join-Path $targetDist 'defaults/AGENTS.md')) {

@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -66,6 +69,7 @@ jobs:
           for path in \
             dist/linux-amd64/chronicles \
             dist/linux-amd64/VERSION \
+            dist/linux-amd64/LICENSE \
             dist/linux-amd64/THIRD_PARTY_NOTICES.txt \
             dist/linux-amd64/defaults \
             dist/linux-amd64/themes/nuxtui \
@@ -152,7 +156,7 @@ jobs:
           $name = "chronicles-$version-windows-amd64"
           Expand-Archive "dist/$name.zip" -DestinationPath dist/unzipped
           $root = "dist/unzipped/$name"
-          foreach ($path in 'chronicles.exe', 'VERSION', 'THIRD_PARTY_NOTICES.txt', 'defaults', 'themes/nuxtui/index.html', 'companion/package.json', 'companion/package-lock.json', 'companion/dist/compressor_server.mjs') {
+          foreach ($path in 'chronicles.exe', 'VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'defaults', 'themes/nuxtui/index.html', 'companion/package.json', 'companion/package-lock.json', 'companion/dist/compressor_server.mjs') {
             if (-not (Test-Path "$root/$path")) { throw "missing zip path: $path" }
           }
           if (Test-Path "$root/defaults/AGENTS.md") { throw 'zip defaults must not ship AGENTS.md' }

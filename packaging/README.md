@@ -4,7 +4,7 @@ Installer, container, and release archive assets. Consumes the release bundle as
 
 ## Inputs and outputs
 
-Input: `dist/<os>-<arch>/` containing `chronicles` (`chronicles.exe` on Windows), `VERSION` (single line), `THIRD_PARTY_NOTICES.txt`, `defaults/`, `themes/nuxtui/`, `companion/`, plus platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux).
+Input: `dist/<os>-<arch>/` containing `chronicles` (`chronicles.exe` on Windows), `VERSION` (single line), `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `defaults/`, `themes/nuxtui/`, `companion/`, plus platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux).
 
 Outputs:
 - `dist/chronicles-<version>-<os>-<arch>.tar.gz` for `linux-*` bundles, `.zip` for `windows-*` bundles.

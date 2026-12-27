@@ -61,7 +61,7 @@ for target in "${targets[@]}"; do
   esac
   bundle="$dist_dir/$target"
   [ -d "$bundle" ] || fail "missing bundle directory: $bundle"
-  for rel in "$exe" VERSION THIRD_PARTY_NOTICES.txt defaults themes/nuxtui companion; do
+  for rel in "$exe" VERSION LICENSE THIRD_PARTY_NOTICES.txt defaults themes/nuxtui companion; do
     [ -e "$bundle/$rel" ] || fail "missing bundle input: $bundle/$rel"
   done
 
@@ -86,7 +86,9 @@ for target in "${targets[@]}"; do
       tmp="$dist_dir/.tmp-$folder.tar.gz"
       rm -f "$tmp"
       tar -czf "$tmp" -C "$stage_dir" "$folder"
-      if ! tar -tzf "$tmp" | grep -qx "$folder/VERSION"; then
+      # List into a variable: grep -q on a pipe stops the lister early, which pipefail reports as a failure.
+      listing="$(tar -tzf "$tmp")"
+      if ! grep -qxF -- "$folder/VERSION" <<<"$listing"; then
         rm -f "$tmp"
         fail "archive verification failed: $folder/VERSION missing in $out"
       fi
@@ -100,7 +102,8 @@ for target in "${targets[@]}"; do
       rm -f "$tmp"
       ( cd "$stage_dir" && zip -qr "$tmp" "$folder" )
       if command -v unzip >/dev/null 2>&1; then
-        if ! unzip -Z1 "$tmp" | grep -qx "$folder/VERSION"; then
+        listing="$(unzip -Z1 "$tmp")"
+        if ! grep -qxF -- "$folder/VERSION" <<<"$listing"; then
           rm -f "$tmp"
           fail "archive verification failed: $folder/VERSION missing in $out"
         fi

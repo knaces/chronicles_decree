@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Settings > About: read-only application name, server build/API versions, and
-// capability feature flags. No links or actions; capabilities may be absent
+// Settings > About: read-only application name, server build/API versions, links
+// to the source code and license, and capability feature flags; capabilities may be absent
 // during boot, which renders an explicit absent state instead of guesses.
 import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
-import { APP_NAME } from '@/app/menus';
+import { APP_NAME, LICENSE_URL, SOURCE_URL } from '@/app/menus';
 import { useSessionStore } from '@/stores';
 
 const FEATURE_DEFS: ReadonlyArray<{ key: string; label: string }> = [
@@ -41,6 +42,26 @@ const featureRows = computed(() => {
         <dt class="text-muted">API version</dt>
         <dd data-about-api-version class="m-0 break-words text-default">
           {{ capabilities?.api_version ?? 'n/a' }}
+        </dd>
+        <dt class="text-muted">Source code</dt>
+        <dd class="m-0 min-w-0">
+          <ULink
+            data-about-source
+            :href="SOURCE_URL"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="wrap-anywhere text-primary underline"
+          >{{ SOURCE_URL }}</ULink>
+        </dd>
+        <dt class="text-muted">License</dt>
+        <dd class="m-0 min-w-0">
+          <ULink
+            data-about-license
+            :href="LICENSE_URL"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary underline"
+          >AGPL-3.0</ULink>
         </dd>
       </dl>
     </FormSection>

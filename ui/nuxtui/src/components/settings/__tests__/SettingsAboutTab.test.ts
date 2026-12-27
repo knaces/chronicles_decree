@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 describe('SettingsAboutTab', () => {
-  it('shows the app name, versions, and labeled feature tags with on/off states and no links', async () => {
+  it('shows the app name, versions, and labeled feature tags with on/off states, and links to source and license', async () => {
     const wrapper = mountTab();
     await settle();
 
@@ -75,7 +75,10 @@ describe('SettingsAboutTab', () => {
     expect(wrapper.find('[data-about-feature="companion"]').text()).toContain('enabled');
 
     expect(wrapper.find('[data-about-unavailable]').exists()).toBe(false);
-    expect(wrapper.findAll('a')).toHaveLength(0);
+    expect(wrapper.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      'https://github.com/knaces/chronicles_decree',
+      'https://github.com/knaces/chronicles_decree/blob/main/LICENSE',
+    ]);
     expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
   });
 
@@ -107,6 +110,9 @@ describe('SettingsAboutTab', () => {
     expect(wrapper.find('[data-about-api-version]').text()).toBe('n/a');
     expect(wrapper.find('[data-about-features]').exists()).toBe(false);
     expect(wrapper.findAll('[data-about-feature]')).toHaveLength(0);
-    expect(wrapper.findAll('a')).toHaveLength(0);
+    expect(wrapper.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      'https://github.com/knaces/chronicles_decree',
+      'https://github.com/knaces/chronicles_decree/blob/main/LICENSE',
+    ]);
   });
 });
