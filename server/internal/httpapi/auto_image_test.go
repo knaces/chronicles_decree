@@ -165,16 +165,22 @@ func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{}, "r2")
-	var deleted []string
+	var deleted, queued []string
 	for _, fr := range readE2EFrames(t, resp, nil) {
 		if fr.Event == "artifact" {
 			if p := e2eFrameData[generation.ArtifactPayload](t, fr); p.Kind == "image_deleted" {
 				deleted = append(deleted, p.Row.(map[string]any)["id"].(string))
+			} else if p.Kind == "action" {
+				queued = append(queued, p.Row.(map[string]any)["type"].(string))
 			}
 		}
 	}
 	if !slices.Equal(deleted, []string{first.ID}) {
 		t.Fatalf("pictures named as deleted = %v, want %s", deleted, first.ID)
+	}
+	// The stream names the picture's action, which nobody posted.
+	if !slices.Equal(queued, []string{"image"}) {
+		t.Fatalf("actions named = %v", queued)
 	}
 	f.readyImages(t, chatID, 2)
 

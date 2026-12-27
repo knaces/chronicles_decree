@@ -523,7 +523,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		AfterReply: func(ctx context.Context, job *generation.JobHandle, replyRowID string) error {
 			payloads, err := imagesMgr.AutoImage(ctx, job, replyRowID)
 			for _, payload := range payloads {
-				_, serr := genManager.Submit(ctx, generation.SubmitRequest{
+				_, serr := genManager.SubmitFollowUp(ctx, generation.SubmitRequest{
 					Owner: generation.Owner{Kind: generation.OwnerChat, ID: job.ChatID()}, Type: "image",
 					Payload: payload, IdempotencyKey: images.AutoKey(payload),
 				})

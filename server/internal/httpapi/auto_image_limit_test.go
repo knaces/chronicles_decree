@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,7 +162,11 @@ func TestDailyMaximumOfPictures(t *testing.T) {
 	today(3)
 
 	rows := f.dbRows(t, chatID)
-	job = f.partyFlowJob(t, chatID, "image", map[string]any{"prompt": "auto", "reply_row_id": rows[len(rows)-1].ID}, "auto")
+	replyID, pictureID := rows[len(rows)-1].ID, strings.Repeat("a", 32)
+	if err := f.sp.Chat.AddReplyPicture(f.ctx, chatID, replyID, pictureID); err != nil {
+		t.Fatal(err)
+	}
+	job = f.partyFlowJob(t, chatID, "image", map[string]any{"prompt": "auto", "reply_row_id": replyID, "id": pictureID}, "auto")
 	if job.State != "done" || len(job.AttemptErrors) != 1 || job.AttemptErrors[0].Code != "daily_maximum" {
 		t.Fatalf("automatic past the maximum: %+v", job)
 	}

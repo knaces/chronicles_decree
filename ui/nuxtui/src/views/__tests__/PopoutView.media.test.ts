@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   drafts: null as any,
 }));
 
+vi.mock('@/components/media/SaveToGalleryButton.vue', () => ({ default: { render: () => null } }));
 vi.mock('@/stores/publicLinks', () => ({
   usePublicLinksStore: () => ({ allowed: false, links: [], error: null, load: async () => {} }),
 }));

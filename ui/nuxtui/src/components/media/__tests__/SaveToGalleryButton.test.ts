@@ -27,7 +27,7 @@ beforeEach(() => {
 async function choose(label: string) {
   const wrapper = mount(SaveToGalleryButton, { props: { chatId: 'c1', imageId: 'i1' }, attachTo: document.body });
   const menu = wrapper.findComponent(UDropdownMenu);
-  const items = menu.props('items') as { label: string; onSelect: () => void }[];
+  const items = (menu.props() as Record<string, unknown>).items as { label: string; onSelect: () => void }[];
   expect(items.map((item) => item.label)).toEqual(['The card', 'Mara']);
   items.find((item) => item.label === label)!.onSelect();
   await flushPromises();

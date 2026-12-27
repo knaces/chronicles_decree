@@ -460,12 +460,14 @@ export interface TerminalToastContext {
  * so only Activity visibility suppresses them.
  */
 export function shouldToastTerminal(
-  job: Pick<JobDoc, 'state' | 'kind'> & { chat_id?: string; chatId?: string | null },
+  job: Pick<JobDoc, 'state' | 'kind' | 'artifacts'> & { chat_id?: string; chatId?: string | null },
   ctx: TerminalToastContext,
 ): boolean {
   if (!isTerminalJob(job)) return false;
   // One part of a document read: the run reports the whole. A failed part still says so.
   if (job.state !== 'error' && (job as { about?: { document?: boolean } }).about?.document) return false;
+  // A picture the story asked for appears beside its reply; nobody waits for word of it.
+  if (job.artifacts?.some((artifact) => artifact.kind === 'image' && artifact.row.reply_row_id)) return false;
   // Its result or failure shows where it was asked for.
   if (isSideJobKind(job.kind)) return false;
   if (ctx.acknowledged) return false;

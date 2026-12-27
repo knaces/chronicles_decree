@@ -19,6 +19,16 @@ describe('stage progress and replaced pictures', () => {
     expect(result.effects).toContainEqual({ type: 'delete-image', id: 'img1' });
   });
 
+  it('names an action the job queued by itself, live and in a snapshot', () => {
+    const action = { type: 'image', payload: { mode: 'scene' }, idempotency_key: 'k1' };
+    const artifact = { kind: 'action', row: action };
+    const live = applyStreamEvent(fresh(), { event: 'artifact', ...artifact } as unknown as StreamEvent);
+    expect(live.effects).toEqual([{ type: 'follow-action', action }]);
+    expect(live.state.artifacts).toEqual([]);
+    const snapshot = { event: 'snapshot', job_id: 'j1', state: 'running', last_seq: 3, stages: [], artifacts: [artifact] };
+    expect(applyStreamEvent(fresh(), snapshot as unknown as StreamEvent).effects).toEqual([{ type: 'follow-action', action }]);
+  });
+
   it('applies a snapshot that adds then removes a picture, in order', () => {
     const snapshot = {
       event: 'snapshot',

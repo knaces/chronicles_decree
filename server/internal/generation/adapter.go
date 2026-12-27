@@ -69,7 +69,7 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 				return commands.Result{Kind: commands.ResultToast, Message: "The picture waits until the limit has room"}, nil
 			}
 		}
-		res, err := m.Submit(ctx, SubmitRequest{
+		res, err := m.SubmitFollowUp(ctx, SubmitRequest{
 			Owner:          owner,
 			Type:           "image",
 			Payload:        payload,
@@ -89,7 +89,7 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 			},
 		}, nil
 	case "party":
-		res, err := m.Submit(ctx, SubmitRequest{
+		res, err := m.SubmitFollowUp(ctx, SubmitRequest{
 			Owner:          owner,
 			Type:           "party",
 			Payload:        json.RawMessage(`{}`),
@@ -111,4 +111,22 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 	default:
 		return commands.Result{}, apperr.Validation("unknown action kind", kind)
 	}
+}
+
+// FollowUp is an action a running job queued. Its request replays the action,
+// so whoever watches the job can watch the action too.
+type FollowUp struct {
+	Type           string          `json:"type"`
+	Payload        json.RawMessage `json:"payload"`
+	IdempotencyKey string          `json:"idempotency_key"`
+}
+
+// SubmitFollowUp submits an action and, when a job asked for it, names it in the
+// job's stream: nobody posted it, so no client would know of it otherwise.
+func (m *Manager) SubmitFollowUp(ctx context.Context, req SubmitRequest) (SubmitResult, error) {
+	res, err := m.Submit(ctx, req)
+	if j := jobFromContext(ctx); j != nil && err == nil {
+		j.emitArtifact("action", FollowUp{Type: req.Type, Payload: req.Payload, IdempotencyKey: req.IdempotencyKey})
+	}
+	return res, err
 }

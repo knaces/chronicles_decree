@@ -337,6 +337,8 @@ describe('jobs store terminal toast gate', () => {
       chatVisibleIds: [] as string[],
     };
     expect(jobs.shouldToastTerminal(done, base)).toBe(true);
+    const automatic = { ...done, artifacts: [{ kind: 'image', row: { reply_row_id: 'r1' } }] } as unknown as typeof done;
+    expect(jobs.shouldToastTerminal(automatic, base)).toBe(false);
     expect(jobs.shouldToastTerminal(done, { ...base, chatVisibleIds: ['c1'] })).toBe(false);
     expect(jobs.shouldToastTerminal(done, { ...base, activityVisible: true })).toBe(false);
 

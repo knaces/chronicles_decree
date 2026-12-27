@@ -6,6 +6,7 @@ import type {
   AuthStatusResponse,
   CapabilitiesResponse,
 } from '../contracts/wire.generated';
+import { routePath } from '../contracts/endpoints';
 import { errorMessage } from '../shared/errors';
 import { isTextAction, isTextJobKind, jobKindFor } from '../shared/jobs';
 import { LOST_REPLY, lostReplyRetry, sendWasWritten } from './lost-reply';
@@ -56,7 +57,7 @@ import {
   StreamSession,
   parseStreamFrame,
 } from './streams';
-import type { StreamEvent, StreamTerminal } from './streams';
+import type { ApplyStreamResult, FollowUpAction, StreamEvent, StreamTerminal } from './streams';
 import {
   convergeUiStateSettled,
   processUiStateFeedFrame,
@@ -483,6 +484,7 @@ async function attachStreamOnce(
       const parsed = parseStreamFrame(frame);
       if (!parsed) continue;
       const result = await session.apply(parsed.event, parsed.seq);
+      followActions(result, chatId);
       if (result.terminal) {
         await reconcileEndedJob(jobId, chatId);
         return result.terminal;
@@ -493,6 +495,49 @@ async function attachStreamOnce(
     session?.dispose();
   }
   throw networkLossError('Job stream ended before terminal event');
+}
+
+const followedActions = new Set<string>();
+
+/** Watch the actions a job queued by itself, such as a picture for its reply. */
+function followActions(result: ApplyStreamResult, chatId: string | null): void {
+  for (const effect of result.effects) {
+    if (effect.type !== 'follow-action' || !chatId || followedActions.has(effect.action.idempotency_key)) continue;
+    followedActions.add(effect.action.idempotency_key);
+    void followAction(chatId, effect.action).catch((err: unknown) => setStatus({ error: errorToShape(err) }));
+  }
+}
+
+/** Posting the action again replays it: its stream names the job once it runs. */
+async function followAction(chatId: string, action: FollowUpAction): Promise<void> {
+  const controller = new AbortController();
+  const settled = createDeferred<undefined>();
+  activeStreamAborts.set(controller, { chatId, promise: settled.promise });
+  try {
+    const submission = await startActionStreamByPath(
+      routePath('chats.actions.submit', { id: chatId }),
+      { type: action.type, payload: action.payload },
+      action.idempotency_key,
+      { signal: controller.signal },
+    );
+    if (submission.kind === 'accepted') {
+      if (submission.action.job_id) startJobBackground(submission.action.job_id, chatId);
+      return;
+    }
+    for await (const frame of submission.connection.frames) {
+      const event = parseStreamFrame(frame)?.event;
+      const jobId = event ? extractEventJobId(event) : null;
+      if (!jobId) continue;
+      startJobBackground(jobId, chatId);
+      return;
+    }
+  } catch (err) {
+    if (!controller.signal.aborted) throw err;
+  } finally {
+    controller.abort();
+    activeStreamAborts.delete(controller);
+    settled.resolve(undefined);
+  }
 }
 
 function unwrapTaskResult(result: JobTaskResult): StreamTerminal {
@@ -984,6 +1029,7 @@ async function executeStreamAction(
         }
         if (outboxCtx.signal.aborted) throw actionLeaseLostError();
         const applied = await session.apply(event, parsed.seq);
+        followActions(applied, chatId);
         if (parsed.seq !== null && event.event !== 'delta') {
           await outboxCtx.setLastEventId(parsed.seq);
         }

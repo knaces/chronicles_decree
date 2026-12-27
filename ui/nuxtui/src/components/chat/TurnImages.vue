@@ -421,13 +421,20 @@ function stripGlyph(status: string): string {
         role="listitem"
         :aria-label="`Image ${statusLabel(card.active.status)} preview`"
       >
-        <img
+        <button
           v-if="card.active.status === 'ready' && !stripBroken[card.active.id] && stripSrc(card.active)"
-          :src="stripSrc(card.active)"
-          :alt="imageAriaLabel(card.active)"
-          class="block h-full w-full object-cover"
-          @error="onStripError(card.active.id)"
-        />
+          type="button"
+          data-turn-image-preview
+          class="h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          @click="openLightbox(card.active)"
+        >
+          <img
+            :src="stripSrc(card.active)"
+            :alt="imageAriaLabel(card.active)"
+            class="block h-full w-full object-cover"
+            @error="onStripError(card.active.id)"
+          />
+        </button>
         <USkeleton v-else-if="isImageActive(card.active)" class="h-full w-full" />
         <span v-else class="text-meta text-muted" aria-hidden="true">
           {{ stripGlyph(card.active.status) }}

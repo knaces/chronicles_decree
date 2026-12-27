@@ -142,7 +142,7 @@ export const useJobsStore = defineStore('jobs', () => {
 
   /** Terminal toast gate gated by owning-surface visibility + session ack. */
   function shouldToastTerminal(
-    job: Pick<JobDoc, 'id' | 'state' | 'kind'> & { chat_id?: string; chatId?: string | null },
+    job: Pick<JobDoc, 'id' | 'state' | 'kind' | 'artifacts'> & { chat_id?: string; chatId?: string | null },
     ctx: { activityVisible: boolean; mediaVisible: boolean; chatVisibleIds: readonly string[] },
   ): boolean {
     return shouldToastTerminalPure(job, {

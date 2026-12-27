@@ -531,10 +531,19 @@ export interface LiveState {
   updatedAt: number;
 }
 
+/** An action the job queued by itself, such as a picture for its reply. */
+const FollowUpActionSchema = z.object({
+  type: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+  idempotency_key: z.string(),
+});
+export type FollowUpAction = z.infer<typeof FollowUpActionSchema>;
+
 export type StreamEffect =
   | { type: 'commit-rows'; rows: ChatRow[]; stageId?: string | null }
   | { type: 'upsert-image'; row: ChatImageResponse }
   | { type: 'delete-image'; id: string }
+  | { type: 'follow-action'; action: FollowUpAction }
   | { type: 'stage-error'; stageId: string; error: string | null; code: string | null }
   | { type: 'throttled'; attempt: number; retryAfter: number; network: boolean };
 
@@ -665,6 +674,11 @@ function artifactFromSnapshot(artifact: ArtifactSnapshot): LiveArtifactDoc | nul
 export interface ApplyStreamOptions {
   seq?: number | null;
   now?: number;
+}
+
+function followAction(effects: StreamEffect[], row: unknown): void {
+  const parsed = FollowUpActionSchema.safeParse(row);
+  if (parsed.success) effects.push({ type: 'follow-action', action: parsed.data });
 }
 
 /** A replaced automatic picture: drop it from the job and from the mirror. */
@@ -831,6 +845,8 @@ export function applyStreamEvent(
         else next.artifacts.push(doc);
       } else if (event.kind === 'image_deleted') {
         removeImageArtifact(next, effects, event.row);
+      } else if (event.kind === 'action') {
+        followAction(effects, event.row);
       } else if (event.kind === 'audio') {
         const row = { ...(event.row as AudioPartRow) };
         // By part, not id: a repeated sentence is the same audio twice.
@@ -870,6 +886,10 @@ export function applyStreamEvent(
       for (const artifact of event.artifacts ?? []) {
         if (artifact.kind === 'image_deleted') {
           removeImageArtifact(next, effects, artifact.row);
+          continue;
+        }
+        if (artifact.kind === 'action') {
+          followAction(effects, artifact.row);
           continue;
         }
         const doc = artifactFromSnapshot(artifact);
