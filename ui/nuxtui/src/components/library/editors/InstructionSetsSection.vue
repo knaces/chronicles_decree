@@ -1,21 +1,19 @@
 <script setup lang="ts">
 // The instruction sets and post instructions of a universe card or a character.
 // The owner applies each `update` to its draft.
-import FieldHelp from '@/components/container/FieldHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
-import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import type { InstructionSet } from '@/contracts/wire.generated';
+import { scopeSummary } from '@/shared/instruction-scope';
 import NestedList from './NestedList.vue';
+import ScopeField from './ScopeField.vue';
 import {
   LONG_TEXT_PROPS,
   NOTE_PROPS,
-  PROMPT_SCOPES,
-  PROMPT_SCOPE_ITEMS,
   duplicateArrayItem,
   firstLine,
   moveArrayItem,
@@ -102,33 +100,11 @@ function setInstructionBool(
   mutateInstruction(section, index, (item) => ({ ...item, [field]: checked === true }));
 }
 
-function toggleInstructionScope(
-  section: Section,
-  index: number,
-  surface: string,
-  checked: unknown,
-): void {
-  const on = checked === true;
+function setInstructionScope(section: Section, index: number, scope: string[]): void {
   mutateInstruction(section, index, (item) => {
-    const base = item.scope ?? [];
-    const selected = on
-      ? canonicalInstructionScope([...base, surface])
-      : canonicalInstructionScope(base.filter((value) => value !== surface));
-    if (selected.length === 0 && item.scope === undefined) {
-      const rest = { ...item } as Partial<InstructionSet>;
-      delete rest.scope;
-      return rest as InstructionSet;
-    }
-    return { ...item, scope: selected };
+    const { scope: _, ...rest } = item;
+    return scope.length > 0 ? { ...rest, scope } : rest;
   });
-}
-
-function canonicalInstructionScope(scope: readonly string[]): string[] {
-  return PROMPT_SCOPES.filter((surface) => scope.includes(surface));
-}
-
-function instructionScopeSelected(item: InstructionSet, surface: string): boolean {
-  return (item.scope ?? []).includes(surface);
 }
 </script>
 
@@ -152,7 +128,7 @@ function instructionScopeSelected(item: InstructionSet, surface: string): boolea
           "
           :items="data[section] ?? []"
           :title-of="(item) => item.name || 'Unnamed'"
-          :summary-of="(item) => item.note || firstLine(item.instructions)"
+          :summary-of="(item) => [scopeSummary(item.scope), item.note || firstLine(item.instructions)].filter(Boolean).join(' - ')"
           :text-of="(item) => item.instructions"
           :disabled="saving"
           @add="addInstruction(section)"
@@ -229,25 +205,12 @@ function instructionScopeSelected(item: InstructionSet, surface: string): boolea
             </WithHelp>
           </div>
 
-          <div class="flex flex-col gap-2">
-            <span class="inline-flex items-center gap-1 text-sm font-medium text-highlighted">
-              Who gets it
-              <FieldHelp label="Who gets it" text="The reply written for you, party members, or the universe reacting to them. Nothing ticked means everyone." />
-            </span>
-            <div class="flex flex-wrap gap-4">
-              <UCheckbox
-                v-for="option in PROMPT_SCOPE_ITEMS"
-                :key="option.value"
-                :label="option.label"
-                :model-value="instructionScopeSelected(item, option.value)"
-                
-                :data-universe-instruction-scope="`${section}:${index}:${option.value}`"
-                @update:model-value="
-                  toggleInstructionScope(section, index, option.value, $event)
-                "
-              />
-            </div>
-          </div>
+          <ScopeField
+            :data-universe-instruction-scope="`${section}:${index}`"
+            :scope="item.scope"
+            :disabled="saving"
+            @update="setInstructionScope(section, index, $event)"
+          />
           </template>
         </NestedList>
       </div>

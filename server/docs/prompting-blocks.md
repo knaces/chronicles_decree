@@ -18,7 +18,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); bu
 
 | Source | Scope | Notes |
 |---|---|---|
-| Card instruction sets / post sets | scope set + toggles | Structural instructions, not insertion entries; `default_toggle` and `required` (required cannot be chat-disabled); surfaces user/party/universe; empty scope = every surface; unknown value rejects the write; surface filter after toggles |
+| Card instruction sets / post sets | scope set + toggles | Structural instructions, not insertion entries; `default_toggle` and `required` (required cannot be chat-disabled); surfaces user/party/universe, and the chat style `narrative`/`free-form` ([words](card-format.md#narrator-and-party)); empty scope = every surface and style; unknown value rejects the write; the resolver drops sets of the other style, the engine filters surfaces after toggles. One vocabulary and one check in `promptscope`; lore `surfaces` and extension surfaces name no style |
 | Scenario instructions / post / greetings | active scenario (no scope) | Scenario overlays a universe; scenario scope removed (always applies to the selected chat; surfaces remain on lore/promptbook/instruction sets/card scopes); image textgen reads scenario instruction as user surface; greetings belong to the scenario overlay; image_style layered bias injected with image generation ([images-media.md](images-media.md)) |
 | Card example, chat define, party cast | every surface | Chat define is "The user is <name>." (persona or profile name); party cast lists every attached member except the user, muted or not |
 | Promptbook entries | placement instruction/post + scope set | Referenced from profile config/chat settings, never from cards; merged profile-first then chat, deduped; per-chat toggles/mutes |
@@ -61,7 +61,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); bu
 ## Invariants
 
 - One pipeline: preview, reply, party rounds, universe reactions, image textgen, and view transform share the window/profile/renderer and macro/regex definitions.
-- Order is never sorted; post instructions, transient lore, action writer, volatile turns, extension state, and main never enter the cached prefix; an instruction scoped away from party or universe calls gives them a prefix of their own ([prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls)).
+- Order is never sorted; post instructions, transient lore, action writer, volatile turns, extension state, and main never enter the cached prefix; while members may reply, an instruction that is not for everyone stands in the tail of the calls that get it ([prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls)).
 - Assembly is deterministic for identical state and inputs and performs no provider I/O or storage writes.
 - Invalidation after commit through notify: source edits dirty affected entries; chat appends are no-ops; lore edits append or go pending.
 

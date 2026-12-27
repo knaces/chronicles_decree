@@ -707,6 +707,7 @@ No test functions.
 - TestResearchValidation
 - TestSchemaParseAndValidate
 - TestSchemaParseStrictErrors
+- TestSettleScopesFallsBackToEveryone
 - TestShippedCatalogAndPreview
 - TestSourcesAreQuotedBeforeTheBrief
 - TestStyleOfChat
@@ -1250,6 +1251,7 @@ No test functions.
 - TestIncludesDecodeEncode
 - TestNormalizeRejectsUnknown
 - TestScopeAndStageIDs
+- TestScopeWithStyle
 
 ## internal/provider
 
@@ -1618,6 +1620,7 @@ No test functions.
 - TestIdleTTLDisabled
 - TestImageStyleLayersFromProfileScenarioAndChat
 - TestInsertionFoundationCharacterVariants
+- TestInstructionsOfTheOtherChatStyleStayOut
 - TestInternalChatCreationSnapshotsProfileDefaults
 - TestInternalDeleteConnectionConcurrentChatReference
 - TestInternalDeleteConnectionReferenceGuard

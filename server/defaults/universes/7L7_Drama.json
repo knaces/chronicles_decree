@@ -11,7 +11,8 @@
         "instructions": "You tell a story about people. Describe the scene and play everyone except {{user}}. Never write what {{user}} says, does, or feels.",
         "scope": [
           "user",
-          "universe"
+          "universe",
+          "narrative"
         ]
       },
       {
@@ -125,5 +126,5 @@
     "Narrative",
     "Free-form party"
   ],
-  "version": "2.1.0"
+  "version": "2.1.1"
 }

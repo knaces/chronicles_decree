@@ -122,9 +122,8 @@
             "note": "The base voice.",
             "required": true,
             "scope": [
-              "user",
-              "party",
-              "universe"
+              "narrator",
+              "narrative"
             ]
           }
         ],

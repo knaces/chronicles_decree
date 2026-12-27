@@ -7,6 +7,7 @@ import type { PromptbookEntry } from '@/contracts/wire.generated';
 vi.mock('@/sync', async () => (await import('../../__tests__/sync-harness')).createSyncModule());
 
 import PromptbookEditor from '../PromptbookEditor.vue';
+import ScopeField from '../ScopeField.vue';
 import {
   clickButton,
   mountEditor,
@@ -84,7 +85,7 @@ describe('PromptbookEditor', () => {
 
     setInput('[data-promptbook-name]', 'director-next');
     app.findComponent(USelect).vm.$emit('update:modelValue', 'post');
-    query<HTMLElement>('[data-promptbook-scope="universe"]').click();
+    app.findComponent(ScopeField).vm.$emit('update', ['user', 'universe']);
     setInput('[data-promptbook-text]', '  Updated text  ');
     setInput('[data-promptbook-tags]', 'a, b\na');
     setInput('[data-promptbook-created-by]', 'editor');
@@ -97,7 +98,7 @@ describe('PromptbookEditor', () => {
         display_name: 'Director Next',
         placement: 'post',
         text: 'Updated text',
-        scope: ['user', 'party', 'universe'],
+        scope: ['user', 'universe'],
         tags: ['a', 'b'],
         created_by: 'editor',
         version: '2.0',
@@ -111,7 +112,7 @@ describe('PromptbookEditor', () => {
       name: 'director-next',
       placement: 'post',
       text: 'Updated text',
-      scope: ['user', 'party', 'universe'],
+      scope: ['user', 'universe'],
       created_by: 'editor',
       version: '2.0',
       tags: ['a', 'b'],

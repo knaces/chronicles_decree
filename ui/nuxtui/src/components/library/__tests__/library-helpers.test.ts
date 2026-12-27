@@ -308,7 +308,7 @@ describe('library collection adapters', () => {
     const entry = promptbook('p1', 'Director', { placement: 'post', scope: ['user', 'party'] });
     expect(adapter.label(entry)).toBe('Director');
     expect(adapter.metaText(entry)).toContain('Post');
-    expect(adapter.metaText(entry)).toContain('user, party');
+    expect(adapter.metaText(entry)).toContain('Party members, and replies to you');
     expect(adapter.rowAccessibleLabel(entry)).toContain('Director');
     expect(libraryAdapter('quick-replies').metaText(quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' }))).toContain('/greet');
     const lore = { ...book('b1', 'Velmere', { tags: ['sea'] }), size: { entries: 3, tokens: 1234 } } as Book;

@@ -104,7 +104,8 @@ She says "twice is once, and once is never.">>> // [model]
         // Instructions of this character. The main story reads those of everyone
         // in the party; when a member speaks, the call has only those of that
         // member. "scope" narrows it: user (main story), party (own replies),
-        // universe (the universe's answer to them).
+        // universe (the universe's answer to them). narrative or free-form keeps it
+        // to one style of chat.
         "instructions": [
           { "name": "speech", "instructions": "{{self}} never uses contractions.", "default_toggle": true, "scope": ["party"] }
         ],

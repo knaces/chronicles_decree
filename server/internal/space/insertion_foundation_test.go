@@ -177,7 +177,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("override Characters.Create: %v", err)
 	}
-	mappedOverride, err := mapCharacterSheet(overridden, overridden.ID)
+	mappedOverride, err := mapCharacterSheet(overridden, overridden.ID, promptscope.Narrative)
 	if err != nil {
 		t.Fatalf("mapCharacterSheet override: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestDescriptionEntryCarriesTheScopedTexts(t *testing.T) {
 		"no description":  {character.SheetData{Personality: "Dry."}, "Personality: Dry.", true},
 		"description off": {character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "A scout.", Enabled: &off}}, Appearance: "Tall."}, "A scout.\nAppearance: Tall.", false},
 	} {
-		got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira", Data: tc.data}, "")
+		got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira", Data: tc.data}, "", promptscope.Narrative)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,7 +213,7 @@ func TestDescriptionEntryCarriesTheScopedTexts(t *testing.T) {
 			t.Errorf("%s: entry = %+v, want %q", name, got.DescriptionEntry, tc.want)
 		}
 	}
-	got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira"}, "")
+	got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira"}, "", promptscope.Narrative)
 	if err != nil || got.DescriptionEntry != nil {
 		t.Errorf("empty sheet: entry = %+v, err %v", got.DescriptionEntry, err)
 	}

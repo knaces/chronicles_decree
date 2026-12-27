@@ -191,17 +191,7 @@ func PrepareSeedInput(id string, in Input) (Input, error) {
 		return Input{}, err
 	}
 	hooks := Hooks{
-		NormalizeScope: func(raw []string) ([]string, error) {
-			set, err := promptscope.NormalizeStrings(raw)
-			if err != nil {
-				return nil, err
-			}
-			out := make([]string, len(set))
-			for i, surface := range set {
-				out[i] = string(surface)
-			}
-			return out, nil
-		},
+		NormalizeScope: promptscope.NormalizeScope,
 		ValidatePlacement: func(placement string) error {
 			if placement != "instruction" && placement != "post" {
 				return apperr.Validation("invalid promptbook placement", "placement must be instruction or post")

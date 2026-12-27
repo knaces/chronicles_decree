@@ -632,8 +632,28 @@ func TestPrefixHashBoundariesAndExclusions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u2.PrefixHash == p2.PrefixHash {
+	if u2.PrefixHash != p2.PrefixHash {
+		t.Fatal("while members reply, everyone starts with the same text")
+	}
+	narrator := func(b Block) bool { return b.Name == "party" && b.Text == "Party only" }
+	if at := slices.IndexFunc(u2.Blocks, narrator); at < 0 || u2.Blocks[at].Section != SectionVolatile {
+		t.Fatalf("the narrator's own instruction is not in its tail: %d", at)
+	}
+	if slices.ContainsFunc(p2.Blocks, narrator) {
 		t.Fatal("an instruction scoped away from the party reached it")
+	}
+
+	// Nobody else reads the prefix while no member replies on their own.
+	for i := range scopedStatic.Party.Members {
+		scopedStatic.Party.Members[i].Enabled = scopedStatic.Party.Members[i].IsUser
+	}
+	src.snap = scopedStatic
+	alone, err := eng.Pull(ctx, src, PullRequest{Window: Window{ChatID: "chat5", Surface: promptscope.User, Profile: ProfileScene}, Connection: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := slices.IndexFunc(alone.Blocks, narrator); at < 0 || alone.Blocks[at].Section != SectionStatic {
+		t.Fatalf("the narrator's instruction left the cached prefix for nobody: %d", at)
 	}
 
 	// Required cannot be chat-disabled and never crosses a surface.

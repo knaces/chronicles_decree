@@ -8,6 +8,8 @@
 // raw strings. Parsing/validation normalize both forms, so a numeric string
 // equal to a numeric baseline is not dirty.
 import { CONTEXT_SIZE_PICKS, tokenPicks, type NumberPick } from '@/shared/number-picks';
+import type { ChatStyle } from '@/shared/chat-style';
+import { scopeFitsStyle } from '@/shared/instruction-scope';
 import type { JsonObject, JsonValue } from '@/contracts/common';
 import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
 import { connectionTypeWord } from '@/stores/connections-core';
@@ -534,11 +536,12 @@ export interface InstructionToggle {
 }
 
 export function instructionToggles(
-  sets: readonly { name?: string; label?: string; default_toggle?: boolean | null; required?: boolean | null }[],
+  sets: readonly { name?: string; label?: string; default_toggle?: boolean | null; required?: boolean | null; scope?: string[] | null }[],
+  style: ChatStyle,
 ): InstructionToggle[] {
   const byName = new Map<string, InstructionToggle>();
   for (const set of sets) {
-    if (set.name && !set.required) {
+    if (set.name && !set.required && scopeFitsStyle(set.scope, style)) {
       byName.set(set.name, { name: set.name, initial: set.default_toggle !== false, ...(set.label && { label: set.label }) });
     }
   }

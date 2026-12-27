@@ -527,8 +527,9 @@ describe('instruction set switches', () => {
         { name: 'Style' },
         { name: 'Rules', required: true },
         { name: 'Style' },
+        { name: 'Table', scope: ['party', 'free-form'] },
         {},
-      ]),
+      ], 'story'),
     ).toEqual([
       { name: 'Weather', initial: false },
       { name: 'Style', initial: true },

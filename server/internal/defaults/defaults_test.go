@@ -1550,7 +1550,7 @@ func TestPromptbookValidation(t *testing.T) {
 		},
 		{
 			name:     "invalid scope surface",
-			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","scope":["narrator"]}]}`,
+			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","scope":["storyteller"]}]}`,
 			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].scope"},
 		},
 		{

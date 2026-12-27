@@ -39,7 +39,7 @@ The windows that show the chat run it: the sync worker asks for the next speaker
 
 ## The universe
 
-- It is the setting: instructions, lore and post instructions reach every member. What only a narrator should read has a `scope` without `party` ([card-format.md](card-format.md#narrator-and-party)).
+- It is the setting: instructions, lore and post instructions reach every member. What only a narrator should read has a `scope` without `party`, or with `narrative` ([card-format.md](card-format.md#narrator-and-party)).
 - **World reacts** asks for one turn of the universe (`party {world: true}`), at any time.
 - With `party.chat.world` on (off by default) it takes turns by itself. It has triggers like a member, `party.chat.world_triggers`, and joins the turn order once any of them fired since its last turn, whether that came by itself or from **World reacts**:
 

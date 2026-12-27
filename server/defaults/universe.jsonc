@@ -47,7 +47,10 @@
             "instructions": "Narrate the world around {{user}}. Never speak for {{user}}.", // [required] [model]
             "default_toggle": true,    // on in a new chat; default: false
             "required": true,          // always on, cannot be switched off; default: false
-            "scope": ["user", "party", "universe"] // which replies see it; default: all
+            // Who gets it: narrator (short for user and universe), party.
+            // In which chats: narrative, free-form. Default: everyone, any style.
+            // The world and its rules suit everyone, so leave it out there.
+            "scope": ["narrator", "narrative"]
           }
         ],
 

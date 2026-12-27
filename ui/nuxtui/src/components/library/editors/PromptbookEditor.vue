@@ -8,7 +8,6 @@ import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
-import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -18,16 +17,15 @@ import CreatedDateField from './CreatedDateField.vue';
 import EntitySource from './EntitySource.vue';
 import MetadataSection from './MetadataSection.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
+import ScopeField from './ScopeField.vue';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { PromptbookEntry } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   LONG_TEXT_PROPS,
   PROMPTBOOK_PLACEMENT_ITEMS,
-  PROMPT_SCOPE_ITEMS,
   adoptPromptbookEntry,
   buildPromptbookUpdateBody,
-  canonicalPromptScope,
   promptbookDraftValueFromEntry,
   promptbookEchoFromEntry,
   promptbookFieldErrors,
@@ -121,15 +119,8 @@ function setPlacement(next: unknown): void {
   updateDraft((prev) => ({ ...prev, placement }));
 }
 
-function toggleScope(scope: string, checked: unknown): void {
-  const on = checked === true;
-  updateDraft((prev) => {
-    const existing = prev.scope.includes(scope)
-      ? prev.scope.filter((item) => item !== scope)
-      : [...prev.scope, scope];
-    const nextScope = on ? canonicalPromptScope([...existing, scope]) : canonicalPromptScope(existing);
-    return { ...prev, scope: nextScope };
-  });
+function setScope(scope: string[]): void {
+  updateDraft((prev) => ({ ...prev, scope }));
 }
 
 function setText(next: unknown): void {
@@ -234,23 +225,7 @@ function setMetadata(patch: MetadataPatch): void {
               {{ fieldError('placement') }}
             </p>
           </div>
-          <div class="flex min-w-0 flex-col gap-2">
-            <span class="text-sm font-medium text-highlighted">Who gets it</span>
-            <p class="text-xs text-muted">
-              Nothing ticked means every kind of reply.
-            </p>
-            <div class="flex flex-wrap gap-4">
-              <UCheckbox
-                v-for="option in PROMPT_SCOPE_ITEMS"
-                :key="option.value"
-                :data-promptbook-scope="option.value"
-                :label="option.label"
-                :model-value="value.scope.includes(option.value)"
-              
-                @update:model-value="toggleScope(option.value, $event)"
-              />
-            </div>
-          </div>
+          <ScopeField data-promptbook-scope :scope="value.scope" @update="setScope" />
         </div>
 
         <FormField label="Text" help="Sent as written to every chat that has this entry turned on." name="text" required>

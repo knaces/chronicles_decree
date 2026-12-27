@@ -41,7 +41,7 @@ func universeHooks(extMgr *extensions.Manager) universe.Hooks {
 	}
 	parts := func(character bool) cardparts.Hooks {
 		return cardparts.Hooks{
-			NormalizeScope:     normalizeScope,
+			NormalizeScope:     promptscope.NormalizeScope,
 			ValidateRegex:      func(raw json.RawMessage) error { return validateCardRegex(raw, character) },
 			ValidateExtensions: validateExtensions,
 		}
@@ -60,25 +60,13 @@ func lorebookHooks() lorebook.Hooks {
 
 func promptbookHooks() promptbook.Hooks {
 	return promptbook.Hooks{
-		NormalizeScope:    normalizeScope,
+		NormalizeScope:    promptscope.NormalizeScope,
 		ValidatePlacement: validatePromptbookPlacement,
 	}
 }
 
 func quickreplyHooks(registry *commands.Registry) quickreply.Hooks {
 	return quickreply.Hooks{ValidateShortcut: registry.ValidateShortcut}
-}
-
-func normalizeScope(raw []string) ([]string, error) {
-	set, err := promptscope.NormalizeStrings(raw)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, len(set))
-	for i, surface := range set {
-		out[i] = string(surface)
-	}
-	return out, nil
 }
 
 func validateCardRegex(raw json.RawMessage, character bool) error {

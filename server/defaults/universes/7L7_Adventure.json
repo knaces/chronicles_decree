@@ -10,7 +10,8 @@
         "instructions": "You are the narrator of an adventure around {{user}}. Tell it in vivid, short scenes, and play everyone except {{user}}. Never speak, act, or decide for {{user}}.",
         "scope": [
           "user",
-          "universe"
+          "universe",
+          "narrative"
         ]
       },
       {
@@ -28,7 +29,8 @@
         "instructions": "Tell the story in second person and present tense (\"You step into the glade...\").",
         "scope": [
           "user",
-          "universe"
+          "universe",
+          "narrative"
         ]
       }
     ],
@@ -42,7 +44,8 @@
         "required": true,
         "scope": [
           "user",
-          "universe"
+          "universe",
+          "narrative"
         ]
       },
       {
@@ -175,5 +178,5 @@
     "story",
     "Narrative"
   ],
-  "version": "2.0.1"
+  "version": "2.0.2"
 }

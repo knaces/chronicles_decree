@@ -15,7 +15,6 @@ import {
   buildPromptbookUpdateBody,
   buildQuickReplyUpdateBody,
   buildUniverseUpdateBody,
-  canonicalPromptScope,
   characterDraftValueFromSheet,
   moveArrayItem,
   normalizeQuickReplyShortcut,
@@ -205,7 +204,7 @@ describe('draft value mapping + strict update bodies', () => {
     });
     expect(
       buildPromptbookUpdateBody(
-        { ...pb, name: ' Director ', placement: 'post', text: '  New text  ', scope: ['universe', 'user', 'bogus'] },
+        { ...pb, name: ' Director ', placement: 'post', text: '  New text  ', scope: ['user', 'universe', 'narrative'] },
         4,
       ),
     ).toEqual({
@@ -213,16 +212,11 @@ describe('draft value mapping + strict update bodies', () => {
       name: 'Director',
       placement: 'post',
       text: 'New text',
-      scope: ['user', 'universe'],
+      scope: ['user', 'universe', 'narrative'],
       created_by: 'admin',
       version: '1.0',
       tags: ['core'],
     });
-    expect(canonicalPromptScope(['universe', 'party', 'user', 'user'])).toEqual([
-      'user',
-      'party',
-      'universe',
-    ]);
 
     const qr = quickReplyDraftValueFromEntry(quickReply());
     expect(qr).toEqual({

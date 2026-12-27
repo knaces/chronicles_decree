@@ -7,6 +7,7 @@
 //   - Empty or omitted scope means every surface; it never means hidden.
 //   - Normalize rejects an explicit unknown value and emits canonical order.
 //   - Nothing else defines the surface list or its order.
+//   - The scope of an instruction may also name a chat style (style.go).
 package promptscope
 
 import (
@@ -123,13 +124,6 @@ func NormalizeStrings(raw []string) (Set, error) {
 		converted[i] = Surface(item)
 	}
 	return Normalize(converted)
-}
-
-// Validate checks a stored scope slice for write admission. Empty is valid
-// (every surface); an explicit unknown value is rejected.
-func Validate(raw []string) error {
-	_, err := NormalizeStrings(raw)
-	return err
 }
 
 // Encode serializes a normalized set for storage.

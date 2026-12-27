@@ -22,7 +22,7 @@
 
 ## Writing for both
 
-1. Keep "tell the story and play everyone" apart from the world, and give it the scope that leaves members out ([scopes](card-format.md#narrator-and-party)).
+1. Keep "tell the story and play everyone" apart from the world, and give it the scope `narrator`, with `narrative` when it would be wrong for the world's turn in a free-form party ([scopes](card-format.md#narrator-and-party)).
 2. Scenario texts have no scope and reach every member: describe the situation, and give nobody a narrator's task there.
 3. Write a `world_turn`: what this world does when it moves. It replaces the text of the profile, so it repeats that nobody in the party is written for.
 4. Bring the people of a scenario as characters of the universe. In a narrative chat the narrator plays them; in a free-form party they join. `characters_default_on` is for a card made for free-form.
@@ -40,7 +40,7 @@ The tags recommend and bar nothing. A new chat starts with the style tagged firs
 | Mystery | Narrative | the narrator holds the truth and the case notes |
 | TTRPG | Narrative | a game master decides outcomes and keeps stats |
 | Drama | both, Narrative first | how people behave holds for everyone; Robin, Lady Maren and Alex can join as characters, but most scenes are the user and one other person, with the rest of the world told around them |
-| LIES | both, Narrative first | world, voices and conflict rules are for all; plot and pacing are the narrator's. In a free-form party, let the world take turns (below) |
+| LIES | both, Narrative first | world, causality, voices and conflict rules are for all; plot, pacing and hidden notes are the narrator's and only in narrative chats. In a free-form party, let the world take turns (below) |
 | Tavern | both, Free-form party first | a room full of people, with or without a narrator |
 | Open Table | Free-form party | four people of different minds talk something over |
 | Long Road | Free-form party | four travelers with their own reasons share a road |
@@ -51,6 +51,6 @@ Where the world itself carries the story, as in LIES, switch on **The world take
 
 ## Guided add
 
-The universe step can write for a style (`style` in the request, [guided.md](guided.md#core-concepts)). Without one, nothing is added to the prompt.
+The universe step writes instructions that suit everyone and gives a part its own scope only where it is for one role or style. Writing for a style (`style` in the request, [guided.md](guided.md#core-concepts)) steers these scopes: Narrative puts the narrator's part into one scoped instruction, Free-form party goes without one.
 
 Not tried with a real model: the two free-form universes, the `world_turn` texts, and the style instructions.

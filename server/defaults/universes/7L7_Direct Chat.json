@@ -18,7 +18,8 @@
         "required": true,
         "scope": [
           "user",
-          "universe"
+          "universe",
+          "narrative"
         ]
       },
       {
@@ -95,5 +96,5 @@
     "roleplay",
     "Narrative"
   ],
-  "version": "1.0.1"
+  "version": "1.0.2"
 }

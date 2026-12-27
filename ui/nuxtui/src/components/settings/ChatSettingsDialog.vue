@@ -5,6 +5,7 @@
 // Only keys in CHAT_SETTING_DEFS are editable; reserved/creation-only/unknown
 // persisted keys stay hidden. Party settings live in `chat.party`; which
 // connection writes applies at once, through the same picker as the composer.
+import { isPartyChat } from '@/shared/party-run';
 import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, Teleport, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -290,7 +291,7 @@ const instructionSets = computed(() =>
     ...(universeCard.value?.data?.instructions ?? []),
     ...(universeCard.value?.data?.post_instructions ?? []),
     ...characterInstructions(characters.value),
-  ]),
+  ], isPartyChat(chatSettings.value?.values) ? 'party' : 'story'),
 );
 const regexRules = computed(() =>
   extractChatRegexRules(settings.profileRegex?.rules ?? null, universeCard.value?.data?.regex, characters.value),

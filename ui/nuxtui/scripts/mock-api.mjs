@@ -3368,16 +3368,25 @@ function validateScopeArray(scope) {
   if (scope === undefined || scope === null) return ['user', 'party', 'universe'];
   if (!Array.isArray(scope)) throw bad('invalid prompt scope', 'scope must be an array of surfaces');
   const seen = new Set();
+  const styles = new Set();
   for (const raw of scope) {
     const value = String(raw ?? '').trim().toLowerCase();
     if (value === '') continue;
+    if (value === 'narrator') {
+      seen.add('user').add('universe');
+      continue;
+    }
+    if (value === 'narrative' || value === 'free-form') {
+      styles.add(value);
+      continue;
+    }
     if (!['user', 'party', 'universe'].includes(value)) {
       throw bad('invalid prompt scope', `prompt scope "${raw}" must be user|party|universe`);
     }
     seen.add(value);
   }
-  if (seen.size === 0) return ['user', 'party', 'universe'];
-  return ['user', 'party', 'universe'].filter((surface) => seen.has(surface));
+  const who = ['user', 'party', 'universe'].filter((surface) => seen.size === 0 || seen.has(surface));
+  return styles.size === 1 ? [...who, ...styles] : who;
 }
 
 function validateCardData(data) {

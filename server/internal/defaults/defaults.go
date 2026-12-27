@@ -443,7 +443,7 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 				scope = append(scope, str)
 			}
 		}
-		if err := promptscope.Validate(scope); err != nil {
+		if _, err := promptscope.NormalizeScope(scope); err != nil {
 			return "", nil, fmt.Errorf("%s: %s: %v", display, joinPath(entryPath, "scope"), err)
 		}
 		if rawVersion, exists := entry["version"]; exists {

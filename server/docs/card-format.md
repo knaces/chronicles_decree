@@ -69,7 +69,19 @@ A field's `default` is what a new entry starts with. A removal that fits no item
 
 ## Narrator and party
 
-A card works in a narrative chat and in a free-form party ([party-chat.md](party-chat.md)) when what only a narrator should read is an instruction of its own. Give that one the `scope` `["user", "universe"]`, and leave the scope of the world, its rules and its tone empty, so every member gets them. "You tell the story and play everyone" is for the narrator; "magic costs blood" is for all. `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for ([chat-styles.md](chat-styles.md)); they are a recommendation, and nothing is blocked. The New chat window can start with the style a card is tagged for ([party-chat.md](party-chat.md#type)).
+Every instruction of a universe, a character and the promptbook has a `scope`: who gets it and in which style of chat. Leave it out for what suits everyone: the world, its rules, its tone, how people behave. "Magic costs blood" is for all; "you tell the story and play everyone" is an instruction of its own for the narrator.
+
+| Word in `scope` | Means |
+|---|---|
+| `user` | the narrator's reply to the user |
+| `universe` | the narrator reacting to the party, or taking the world's turn in a free-form party |
+| `narrator` | both of these; it is saved as `user`, `universe` |
+| `party` | party members |
+| `narrative`, `free-form` | only chats of this style; neither or both is any |
+
+`["narrator", "narrative"]` is the usual one for "play everyone": in a free-form party the world takes its turn without it, because the members speak for themselves. Without `narrative` the instruction also goes along with the world's turn there. An unknown word is refused. A scenario has no scope: it describes the situation, and everyone in it needs that.
+
+ `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for ([chat-styles.md](chat-styles.md)); they are a recommendation, and nothing is blocked. The New chat window can start with the style a card is tagged for ([party-chat.md](party-chat.md#type)).
 
 ## Displays
 

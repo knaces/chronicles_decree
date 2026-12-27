@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/provider"
 )
 
@@ -65,6 +66,7 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 		return nil, invalidError(prepared.Kind, "malformed", failure.Message, out.raw,
 			out.finishReason, out.responseID, failure.Truncated, failure.Cause, nil)
 	}
+	settleScopes(artifact)
 	fieldErrors := prepared.Compiled.Validate(artifact)
 	if len(fieldErrors) == 0 {
 		if entry, ok := e.m.registry.get(prepared.Kind); ok && entry.spec.Validate != nil {
@@ -92,6 +94,40 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 		"response_id":   out.responseID,
 		"finish_reason": out.finishReason,
 	}, nil
+}
+
+// settleScopes drops the scope of an instruction when it is not one, so a model
+// that gets it wrong still delivers: without a scope it is for everyone.
+func settleScopes(artifact map[string]any) {
+	for _, field := range []string{"instructions", "post_instructions"} {
+		sets, _ := artifact[field].([]any)
+		for _, item := range sets {
+			set, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			var words []string
+			switch raw := set["scope"].(type) {
+			case string:
+				words = []string{raw}
+			case []any:
+				for _, entry := range raw {
+					word, _ := entry.(string)
+					words = append(words, word)
+				}
+			}
+			_, err := promptscope.NormalizeScope(words)
+			if err != nil || len(words) == 0 || slices.Contains(words, "") {
+				delete(set, "scope")
+				continue
+			}
+			scope := make([]any, len(words))
+			for i, word := range words {
+				scope[i] = strings.ToLower(strings.TrimSpace(word))
+			}
+			set["scope"] = scope
+		}
+	}
 }
 
 // tagStyle gives an artifact the tag of the style it was written for, and takes

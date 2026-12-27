@@ -32,6 +32,7 @@ import type {
 } from '@/shared/entity-kinds';
 import { bookSizeText } from '@/components/panels/lore-helpers';
 import { entityDisplayName } from '@/shared/entities';
+import { scopeSummary } from '@/shared/instruction-scope';
 
 export type LibraryRouteKind = LibraryViewKind;
 export type { LibraryEntityKind };
@@ -199,7 +200,8 @@ function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   if (kind === 'promptbook') {
     const entry = entity as PromptbookEntry;
     const parts = [placementLabel(entry.placement)];
-    if (entry.scope.length > 0) parts.push(entry.scope.join(', '));
+    const scope = scopeSummary(entry.scope);
+    if (scope) parts.push(scope);
     if (tags.length > 0) parts.push(tags.join(', '));
     return parts.join(' - ');
   }
@@ -240,7 +242,7 @@ function searchTextFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
     parts.push(book.home ?? '');
   } else if (kind === 'promptbook') {
     const entry = entity as PromptbookEntry;
-    parts.push(entry.placement ?? '', entry.text ?? '', ...(entry.scope ?? []));
+    parts.push(entry.placement ?? '', entry.text ?? '', scopeSummary(entry.scope));
   } else {
     const reply = entity as QuickReply;
     parts.push(reply.shortcut ?? '', reply.category ?? '', reply.text ?? '');

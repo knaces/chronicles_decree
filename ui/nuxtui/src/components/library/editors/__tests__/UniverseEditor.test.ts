@@ -21,6 +21,7 @@ vi.mock('@/components/panels/EntryEditor.vue', async () => ({
   default: (await import('./entry-editor-stub')).EntryEditorStub,
 }));
 
+import ScopeField from '../ScopeField.vue';
 import UniverseEditor from '../UniverseEditor.vue';
 import {
   clickButton,
@@ -201,10 +202,10 @@ describe('UniverseEditor', () => {
       name: 'Instruction',
       instructions: 'Keep going',
     });
-    const scopeBox = query<HTMLInputElement>('[data-universe-instruction-scope="instructions:0:party"]');
-    scopeBox.click();
+    const scope = app.findAllComponents(ScopeField)[0]!;
+    scope.vm.$emit('update', ['party', 'free-form']);
     await settle();
-    expect(draftOf()!.value.data.instructions![0]!.scope).toEqual(['party']);
+    expect(draftOf()!.value.data.instructions![0]!.scope).toEqual(['party', 'free-form']);
 
     // Scenarios: add scenario, edit fields, add/reorder greetings.
     await clickTab('Scenarios');

@@ -33,11 +33,11 @@ func TestNormalizeRejectsUnknown(t *testing.T) {
 	if !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("err = %v, want validation", err)
 	}
-	if err := Validate([]string{"user", "narrator"}); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("Validate err = %v, want validation", err)
+	if _, err := NormalizeStrings([]string{"user", "narrator"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("NormalizeStrings err = %v, want validation", err)
 	}
-	if err := Validate([]string{"user"}); err != nil {
-		t.Fatalf("Validate valid: %v", err)
+	if _, err := NormalizeStrings([]string{"user"}); err != nil {
+		t.Fatalf("NormalizeStrings valid: %v", err)
 	}
 }
 

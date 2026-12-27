@@ -104,12 +104,12 @@ func (r *promptProfileResolver) resolveRules(
 			if cardRegex, err = decodeCardRegex(card.Data.Regex); err != nil {
 				return chat.PromptProfileData{}, err
 			}
-			if out.Card, err = mapCard(card, cardRegex); err != nil {
+			if out.Card, err = mapCard(card, cardRegex, chatStyle(settings)); err != nil {
 				return chat.PromptProfileData{}, err
 			}
 		}
 	}
-	if out.Characters, err = r.characterSheets(ctx, roster); err != nil {
+	if out.Characters, err = r.characterSheets(ctx, roster, chatStyle(settings)); err != nil {
 		return chat.PromptProfileData{}, err
 	}
 	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex, roster, out.Characters)
@@ -194,7 +194,7 @@ func (r *promptProfileResolver) resolve(
 			if err != nil {
 				return chat.PromptProfileData{}, err
 			}
-			mappedCard, merr := mapCard(fetched, cardRegex)
+			mappedCard, merr := mapCard(fetched, cardRegex, chatStyle(settings))
 			if merr != nil {
 				return chat.PromptProfileData{}, merr
 			}
@@ -208,7 +208,7 @@ func (r *promptProfileResolver) resolve(
 		}
 	}
 
-	out.Characters, err = r.characterSheets(ctx, roster)
+	out.Characters, err = r.characterSheets(ctx, roster, chatStyle(settings))
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -234,9 +234,12 @@ func (r *promptProfileResolver) resolve(
 	}
 	entries := make([]scroll.PromptbookEntry, 0, len(resolved))
 	for _, entry := range resolved {
-		scope, serr := normalizedScope(entry.Scope)
+		scope, meant, serr := promptscope.ForStyle(entry.Scope, chatStyle(settings))
 		if serr != nil {
 			return chat.PromptProfileData{}, serr
+		}
+		if !meant {
+			continue
 		}
 		entries = append(entries, scroll.PromptbookEntry{
 			ID: entry.ID, Name: entry.Name, Placement: entry.Placement,
@@ -415,7 +418,7 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 	return out, nil
 }
 
-func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scroll.PartyRoster) (map[string]scroll.CharacterSheet, error) {
+func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scroll.PartyRoster, style promptscope.Style) (map[string]scroll.CharacterSheet, error) {
 	out := map[string]scroll.CharacterSheet{}
 	seen := map[string]bool{}
 	for _, member := range roster.Members {
@@ -431,7 +434,7 @@ func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scro
 			}
 			return nil, err
 		}
-		mapped, merr := mapCharacterSheet(sheet, id)
+		mapped, merr := mapCharacterSheet(sheet, id, style)
 		if merr != nil {
 			return nil, merr
 		}
@@ -440,7 +443,7 @@ func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scro
 	return out, nil
 }
 
-func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.CharacterSheet, error) {
+func mapCharacterSheet(sheet character.Sheet, fallbackID string, style promptscope.Style) (scroll.CharacterSheet, error) {
 	id := strings.TrimSpace(sheet.ID)
 	if id == "" {
 		id = fallbackID
@@ -472,10 +475,10 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 		out.DescriptionEntry = &entry
 	}
 	var err error
-	if out.Instructions, err = mapSheetInstructions(sheet.Data.Instructions, id, name); err != nil {
+	if out.Instructions, err = mapSheetInstructions(sheet.Data.Instructions, id, name, style); err != nil {
 		return out, err
 	}
-	if out.PostInstructions, err = mapSheetInstructions(sheet.Data.PostInstructions, id, name); err != nil {
+	if out.PostInstructions, err = mapSheetInstructions(sheet.Data.PostInstructions, id, name, style); err != nil {
 		return out, err
 	}
 	if out.Regex, err = decodeCardRegex(sheet.Data.Regex); err != nil {
@@ -532,16 +535,16 @@ func normalizeCharacterBlock(variant lore.Variant, sheetName, role string, spec 
 	return entry, true
 }
 
-func mapCard(card universe.Card, cardRegex regex.RuleSet) (*scroll.Card, error) {
+func mapCard(card universe.Card, cardRegex regex.RuleSet, style promptscope.Style) (*scroll.Card, error) {
 	name := strings.TrimSpace(card.DisplayName)
 	if name == "" {
 		name = strings.TrimSpace(card.Name)
 	}
-	instructions, err := mapInstructionSets(card.Data.Instructions)
+	instructions, err := mapInstructionSets(card.Data.Instructions, style)
 	if err != nil {
 		return nil, err
 	}
-	postInstructions, err := mapInstructionSets(card.Data.PostInstructions)
+	postInstructions, err := mapInstructionSets(card.Data.PostInstructions, style)
 	if err != nil {
 		return nil, err
 	}
@@ -566,12 +569,17 @@ func mapCast(rows []universe.Character) []scroll.CharacterSheet {
 	return out
 }
 
-func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, error) {
+// mapInstructionSets leaves out the sets that are for the other chat style, so
+// everything behind it only asks who a set is for.
+func mapInstructionSets(sets []universe.InstructionSet, style promptscope.Style) ([]scroll.Instruction, error) {
 	out := make([]scroll.Instruction, 0, len(sets))
 	for _, set := range sets {
-		scope, err := normalizedScope(set.Scope)
+		scope, meant, err := promptscope.ForStyle(set.Scope, style)
 		if err != nil {
 			return nil, err
+		}
+		if !meant {
+			continue
 		}
 		// Card instruction sets carry one identity (name); mirror it into ID so
 		// scroll's toggle lookup (ID then Name) matches either spelling.
@@ -590,8 +598,8 @@ func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, e
 
 // mapSheetInstructions is mapInstructionSets with names that no other card of
 // the chat has, for the chat's switches.
-func mapSheetInstructions(sets []cardparts.InstructionSet, id, name string) ([]scroll.Instruction, error) {
-	out, err := mapInstructionSets(sets)
+func mapSheetInstructions(sets []cardparts.InstructionSet, id, name string, style promptscope.Style) ([]scroll.Instruction, error) {
+	out, err := mapInstructionSets(sets, style)
 	for i := range out {
 		out[i].ID = regex.OwnedID(id, out[i].ID)
 		out[i].Name = name + ": " + out[i].Name
@@ -616,16 +624,12 @@ func mapScenario(scenarios []universe.Scenario, name string) (*scroll.Scenario, 
 	return nil, nil
 }
 
-func normalizedScope(raw []string) (promptscope.Set, error) {
-	names, err := normalizeScope(raw)
-	if err != nil {
-		return nil, err
+// chatStyle names the style of a chat in the words of an instruction's scope.
+func chatStyle(settings map[string]any) promptscope.Style {
+	if chat.IsPartyChat(settings) {
+		return promptscope.FreeForm
 	}
-	set := make(promptscope.Set, len(names))
-	for i, name := range names {
-		set[i] = promptscope.Surface(name)
-	}
-	return set, nil
+	return promptscope.Narrative
 }
 
 // Lore room and recall belong to the chat; the profile only starts new chats.

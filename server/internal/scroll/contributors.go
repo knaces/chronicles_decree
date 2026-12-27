@@ -138,21 +138,36 @@ func addStaticBlock(out []Block, section Section, source Source, name, role, tex
 	})
 }
 
-// buildStaticBeforeLore builds the static contributors before baked lore. A
-// party or universe call starts with those of the story's reply, so it reads
-// the prompt that reply already sent; what it needs on top stands in its tail
-// (tailInstructions).
+// buildStaticBeforeLore builds the static contributors before baked lore. While
+// members may reply, it holds only what everyone gets, so every call of the
+// chat starts with the same text; what is meant for one kind of call stands in
+// its tail (tailInstructions). Without them the story keeps its instructions in
+// the cached prefix, since nobody else would read it.
 func buildStaticBeforeLore(snap Snapshot, surface promptscope.Surface, count func(string) int) []Block {
+	if membersReply(snap) {
+		return slices.DeleteFunc(surfaceStatic(snap, promptscope.User, count), func(b Block) bool { return !forEveryone(b) })
+	}
 	if startsWithStory(snap, surface) {
 		surface = promptscope.User
 	}
 	return surfaceStatic(snap, surface, count)
 }
 
-// startsWithStory reports whether a call of this surface can send the story's
-// static section as it is. It cannot while an instruction there is scoped away
-// from it. The instructions of characters do not count: each stands under its
-// character's name.
+// membersReply reports whether anyone beside the user and the narrator may
+// reply on their own.
+func membersReply(snap Snapshot) bool {
+	return slices.ContainsFunc(snap.Party.Members, func(m PartyMember) bool { return m.Enabled && !m.IsUser })
+}
+
+func forEveryone(b Block) bool {
+	return !slices.ContainsFunc(promptscope.All(), func(s promptscope.Surface) bool { return !b.Scope.Includes(s) })
+}
+
+// startsWithStory reports whether a call the user asked for, in a chat whose
+// members do not reply on their own, can send the story's static section as it
+// is. It cannot while an instruction there is scoped away from it. The
+// instructions of characters do not count: each stands under its character's
+// name.
 func startsWithStory(snap Snapshot, surface promptscope.Surface) bool {
 	snap.Characters = nil
 	return !slices.ContainsFunc(surfaceStatic(snap, promptscope.User, nil), func(b Block) bool {
@@ -160,21 +175,27 @@ func startsWithStory(snap Snapshot, surface promptscope.Surface) bool {
 	})
 }
 
-// tailInstructions is what a party or universe call adds to the static section
-// it starts with: instructions the story does not get, then those of the
-// characters it writes for or answers. The latter are repeated on purpose where
-// the story's part lists them among everyone's.
+// tailInstructions is what a call adds to the static section it starts with:
+// instructions of its surface that are not in there, then those of the
+// characters a party or universe call writes for or answers. The latter are
+// repeated on purpose where the shared part lists them among everyone's.
 func tailInstructions(snap Snapshot, profile ProfileKind, surface promptscope.Surface, count func(string) int) []Block {
-	if surface == promptscope.User {
-		return nil
+	inPrefix := func(b Block) bool { return b.Scope.Includes(promptscope.User) }
+	if membersReply(snap) {
+		inPrefix = forEveryone
+	} else if !startsWithStory(snap, surface) {
+		inPrefix = func(Block) bool { return true }
 	}
 	var out []Block
-	if profileIncludesStaticPrefix(profile) && startsWithStory(snap, surface) {
+	if profileIncludesStaticPrefix(profile) {
 		for _, b := range surfaceStatic(snap, surface, count) {
-			if !b.Scope.Includes(promptscope.User) {
+			if !inPrefix(b) {
 				out = addStaticBlock(out, SectionVolatile, b.Source, b.Name, b.Role, snap.state.fill(b.Text), b.Scope, count)
 			}
 		}
+	}
+	if surface == promptscope.User {
+		return out
 	}
 	return append(out, characterInstructions(snap, surface, SectionVolatile, false, count)...)
 }

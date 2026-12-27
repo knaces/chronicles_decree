@@ -2,6 +2,7 @@
 // editor. It informs the author; the server alone decides what a prompt holds.
 import { entryComesAndGoes, normalizeLoreSpec } from '@/composables/entry-form';
 import type { LoreSpecValue } from '@/composables/entry-form';
+import { scopeAudience, scopeFitsStyle } from '@/shared/instruction-scope';
 import { displaysOf } from '@/shared/state-displays';
 import type { CardData, InstructionSet, SheetData } from '@/contracts/wire.generated';
 
@@ -30,7 +31,8 @@ function startingSets(sets: InstructionSet[] | undefined): InstructionSet[] {
   return (sets ?? []).filter(
     (set) =>
       (set.required || set.default_toggle) &&
-      (!set.scope?.length || set.scope.includes('universe')),
+      !scopeAudience(set.scope).startsWith('party') &&
+      scopeFitsStyle(set.scope, 'story'),
   );
 }
 

@@ -372,21 +372,10 @@ export function universePictureCard(value: UniverseDraftValue): CardPicturePromp
   return { universe };
 }
 
-export const PROMPT_SCOPES: readonly string[] = ['user', 'party', 'universe'] as const;
-export const PROMPT_SCOPE_ITEMS = [
-  { label: 'Reply to you', value: 'user' },
-  { label: 'Party members', value: 'party' },
-  { label: 'Universe reactions', value: 'universe' },
-];
 export const PROMPTBOOK_PLACEMENT_ITEMS: { label: string; value: PromptbookPlacement }[] = [
   { label: 'Start of the prompt', value: 'instruction' },
   { label: 'After the messages', value: 'post' },
 ];
-
-export function canonicalPromptScope(scope: readonly string[]): string[] {
-  const selected = new Set(scope.map((item) => item.trim()));
-  return PROMPT_SCOPES.filter((surface) => selected.has(surface));
-}
 
 export function buildPromptbookUpdateBody(
   value: PromptbookDraftValue,
@@ -397,7 +386,7 @@ export function buildPromptbookUpdateBody(
     name: value.name.trim(),
     placement: value.placement,
     text: value.text.trim(),
-    scope: canonicalPromptScope(value.scope),
+    scope: [...value.scope],
     created_by: value.created_by.trim(),
     version: value.version.trim(),
     tags: [...value.tags],
