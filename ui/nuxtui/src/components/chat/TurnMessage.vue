@@ -11,15 +11,14 @@
 // once by ChatRowUiHost. Never owns a vertical scroll.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import BadgeOverflow from './BadgeOverflow.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
 import UChatReasoning from '@nuxt/ui/components/ChatReasoning.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
-import UPopover from '@nuxt/ui/components/Popover.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import {
@@ -42,7 +41,6 @@ import {
   formatTimestamp,
   rowBadges,
   speakerName,
-  splitBadges,
 } from './helpers';
 import type { MessagePages } from './helpers';
 import ChatProse from './ChatProse.vue';
@@ -113,7 +111,7 @@ const feelingItems = computed<DropdownMenuItem[]>(() => {
     { label: 'No expression', onSelect: () => set('none') },
   ];
 });
-const badgeParts = computed(() => splitBadges(rowBadges(props.row)));
+const badges = computed(() => rowBadges(props.row));
 const isUserRow = computed(() => props.row.role === 'user');
 // Role mapping is explicit and presentation-only (`data-role`): user rows keep
 // the user anchor, every other role maps to assistant; layout stays identical
@@ -606,37 +604,7 @@ onBeforeUnmount(() => {
           @update:model-value="emit('toggle-select', props.row.id)"
         />
         <span class="text-control font-semibold text-highlighted">{{ speaker }}</span>
-        <UBadge
-          v-for="badge in badgeParts.visible"
-          :key="badge.label"
-          :label="badge.label"
-          :color="badge.severity"
-          variant="subtle"
-          size="sm"
-        />
-        <UPopover v-if="badgeParts.hidden.length > 0" @update:open="onBadgesOpen">
-          <UButton
-            :label="`+${badgeParts.hidden.length}`"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            class="touch-target touch-square"
-            data-focus-field="badges"
-            :aria-label="`Show ${badgeParts.hidden.length} more badges`"
-          />
-          <template #content>
-            <div class="flex flex-col gap-2 p-2" aria-label="More badges">
-              <UBadge
-                v-for="badge in badgeParts.hidden"
-                :key="badge.label"
-                :label="badge.label"
-                :color="badge.severity"
-                variant="subtle"
-                size="sm"
-              />
-            </div>
-          </template>
-        </UPopover>
+        <BadgeOverflow :badges="badges" focus-field="badges" @open="onBadgesOpen" />
         <span v-if="timestamp" class="text-meta text-muted">{{ timestamp }}</span>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3" :class="avatar === null ? '' : 'min-h-10'">

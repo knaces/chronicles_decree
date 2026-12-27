@@ -19,7 +19,7 @@ import SettingsTabPanel from '../SettingsTabPanel.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore, useCompressionStore } from '@/stores';
 import { COMPRESSION_SCOPE_NOTE } from './admin-system-catalog';
-import SystemConfigGroups from './SystemConfigGroups.vue';
+import SystemConfigPanel from './SystemConfigPanel.vue';
 import { useSystemConfigForm } from './use-system-config-form';
 
 const admin = useAdminStore();
@@ -182,59 +182,14 @@ onMounted(() => {
         :description="COMPRESSION_SCOPE_NOTE"
       />
 
-      <section
+      <SystemConfigPanel
         data-compression-config-form
         aria-label="Compression settings"
-        class="flex min-w-0 flex-col gap-4"
-      >
-        <div
-          v-if="form.loading"
-          data-admin-loading
-          aria-busy="true"
-          aria-live="polite"
-          class="flex flex-col gap-2"
-        >
-          <USkeleton class="h-4 w-1/3" />
-          <USkeleton class="h-10 w-full" />
-          <USkeleton class="h-4 w-1/2" />
-        </div>
-        <UAlert
-          v-else-if="form.loadError"
-          data-admin-load-error
-          color="error"
-          variant="subtle"
-          title="Unable to load system configuration"
-          :description="form.loadError"
-          role="alert"
-        >
-          <template #actions>
-            <UButton
-              class="touch-target touch-square"
-              data-admin-retry
-              type="button"
-              label="Retry"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              :loading="admin.systemConfigLoading"
-              @click="loadFresh"
-            />
-          </template>
-        </UAlert>
-
-        <template v-else-if="form.ready">
-          <UAlert
-            v-if="form.validationIssues.length > 0"
-            data-system-validation-summary
-            color="error"
-            variant="subtle"
-            role="alert"
-            :title="form.validationSummary"
-          />
-
-          <SystemConfigGroups section="compression-server" :form="form" />
-        </template>
-      </section>
+        section="compression-server"
+        :form="form"
+        :retrying="admin.systemConfigLoading"
+        @retry="loadFresh"
+      />
     </SettingsTabPanel>
 
     <FormFooter

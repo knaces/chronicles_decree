@@ -29,7 +29,7 @@ import {
 } from './admin-feedback';
 import { SYSTEM_CONTROL_DEFS, adminControlDef } from './admin-controls';
 import type { AdminControlDef, AdminControlKey } from './admin-controls';
-import SystemConfigGroups from './SystemConfigGroups.vue';
+import SystemConfigPanel from './SystemConfigPanel.vue';
 import { useSystemConfigForm } from './use-system-config-form';
 
 type ControlOutcome =
@@ -211,63 +211,18 @@ onMounted(() => {
         </div>
       </FormSection>
 
-      <section
+      <SystemConfigPanel
         data-system-config-form
         aria-label="Server settings"
-        class="flex min-w-0 flex-col gap-4"
+        section="system"
+        :form="form"
+        :retrying="admin.systemConfigLoading"
+        @retry="retryAll"
       >
-        <div
-          v-if="form.loading"
-          data-admin-loading
-          aria-busy="true"
-          aria-live="polite"
-          class="flex flex-col gap-2"
-        >
-          <USkeleton class="h-4 w-1/3" />
-          <USkeleton class="h-10 w-full" />
-          <USkeleton class="h-4 w-1/2" />
-        </div>
-        <UAlert
-          v-else-if="form.loadError"
-          data-admin-load-error
-          color="error"
-          variant="subtle"
-          title="Unable to load system configuration"
-          :description="form.loadError"
-          role="alert"
-        >
-          <template #actions>
-            <UButton
-              class="touch-target touch-square"
-              data-admin-retry
-              type="button"
-              label="Retry"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              :loading="admin.systemConfigLoading"
-              @click="retryAll"
-            />
-          </template>
-        </UAlert>
-
-        <template v-else-if="form.ready">
-          <UAlert
-            v-if="form.validationIssues.length > 0"
-            data-system-validation-summary
-            color="error"
-            variant="subtle"
-            role="alert"
-            :title="form.validationSummary"
-          />
-
-          <SystemConfigGroups section="system" :form="form" />
-
-          <p data-system-restart-note class="m-0 text-xs text-muted">
-            {{ SYSTEM_RESTART_NOTE }}
-          </p>
-        </template>
-      </section>
+        <p data-system-restart-note class="m-0 text-xs text-muted">
+          {{ SYSTEM_RESTART_NOTE }}
+        </p>
+      </SystemConfigPanel>
 
       <FormSection
         title="Sign everyone out, restart, keys"

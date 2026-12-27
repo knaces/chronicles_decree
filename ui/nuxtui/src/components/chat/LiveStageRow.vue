@@ -6,8 +6,8 @@
 // precollapsed, user toggle wins, plain text, no internal scroll via the theme
 // override) and disappears with the stage.
 import { computed, onBeforeUnmount } from 'vue';
+import BadgeOverflow from './BadgeOverflow.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
 import UChatReasoning from '@nuxt/ui/components/ChatReasoning.vue';
@@ -22,7 +22,6 @@ import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { LiveStageVM } from '@/stores';
 import {
   EMPTY_MESSAGE_PARTS,
-  splitBadges,
   stageBadges,
   stageDisplayName,
 } from './helpers';
@@ -84,7 +83,6 @@ const active = computed(
 );
 const isError = computed(() => props.stage.state === 'error' || Boolean(props.stage.error));
 const badges = computed(() => stageBadges(props.stage));
-const badgeParts = computed(() => splitBadges(badges.value));
 // Explicit role mapping: only user stages use user presentation; party/
 // universe/system/greeting stages map to assistant presentation. The vendor
 // `:role` prop is presentation-only (`data-role`), never an ARIA role/anchor.
@@ -182,37 +180,7 @@ onBeforeUnmount(() => {
       <EntityAvatar v-if="avatar !== null" :src="avatar" :name="displayName" openable class="size-10" />
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2" :class="avatar === null ? 'min-h-7' : 'min-h-10'">
         <span class="text-control font-semibold text-highlighted">{{ displayName }}</span>
-        <UBadge
-          v-for="badge in badgeParts.visible"
-          :key="badge.label"
-          :label="badge.label"
-          :color="badge.severity"
-          variant="subtle"
-          size="sm"
-        />
-        <UPopover v-if="badgeParts.hidden.length > 0" @update:open="onBadgesOpen">
-          <UButton
-            :label="`+${badgeParts.hidden.length}`"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            class="touch-target touch-square"
-            data-focus-field="stage-badges"
-            :aria-label="`Show ${badgeParts.hidden.length} more badges`"
-          />
-          <template #content>
-            <div class="flex flex-col gap-2 p-2" aria-label="More badges">
-              <UBadge
-                v-for="badge in badgeParts.hidden"
-                :key="badge.label"
-                :label="badge.label"
-                :color="badge.severity"
-                variant="subtle"
-                size="sm"
-              />
-            </div>
-          </template>
-        </UPopover>
+        <BadgeOverflow :badges="badges" focus-field="stage-badges" @open="onBadgesOpen" />
         <span class="text-meta text-muted">
           <template v-if="isError">failed &middot; not saved</template>
           <template v-else-if="active">streaming &middot; not saved yet</template>
