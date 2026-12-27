@@ -2,7 +2,6 @@ import { defineStore } from 'pinia';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { sync } from '@/sync';
 import type { ConnectionState } from '@/sync';
-import { errorMessage } from '@/shared/errors';
 import { unrefTimer } from '@/shared/timers';
 import { computeSendBlockReason, isOfflineBlocked, OFFLINE_BLOCK_MS } from './health-core';
 import { toUiError } from './helpers';

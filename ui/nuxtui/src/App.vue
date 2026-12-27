@@ -34,8 +34,6 @@ import ThemeToggle from '@/components/shell/ThemeToggle.vue';
 import StatusPopover from '@/components/shell/StatusPopover.vue';
 import { useUnloadGuard } from '@/composables/drafts';
 import { useHotkeys } from '@/composables/hotkeys';
-import { icons } from '@/design/icons';
-import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { closeOverlay, overlayState } from '@/surfaces/overlay';
 import {
   activityChatIdFor,

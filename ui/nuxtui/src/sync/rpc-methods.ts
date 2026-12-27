@@ -1978,7 +1978,3 @@ export function createRpcMethods(): (
     return handler(p, ctx);
   };
 }
-
-export async function deleteOutboxRow(row: { seq?: number }): Promise<void> {
-  if (row.seq !== undefined) await db.outbox.delete(row.seq);
-}

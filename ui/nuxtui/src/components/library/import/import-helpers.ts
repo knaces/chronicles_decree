@@ -55,7 +55,6 @@ export const BUNDLE_EXPORT_KINDS: readonly BundleExportKind[] = [
   'quick_reply',
   'connection',
 ] as const;
-export const ARCHIVE_EXPORT_KINDS: readonly ArchiveExportKind[] = ['universe', 'character'] as const;
 
 export const BUNDLE_KIND_LABELS: Record<BundleExportKind, string> = {
   universe: 'Universe',

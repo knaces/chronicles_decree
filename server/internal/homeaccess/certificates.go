@@ -33,9 +33,8 @@ type certificates struct {
 	config *certmagic.Config
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	expires time.Time
-	err     string
+	mu  sync.Mutex
+	err string
 }
 
 func newCertificates(name string, provider certmagic.DNSProvider, opts acmeOptions) (*certificates, error) {

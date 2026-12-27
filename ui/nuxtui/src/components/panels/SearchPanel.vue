@@ -112,7 +112,6 @@ function onInput(value: string | number | null | undefined): void {
 const results = computed<ChatSearchHit[]>(() => chat.searchHits ?? []);
 const searching = computed(() => Boolean(chat.searching));
 const searchError = computed(() => chat.searchError ?? null);
-const searchQuery = computed(() => (chat.searchQuery ?? '').trim());
 const hasQuery = computed(() => query.value.trim().length > 0);
 const resultCountLabel = computed(() => {
   const count = results.value.length;

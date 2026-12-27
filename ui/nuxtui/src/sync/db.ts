@@ -5,7 +5,6 @@ import type {
   Chat,
   ChatImageResponse,
   ChatRow,
-  ChatRowMeta,
   ChatSettings,
   JobResponse,
 } from '../contracts/wire.generated';
@@ -260,13 +259,6 @@ export async function setMeta<T>(key: string, value: T): Promise<void> {
   await db.meta.put({ key, value, updatedAt: Date.now() });
 }
 
-export async function updateMeta(key: string, updater: (prev: unknown) => unknown): Promise<void> {
-  await db.transaction('rw', db.meta, async () => {
-    const row = await db.meta.get(key);
-    await db.meta.put({ key, value: updater(row?.value), updatedAt: Date.now() });
-  });
-}
-
 export async function deleteMeta(key: string): Promise<void> {
   await db.meta.delete(key);
 }
@@ -278,11 +270,6 @@ export function jobKindForOperation(operation: string | null | undefined): strin
 
 export function isLiveJobState(state: string): boolean {
   return state === 'queued' || state === 'running';
-}
-
-/** Empty committed-row meta helper for tests/builders. */
-export function emptyRowMeta(): ChatRowMeta {
-  return {};
 }
 
 /** Every Dexie table in one list; wipe/reset transactions share this scope. */

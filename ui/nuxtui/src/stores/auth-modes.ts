@@ -29,10 +29,6 @@ export function normalizeAuthMode(raw: unknown): AuthMode {
   return raw === 'multi' ? 'multi' : 'single';
 }
 
-export function authModeLabel(raw: unknown): string {
-  return normalizeAuthMode(raw) === 'multi' ? 'Multi-user' : 'Single-user';
-}
-
 /** Account row count from a derived status payload (clamped to non-negative int). */
 export function userCountOf(status: AuthStatusLike | null | undefined): number {
   const count = status?.user_count;

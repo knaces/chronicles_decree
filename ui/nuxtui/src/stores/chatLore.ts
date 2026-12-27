@@ -6,7 +6,6 @@ import { chatScopePrefix, sync } from '@/sync';
 import type { NoteEdit, NoteText, RecordDoc } from '@/sync';
 import type {
   ChatLorebook,
-  ChatLorebookCreateRequestStrict,
   ChatLorebookEntry,
   ChatLorebookEntryCreateRequestStrict,
   ChatLorebookEntryUpdateRequestStrict,

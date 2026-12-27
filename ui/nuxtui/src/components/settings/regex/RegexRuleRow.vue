@@ -19,7 +19,6 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import type { Rule } from '@/contracts/wire.generated';
-import { icons } from '@/design/icons';
 import {
   OWN_TARGETS,
   REQUEST_BLOCK_GROUPS,

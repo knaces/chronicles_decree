@@ -728,15 +728,6 @@ export async function requestBlob(routeId: string, options: RawRequestOptions = 
   return response.blob();
 }
 
-/** Fetch a binary route body as bytes. */
-export async function requestBytes(
-  routeId: string,
-  options: RawRequestOptions = {},
-): Promise<Uint8Array> {
-  const response = await requestRaw(routeId, options);
-  return new Uint8Array(await response.arrayBuffer());
-}
-
 /**
  * Send a hand-written body (FormData/raw bytes) to a route and validate the JSON
  * response with the route's generated read schema.
@@ -1059,20 +1050,6 @@ export type ActionRouteId =
   | 'characters.actions.submit'
   | 'universes.actions.submit'
   | 'guided.actions.submit';
-
-export function startActionStream(
-  routeId: ActionRouteId,
-  params: Record<string, string | number>,
-  body: ActionRequestInput,
-  idempotencyKey: string,
-  options: ActionSubmitOptions = {},
-): Promise<ActionSubmission> {
-  const route = getRoute(routeId);
-  if (!route.stream) {
-    throw new ContractError('route', `Route "${routeId}" is not a streaming route`, { routeId });
-  }
-  return startActionStreamByPath(routePath(routeId, params), body, idempotencyKey, options);
-}
 
 export async function attachJobStream(
   jobId: string,

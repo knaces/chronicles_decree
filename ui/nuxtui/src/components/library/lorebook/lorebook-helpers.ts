@@ -20,7 +20,7 @@ import {
 } from '@/composables/entry-form';
 import { normalizeLoreSpec } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
-import { draftKey, sortEntryRecords } from '@/stores';
+import { draftKey } from '@/stores';
 import type { DraftEcho } from '@/stores';
 
 /** Maximum entries processed in one bulk-delete run (UI cap; retry the rest). */

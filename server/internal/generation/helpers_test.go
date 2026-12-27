@@ -165,12 +165,6 @@ func (e *testEnv) setSettings(s ProfileSettings) {
 	e.settingsMu.Unlock()
 }
 
-func (e *testEnv) setTextRun(fn func(context.Context, *JobHandle) (map[string]any, error)) {
-	e.textMu.Lock()
-	e.textRun = fn
-	e.textMu.Unlock()
-}
-
 func (e *testEnv) newChat(name string) string {
 	e.t.Helper()
 	c, err := e.chats.Create(context.Background(), chat.CreateInput{Name: name})
@@ -271,15 +265,6 @@ func expectEOF(t *testing.T, env *testEnv, s *EventStream) {
 	if !eof {
 		t.Fatalf("expected EOF, got seq=%d event=%s data=%s", seq, event, data)
 	}
-}
-
-func decodeEvent(t *testing.T, event string, data []byte) map[string]any {
-	t.Helper()
-	var out map[string]any
-	if err := json.Unmarshal(data, &out); err != nil {
-		t.Fatalf("decode %s data %s: %v", event, data, err)
-	}
-	return out
 }
 
 func decodeInto(t *testing.T, data []byte, out any) {

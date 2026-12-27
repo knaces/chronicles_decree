@@ -2,7 +2,6 @@
 // Editor/panel frame. A real browser window uses the standard Nuxt UI page
 // shell; nested editors retain their panel container composition.
 import { computed, inject } from 'vue';
-import type { PropType } from 'vue';
 import AppContainer from './AppContainer.vue';
 import WindowDockButton from './WindowDockButton.vue';
 import UButton from '@nuxt/ui/components/Button.vue';

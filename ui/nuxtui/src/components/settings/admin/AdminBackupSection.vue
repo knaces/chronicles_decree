@@ -62,10 +62,6 @@ function refreshPendingRestore(): void {
   void admin.loadPendingRestore(true);
 }
 
-function refreshBackups(): void {
-  void admin.loadBackups(true);
-}
-
 const applyConfirm = ref(false);
 const applying = ref(false);
 

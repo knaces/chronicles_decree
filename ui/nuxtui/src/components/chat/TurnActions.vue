@@ -74,7 +74,6 @@ function regenCounts(turn: TurnVM): ConfirmCounts {
   return { ...turnTailCounts({ tailRows }), asked: turn.tailRows.length - tailRows.length };
 }
 const replacedCounts = computed(() => regenCounts(props.turn));
-const deleteCounts = computed(() => turnDeleteCounts(props.turn, turnImages.value));
 
 const turnLabel = computed(() =>
   props.turn.orphan
@@ -108,10 +107,6 @@ const structuralGenerateReply = computed(
     canGenerateReplyTurn(props.turn),
 );
 
-const canRegenPrimary = computed(() => structuralPrimary.value && !busy.value);
-const canRegenParty = computed(() => structuralParty.value && !busy.value);
-const canRegenTurn = computed(() => structuralTurn.value && !busy.value);
-const canDeleteResponse = computed(() => structuralDeleteResponse.value && !busy.value);
 const canDeleteTurn = computed(() => props.turn.rows.length > 0 && !busy.value);
 const canGenerateReply = computed(
   () => structuralGenerateReply.value && !busy.value && chat.canGenerateReply === true,

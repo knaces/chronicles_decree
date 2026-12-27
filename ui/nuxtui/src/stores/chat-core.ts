@@ -936,12 +936,3 @@ export function searchQueryParams(
   if (query.cursor) out.cursor = query.cursor;
   return out;
 }
-
-/** Deep-clone a turn anchor subset for confirm-time count recomputation. */
-export function cloneTurnAnchor(turn: TurnAnchor): TurnAnchor {
-  return cloneValue({
-    boundary: turn.boundary,
-    rows: turn.rows,
-    tailRows: turn.tailRows,
-  });
-}

@@ -103,10 +103,6 @@ export function libraryKindForEntityKind(entityKind: LibraryEntityKind): Library
   return LIBRARY_ROUTE_BY_ENTITY_KIND[entityKind];
 }
 
-export function entityKindLabel(entityKind: LibraryEntityKind): string {
-  return LIBRARY_SINGULAR_LABELS[LIBRARY_ROUTE_BY_ENTITY_KIND[entityKind]];
-}
-
 /** Shared `library.editor` surface context builder (view pane + popout). */
 export function libraryEditorContext(
   entityKind: LibraryEntityKind,
@@ -479,7 +475,6 @@ export function findLibraryEntity(
   id: string | null | undefined,
 ): LibraryEntity | null {
   if (!id) return null;
-  const adapter = LIBRARY_ADAPTERS[kind];
   return entities.find((entity) => base(entity).id === id) ?? null;
 }
 

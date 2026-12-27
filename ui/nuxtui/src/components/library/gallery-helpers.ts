@@ -3,7 +3,7 @@
 // component and its tests; no store/DOM access.
 
 import type { EntityMediaAssetResponse, JobResponse } from '@/contracts/wire.generated';
-import type { EntityImageKind, MediaKind } from '@/shared/entity-kinds';
+import type { MediaKind } from '@/shared/entity-kinds';
 import { entityDisplayName } from '@/shared/entities';
 import { draftKey } from '@/stores';
 import type { DraftEcho } from '@/stores';
@@ -134,23 +134,11 @@ export function isGalleryJobActive(job: Pick<GalleryJobLike, 'state'> | null | u
   return job?.state === 'queued' || job?.state === 'running';
 }
 
-export function isGalleryJobTerminal(job: Pick<GalleryJobLike, 'state'> | null | undefined): boolean {
-  return job?.state === 'done' || job?.state === 'error' || job?.state === 'cancelled';
-}
-
 export function galleryJobErrorText(job: GalleryJobLike | null | undefined): string {
   if (!job) return '';
   const message = typeof job.error === 'string' ? job.error.trim() : '';
   if (message.length > 0) return message;
   return 'Entity image generation failed.';
-}
-
-export function galleryJobMatches(
-  job: Pick<GalleryJobLike, 'kind' | 'owner'>,
-  kind: EntityImageKind,
-  id: string,
-): boolean {
-  return job.kind === 'entity_image' && job.owner?.kind === kind && job.owner?.id === id;
 }
 
 // --- Draft-backed asset edit + upload form values --------------------------

@@ -7,7 +7,6 @@
 // footer secondary slot disabled with a visible reason while creating, dirty,
 // or saving; ConfirmDialog delete with inline failure errors.
 import { computed, ref, watch } from 'vue';
-import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';

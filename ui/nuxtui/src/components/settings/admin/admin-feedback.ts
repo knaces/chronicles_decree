@@ -1,5 +1,4 @@
 import type { SyscontrolStatus } from '@/contracts/wire.generated';
-import type { SystemSection } from './admin-system-catalog';
 
 // Feedback/restart-banner copy for the Admin System, Compression server, and
 // control actions. Pure helpers only so unit tests run in Node.

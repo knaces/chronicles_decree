@@ -84,21 +84,17 @@ func (c *Client) OpenChat(ctx context.Context, protocol Protocol, ep Endpoint, a
 		ue := upstreamStatusErrorWithHeader(res.StatusCode, bodyText, res.Header)
 		return nil, ue
 	}
-	var reader io.Reader = res.Body
-	var closer io.Closer = res.Body
 	idle := newIdleReader(res.Body, c.idleTimeout(res))
-	reader = idle
-	closer = idle
 	stream := &ChatStream{
 		parent:    ctx,
 		ctx:       reqCtx,
 		cancel:    cancel,
-		body:      closer,
+		body:      idle,
 		events:    make(chan StreamEvent),
 		parseDone: make(chan error, 1),
 	}
 	go func() {
-		err := protocol.ParseChat(req.Stream, reader, func(ev StreamEvent) error {
+		err := protocol.ParseChat(req.Stream, idle, func(ev StreamEvent) error {
 			if ev.Kind == "error" {
 				if ev.Err != nil {
 					return ev.Err

@@ -10,8 +10,7 @@ import { useChatStore } from '@/stores';
 import { useUsageStore } from '@/stores/usage';
 import UsageCallList from './UsageCallList.vue';
 import PromptBuildsSummary from './PromptBuildsSummary.vue';
-import { callsCsv, formatCount, purposeLabel, totalsLine, totalsStats } from './usage-helpers';
-import type { UsageTotals } from '@/contracts/wire.generated';
+import { callsCsv, purposeLabel, totalsLine, totalsStats } from './usage-helpers';
 
 const props = defineProps<{ chatId: string }>();
 

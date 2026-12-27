@@ -4,7 +4,7 @@
 // bytes show a placeholder with a cache-busting retry; queued/generating show
 // a skeleton; error/cancelled render their status text. Bytes stay on the
 // server through chat.imageUrl.
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';

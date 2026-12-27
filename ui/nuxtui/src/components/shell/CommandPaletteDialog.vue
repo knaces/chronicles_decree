@@ -36,7 +36,7 @@ import {
 } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import { openWindowCount } from '@/surfaces/windows';
-import { useChatsStore, useChatWorkspaceStore, useSessionStore } from '@/stores';
+import { useChatsStore, useSessionStore } from '@/stores';
 import { logoutAvailable } from '@/stores/auth-modes';
 
 defineProps<{ context?: SurfaceContext }>();

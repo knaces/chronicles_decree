@@ -155,11 +155,6 @@ export const VIEW_KIND_BY_COLLECTION_KIND: Record<CollectionKind, LibraryViewKin
   (row) => row.collectionKind,
   (row) => row.viewKind,
 );
-export const COLLECTION_KIND_BY_ENTITY_KIND: Record<LibraryEntityKind, CollectionKind> = mapRows(
-  ROWS,
-  (row) => row.entityKind,
-  (row) => row.collectionKind,
-);
 export const ENTITY_KIND_BY_COLLECTION_KIND: Record<CollectionKind, LibraryEntityKind> = mapRows(
   ROWS,
   (row) => row.collectionKind,
@@ -172,22 +167,6 @@ function buildMediaKindMap(): Record<EntityImageKind, MediaKind> {
     if (row.imageKind !== null && row.mediaKind !== null) {
       out[row.imageKind] = row.mediaKind;
     }
-  }
-  return out;
-}
-
-function buildImageKindByEntityKind(): Partial<Record<LibraryEntityKind, EntityImageKind>> {
-  const out: Partial<Record<LibraryEntityKind, EntityImageKind>> = {};
-  for (const row of ROWS) {
-    if (row.imageKind !== null) out[row.entityKind] = row.imageKind;
-  }
-  return out;
-}
-
-function buildOwnerKindByEntityKind(): Partial<Record<LibraryEntityKind, EntityOwnerKind>> {
-  const out: Partial<Record<LibraryEntityKind, EntityOwnerKind>> = {};
-  for (const row of ROWS) {
-    if (row.ownerKind !== null) out[row.entityKind] = row.ownerKind;
   }
   return out;
 }
@@ -210,10 +189,6 @@ function buildCollectionKindByOwnerKind(): Record<EntityOwnerKind, CollectionKin
 
 export const MEDIA_KIND_BY_IMAGE_KIND: Record<EntityImageKind, MediaKind> =
   buildMediaKindMap();
-export const IMAGE_KIND_BY_ENTITY_KIND: Partial<Record<LibraryEntityKind, EntityImageKind>> =
-  buildImageKindByEntityKind();
-export const OWNER_KIND_BY_ENTITY_KIND: Partial<Record<LibraryEntityKind, EntityOwnerKind>> =
-  buildOwnerKindByEntityKind();
 export const ENTITY_KIND_BY_OWNER_KIND: Record<EntityOwnerKind, LibraryEntityKind> =
   buildEntityKindByOwnerKind();
 export const COLLECTION_KIND_BY_OWNER_KIND: Record<EntityOwnerKind, CollectionKind> =
@@ -245,20 +220,8 @@ export function entityKindForCollectionKind(collectionKind: CollectionKind): Lib
   return ENTITY_KIND_BY_COLLECTION_KIND[collectionKind];
 }
 
-export function collectionKindForEntityKind(entityKind: LibraryEntityKind): CollectionKind {
-  return COLLECTION_KIND_BY_ENTITY_KIND[entityKind];
-}
-
 export function recordKindForEntityKind(entityKind: LibraryEntityKind): LibraryEntityKind {
   return ENTITY_KIND_TABLE[entityKind].recordKind;
-}
-
-export function recordKindForViewKind(viewKind: LibraryViewKind): LibraryEntityKind {
-  return recordKindForEntityKind(entityKindForViewKind(viewKind));
-}
-
-export function entityKindForRecordKind(recordKind: string): LibraryEntityKind | null {
-  return RECORD_KIND_SET.has(recordKind) ? (recordKind as LibraryEntityKind) : null;
 }
 
 export function mediaKindForImageKind(kind: EntityImageKind): MediaKind {

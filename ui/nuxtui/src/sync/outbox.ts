@@ -1229,22 +1229,4 @@ export async function withdrawQueueWithin(): Promise<void> {
   await db.outbox.clear();
 }
 
-export async function getOutboxRowByMessageKey(
-  messageKey: string,
-): Promise<OutboxRow | undefined> {
-  return db.outbox.where('messageKey').equals(messageKey).first();
-}
-
-export async function findActiveOutboxForAddress(
-  ui: string,
-  namespace: string,
-  key: string,
-  scope: string,
-): Promise<OutboxRow | undefined> {
-  const messageKey = `ui:${namespace}:${key}:${scope}`;
-  const row = await getOutboxRowByMessageKey(messageKey);
-  if (!row) return undefined;
-  return row.state === 'pending' || row.state === 'inflight' ? row : undefined;
-}
-
 export type { ApiErrorShape };

@@ -11,7 +11,6 @@ import { createDraftBindingController } from './use-draft-binding';
 import type {
   DraftBinding,
   DraftBindingController,
-  DraftBindingSource,
   DraftBindingTarget,
 } from './use-draft-binding';
 import type { DraftEcho } from '@/stores';

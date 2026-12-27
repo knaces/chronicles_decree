@@ -137,24 +137,3 @@ export function normalizeSyncStatus(raw: unknown): SyncStatus {
     epoch: typeof source.epoch === 'string' ? source.epoch : '',
   };
 }
-
-export function isRpcResponse(message: unknown): message is RpcResponse {
-  if (!message || typeof message !== 'object') return false;
-  return (message as { kind?: unknown }).kind === 'rpc-result';
-}
-
-export function isStatusPush(message: unknown): message is StatusPushMessage {
-  if (!message || typeof message !== 'object') return false;
-  return (message as { kind?: unknown }).kind === 'status';
-}
-
-export function isHelloMessage(message: unknown): message is WorkerHelloMessage {
-  if (!message || typeof message !== 'object') return false;
-  return (message as { kind?: unknown }).kind === 'hello';
-}
-
-export function isChatDeletedPush(message: unknown): message is ChatDeletedPushMessage {
-  if (!message || typeof message !== 'object') return false;
-  const source = message as { kind?: unknown; chatId?: unknown };
-  return source.kind === 'chat-deleted' && typeof source.chatId === 'string';
-}

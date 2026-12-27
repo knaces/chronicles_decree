@@ -38,7 +38,6 @@ import type {
   ChatExtensionsResponse,
   ChatImageAnchorRequestStrict,
   ChatImageGroupDeleteResponse,
-  ChatImageMoveNeighbor,
   ChatImageMoveRequestStrict,
   ChatImageResponse,
   ChatImageUpdateRequestStrict,
@@ -52,7 +51,6 @@ import type {
   ChatLorebookEntryUpdateRequestStrict,
   ChatLorebookResponse,
   ChatLorebookUpdateRequestStrict,
-  ChatLorebooksResponse,
   ChatRow,
   ChatRowDeleteRangeRequestStrict,
   ChatRowDeleteRequestStrict,
@@ -178,7 +176,6 @@ import type {
   TemplatesResponse,
   TestConnectionResponse,
   UIStateReadResponse,
-  UIStateRow,
   UniverseUpdateRequestStrict,
   UpdateAccountRequestStrict,
 } from '../contracts/wire.generated';
@@ -248,7 +245,7 @@ import {
 } from './worker-heartbeat';
 import type { WorkerHeartbeat } from './worker-heartbeat';
 import { normalizeSyncStatus } from './worker-rpc';
-import type { RpcRequest, SyncStatus } from './worker-rpc';
+import type { SyncStatus } from './worker-rpc';
 import type { RecordKind } from './records';
 import {
   partyRunKey,

@@ -9,9 +9,6 @@
 import { getCurrentScope, nextTick, onScopeDispose, ref, watch } from 'vue';
 import type { Ref } from 'vue';
 
-/** Breakpoint-aligned narrow media query (Tailwind `md` = 768px). */
-export const NARROW_DETAIL_MEDIA_QUERY = '(max-width: 767px)';
-
 export type NarrowDetailElementSource =
   | HTMLElement
   | null

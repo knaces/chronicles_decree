@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -286,15 +285,6 @@ func mustAppErr(t *testing.T, err error, code apperr.Code) *apperr.Error {
 	return ae
 }
 
-func decodeRawMap(t *testing.T, raw json.RawMessage) map[string]any {
-	t.Helper()
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
-		t.Fatalf("unmarshal %s: %v", string(raw), err)
-	}
-	return m
-}
-
 func settingsInt(t *testing.T, s Settings, key string) int {
 	t.Helper()
 	v, ok := s.Values[key]
@@ -350,16 +340,4 @@ func (r *recordingRunner) requests() []StageRunRequest {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]StageRunRequest(nil), r.reqs...)
-}
-
-func waitFor(t *testing.T, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("condition not satisfied before timeout")
 }

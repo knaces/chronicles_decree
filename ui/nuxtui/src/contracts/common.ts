@@ -76,26 +76,3 @@ export const KNOWN_ERROR_CODES = [
 
 export const KnownErrorCodeSchema = z.enum(KNOWN_ERROR_CODES);
 export type KnownErrorCode = z.infer<typeof KnownErrorCodeSchema>;
-
-/** HTTP status for each known error code (see server/docs/http-api.md). */
-export const ERROR_STATUS_BY_CODE: Record<KnownErrorCode, number> = {
-  validation: 400,
-  not_configured: 400,
-  generate_required: 400,
-  unauthorized: 401,
-  forbidden: 403,
-  step_up_required: 403,
-  not_found: 404,
-  job_lost: 410,
-  conflict: 409,
-  busy: 409,
-  idempotency_conflict: 409,
-  ui_state_conflict: 409,
-  ui_state_too_large: 413,
-  extension_too_large: 413,
-  queue_full: 429,
-  throttled: 429,
-  guided_invalid: 422,
-  upstream: 502,
-  internal: 500,
-};

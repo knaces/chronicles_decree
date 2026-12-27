@@ -200,10 +200,8 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		row := source
 		row.ReplyRowID = "" // made by the user now
 		applyOverridesToRow(&row, overrides)
-		prompt := row.Prompt
-		if overrides.Prompt == nil {
-			prompt = source.Prompt
-		} else {
+		prompt := source.Prompt
+		if overrides.Prompt != nil {
 			prompt = *overrides.Prompt
 		}
 		if mode == "raw" && strings.TrimSpace(prompt) == "" {

@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '../contracts/common';
+import type { JsonValue } from '../contracts/common';
 import { cloneValue, isPlainJsonObject, isRecord } from '@/shared/json';
 import type { UiError } from './types';
 
@@ -220,12 +220,6 @@ export function isConflictError(error: unknown): boolean {
   return false;
 }
 
-/** True for a 409 busy ("generation in progress") error. */
-export function isBusyError(error: unknown): boolean {
-  const ui = toUiError(error);
-  return ui.code === 'busy' || (ui.status === 409 && ui.code !== 'conflict');
-}
-
 /** True when the server requires a fresh password step-up (403 step_up_required). */
 export function isStepUpRequiredUiError(error: unknown): boolean {
   return toUiError(error).code === 'step_up_required';
@@ -352,11 +346,6 @@ export function deepMergePlain(
     }
   }
   return out;
-}
-
-/** Convert a JSON value into a plain object (non-objects become {}). */
-export function asJsonObject(value: unknown): JsonObject {
-  return isPlainJsonObject(value) ? (value as JsonObject) : {};
 }
 
 /** Best-effort string for an entity's display label for lists/sheets. */

@@ -22,7 +22,7 @@ import type {
 } from '@/contracts/wire.generated';
 import type { DraftEcho } from '@/stores/drafts';
 import type { CharacterDraftValue, UniverseDraftValue } from '@/stores/guided-helpers';
-import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
+import { cloneValue, isRecord } from '@/stores/helpers';
 import { IDENTITY_PREFIX_RE, entityDisplayName } from '@/shared/entities';
 import { errorMessage } from '@/shared/errors';
 
@@ -615,10 +615,4 @@ export function parseJsonText(
     const message = errorMessage(error);
     return { ok: false, errors: [`Invalid JSON: ${message}`] };
   }
-}
-
-// --- Draft equality --------------------------------------------------------
-
-export function draftsEqual(a: unknown, b: unknown): boolean {
-  return jsonEqual(a, b);
 }

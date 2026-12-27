@@ -57,7 +57,7 @@ import { characterInstructions, useChatCharacters } from '@/composables/chat-cha
 import type { UiError } from '@/stores';
 import { draftKey } from '@/stores/drafts';
 import { isConflictError, jsonEqual } from '@/stores/helpers';
-import type { ChatSettings, ConnectionDTO } from '@/contracts/wire.generated';
+import type { ConnectionDTO } from '@/contracts/wire.generated';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 

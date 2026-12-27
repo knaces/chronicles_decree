@@ -51,7 +51,6 @@ const loadError = computed(() => {
 const loading = computed(() => !ready.value && loadError.value.length === 0);
 
 const value = computed<RegexRuleSet>(() => state.value?.value ?? EMPTY_SET);
-const baseline = computed<RegexRuleSet>(() => state.value?.baseline ?? EMPTY_SET);
 const dirty = computed(() => Boolean(drafts.drafts[key]) && drafts.isDirty(key));
 const saving = computed(() => state.value?.saving ?? false);
 const error = computed<UiError | null>(() => state.value?.error ?? null);

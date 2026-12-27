@@ -4,7 +4,7 @@ import {
   ROLE_DEFAULT_DEFS,
   profileFieldDefs,
 } from '@/stores';
-import type { ProfileFieldDef, ProfileFormTab, RoleDefaultSource } from '@/stores';
+import type { ProfileFieldDef, ProfileFormTab } from '@/stores';
 
 // Profile config-form domain helpers shared by the Defaults/Global Queue/
 // Images/Scroll/Compression forms: role picker sentinels/source labels,

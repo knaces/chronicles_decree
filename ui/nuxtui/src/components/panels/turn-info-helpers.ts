@@ -37,13 +37,6 @@ function timestampValue(ms: number | null | undefined): string {
   return typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? String(ms) : 'unknown';
 }
 
-function originLabel(origin: string): string {
-  if (origin === 'greeting') return 'Greeting';
-  if (origin === 'party') return 'Party';
-  if (origin === 'universe') return 'Universe';
-  return origin || 'none';
-}
-
 function positionSpan(rows: readonly Row[]): string {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;

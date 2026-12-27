@@ -6,7 +6,6 @@
 import type { LiveDoc } from '@/stores';
 import { jobCategory } from '@/stores/jobs-core';
 import type {
-  ActivityActionItem,
   ActivityActiveItem,
   ActivityJobItem,
   QueuedActionRow,

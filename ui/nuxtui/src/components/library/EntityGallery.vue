@@ -464,11 +464,6 @@ const {
   confirm: confirmDelete,
 } = deletion;
 
-const pendingDeleteAsset = computed(() =>
-  deletePayload.value
-    ? assets.value.find((asset) => asset.id === deletePayload.value!.assetId) ?? null
-    : null,
-);
 const deleteMessage = computed(() =>
   deletePayload.value ? 'Delete this gallery image asset? This cannot be undone.' : '',
 );

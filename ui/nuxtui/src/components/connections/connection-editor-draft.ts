@@ -35,9 +35,7 @@ import {
   connectionDraftFromEntity,
   connectionNewEntityId,
   describeConnectionTest,
-  draftKey,
   secretDraftFromEntity,
-  toUiError,
   useConnectionsStore,
   useDraftsStore,
 } from '@/stores';
@@ -920,9 +918,4 @@ export function useConnectionEditorDraft<T, E extends { revision: number }>(
   }
 
   return { ...binding, target, reload };
-}
-
-/** Convert an arbitrary thrown value to UiError for inline reporting/tests. */
-export function ensureUiError(error: unknown): UiError {
-  return toUiError(error);
 }

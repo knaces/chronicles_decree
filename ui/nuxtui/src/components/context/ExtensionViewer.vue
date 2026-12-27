@@ -24,7 +24,6 @@ import {
   extensionDefinitionsJson,
   extensionDisplayTitle,
   extensionGroupView,
-  extensionJson,
   extensionRecordJson,
   extensionRecordKey,
   extensionValueJson,

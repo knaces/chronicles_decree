@@ -22,7 +22,6 @@ import LightboxPicture from './LightboxPicture.vue';
 import SwipePages from '@/components/container/SwipePages.vue';
 import { isEditableTarget, isTopmostDialog, shortcutBlocked, topmostDialog } from '@/app/hotkeys';
 import { useMediaDialogFrame } from '@/composables/use-media-dialog-frame';
-import { icons } from '@/design/icons';
 import { useChatStore, useMediaStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 import {

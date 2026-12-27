@@ -181,8 +181,6 @@ func mustAppError(t *testing.T, err error, code apperr.Code) *apperr.Error {
 }
 
 func boolPtr(b bool) *bool { return &b }
-func intPtr(n int) *int    { return &n }
-
 func inputFromParty(p Party) PutInput {
 	in := PutInput{
 		ExpectedRevision: p.Revision,
