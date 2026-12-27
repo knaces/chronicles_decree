@@ -182,11 +182,14 @@ func (s *Service) ImportSillyTavern(ctx context.Context, raw []byte, opts sillyt
 	if err != nil {
 		return SillyTavernImportResult{}, err
 	}
+	return s.importForeign(ctx, items, parsed.Warnings, mode)
+}
+
+func (s *Service) importForeign(ctx context.Context, items []preparedItem, warnings []string, mode library.Mode) (SillyTavernImportResult, error) {
 	res, err := s.runImport(ctx, items, mode)
 	if err != nil {
 		return SillyTavernImportResult{}, err
 	}
-	warnings := parsed.Warnings
 	for i, result := range res.Results {
 		warnings = appendGalleryKept(warnings, items[i], result.Action)
 	}

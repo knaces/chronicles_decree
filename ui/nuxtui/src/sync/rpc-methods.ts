@@ -1616,6 +1616,21 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
       },
+      'library.sources.check': async (p) => {
+        return requestRoute<EntitySourceResponse>('library.sources.check', {
+          params: { kind: reqString(p, 'kind'), id: reqString(p, 'id') },
+          body: {},
+        });
+      },
+      'library.sources.update': async (p) => {
+        return requestRoute<EntitySourceResponse>('library.sources.update', {
+          params: { kind: reqString(p, 'kind'), id: reqString(p, 'id') },
+          body: reqBody(p),
+        });
+      },
+      'library.links.import': async (p) => {
+        return requestRoute<SillyTavernImportResponse>('library.links.import', { body: reqBody(p) });
+      },
       'library.templates.list': async (p, ctx) => {
         return requestRoute<TemplatesResponse>('library.templates.list');
       },

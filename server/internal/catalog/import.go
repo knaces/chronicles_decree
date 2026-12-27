@@ -751,16 +751,24 @@ func (s *Service) ImportBundle(ctx context.Context, b bundle.JSONBundle, mode li
 	if err != nil {
 		return ImportResult{}, err
 	}
+	items, err := s.prepareBundleItems(b, src)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	return s.runImport(ctx, items, mode)
+}
+
+func (s *Service) prepareBundleItems(b bundle.JSONBundle, src Source) ([]preparedItem, error) {
 	items := make([]preparedItem, len(b.Items))
 	for i, raw := range b.Items {
 		item, err := s.prepareBundleItem(b.Kind, i, raw)
 		if err != nil {
-			return ImportResult{}, err
+			return nil, err
 		}
 		item.source = src
 		items[i] = item
 	}
-	return s.runImport(ctx, items, mode)
+	return items, nil
 }
 
 // exportEntityItem builds the portable entity JSON item and name for kind/id.

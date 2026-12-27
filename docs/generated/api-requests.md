@@ -3665,6 +3665,33 @@ Type: `JobEventResponse`
 | `event` | Event | `string` | yes | - |
 | `seq` | Seq | `int64` | yes | - |
 
+## POST /library/links/import
+
+- Access: `session`
+- Summary: Download a card file from a public address and import it atomically
+- Request type: `LinkImportRequest`
+- Response type: `SillyTavernImportResponse`
+
+### Request
+
+Type: `LinkImportRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `mode` | Mode | `string` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+### Response
+
+Type: `SillyTavernImportResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
+| `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
+| `unresolved` | Unresolved | `[]string` | yes | - |
+| `warnings` | Warnings | `[]string` | yes | - |
+
 ## POST /library/sillytavern/import
 
 - Access: `session`
@@ -3742,10 +3769,52 @@ Type: `EntitySourceResponse`
 |---|---|---|---|---|
 | `source` | Source | `catalog.EntitySource` | yes | nested shape: catalog.EntitySource |
 
+## POST /library/sources/{kind}/{id}/check
+
+- Access: `session`
+- Summary: Download the link of a library entity again and compare; changes nothing
+- Request type: `Empty`
+- Response type: `EntitySourceResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `EntitySourceResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `source` | Source | `catalog.EntitySource` | yes | nested shape: catalog.EntitySource |
+
 ## POST /library/sources/{kind}/{id}/reset
 
 - Access: `session`
 - Summary: Replace a library entity with what came in, or with its shipped template, with revision CAS
+- Request type: `LibraryDeleteRequest`
+- Response type: `EntitySourceResponse`
+
+### Request
+
+Type: `LibraryDeleteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Type: `EntitySourceResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `source` | Source | `catalog.EntitySource` | yes | nested shape: catalog.EntitySource |
+
+## POST /library/sources/{kind}/{id}/update
+
+- Access: `session`
+- Summary: Replace a library entity with the file behind its link, with revision CAS
 - Request type: `LibraryDeleteRequest`
 - Response type: `EntitySourceResponse`
 

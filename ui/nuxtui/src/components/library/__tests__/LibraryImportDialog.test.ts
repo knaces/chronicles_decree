@@ -290,7 +290,7 @@ describe('LibraryImportDialog import flow', () => {
     expect(headerCloseButton()).not.toBeNull();
     expect(document.body.querySelector('[data-import-close]')).toBeNull();
     expect(q<HTMLButtonElement>('[data-import-submit]').disabled).toBe(true);
-    expect(q('[data-import-disabled-reason]').textContent).toContain('Choose a bundle or archive');
+    expect(q('[data-import-disabled-reason]').textContent).toContain('Choose a file or paste a link');
     expect(harness.library.bundles.importBundle).not.toHaveBeenCalled();
 
     uploadFile(
@@ -344,6 +344,30 @@ describe('LibraryImportDialog import flow', () => {
     expect(harness.library.lorebooks.list).toHaveBeenCalledTimes(1);
     expect(harness.library.quickReplies.list).toHaveBeenCalledTimes(1);
     app.unmount();
+  });
+
+  it('imports from a link, with its warnings', async () => {
+    const app = mountDialog({ extra: { flow: 'import' } });
+    await settle();
+    setInput('[data-import-link]', ' https://cards.example/mira.png ');
+    await settle();
+    harness.library.importLink.mockResolvedValueOnce({
+      tally: tallyFixture({ added: 1 }),
+      results: [{ index: 0, action: 'added', name: 'Mira', id: 'u9' }],
+      warnings: ['a field was left out'],
+      unresolved: [],
+    });
+    clickButton('[data-import-submit]');
+    await settle();
+    expect(harness.library.importLink).toHaveBeenCalledExactlyOnceWith({
+      url: 'https://cards.example/mira.png',
+      mode: 'skip',
+    });
+    expect(q('[data-import-outcome]').textContent).toContain('a field was left out');
+
+    uploadFile(app, new File(['{}'], 'world.json', { type: 'application/json' }));
+    await settle();
+    expect(q<HTMLInputElement>('[data-import-link]').value).toBe('');
   });
 
   it('imports archives via importArchive with bytes/busy, and validates JSON shape and server errors inline', async () => {

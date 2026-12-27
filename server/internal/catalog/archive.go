@@ -86,18 +86,34 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string
 // paths, checksums) before writing its entity through the shared import
 // decision contract. Asset-bearing archives require an asset port.
 func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mode, src Source) (ImportResult, error) {
-	manifest, files, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits())
+	mode, err := library.ParseMode(string(mode))
 	if err != nil {
 		return ImportResult{}, err
+	}
+	kind, entity, assets, err := s.readArchive(raw)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	if kind == bundle.KindChat {
+		return s.importChat(ctx, entity)
+	}
+	item, err := s.prepareArchiveItem(kind, entity, assets, src)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	return s.runImport(ctx, []preparedItem{item}, mode)
+}
+
+// readArchive validates an archive and returns its entity file and assets.
+func (s *Service) readArchive(raw []byte) (kind string, entity []byte, assets []bundle.File, err error) {
+	manifest, files, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits())
+	if err != nil {
+		return "", nil, nil, err
 	}
 	if manifest.Kind != bundle.KindChat {
 		if err := archiveKind(manifest.Kind); err != nil {
-			return ImportResult{}, err
+			return "", nil, nil, err
 		}
-	}
-	mode, err = library.ParseMode(string(mode))
-	if err != nil {
-		return ImportResult{}, err
 	}
 	root := ""
 	entityData := []byte(nil)
@@ -106,64 +122,67 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 	for _, file := range files {
 		parts := strings.SplitN(file.Path, "/", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return ImportResult{}, apperr.Validation("invalid archive layout", file.Path)
+			return "", nil, nil, apperr.Validation("invalid archive layout", file.Path)
 		}
 		if root == "" {
 			root = parts[0]
 		} else if parts[0] != root {
-			return ImportResult{}, apperr.Validation("archive must contain one root folder", file.Path)
+			return "", nil, nil, apperr.Validation("archive must contain one root folder", file.Path)
 		}
 		if parts[1] == manifest.Kind+".json" {
 			if entityFound {
-				return ImportResult{}, apperr.Validation("duplicate entity file", file.Path)
+				return "", nil, nil, apperr.Validation("duplicate entity file", file.Path)
 			}
 			entityFound = true
 			entityData = file.Data
 			continue
 		}
 		if err := bundle.ValidatePath(parts[1]); err != nil {
-			return ImportResult{}, err
+			return "", nil, nil, err
 		}
 		assetFiles = append(assetFiles, bundle.File{Path: parts[1], Data: file.Data, Mode: file.Mode})
 	}
 	if !entityFound {
-		return ImportResult{}, apperr.Validation("archive is missing the entity file", manifest.Kind+".json")
+		return "", nil, nil, apperr.Validation("archive is missing the entity file", manifest.Kind+".json")
 	}
 	if manifest.Kind == bundle.KindChat {
 		if len(assetFiles) > 0 {
-			return ImportResult{}, apperr.Validation("a chat archive holds only chat.json", assetFiles[0].Path)
+			return "", nil, nil, apperr.Validation("a chat archive holds only chat.json", assetFiles[0].Path)
 		}
-		return s.importChat(ctx, entityData)
 	}
 	if len(assetFiles) > 0 && s.assets == nil {
-		return ImportResult{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
+		return "", nil, nil, apperr.NotConfigured("asset-bearing archives require an entity media manager")
 	}
-	item := preparedItem{kind: manifest.Kind, index: 0, assets: assetFiles, source: src}
-	switch manifest.Kind {
+	return manifest.Kind, entityData, assetFiles, nil
+}
+
+func (s *Service) prepareArchiveItem(kind string, entityData []byte, assets []bundle.File, src Source) (preparedItem, error) {
+	item := preparedItem{kind: kind, index: 0, assets: assets, source: src}
+	switch kind {
 	case kindUniverse:
 		var in universe.CardInput
 		if err := library.DecodeStrictJSON(entityData, &in); err != nil {
-			return ImportResult{}, importItemError(0, err)
+			return preparedItem{}, importItemError(0, err)
 		}
 		prepared, err := s.universes.PrepareImport(in)
 		if err != nil {
-			return ImportResult{}, importItemError(0, err)
+			return preparedItem{}, importItemError(0, err)
 		}
 		item.universe = &prepared
 		item.plain = plainName(in.Name, in.CreatedDate)
 	case kindCharacter:
 		var in character.SheetInput
 		if err := library.DecodeStrictJSON(entityData, &in); err != nil {
-			return ImportResult{}, importItemError(0, err)
+			return preparedItem{}, importItemError(0, err)
 		}
 		prepared, err := s.characters.PrepareImport(in)
 		if err != nil {
-			return ImportResult{}, importItemError(0, err)
+			return preparedItem{}, importItemError(0, err)
 		}
 		item.character = &prepared
 		item.plain = plainName(in.Name, in.CreatedDate)
 	}
-	return s.runImport(ctx, []preparedItem{item}, mode)
+	return item, nil
 }
 
 // ArchiveContentType is the media type served for tar.zst archives.

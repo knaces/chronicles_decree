@@ -192,6 +192,12 @@ type BundleImportRequest struct {
 	File string `json:"file,omitempty"`
 }
 
+// LinkImportRequest imports the card file at a public http or https address.
+type LinkImportRequest struct {
+	URL  string `json:"url"`
+	Mode string `json:"mode"`
+}
+
 // EntitySourceResponse is GET /library/sources/{kind}/{id} and its changes.
 type EntitySourceResponse struct {
 	Source catalog.EntitySource `json:"source"`

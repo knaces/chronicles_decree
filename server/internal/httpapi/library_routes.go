@@ -120,6 +120,13 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[LibraryDeleteRequest, EntitySourceResponse](reg, http.MethodPost, "/library/sources/{kind}/{id}/reset",
 		"Replace a library entity with what came in, or with its shipped template, with revision CAS", AccessSession, h.resetEntitySource)
 
+	Register[LinkImportRequest, SillyTavernImportResponse](reg, http.MethodPost, "/library/links/import",
+		"Download a card file from a public address and import it atomically", AccessSession, h.importLink)
+	Register[Empty, EntitySourceResponse](reg, http.MethodPost, "/library/sources/{kind}/{id}/check",
+		"Download the link of a library entity again and compare; changes nothing", AccessSession, h.checkEntityLink)
+	Register[LibraryDeleteRequest, EntitySourceResponse](reg, http.MethodPost, "/library/sources/{kind}/{id}/update",
+		"Replace a library entity with the file behind its link, with revision CAS", AccessSession, h.updateEntityFromLink)
+
 	// Duplicates.
 	Register[Empty, UniverseResponse](reg, http.MethodPost, "/universes/{id}/duplicate",
 		"Duplicate a universe card and its gallery", AccessSession, h.duplicateUniverse)
@@ -220,6 +227,28 @@ func (h *handlers) getEntitySource(c *Call, _ NoRequest) (EntitySourceResponse, 
 
 func (h *handlers) resetEntitySource(c *Call, req LibraryDeleteRequest) (EntitySourceResponse, error) {
 	src, err := c.Space.Catalog.ResetToSource(c.Context, c.Params["kind"], c.Params["id"], req.ExpectedRevision)
+	return EntitySourceResponse{Source: src}, err
+}
+
+func (h *handlers) importLink(c *Call, req LinkImportRequest) (SillyTavernImportResponse, error) {
+	mode, err := library.ParseMode(req.Mode)
+	if err != nil {
+		return SillyTavernImportResponse{}, err
+	}
+	result, err := c.Space.Catalog.ImportLink(c.Context, req.URL, mode)
+	if err != nil {
+		return SillyTavernImportResponse{}, err
+	}
+	return sillyTavernImportResponse(result), nil
+}
+
+func (h *handlers) checkEntityLink(c *Call, _ Empty) (EntitySourceResponse, error) {
+	src, err := c.Space.Catalog.CheckLink(c.Context, c.Params["kind"], c.Params["id"])
+	return EntitySourceResponse{Source: src}, err
+}
+
+func (h *handlers) updateEntityFromLink(c *Call, req LibraryDeleteRequest) (EntitySourceResponse, error) {
+	src, err := c.Space.Catalog.UpdateFromLink(c.Context, c.Params["kind"], c.Params["id"], req.ExpectedRevision)
 	return EntitySourceResponse{Source: src}, err
 }
 

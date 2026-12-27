@@ -158,10 +158,13 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/invitations/accept` | public | Accept an invitation by setting a password and opening a session |
 | GET | `/jobs/{jobID}` | session | Get one job view |
 | GET | `/jobs/{jobID}/events` | session | Attach to or resume a job event stream (SSE, Last-Event-ID cursor) |
+| POST | `/library/links/import` | session | Download a card file from a public address and import it atomically |
 | POST | `/library/sillytavern/import` | session | Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=&file=) |
 | POST | `/library/sillytavern/preview` | session | Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=&file=) |
 | GET | `/library/sources/{kind}/{id}` | session | Get where a library entity came from and how it compares with that |
+| POST | `/library/sources/{kind}/{id}/check` | session | Download the link of a library entity again and compare; changes nothing |
 | POST | `/library/sources/{kind}/{id}/reset` | session | Replace a library entity with what came in, or with its shipped template, with revision CAS |
+| POST | `/library/sources/{kind}/{id}/update` | session | Replace a library entity with the file behind its link, with revision CAS |
 | GET | `/library/templates` | session | List shipped template catalog with imported state |
 | POST | `/library/templates/import` | session | Import selected templates using the shared decision contract |
 | GET | `/lorebooks` | session | List user lorebooks |

@@ -2384,6 +2384,18 @@ export const LibraryDeleteRequestStrictSchema = z.strictObject({
 });
 export type LibraryDeleteRequestStrict = z.infer<typeof LibraryDeleteRequestStrictSchema>;
 
+export const LinkImportRequestSchema = z.looseObject({
+  mode: z.string(),
+  url: z.string(),
+});
+export type LinkImportRequest = z.infer<typeof LinkImportRequestSchema>;
+
+export const LinkImportRequestStrictSchema = z.strictObject({
+  mode: z.string(),
+  url: z.string(),
+});
+export type LinkImportRequestStrict = z.infer<typeof LinkImportRequestStrictSchema>;
+
 export const LoginRequestSchema = z.looseObject({
   password: z.string(),
   username: z.string(),

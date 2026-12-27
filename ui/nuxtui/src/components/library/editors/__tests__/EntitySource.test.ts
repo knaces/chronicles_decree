@@ -75,6 +75,39 @@ describe('EntitySource', () => {
     expect(query('[data-entity-source-reset]').textContent).toContain('Update to the new version');
   });
 
+  it('checks a link when asked and updates after a confirmation', async () => {
+    const link = 'https://cards.example/director.json';
+    await open(source({ origin: 'link', name: link }));
+    expect(query('[data-entity-source-link]').getAttribute('href')).toBe(link);
+    expect(harness.library.sources.check).not.toHaveBeenCalled();
+
+    harness.library.sources.check.mockResolvedValueOnce(source({ origin: 'link', name: link }));
+    clickButton('[data-entity-source-check]');
+    await settle();
+    expect(queryAll('[data-entity-source-update]')).toHaveLength(0);
+
+    harness.library.sources.check.mockResolvedValueOnce(
+      source({ origin: 'link', name: link, newer: true }),
+    );
+    clickButton('[data-entity-source-check]');
+    await settle();
+    clickButton('[data-entity-source-update]');
+    await settle();
+    expect(harness.library.sources.update).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('as the link has it now');
+
+    harness.library.sources.update.mockResolvedValueOnce(source({ origin: 'link', name: link }));
+    harness.library.promptbook.list.mockResolvedValueOnce([entry({ text: 'New.', revision: 5 })]);
+    clickButton('[data-confirm-dialog-confirm]');
+    await settle();
+    await settle();
+    expect(harness.library.sources.update).toHaveBeenCalledExactlyOnceWith('promptbook', 'pb1', {
+      expected_revision: 4,
+    });
+    expect(useDraftsStore().get('promptbook:pb1')).toMatchObject({ value: { text: 'New.' } });
+    expect(queryAll('[data-entity-source-check]')).toHaveLength(1);
+  });
+
   it('resets after a confirmation and drops unsaved changes', async () => {
     await open(source({ edited: true }));
     setInput('[data-promptbook-text]', 'Not saved yet.');

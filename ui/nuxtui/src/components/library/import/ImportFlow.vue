@@ -2,10 +2,12 @@
 // `library.import` flow "import": choose a JSON bundle (.json, or .jsonc with comments) or archive
 // (.tar.zst/.zst), pick the shared decision mode (skip/overwrite/copy), read
 // bytes client-side, and call the library store (importBundle/importArchive).
-// Shows inline file/server errors and the tally/results/unresolved report.
+// A link to a card file is downloaded by the server, which also takes
+// SillyTavern cards there. Shows inline file/server errors and the tally/results/unresolved report.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -27,6 +29,7 @@ const library = useLibraryStore();
 
 const file = ref<File | null>(null);
 const fileError = ref<string | null>(null);
+const link = ref('');
 const mode = ref<ImportMode>('skip');
 const preparing = ref(false);
 
@@ -35,7 +38,9 @@ const result = computed(() => library.bundleImport.result);
 const serverError = computed(() => library.bundleImport.error);
 const fileKind = computed(() => (file.value ? detectImportFileKind(file.value) : null));
 const fileInvalid = computed(() => (file.value ? importFileError(file.value) !== null : false));
-const canImport = computed(() => file.value !== null && !fileInvalid.value && !busy.value);
+const canImport = computed(
+  () => !busy.value && (link.value.trim() !== '' || (file.value !== null && !fileInvalid.value)),
+);
 const fileKindLabel = computed(() => {
   if (fileKind.value === 'bundle') return 'JSON bundle';
   if (fileKind.value === 'archive') return 'Archive';
@@ -43,7 +48,8 @@ const fileKindLabel = computed(() => {
 });
 const disabledReason = computed(() => {
   if (busy.value) return 'Importing...';
-  if (!file.value) return 'Choose a bundle or archive file.';
+  if (link.value.trim()) return '';
+  if (!file.value) return 'Choose a file or paste a link.';
   if (fileInvalid.value) return 'Fix the file error before importing.';
   return '';
 });
@@ -62,6 +68,7 @@ function onFile(value: unknown): void {
   }
   const next = value as File;
   file.value = next;
+  link.value = '';
   library.resetBundleImport();
   const err = importFileError(next);
   if (err) fileError.value = err;
@@ -77,6 +84,14 @@ function onReject(files: File[]): void {
       : 'Unsupported file. Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).';
 }
 
+function setLink(value: unknown): void {
+  link.value = String(value ?? '');
+  if (!link.value) return;
+  file.value = null;
+  fileError.value = null;
+  library.resetBundleImport();
+}
+
 function setMode(value: unknown): void {
   if (busy.value) return;
   mode.value = normalizeImportMode(value);
@@ -85,7 +100,12 @@ function setMode(value: unknown): void {
 }
 
 async function submit(): Promise<void> {
-  if (!canImport.value || !file.value) return;
+  if (!canImport.value) return;
+  if (link.value.trim()) {
+    await library.importLink(link.value.trim(), normalizeImportMode(mode.value));
+    return;
+  }
+  if (!file.value) return;
   const current = file.value;
   const err = importFileError(current);
   fileError.value = err;
@@ -162,6 +182,23 @@ async function submit(): Promise<void> {
       {{ file.name }} - {{ formatGalleryBytes(file.size) }} - {{ fileKindLabel }}
     </p>
 
+    <FormField
+      label="Or a link"
+      name="link"
+      help="The address of the card file itself, not of a page about it. SillyTavern cards (PNG or JSON) work too. The file is downloaded once; Metadata can check the link for a new version later."
+    >
+      <UInput
+        data-import-link
+        type="url"
+        :model-value="link"
+        placeholder="https://"
+        :disabled="busy"
+        class="w-full"
+        @update:model-value="setLink"
+        @keydown.enter.prevent="submit"
+      />
+    </FormField>
+
     <FormField label="If it already exists" help="Skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name." name="mode">
       <USelect
         data-import-mode
@@ -201,6 +238,7 @@ async function submit(): Promise<void> {
         :tally="result.tally"
         :results="result.results"
         :unresolved="result.unresolved"
+        :warnings="result.warnings ?? []"
       />
     </div>
 

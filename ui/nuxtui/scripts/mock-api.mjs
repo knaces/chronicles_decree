@@ -5136,6 +5136,59 @@ function sourceDto(kind, id) {
 handlers['library.sources.get'] = (ctx) =>
   ok({ source: sourceDto(ctx.params.kind, ctx.params.id) });
 
+/** What the links of the mock hold: the first universe, a new version from `/new`. */
+function linkedBundle(rawUrl) {
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw bad('This address cannot be read: not a valid address', 'url');
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw bad('This address cannot be read: only http and https addresses are supported', 'url');
+  }
+  const bundle = buildJSONBundle('universe', 'u1');
+  bundle.items[0].name = 'Linked tavern';
+  if (url.pathname.startsWith('/new')) bundle.items[0].version = '2.0';
+  return bundle;
+}
+
+handlers['library.links.import'] = (ctx) => {
+  const url = String(ctx.body.url).trim();
+  const out = importJSONBundle(linkedBundle(url), importMode(ctx.body.mode));
+  out.results.forEach((result) => recordSource('universe', result, 'link', url));
+  return ok({ ...out, warnings: [] });
+};
+
+function linkSource(kind, id) {
+  const row = entitySources.get(`${kind}/${id}`);
+  if (row?.origin !== 'link') throw conflict('This was not imported from a link.');
+  const [item] = linkedBundle(row.name).items;
+  // An address under `/new` holds another version from the first check on.
+  if (row.name.includes('/new')) item.version = '3.0';
+  return { row, item, newer: item.version !== JSON.parse(row.original).version };
+}
+
+handlers['library.sources.check'] = (ctx) => {
+  const { kind, id } = ctx.params;
+  const source = sourceDto(kind, id);
+  return ok({ source: { ...source, newer: linkSource(kind, id).newer } });
+};
+
+handlers['library.sources.update'] = (ctx) => {
+  const { kind, id } = ctx.params;
+  sourceDto(kind, id);
+  const { row, item } = linkSource(kind, id);
+  const before = row.original;
+  row.original = JSON.stringify({ ...JSON.parse(before), ...item, name: JSON.parse(before).name });
+  try {
+    return handlers['library.sources.reset'](ctx);
+  } catch (error) {
+    row.original = before;
+    throw error;
+  }
+};
+
 handlers['library.sources.reset'] = (ctx) => {
   const { kind, id } = ctx.params;
   const source = sourceDto(kind, id);

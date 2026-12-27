@@ -21,6 +21,7 @@ import (
 	"chronicles-decree/server/internal/quickreply"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
+	"chronicles-decree/server/internal/webfetch"
 )
 
 // AssetPort is the optional entity-media integration. ExportAssets
@@ -54,6 +55,8 @@ type Deps struct {
 	DefaultsRoot  string
 	Assets        AssetPort
 	TemplateSeeds TemplateSeedStore
+	// ReadLink downloads the file behind a link; nil reads public addresses.
+	ReadLink func(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error)
 }
 
 // Service wraps the profile entity managers plus the template catalog.
@@ -70,6 +73,7 @@ type Service struct {
 	chats         ChatPort
 	templateSeeds TemplateSeedStore
 	templates     []templateItem
+	readLink      func(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error)
 }
 
 // New builds the catalog service and strictly validates every present
@@ -96,6 +100,10 @@ func New(deps Deps) (*Service, error) {
 		clock:         clock,
 		assets:        deps.Assets,
 		templateSeeds: deps.TemplateSeeds,
+		readLink:      deps.ReadLink,
+	}
+	if s.readLink == nil {
+		s.readLink = webfetch.NewFetcher().File
 	}
 	templates, err := loadTemplates(deps.DefaultsRoot, s.universes, s.characters)
 	if err != nil {

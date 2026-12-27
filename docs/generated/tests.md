@@ -233,10 +233,12 @@ No test functions.
 - TestConnectionBundleKeepsSecretsLocal
 - TestDuplicateCopiesContentAndGallery
 - TestExportImportRoundTripAllKinds
+- TestImportCheckAndUpdateFromALink
 - TestImportDecisionMatrix
 - TestImportModesForEveryKind
 - TestImportPromptbookLorebookNamesAndEntries
 - TestImportValidationAndAtomicPreValidation
+- TestLinksThatAreNoCards
 - TestMediaAssetPortArchiveRoundTripAndRollback
 - TestQuickReplyBundleRoundTrip
 - TestSillyTavernAtomicValidationNoWrites
@@ -1779,6 +1781,7 @@ No test functions.
 
 ## internal/webfetch
 
+- TestFileLimits
 - TestIsPublic
 - TestPageChecksEveryRedirect
 - TestPageLimits

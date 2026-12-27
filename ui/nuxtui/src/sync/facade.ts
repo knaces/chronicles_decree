@@ -109,6 +109,7 @@ import type {
   JSONBundle,
   KickAllSessionsResponse,
   LibraryDeleteRequestStrict,
+  LinkImportRequestStrict,
   LoginRequestStrict,
   LookupResponse,
   LorebookDetailResponse,
@@ -1336,7 +1337,14 @@ const libraryApi = {
       (await rpc<EntitySourceResponse>('library.sources.get', { kind, id })).source,
     reset: async (kind: string, id: string, body: LibraryDeleteRequestStrict): Promise<EntitySource> =>
       (await rpc<EntitySourceResponse>('library.sources.reset', { kind, id, body })).source,
+    /** Downloads the link again and compares; changes nothing. */
+    check: async (kind: string, id: string): Promise<EntitySource> =>
+      (await rpc<EntitySourceResponse>('library.sources.check', { kind, id })).source,
+    update: async (kind: string, id: string, body: LibraryDeleteRequestStrict): Promise<EntitySource> =>
+      (await rpc<EntitySourceResponse>('library.sources.update', { kind, id, body })).source,
   },
+  importLink: (body: LinkImportRequestStrict): Promise<SillyTavernImportResponse> =>
+    rpc('library.links.import', { body }),
   templates: {
     list: (): Promise<TemplatesResponse> => rpc('library.templates.list'),
     import: (body: TemplatesImportRequestStrict): Promise<TemplatesImportResponse> =>

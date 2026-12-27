@@ -2999,6 +2999,30 @@ async function main() {
   const sourceNone = await request('GET', '/library/sources/universe/u1');
   check('a card made here has no source', sourceNone.body.source.origin === '');
 
+  const linkBad = await request('POST', '/library/links/import', { body: { url: 'file:///c:/a.json', mode: 'skip' } });
+  expectError('POST /library/links/import takes web addresses only -> 400', linkBad, 400, 'validation');
+  const linkImport = await request('POST', '/library/links/import', {
+    body: { url: 'https://cards.example/new/tavern.json', mode: 'skip' },
+  });
+  check('POST /library/links/import adds the card', linkImport.status === 200 && linkImport.body.tally.added === 1);
+  assertSchema('SillyTavernImportResponseSchema', linkImport.body);
+  const linkId = linkImport.body.results[0].id;
+  const linkCheck = await request('POST', `/library/sources/universe/${linkId}/check`, { body: {} });
+  check(
+    'a check of the link reports a new version',
+    linkCheck.body.source.origin === 'link' && linkCheck.body.source.newer === true,
+  );
+  const linkUpdate = await request('POST', `/library/sources/universe/${linkId}/update`, {
+    body: { expected_revision: 1 },
+  });
+  const linkAgain = await request('POST', `/library/sources/universe/${linkId}/check`, { body: {} });
+  check(
+    'an update takes it, and the next check finds nothing',
+    linkUpdate.status === 200 && linkUpdate.body.source.edited === false && linkAgain.body.source.newer === false,
+  );
+  const linkNone = await request('POST', '/library/sources/universe/u1/check', { body: {} });
+  expectError('check of a card made here -> 409', linkNone, 409, 'conflict');
+
   // Bundle decision precedence: skipped/overwritten/renamed/updated + cleanup
   const bCreate = await request('POST', '/universes', {
     body: {

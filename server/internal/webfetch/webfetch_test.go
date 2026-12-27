@@ -47,6 +47,35 @@ func TestParseURL(t *testing.T) {
 	}
 }
 
+func TestFileLimits(t *testing.T) {
+	body, status := "card", http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		w.(http.Flusher).Flush() // no Content-Length: the limit is on what arrives
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	local := &Fetcher{client: NewClient(true)}
+	read := func(limit int64) ([]byte, error) { return local.File(context.Background(), srv.URL, limit) }
+	if data, err := read(4); err != nil || string(data) != "card" {
+		t.Errorf("a file at the limit = %q, %v", data, err)
+	}
+	if _, err := read(3); !apperr.Is(err, apperr.CodeUpstream) {
+		t.Errorf("a file over the limit = %v", err)
+	}
+	if _, err := NewFetcher().File(context.Background(), srv.URL, 4); !apperr.Is(err, apperr.CodeValidation) {
+		t.Errorf("a local address = %v", err)
+	}
+	body = ""
+	if _, err := read(4); !apperr.Is(err, apperr.CodeUpstream) {
+		t.Errorf("an empty file = %v", err)
+	}
+	status = http.StatusNotFound
+	if _, err := read(4); !apperr.Is(err, apperr.CodeUpstream) {
+		t.Errorf("a missing file = %v", err)
+	}
+}
+
 // countingServer is a local site that must never be reached.
 func countingServer(t *testing.T) (string, *atomic.Int32) {
 	t.Helper()

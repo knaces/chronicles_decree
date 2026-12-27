@@ -289,7 +289,7 @@ export const useLibraryStore = defineStore('library', () => {
   const views = ref<Record<LibraryViewKind, LibraryViewState>>(initialViews());
   const entityGalleries = ref<Record<string, EntityGalleryState>>({});
   const entityImageJobsError = ref<UiError | null>(null);
-  const bundleImport = ref<ImportRequestState<BundleImportResponse>>(emptyRequestState());
+  const bundleImport = ref<ImportRequestState<BundleImportResponse & { warnings?: string[] }>>(emptyRequestState());
   const templatesCatalog = ref<TemplateCatalogState>(emptyCatalogState());
   const templatesImport = ref<ImportRequestState<TemplatesImportResponse>>(emptyRequestState());
   const sillyTavernPreview =
@@ -984,20 +984,40 @@ export const useLibraryStore = defineStore('library', () => {
     return sync.library.sources.get(kind, id);
   }
 
-  /** Puts the content that came from the source back; null leaves the reason here. */
-  function resetSource(
+  /** Asks the link of a record whether it holds a new version. */
+  function checkSource(kind: SourceKind, id: string): Promise<EntitySource> {
+    return sync.library.sources.check(kind, id);
+  }
+
+  /** Brings back what came in (`reset`), or what the link holds now (`update`);
+   *  null leaves the reason here. */
+  function restoreSource(
+    step: 'reset' | 'update',
     kind: SourceKind,
     id: string,
     expectedRevision: number,
   ): Promise<EntitySource | null> {
     return runLibraryMutation({ kind, action: 'update', id }, async () => {
-      const source = await sync.library.sources.reset(kind, id, {
+      const source = await sync.library.sources[step](kind, id, {
         expected_revision: expectedRevision,
       });
       await useCollectionsStore().refresh(SOURCE_COLLECTIONS[kind]);
       if (kind === 'lorebook') await sync.library.lorebooks.get(id);
       return source;
     });
+  }
+
+  /** The server downloads the card file at a public address. */
+  async function importLink(url: string, mode: ImportMode = 'skip'): Promise<boolean> {
+    bundleImport.value = { loading: true, error: null, result: null };
+    const result = await runStoreMutation(() => sync.library.importLink({ url, mode }));
+    if (!result.ok) {
+      bundleImport.value = { loading: false, error: result.error, result: null };
+      return false;
+    }
+    bundleImport.value = { loading: false, error: null, result: result.value };
+    await refreshCollectionsAfterImport();
+    return true;
   }
 
   async function importTemplates(
@@ -1227,8 +1247,10 @@ export const useLibraryStore = defineStore('library', () => {
     importBundle,
     addUniverseCharacters,
     importArchive,
+    importLink,
     loadSource,
-    resetSource,
+    checkSource,
+    restoreSource,
     importTemplates,
     previewSillyTavern,
     importSillyTavern,

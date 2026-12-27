@@ -22,6 +22,8 @@ const (
 	// MaxPageRunes bounds the text kept from one page.
 	MaxPageRunes = 40_000
 	maxTitle     = 200
+	fileTimeout  = 60 * time.Second
+	userAgent    = "Mozilla/5.0 (compatible; PageReader/1.0)"
 )
 
 // Page is the readable text of one web page. It is untrusted.
@@ -53,7 +55,7 @@ func (f *Fetcher) Page(ctx context.Context, rawURL string) (Page, error) {
 		return Page{}, unreadableAddress("not a valid address")
 	}
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,text/markdown;q=0.9")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; PageReader/1.0)")
+	req.Header.Set("User-Agent", userAgent)
 	res, err := f.client.Do(req)
 	if err != nil {
 		return Page{}, fetchError(ctx, err)
@@ -97,6 +99,43 @@ func (f *Fetcher) Page(ctx context.Context, rawURL string) (Page, error) {
 	return page, nil
 }
 
+// File downloads one file of any type, up to maxBytes. It is untrusted.
+func (f *Fetcher) File(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error) {
+	u, err := ParseURL(rawURL)
+	if err != nil {
+		return nil, unreadableAddress(err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, fileTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, unreadableAddress("not a valid address")
+	}
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", userAgent)
+	res, err := f.client.Do(req)
+	if err != nil {
+		return nil, fetchError(ctx, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, unreadable(fmt.Sprintf("the site answered with status %d", res.StatusCode))
+	}
+	if res.ContentLength > maxBytes {
+		return nil, unreadable("the file is too large")
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	switch {
+	case err != nil:
+		return nil, fetchError(ctx, err)
+	case int64(len(data)) > maxBytes:
+		return nil, unreadable("the file is too large")
+	case len(data) == 0:
+		return nil, unreadable("the file is empty")
+	}
+	return data, nil
+}
+
 func clip(text string, limit int) (string, bool) {
 	if utf8.RuneCountInString(text) <= limit {
 		return text, false
@@ -116,7 +155,7 @@ func fetchError(ctx context.Context, err error) error {
 
 // unreadable never carries text from the page or the network layer.
 func unreadable(reason string) error {
-	return apperr.New(apperr.CodeUpstream, "The page could not be read: "+reason, nil)
+	return apperr.New(apperr.CodeUpstream, "The address could not be read: "+reason, nil)
 }
 
 func unreadableAddress(reason string) error {

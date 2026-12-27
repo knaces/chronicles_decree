@@ -25,10 +25,11 @@ const (
 	OriginShipped  Origin = "shipped"
 	OriginFile     Origin = "file"
 	OriginUniverse Origin = "universe" // a character bundled with a universe
+	OriginLink     Origin = "link"
 )
 
-// Source names the place an import reads from: the template, the file, or the
-// universe. The zero Source records nothing.
+// Source names the place an import reads from: the template, the file, the
+// universe, or the link. The zero Source records nothing.
 type Source struct {
 	Origin Origin
 	Name   string
@@ -63,7 +64,8 @@ type EntitySource struct {
 	// BroughtAt is when its content last came from there.
 	BroughtAt int64 `json:"brought_at,omitempty"`
 	// Edited: the entity differs from what came in. Newer: the app ships
-	// another version than the one that came in.
+	// another version than the one that came in, or a check of the link found
+	// one; nothing remembers that answer.
 	Edited bool `json:"edited"`
 	Newer  bool `json:"newer"`
 	// Resettable: the content to go back to is there.
@@ -223,6 +225,20 @@ func (s *Service) sourceTx(ctx context.Context, tx storage.Tx, kind, id string) 
 	return out, nil
 }
 
+// source reads the stored source of an entity that exists.
+func (s *Service) source(ctx context.Context, kind, id string) (row sourceRow, err error) {
+	if err := sourceKind(kind); err != nil {
+		return row, err
+	}
+	err = s.db.Read(ctx, func(tx storage.Tx) (err error) {
+		if _, _, err = s.storedTx(ctx, tx, kind, id); err == nil {
+			row, err = readSourceTx(ctx, tx, kind, id)
+		}
+		return err
+	})
+	return row, err
+}
+
 // Source reports where a library entity came from.
 func (s *Service) Source(ctx context.Context, kind, id string) (EntitySource, error) {
 	if err := sourceKind(kind); err != nil {
@@ -239,23 +255,14 @@ func (s *Service) Source(ctx context.Context, kind, id string) (EntitySource, er
 // ResetToSource replaces the content of an entity with what came in, or for a
 // shipped one with the template as it ships now. Its id, date and gallery stay.
 func (s *Service) ResetToSource(ctx context.Context, kind, id string, expectedRevision int64) (EntitySource, error) {
-	if err := sourceKind(kind); err != nil {
-		return EntitySource{}, err
-	}
-	var row sourceRow
-	if err := s.db.Read(ctx, func(tx storage.Tx) (err error) {
-		if _, _, err = s.storedTx(ctx, tx, kind, id); err == nil {
-			row, err = readSourceTx(ctx, tx, kind, id)
-		}
-		return err
-	}); err != nil {
+	row, err := s.source(ctx, kind, id)
+	if err != nil {
 		return EntitySource{}, err
 	}
 	var item preparedItem
 	if tpl, ok := s.template(kind, row.Source); ok {
 		item = tpl.item(0)
 	} else if row.original != "" {
-		var err error
 		if item, err = s.prepareBundleItem(kind, 0, json.RawMessage(row.original)); err != nil {
 			return EntitySource{}, err
 		}
