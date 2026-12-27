@@ -159,6 +159,10 @@ function onChange(section: RegexSection, rules: Rule[]): void {
   drafts.setValue<RegexRuleSet>(key, (prev) => ({ ...(prev ?? emptyRuleSet()), [section]: rules }));
 }
 
+function onReplace(rules: RegexRuleSet): void {
+  if (drafts.drafts[key]) drafts.setValue<RegexRuleSet>(key, () => rules);
+}
+
 async function onSave(): Promise<void> {
   if (saveDisabled.value) return;
   await drafts.save(key);
@@ -240,6 +244,7 @@ onBeforeUnmount(() => {
         :show="props.rule"
         fill
         @change="onChange"
+        @replace="onReplace"
       />
     </template>
 

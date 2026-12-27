@@ -7,15 +7,19 @@
 // `fill` makes the rows the scroll region of a settings tab, and virtualizes
 // them above 50; otherwise they grow with the page around them.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UScrollArea from '@nuxt/ui/components/ScrollArea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import { WRAPPING_TABS } from '@/components/container/wrapping-tabs';
+import { useToast } from '@nuxt/ui/composables/useToast';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
+import { downloadJson } from '@/components/library/editors/download';
 import { icons } from '@/design/icons';
 import type { Rule } from '@/contracts/wire.generated';
 import RegexRuleRow from './RegexRuleRow.vue';
@@ -30,6 +34,8 @@ import {
   sortRegexRules,
   updateRuleAt,
 } from '../regex-core';
+import { REGEX_FILE_NAME, parseRegexFile, planRegexImport, regexFile, regexImportSummary } from '../regex-file';
+import type { RegexImport } from '../regex-file';
 import type {
   RegexRuleSet,
   RegexRuleSort,
@@ -47,7 +53,11 @@ const props = defineProps<{
   /** Id of a rule to open and bring into view. */
   show?: string | undefined;
 }>();
-const emit = defineEmits<{ change: [section: RegexSection, rules: Rule[]] }>();
+const emit = defineEmits<{
+  change: [section: RegexSection, rules: Rule[]];
+  /** All three lists at once, from a file. */
+  replace: [rules: RegexRuleSet];
+}>();
 
 const SORT_OPTIONS = [
   { label: 'Order', value: 'order' },
@@ -73,6 +83,7 @@ const tabItems = computed(() => [
   { label: `Response rules (${props.rules.response.length})`, value: 'response' },
   { label: `Display rules (${props.rules.display.length})`, value: 'display' },
 ]);
+const ruleCount = computed(() => REGEX_SECTIONS.reduce((sum, name) => sum + props.rules[name].length, 0));
 const list = computed<Rule[]>(() => props.rules[section.value]);
 
 function keysOf(rules: readonly Rule[]): string[] {
@@ -127,6 +138,42 @@ function toggleExpand(key: string): void {
 function onAdd(): void {
   search.value = '';
   commit([...list.value, createDefaultRule(section.value, undefined, props.character)], places());
+}
+
+const toast = useToast();
+const fileError = ref('');
+/** Read from a file, and waiting for a yes because it changes rules that are here. */
+const pendingImport = ref<RegexImport | null>(null);
+const replaceMessage = computed(
+  () => `The file has other versions of these rules: ${pendingImport.value?.replaced.join(', ')}. They take the place of yours. Nothing is kept until you save.`,
+);
+
+function exportRules(): void {
+  fileError.value = downloadJson(regexFile(props.rules), REGEX_FILE_NAME) ? '' : 'The browser did not start the download.';
+}
+
+async function importRules(value: unknown): Promise<void> {
+  fileError.value = '';
+  if (!(value instanceof File)) return;
+  const read = parseRegexFile(await value.text());
+  if (read.error !== null) {
+    fileError.value = read.error;
+    return;
+  }
+  const plan = planRegexImport(props.rules, read.rules, props.character);
+  if (plan.replaced.length > 0) pendingImport.value = plan;
+  else applyImport(plan);
+}
+
+function applyImport(plan: RegexImport): void {
+  pendingImport.value = null;
+  const changed = plan.added + plan.replaced.length > 0;
+  if (changed) emit('replace', plan.rules);
+  toast.add({
+    title: regexImportSummary(plan),
+    description: changed ? 'Save to keep them.' : 'Nothing changed.',
+    color: changed ? 'success' : 'neutral',
+  });
 }
 
 function onUpdate(index: number, patch: Partial<Rule>): void {
@@ -285,7 +332,54 @@ onMounted(() =>
         :disabled="props.saving"
         @click="onAdd"
       />
+      <UFileUpload
+        v-slot="{ open }"
+        data-regex-import-file
+        accept=".json,application/json"
+        :multiple="false"
+        :preview="false"
+        :model-value="null"
+        :disabled="props.saving"
+        class="w-auto"
+        @update:model-value="importRules"
+      >
+        <UButton
+          class="touch-target"
+          data-regex-import
+          type="button"
+          label="Import"
+          title="Add the rules of a file to these. You see them here before you save."
+          :icon="icons.upload"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :disabled="props.saving"
+          @click="open()"
+        />
+      </UFileUpload>
+      <UButton
+        class="touch-target"
+        data-regex-export
+        type="button"
+        label="Export"
+        title="Save all request, response and display rules shown here as one file."
+        :icon="icons.download"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :disabled="ruleCount === 0"
+        @click="exportRules"
+      />
     </div>
+    <UAlert
+      v-if="fileError"
+      data-regex-file-error
+      class="mx-3 mb-2 w-auto"
+      color="error"
+      variant="subtle"
+      :title="fileError"
+      role="alert"
+    />
 
     <div class="flex flex-wrap items-center justify-between gap-2 px-3 pb-1">
       <span data-regex-status role="status" aria-live="polite" class="text-xs text-muted">
@@ -395,6 +489,15 @@ onMounted(() =>
       @confirm="confirmDelete"
       @cancel="pendingDelete = null"
       @update:open="(open) => { if (!open) pendingDelete = null; }"
+    />
+    <ConfirmDialog
+      :open="pendingImport !== null"
+      title="Replace rules"
+      :message="replaceMessage"
+      confirm-label="Replace"
+      @confirm="pendingImport && applyImport(pendingImport)"
+      @cancel="pendingImport = null"
+      @update:open="(open) => { if (!open) pendingImport = null; }"
     />
   </div>
 </template>

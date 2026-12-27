@@ -2,10 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useDraftsStore, useSettingsStore } from '@/stores';
 import type { ProfileRegexResponse, Rule } from '@/contracts/wire.generated';
 import { toRuleSetPayload } from '../regex-core';
@@ -375,6 +377,31 @@ describe('SettingsRegexTab', () => {
     await settleRegex();
     expect('capture_once' in drafts().value.response[0]).toBe(false);
     expect(drafts().value.response[0].instruction).toBeUndefined();
+  });
+
+  it('takes the rules of a file into the draft, and asks before one replaces a rule here', async () => {
+    resetRegexHarness(makeResponse({ request: [makeRequestRule('a')], response: [makeResponseRule('b')] }, 2));
+    const { app } = mountRegexComponent(SettingsRegexTab);
+    await settleRegex();
+    const choose = async (rules: RuleSetLike): Promise<void> => {
+      const text = JSON.stringify({ format: 'chronicles-decree', version: 1, kind: 'regex', items: [rules] });
+      app.findComponent(UFileUpload).vm.$emit('update:modelValue', new File([text], 'rules.json'));
+      await settleRegex();
+    };
+
+    await choose({ request: [makeRequestRule('new')], response: [makeResponseRule('b')] });
+    await vi.waitFor(() =>
+      expect(drafts().value.request.map((rule: Rule) => rule.id)).toEqual(['a', 'new']),
+    );
+    expect(drafts().value.response).toHaveLength(1);
+
+    await choose({ request: [makeRequestRule('a', { find: 'other' })] });
+    await vi.waitFor(() => expect(app.findAllComponents(ConfirmDialog).some((dialog) => dialog.props('open'))).toBe(true));
+    expect(drafts().value.request[0].find).toBe('foo-a');
+    app.findAllComponents(ConfirmDialog).find((dialog) => dialog.props('open'))!.vm.$emit('confirm');
+    await settleRegex();
+    expect(drafts().value.request[0].find).toBe('other');
+    expect(regexHarness.put).not.toHaveBeenCalled();
   });
 
   it('adds a default rule, blocks Save on validation, saves strict payload with CAS, and adopts echo', async () => {

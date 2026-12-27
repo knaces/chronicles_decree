@@ -7,7 +7,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import RegexRuleList from '@/components/settings/regex/RegexRuleList.vue';
-import { cardRuleSet, ruleSetSummary, withCardRules } from '@/components/settings/regex-core';
+import { REGEX_SECTIONS, cardRuleSet, ruleSetSummary, withCardRules } from '@/components/settings/regex-core';
 import type { RegexValidationIssue } from '@/components/settings/regex-core';
 
 const props = defineProps<{
@@ -42,6 +42,7 @@ const rules = computed(() => cardRuleSet(props.regex));
           :saving="props.saving"
           :character="props.character"
           @change="(section, next) => emit('update', withCardRules(props.regex, section, next))"
+          @replace="(next) => emit('update', REGEX_SECTIONS.reduce((regex, section) => withCardRules(regex, section, next[section]), props.regex))"
         />
         <UAlert
           v-else
