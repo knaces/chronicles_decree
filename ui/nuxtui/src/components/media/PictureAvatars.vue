@@ -3,7 +3,6 @@
 // can be taken out for this one picture and put back. Shows nothing while the
 // image connection sends none.
 import { computed, ref, watch } from 'vue';
-import { watchDebounced } from '@vueuse/core';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
@@ -34,7 +33,14 @@ async function ask(): Promise<void> {
   });
   if (mine === asked) sent.value = found;
 }
-watchDebounced(() => props.prompt, ask, { debounce: 400 });
+// Typing asks once it rests; closing the dialog takes the question back.
+watch(
+  () => props.prompt,
+  (_prompt, _before, onCleanup) => {
+    const rest = setTimeout(ask, 400);
+    onCleanup(() => clearTimeout(rest));
+  },
+);
 watch([() => props.owner, without], ask, { deep: true, immediate: true });
 
 const left = computed(() => taken.value.filter((one) => without.value.includes(keyOf(one))));

@@ -602,6 +602,8 @@ function openPicture(): void {
   library.clearEntityMediaError(mediaKind.value, props.entityId);
   pictureOpen.value = true;
   if (!lastPicture.value) {
+    // Nothing of an earlier card stays, also when this one cannot be read.
+    picture.value = { prompt: '', width: 0, height: 0, mood: null };
     void readCard();
     return;
   }
@@ -613,6 +615,7 @@ const pictureOwner = computed(() => ({ entity_kind: props.entityKind, entity_id:
 async function generateImage({ withoutAvatars, ...request }: PictureRequest & { withoutAvatars: string[] }): Promise<void> {
   const { prompt, width, height, mood } = request;
   const tags = withExpressionTag([], mood ?? '');
+  const id = props.entityId;
   const sent = await library.submitEntityImage(props.entityKind, props.entityId, {
     mode: 'raw',
     prompt,
@@ -621,7 +624,8 @@ async function generateImage({ withoutAvatars, ...request }: PictureRequest & { 
     ...(tags.length > 0 ? { tags } : {}),
     ...(withoutAvatars.length > 0 ? { without_avatars: withoutAvatars } : {}),
   });
-  if (!sent) return;
+  // Another card may be open by now; this prompt is not its last one.
+  if (!sent || id !== props.entityId) return;
   lastPicture.value = request;
   pictureOpen.value = false;
 }

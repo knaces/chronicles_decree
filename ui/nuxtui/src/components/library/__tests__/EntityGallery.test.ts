@@ -611,6 +611,49 @@ describe('EntityGallery', () => {
     app.unmount();
   });
 
+  it('asks for no avatars any more once the dialog is closed', async () => {
+    harness.media.pictureAvatars.mockResolvedValue({ avatars: [] });
+    harness.media.picturePrompt.mockResolvedValue({ prompt: 'Portrait of Mara Vell', width: 768, height: 1024 });
+    const app = mountGallery();
+    await settle();
+    q<HTMLButtonElement>('[data-gallery-generate]').click();
+    await settle();
+    const asked = harness.media.pictureAvatars.mock.calls.length;
+    app.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(harness.media.pictureAvatars).toHaveBeenCalledTimes(asked);
+  });
+
+  it('keeps the prompt of one card out of the dialog of another', async () => {
+    harness.media.pictureAvatars.mockResolvedValue({ avatars: [] });
+    harness.media.picturePrompt.mockResolvedValue({ prompt: 'Portrait of Mara Vell', width: 768, height: 1024 });
+    const { app, props } = mountReactiveGallery();
+    await settle();
+    const open = async () => {
+      q<HTMLButtonElement>('[data-gallery-generate]').click();
+      await settle();
+    };
+    const prompt = () => q<HTMLTextAreaElement>('[data-image-job-dialog] textarea').value;
+    await open();
+    expect(prompt()).toBe('Portrait of Mara Vell');
+    let finish = (_sent: { messageKey: string; group: string; idempotencyKey: string }) => {};
+    harness.characterImage.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }) as never);
+    q<HTMLButtonElement>('[data-image-job-generate]').click();
+    await settle();
+
+    // The other card is opened while the picture of the first is still sent,
+    // and cannot be read.
+    props.entityId = 'ch2';
+    await settle();
+    finish({ messageKey: 'mk', group: 'g', idempotencyKey: 'ik' });
+    await settle();
+    harness.media.picturePrompt.mockRejectedValueOnce({ status: 500, code: 'internal', message: 'no luck' });
+    await open();
+    expect(prompt()).toBe('');
+    expect(q('[data-image-job-dialog]').textContent).toContain('no luck');
+    app.unmount();
+  });
+
   it('makes a picture the avatar by moving it to the first place', async () => {
     harness.media.list.mockResolvedValue([assetFixture('a1'), assetFixture('a2')]);
     harness.media.reorder.mockResolvedValue([assetFixture('a2'), assetFixture('a1')]);
