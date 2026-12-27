@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// `chat.prompts` panel body: the instruction sets of the card and the
+// `chat.prompts` panel body: the instructions of the universe, the characters and the
 // promptbook entries this chat uses, each to read and to switch for this chat.
 // A switch saves at once and reaches the prompt with the next message.
 import { computed, onMounted, ref, watch } from 'vue';
@@ -9,6 +9,7 @@ import { useOpenInApp } from '@/app/open-in-app';
 import ReadingRow from '@/components/library/ReadingRow.vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import { parseBooleanMapInput, withToggle } from '@/components/settings/chat-settings-helpers';
+import { characterInstructions, useChatCharacters } from '@/composables/chat-characters';
 import { useChatCard } from '@/composables/chat-card';
 import { promptbookOptionLabel } from '@/composables/profile-form-helpers';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
@@ -46,10 +47,15 @@ watch(
   { immediate: true },
 );
 
+const characters = useChatCharacters(() => chatId.value);
 const instructions = computed<PromptRow[]>(() =>
-  [...(card.value?.data?.instructions ?? []), ...(card.value?.data?.post_instructions ?? [])].map((set) => ({
+  [
+    ...[...(card.value?.data?.instructions ?? []), ...(card.value?.data?.post_instructions ?? [])]
+      .map((set) => ({ ...set, label: scenarioLabel(set.name) })),
+    ...characterInstructions(characters.value),
+  ].map((set) => ({
     key: set.name,
-    name: scenarioLabel(set.name),
+    name: set.label,
     text: set.instructions,
     required: set.required === true,
     initial: set.default_toggle !== false,
@@ -67,8 +73,8 @@ const entries = computed<PromptRow[]>(() => {
 const groups = computed(() => [
   {
     setting: 'toggles.instructions' as const,
-    title: 'Instruction sets of the card',
-    empty: 'The card has no instruction sets.',
+    title: 'Instructions of the cards',
+    empty: 'The universe and the characters have no instructions.',
     rows: instructions.value,
   },
   {

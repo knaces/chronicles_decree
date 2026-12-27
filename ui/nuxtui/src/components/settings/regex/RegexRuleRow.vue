@@ -13,6 +13,7 @@ import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import RegexRuleSource from './RegexRuleSource.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -20,11 +21,13 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import type { Rule } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import {
+  OWN_TARGETS,
   REQUEST_BLOCK_GROUPS,
   TARGET_OPTIONS,
   hasOwnRuleId,
   newRuleId,
   regexRulePreview,
+  ruleScopePatch,
 } from '../regex-core';
 import type { RegexSection, RegexValidationIssue } from '../regex-core';
 
@@ -35,6 +38,7 @@ const props = withDefaults(
     expanded?: boolean;
     issues?: RegexValidationIssue[];
     saving?: boolean;
+    character?: boolean;
   }>(),
   {
     expanded: false,
@@ -73,8 +77,13 @@ const errorText = computed(() => errors.value.map((issue) => issue.message).join
 const warningText = computed(() =>
   warnings.value.map((issue) => issue.message).join('; '),
 );
+const general = computed(() => props.rule.scope === 'general');
+const SCOPE_CHOICES = [
+  { value: 'own', label: 'Its own' },
+  { value: 'general', label: "Everyone's" },
+];
 const targetChoices = computed(() =>
-  TARGET_OPTIONS[props.section].map((target) => ({ label: target, value: target })),
+  (props.character && !general.value ? OWN_TARGETS : TARGET_OPTIONS)[props.section].map((target) => ({ label: target, value: target })),
 );
 const olderThanText = computed(() => {
   const value = props.rule.older_than;
@@ -191,6 +200,7 @@ function onOlderThan(value: unknown): void {
             variant="subtle"
             size="sm"
           />
+          <UBadge v-if="props.character && general" data-regex-scope-chip label="Everyone's messages" color="warning" variant="subtle" size="sm" />
           <span v-if="targets.length === 0" class="text-xs text-muted">No targets</span>
         </div>
         <UTooltip :text="preview">
@@ -263,6 +273,23 @@ function onOlderThan(value: unknown): void {
             :disabled="props.saving"
             class="w-64 max-w-full"
             @update:model-value="onNoteInput"
+          />
+        </FormField>
+        <FormField
+          v-if="props.character"
+          label="Whose messages"
+          help="Its own: what this character says, and the universe's direct answer to it. Everyone's: every message chosen beside this, after all other rules."
+          name="scope"
+          orientation="horizontal"
+          :ui="FIELD_UI"
+        >
+          <USelect
+            data-regex-row-scope
+            :model-value="general ? 'general' : 'own'"
+            :items="SCOPE_CHOICES"
+            :disabled="props.saving"
+            class="w-36"
+            @update:model-value="emitPatch(ruleScopePatch(props.section, targets, $event === 'general'))"
           />
         </FormField>
         <FormField label="Applies to" help="Which calls the rule runs in: your chat, party members, reactions and so on." name="targets" required orientation="horizontal" :ui="FIELD_UI">

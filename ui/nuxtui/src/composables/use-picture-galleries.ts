@@ -12,8 +12,16 @@ export interface PictureGallery {
   name: string;
 }
 
+/** The card whose stored data is edited: what is saved of it has galleries. */
+export interface StorageCard {
+  universe_id?: string;
+  character_id?: string;
+  /** It is a character, in the library or in a universe. */
+  character?: boolean;
+}
+
 /** The galleries of a card, or without one those of the open chat. */
-export function usePictureGalleries(universeId: () => string | undefined): {
+export function usePictureGalleries(edited: () => StorageCard | undefined): {
   cardId: ComputedRef<string>;
   galleries: ComputedRef<PictureGallery[]>;
   load: () => Promise<void>;
@@ -21,11 +29,13 @@ export function usePictureGalleries(universeId: () => string | undefined): {
   const chat = useChatStore();
   const collections = useCollectionsStore();
   const library = useLibraryStore();
-  const cardId = computed(() => universeId() ?? String(chatSettingValue(chat.settings, 'universe_id') ?? ''));
+  const cardId = computed(() => edited()?.universe_id ?? (edited() ? '' : String(chatSettingValue(chat.settings, 'universe_id') ?? '')));
   const galleries = computed<PictureGallery[]>(() => {
     const card = collections.universes.find((entry) => entry.id === cardId.value);
-    const members = universeId() ? [] : (chat.party?.members ?? []).filter((member) => member.character_id);
+    const own = edited()?.character_id;
+    const members = edited() ? [] : (chat.party?.members ?? []).filter((member) => member.character_id);
     return [
+      ...(own ? [{ kind: 'characters', id: own, name: '' } as const] : []),
       ...(cardId.value ? [{ kind: 'universes', id: cardId.value, name: '' } as const] : []),
       ...members.map((member): PictureGallery => ({ kind: 'characters', id: member.character_id, name: member.name })),
       ...(card?.data.characters ?? []).map((character): PictureGallery => ({

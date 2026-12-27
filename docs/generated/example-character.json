@@ -55,11 +55,77 @@
           }
         ],
         "example": "\"Two exits,\" she says. \"One of them is ours.\"",
+        "extensions": [
+          {
+            "commands": [
+              {
+                "name": "pack",
+                "target": "pack"
+              }
+            ],
+            "ext_uid": "example.pack",
+            "init": {
+              "pack": {
+                "now": {
+                  "rations": 3
+                }
+              }
+            },
+            "name": "Pack",
+            "namespaces": [
+              {
+                "fields": [
+                  {
+                    "default": 3,
+                    "min": 0,
+                    "name": "rations",
+                    "type": "integer"
+                  }
+                ],
+                "name": "pack"
+              }
+            ]
+          }
+        ],
+        "instructions": [
+          {
+            "default_toggle": true,
+            "instructions": "{{self}} never uses contractions.",
+            "name": "speech",
+            "scope": [
+              "party"
+            ]
+          }
+        ],
         "note": "Example scout.",
         "notes": {
           "description": "{{self}} taps the map twice before choosing a path."
         },
         "personality": "Dry, patient, and slow to trust.",
+        "post_instructions": [
+          {
+            "default_toggle": true,
+            "instructions": "{{self}} has {{= default(pack.now.rations, 3) }} rations left. When one is eaten, write [{{self}}: -1 ration].",
+            "name": "supplies"
+          }
+        ],
+        "regex": {
+          "response": [
+            {
+              "command": "/pack now add {\"rations\": -$1}",
+              "find": "\\[{{self}}: -(\\d+) rations?\\]",
+              "id": "ration",
+              "name": "ration eaten",
+              "replace": "",
+              "scope": "general",
+              "targets": [
+                "to_user_response",
+                "to_party_response",
+                "to_party_generation"
+              ]
+            }
+          ]
+        },
         "voice": ""
       },
       "name": "Mira Vale",

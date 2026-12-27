@@ -674,14 +674,44 @@ export const CharacterLoreEntryStrictSchema = z.strictObject({
 });
 export type CharacterLoreEntryStrict = z.infer<typeof CharacterLoreEntryStrictSchema>;
 
+export const ExtensionDefinitionSchema = z.looseObject({ ext_uid: z.string().optional() });
+export type ExtensionDefinition = z.infer<typeof ExtensionDefinitionSchema>;
+
+export const ExtensionDefinitionStrictSchema = z.looseObject({ ext_uid: z.string() });
+export type ExtensionDefinitionStrict = z.infer<typeof ExtensionDefinitionStrictSchema>;
+
+export const InstructionSetSchema = z.looseObject({
+  default_toggle: z.boolean().optional(),
+  instructions: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  required: z.boolean().optional(),
+  scope: z.array(z.string()).optional(),
+});
+export type InstructionSet = z.infer<typeof InstructionSetSchema>;
+
+export const InstructionSetStrictSchema = z.strictObject({
+  default_toggle: z.boolean().optional(),
+  instructions: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  required: z.boolean().optional(),
+  scope: z.array(z.string()).optional(),
+});
+export type InstructionSetStrict = z.infer<typeof InstructionSetStrictSchema>;
+
 export const SheetDataSchema = z.looseObject({
   appearance: z.string().optional(),
   description: CharacterEntrySchema,
   entries: z.array(CharacterLoreEntrySchema).optional(),
   example: z.string().optional(),
+  extensions: z.array(ExtensionDefinitionSchema).optional(),
+  instructions: z.array(InstructionSetSchema).optional(),
   note: z.string().optional(),
   notes: CharacterEntrySchema,
   personality: z.string().optional(),
+  post_instructions: z.array(InstructionSetSchema).optional(),
+  regex: z.unknown().optional(),
   voice: z.string().optional(),
 });
 export type SheetData = z.infer<typeof SheetDataSchema>;
@@ -691,9 +721,13 @@ export const SheetDataStrictSchema = z.strictObject({
   description: CharacterEntryStrictSchema,
   entries: z.array(CharacterLoreEntryStrictSchema).optional(),
   example: z.string().optional(),
+  extensions: z.array(ExtensionDefinitionStrictSchema).optional(),
+  instructions: z.array(InstructionSetStrictSchema).optional(),
   note: z.string().optional(),
   notes: CharacterEntryStrictSchema,
   personality: z.string().optional(),
+  post_instructions: z.array(InstructionSetStrictSchema).optional(),
+  regex: z.unknown().optional(),
   voice: z.string().optional(),
 });
 export type SheetDataStrict = z.infer<typeof SheetDataStrictSchema>;
@@ -721,32 +755,6 @@ export const CharacterStrictSchema = z.strictObject({
   version: z.string().optional(),
 });
 export type CharacterStrict = z.infer<typeof CharacterStrictSchema>;
-
-export const ExtensionDefinitionSchema = z.looseObject({ ext_uid: z.string().optional() });
-export type ExtensionDefinition = z.infer<typeof ExtensionDefinitionSchema>;
-
-export const ExtensionDefinitionStrictSchema = z.looseObject({ ext_uid: z.string() });
-export type ExtensionDefinitionStrict = z.infer<typeof ExtensionDefinitionStrictSchema>;
-
-export const InstructionSetSchema = z.looseObject({
-  default_toggle: z.boolean().optional(),
-  instructions: z.string(),
-  name: z.string(),
-  note: z.string().optional(),
-  required: z.boolean().optional(),
-  scope: z.array(z.string()).optional(),
-});
-export type InstructionSet = z.infer<typeof InstructionSetSchema>;
-
-export const InstructionSetStrictSchema = z.strictObject({
-  default_toggle: z.boolean().optional(),
-  instructions: z.string(),
-  name: z.string(),
-  note: z.string().optional(),
-  required: z.boolean().optional(),
-  scope: z.array(z.string()).optional(),
-});
-export type InstructionSetStrict = z.infer<typeof InstructionSetStrictSchema>;
 
 export const ScenarioSchema = z.looseObject({
   greetings: z.array(z.string()).optional(),
@@ -1111,6 +1119,13 @@ export const ExtensionLayoutViewSchema = z.looseObject({
 });
 export type ExtensionLayoutView = z.infer<typeof ExtensionLayoutViewSchema>;
 
+export const ExtensionOwnerViewSchema = z.looseObject({
+  character_id: z.string(),
+  ext_uid: z.string(),
+  name: z.string(),
+});
+export type ExtensionOwnerView = z.infer<typeof ExtensionOwnerViewSchema>;
+
 export const ExtensionPictureViewSchema = z.looseObject({
   entity_id: z.string(),
   entity_kind: z.string(),
@@ -1136,6 +1151,7 @@ export type ExtensionRecordView = z.infer<typeof ExtensionRecordViewSchema>;
 export const ChatExtensionsResponseSchema = z.looseObject({
   definitions: z.array(z.unknown()),
   layouts: z.array(ExtensionLayoutViewSchema),
+  owners: z.array(ExtensionOwnerViewSchema),
   pictures: z.array(ExtensionPictureViewSchema),
   records: z.array(ExtensionRecordViewSchema),
 });
@@ -1977,12 +1993,14 @@ export const DeleteRequestStrictSchema = z.strictObject({
 export type DeleteRequestStrict = z.infer<typeof DeleteRequestStrictSchema>;
 
 export const DisplayTextSchema = z.looseObject({
+  member_id: z.string().optional(),
   target: z.string(),
   text: z.string(),
 });
 export type DisplayText = z.infer<typeof DisplayTextSchema>;
 
 export const DisplayTextStrictSchema = z.strictObject({
+  member_id: z.string().optional(),
   target: z.string(),
   text: z.string(),
 });
@@ -2078,12 +2096,14 @@ export const EntryRecordSchema = z.looseObject({
 export type EntryRecord = z.infer<typeof EntryRecordSchema>;
 
 export const ExtensionPreviewRequestSchema = z.looseObject({
+  character_id: z.string().optional(),
   definition: z.unknown(),
   universe_id: z.string().optional(),
 });
 export type ExtensionPreviewRequest = z.infer<typeof ExtensionPreviewRequestSchema>;
 
 export const ExtensionPreviewRequestStrictSchema = z.strictObject({
+  character_id: z.string().optional(),
   definition: z.unknown(),
   universe_id: z.string().optional(),
 });
@@ -2751,6 +2771,7 @@ export const RuleSchema = z.looseObject({
   older_than: z.number().int().nullable().optional(),
   replace: z.string(),
   scenario: z.boolean().optional(),
+  scope: z.string().optional(),
   targets: z.array(z.string()).optional(),
 });
 export type Rule = z.infer<typeof RuleSchema>;
@@ -2772,6 +2793,7 @@ export const RuleStrictSchema = z.strictObject({
   older_than: z.number().int().nullable().optional(),
   replace: z.string(),
   scenario: z.boolean().optional(),
+  scope: z.string().optional(),
   targets: z.array(z.string()).optional(),
 });
 export type RuleStrict = z.infer<typeof RuleStrictSchema>;

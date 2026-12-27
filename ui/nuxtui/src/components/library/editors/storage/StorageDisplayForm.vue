@@ -15,8 +15,9 @@ import CommitInput from './CommitInput.vue';
 import StoragePreview from './StoragePreview.vue';
 import * as core from './storage-core';
 import type { JsonObject } from '@/contracts/common';
+import type { StorageCard } from '@/composables/use-picture-galleries';
 
-const props = defineProps<{ definition: JsonObject; index: number; universeId: string; saving?: boolean }>();
+const props = defineProps<{ definition: JsonObject; index: number; card: StorageCard; saving?: boolean }>();
 const emit = defineEmits<{ change: [definition: JsonObject] }>();
 
 const VIEWS = [
@@ -130,7 +131,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
         @click="set({ layout: core.starterLayout(table, display.fields) })"
       />
     </FormField>
-    <StoragePreview class="@2xl:sticky @2xl:top-0" :definition="definition" :display="display" :universe-id="universeId" />
+    <StoragePreview class="@2xl:sticky @2xl:top-0" :definition="definition" :display="display" :card="card" />
   </div>
   </div>
 

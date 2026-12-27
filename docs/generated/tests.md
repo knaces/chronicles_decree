@@ -219,6 +219,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestShareIsCheaper
 - TestWithDefaultsNoMutation
 
+## internal/cardparts
+
+No test functions.
+
 ## internal/catalog
 
 - TestAddNewerBundledKeepsEditedLibraryCharacter
@@ -735,6 +739,8 @@ No test functions.
 - TestCacheIntentRoute
 - TestCacheIntentRouteRegistration
 - TestChangePasswordClearsCookiesAndRevokesSessions
+- TestCharacterRuleOrder
+- TestCharactersKeepTheirOwnValues
 - TestChatCRUDAndLifecycle
 - TestChatExportAndLorebookCopy
 - TestChatImageRoutesProductionIntegration

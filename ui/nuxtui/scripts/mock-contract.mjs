@@ -494,7 +494,7 @@ function defaultSchemaKeysError(value, path) {
 }
 
 function extensionDefinitionKeysError(value, path) {
-  if (!isPlainObject(value)) return `${path || 'universe.ExtensionDefinition'}: expected object`;
+  if (!isPlainObject(value)) return `${path || 'cardparts.ExtensionDefinition'}: expected object`;
   if ('ext_uid' in value && typeof value.ext_uid !== 'string') {
     return `${path ? `${path}.` : ''}ext_uid: expected string`;
   }
@@ -503,7 +503,7 @@ function extensionDefinitionKeysError(value, path) {
 
 const CUSTOM_SHAPE_VALIDATORS = {
   'defaults.Schema': defaultSchemaKeysError,
-  'universe.ExtensionDefinition': extensionDefinitionKeysError,
+  'cardparts.ExtensionDefinition': extensionDefinitionKeysError,
 };
 
 // Startup parity: every curated custom shape has a mock response validator.

@@ -53,6 +53,7 @@ import {
   useSessionStore,
   useSettingsStore,
 } from '@/stores';
+import { characterInstructions, useChatCharacters } from '@/composables/chat-characters';
 import type { UiError } from '@/stores';
 import { draftKey } from '@/stores/drafts';
 import { isConflictError, jsonEqual } from '@/stores/helpers';
@@ -283,14 +284,16 @@ const universeId = computed(() => {
 const universeCard = computed(
   () => collections.universes.find((universe) => universe.id === universeId.value) ?? null,
 );
+const characters = useChatCharacters(() => chatId.value);
 const instructionSets = computed(() =>
   instructionToggles([
     ...(universeCard.value?.data?.instructions ?? []),
     ...(universeCard.value?.data?.post_instructions ?? []),
+    ...characterInstructions(characters.value),
   ]),
 );
 const regexRules = computed(() =>
-  extractChatRegexRules(settings.profileRegex?.rules ?? null, universeCard.value?.data?.regex),
+  extractChatRegexRules(settings.profileRegex?.rules ?? null, universeCard.value?.data?.regex, characters.value),
 );
 const regexTabLoading = computed(() => {
   const profilePending = !settings.regexLoaded && !settings.regexError;

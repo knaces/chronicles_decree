@@ -9,8 +9,9 @@ import PictureInput from '@/components/media/PictureInput.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import CommitInput from './CommitInput.vue';
 import { fitsType, isNumeric } from './storage-core';
+import type { StorageCard } from '@/composables/use-picture-galleries';
 
-const props = defineProps<{ value: unknown; type: string; label: string; universeId: string }>();
+const props = defineProps<{ value: unknown; type: string; label: string; card: StorageCard }>();
 const emit = defineEmits<{ update: [value: unknown] }>();
 
 const kind = computed<'number' | 'choice' | 'list' | 'text' | 'picture' | 'json'>(() => {
@@ -60,7 +61,7 @@ function jsonError(text: string): string {
   <PictureInput
     v-else-if="kind === 'picture'"
     :model-value="(value as string | string[] | undefined) ?? (type === 'images' ? [] : '')"
-    :universe-id="universeId"
+    :card="card"
     :aria-label="label"
     @update:model-value="emit('update', $event.length > 0 ? $event : undefined)"
   />

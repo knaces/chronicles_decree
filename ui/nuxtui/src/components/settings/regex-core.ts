@@ -68,6 +68,20 @@ export const REGEX_VIRTUALIZE_ABOVE = 50;
 /** Estimated/fallback virtual row height in pixels. */
 export const REGEX_VIRTUAL_ROW_HEIGHT = 64;
 
+/** The messages that can be a character's own: its words, and the answer to them. */
+export const OWN_TARGETS: Readonly<Record<RegexSection, readonly string[]>> = {
+  request: ['party_generation_request'],
+  response: ['to_party_response', 'to_party_generation'],
+  display: ['shown_party_reply', 'shown_reply', 'shown_user_message'],
+};
+
+/** Which messages a character's rule reads: its own, or everyone's. */
+export function ruleScopePatch(section: RegexSection, targets: readonly string[], general: boolean): Partial<Rule> {
+  if (general) return { scope: 'general' };
+  const own = targets.filter((target) => OWN_TARGETS[section].includes(target));
+  return { scope: undefined, targets: own.length > 0 ? own : [OWN_TARGETS[section][0]!] } as Partial<Rule>;
+}
+
 const KNOWN_TARGETS = new Set(Object.values(TARGET_OPTIONS).flat());
 
 export type RegexRuleSort = 'order' | 'name';
@@ -229,8 +243,9 @@ export function newRuleId(
 export function createDefaultRule(
   section: RegexSection,
   id: string = newRuleId(),
+  character = false,
 ): Rule {
-  const defaultTarget = TARGET_OPTIONS[section][0] as string;
+  const defaultTarget = (character ? OWN_TARGETS : TARGET_OPTIONS)[section][0] as string;
   const rule: Rule = {
     id,
     name: `New ${section} rule`,
@@ -285,7 +300,7 @@ export function ruleSetSummary(set: RegexRuleSet): string {
   return `${rules.length} ${rules.length === 1 ? 'rule' : 'rules'}${off > 0 ? `, ${off} off` : ''}`;
 }
 
-// --- Rules of a universe card (`data.regex`) --------------------------------
+// --- Rules of a card (`data.regex`) ------------------------------------------
 
 /** The card's rules exactly as written; null when they are not lists of rules. */
 export function cardRuleSet(raw: unknown): RegexRuleSet | null {

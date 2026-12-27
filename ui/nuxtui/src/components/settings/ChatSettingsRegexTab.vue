@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Chat settings Regex tab: read-only list of active universe-card and profile
+// Chat settings Regex tab: read-only list of active universe, character and profile
 // regex rules with per-chat enable/disable toggles (regex.disabled). Rule
 // authoring stays in Settings > Regex or in the universe card.
 import { computed } from 'vue';
@@ -54,7 +54,7 @@ function toggleRule(ruleId: string, enabled: unknown): void {
     <p class="text-xs text-muted">
       Switch rules on or off for this chat only. Write and change them in
       <ULink to="/settings/regex" :active="true" class="underline">Settings &gt; Regex</ULink>
-      or in the universe card.
+      or in the card of the universe or character.
     </p>
     <div
       data-setting="regex.disabled"
@@ -106,7 +106,7 @@ function toggleRule(ruleId: string, enabled: unknown): void {
         </template>
       </UAlert>
       <p v-else-if="props.rules.length === 0" data-regex-empty class="text-sm text-muted">
-        No profile or universe-card regex rules are active.
+        No regex rules are active.
       </p>
       <ul v-else class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2">
         <li
@@ -129,7 +129,8 @@ function toggleRule(ruleId: string, enabled: unknown): void {
               variant="subtle"
               size="sm"
             />
-            <span class="font-mono text-xs text-muted">{{ rule.id }}</span>
+            <UBadge v-if="rule.owner" :label="rule.owner" data-regex-rule-owner color="info" variant="subtle" size="sm" />
+            <span v-else class="font-mono text-xs text-muted">{{ rule.id }}</span>
             <span v-if="rule.off" class="text-xs text-muted" data-regex-rule-off>Off where it is written</span>
           </div>
           <p v-if="rule.summary" class="text-xs text-muted">{{ rule.summary }}</p>

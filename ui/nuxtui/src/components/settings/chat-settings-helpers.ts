@@ -14,6 +14,8 @@ import { connectionTypeWord } from '@/stores/connections-core';
 import { SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { hasOwnRuleId } from './regex-core';
+import { ownedId } from '@/composables/chat-characters';
+import type { ChatCharacter } from '@/composables/chat-characters';
 
 export type ChatSettingsTab = 'general' | 'history' | 'images' | 'speech' | 'regex';
 
@@ -518,15 +520,17 @@ export interface InstructionToggle {
   name: string;
   /** What the card says when the chat does not. */
   initial: boolean;
+  /** What to show for it when that is not the name. */
+  label?: string;
 }
 
 export function instructionToggles(
-  sets: readonly { name?: string; default_toggle?: boolean | null; required?: boolean | null }[],
+  sets: readonly { name?: string; label?: string; default_toggle?: boolean | null; required?: boolean | null }[],
 ): InstructionToggle[] {
   const byName = new Map<string, InstructionToggle>();
   for (const set of sets) {
     if (set.name && !set.required) {
-      byName.set(set.name, { name: set.name, initial: set.default_toggle !== false });
+      byName.set(set.name, { name: set.name, initial: set.default_toggle !== false, ...(set.label && { label: set.label }) });
     }
   }
   return [...byName.values()];
@@ -796,6 +800,8 @@ export interface ChatRegexRule {
   summary?: string;
   /** Switched off where it is written, so a chat cannot run it. */
   off?: boolean;
+  /** The character whose card has it. */
+  owner?: string;
 }
 
 function previewRuleSummary(rule: Record<string, unknown>): string | undefined {
@@ -811,12 +817,13 @@ function collectRuleEntries(
   set: ChatRegexRuleSetName,
   out: ChatRegexRule[],
   seen: Set<string>,
+  character?: ChatCharacter,
 ): void {
   if (!Array.isArray(source)) return;
   for (const entry of source) {
     if (!isRecord(entry)) continue;
     if (!hasOwnRuleId(entry.id)) continue;
-    const id = entry.id.trim();
+    const id = character ? ownedId(character.id, entry.id.trim()) : entry.id.trim();
     if (seen.has(id)) continue;
     seen.add(id);
     const rawName = entry.name;
@@ -825,13 +832,14 @@ function collectRuleEntries(
     const summary = previewRuleSummary(entry);
     if (summary) rule.summary = summary;
     if (entry.enabled === false) rule.off = true;
+    if (character) rule.owner = character.name;
     out.push(rule);
   }
 }
 
 /**
  * Extract ordered per-chat regex rule switches. Universe card rules merge
- * before profile rules; within each source rules are ordered request then
+ * before those of the characters, then profile rules; within each source rules are ordered request then
  * response, in declaration order. Blank ids, non-string ids, and `legacy:*`
  * ids are skipped; duplicate ids keep the first occurrence. Card regex is
  * validated structurally because `Card.data.regex` is `unknown`.
@@ -839,6 +847,7 @@ function collectRuleEntries(
 export function extractChatRegexRules(
   profileRules?: RuleSet | null,
   cardRegex?: unknown,
+  characters: readonly ChatCharacter[] = [],
 ): ChatRegexRule[] {
   const out: ChatRegexRule[] = [];
   const seen = new Set<string>();
@@ -846,6 +855,13 @@ export function extractChatRegexRules(
     collectRuleEntries(cardRegex.request, 'request', out, seen);
     collectRuleEntries(cardRegex.response, 'response', out, seen);
     collectRuleEntries(cardRegex.display, 'display', out, seen);
+  }
+  for (const character of characters) {
+    const { regex } = character.data;
+    if (!isRecord(regex)) continue;
+    for (const set of ['request', 'response', 'display'] as const) {
+      collectRuleEntries(regex[set], set, out, seen, character);
+    }
   }
   if (isRecord(profileRules)) {
     collectRuleEntries(profileRules.request, 'request', out, seen);

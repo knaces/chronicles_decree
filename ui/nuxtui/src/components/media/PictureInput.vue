@@ -7,14 +7,14 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { icons } from '@/design/icons';
-import { usePictureGalleries } from '@/composables/use-picture-galleries';
+import { usePictureGalleries, type StorageCard } from '@/composables/use-picture-galleries';
 import { CHAT_PICTURES, pictureRef } from '@/shared/pictures';
 import { useChatStore, useLibraryStore } from '@/stores';
 
 const props = defineProps<{
   modelValue: string | readonly string[];
   /** The card whose pictures are offered; without it, those of the open chat. */
-  universeId?: string | undefined;
+  card?: StorageCard | undefined;
   ariaLabel?: string;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string | string[]] }>();
@@ -30,7 +30,7 @@ function type(text: unknown): void {
   emit('update:modelValue', many.value ? typed.split('\n').filter((line) => line.trim()) : typed);
 }
 
-const { cardId, galleries, load } = usePictureGalleries(() => props.universeId);
+const { galleries, load } = usePictureGalleries(() => props.card);
 interface Offered {
   id: string;
   title: string;
@@ -47,7 +47,7 @@ const shown = computed<Offered[]>(() => {
       src: library.entityMediaBytesUrl(gallery.kind, gallery.id, asset.id),
     })),
   }));
-  if (!props.universeId) {
+  if (!props.card) {
     out.push({
       id: 'chat',
       title: 'This chat',
@@ -100,7 +100,7 @@ function choose(name: string): void {
       class="min-w-32 flex-1"
       @update:model-value="type"
     />
-    <UPopover v-if="cardId || !universeId" :open="open" :content="{ align: 'end' }" @update:open="onOpen">
+    <UPopover v-if="!card || galleries.length > 0" :open="open" :content="{ align: 'end' }" @update:open="onOpen">
       <UButton
         label="Choose"
         :icon="icons.image"

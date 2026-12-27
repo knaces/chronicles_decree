@@ -8145,7 +8145,7 @@ handlers['chats.extensions.list'] = (ctx) => {
         (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0),
     )
     .map(extensionRecordDto);
-  return ok({ definitions: cloneJson(definitions), records, layouts: [], pictures: extensionPictures(definitions, records, chat.settings?.values?.universe_id) });
+  return ok({ definitions: cloneJson(definitions), records, layouts: [], owners: [], pictures: extensionPictures(definitions, records, chat.settings?.values?.universe_id) });
 };
 
 /** The mock reads no layouts, so a display with one shows as a plain list. */
@@ -8158,7 +8158,7 @@ handlers['extensions.preview'] = (ctx) => {
       ext_uid: definition.ext_uid, namespace, entry, value, revision: 1, created_at: 0, updated_at: 0,
     })),
   );
-  return ok({ definitions: [cloneJson(definition)], records, layouts: [], pictures: extensionPictures([definition], records, ctx.body.universe_id) });
+  return ok({ definitions: [cloneJson(definition)], records, layouts: [], owners: [], pictures: extensionPictures([definition], records, ctx.body.universe_id) });
 };
 
 handlers['chats.images.list'] = (ctx) => {

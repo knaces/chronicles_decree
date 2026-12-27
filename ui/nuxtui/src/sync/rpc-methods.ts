@@ -999,6 +999,8 @@ const rpcMethodHandlers = {
         );
         await putRecord('party', chatId, res.party);
         await repickPartyNext(chatId);
+        // Characters bring stored values of their own.
+        void loadExtensions(chatId).catch(() => undefined);
         // The server renames an opening greeting that is still the only row.
         if ((await db.rows.where({ chatId }).count()) <= 1) {
           await rereadMirror(ctx, () => ctx.openChat(chatId));
@@ -1948,7 +1950,7 @@ async function loadExtensions(chatId: string): Promise<ChatExtensionsResponse> {
     await db.extensions.filter((doc) => doc.chatId === chatId).delete();
     if (docs.length > 0) await db.extensions.bulkPut(docs);
   });
-  await putRecord('chat_extensions', chatId, { definitions: res.definitions, layouts: res.layouts, pictures: res.pictures });
+  await putRecord('chat_extensions', chatId, { definitions: res.definitions, layouts: res.layouts, pictures: res.pictures, owners: res.owners });
   return res;
 }
 

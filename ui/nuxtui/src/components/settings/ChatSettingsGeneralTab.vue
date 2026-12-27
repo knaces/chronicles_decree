@@ -192,7 +192,7 @@ function overrideFor(key: string): boolean {
           <li v-for="set in props.instructions" :key="set.name">
             <USwitch
               size="sm"
-              :label="scenarioLabel(set.name)"
+              :label="set.label ?? scenarioLabel(set.name)"
               :model-value="instructionMap[set.name] ?? set.initial"
               @update:model-value="setToggle(instructionsDef.key, set.name, $event, set.initial)"
             />

@@ -36,6 +36,7 @@ import type {
   ChatSettingsPatchRequestStrict,
   CommandsResult,
   ExtensionLayoutView,
+  ExtensionOwnerView,
   ExtensionPictureView,
   ExtensionRecordView,
   Party,
@@ -2139,7 +2140,7 @@ export const useChatStore = defineStore('chat', () => {
       },
     },
   );
-  type ExtensionsMeta = { definitions: unknown[]; layouts?: ExtensionLayoutView[]; pictures?: ExtensionPictureView[] };
+  type ExtensionsMeta = { definitions: unknown[]; layouts?: ExtensionLayoutView[]; pictures?: ExtensionPictureView[]; owners?: ExtensionOwnerView[] };
   const extensionDefinitionsObs = useObservable(
     chatId$.pipe(
       switchMap((id) =>
@@ -2182,6 +2183,8 @@ export const useChatStore = defineStore('chat', () => {
 
   /** The gallery pictures that image fields name. */
   const extensionPictures = computed<ExtensionPictureView[]>(() => extensionDefinitionsObs.value?.data?.pictures ?? []);
+  /** The characters that brought a definition; the rest are the universe's. */
+  const extensionOwners = computed<ExtensionOwnerView[]>(() => extensionDefinitionsObs.value?.data?.owners ?? []);
 
   /** Load extension definitions/records for a chat (`chats.extensions.list`). */
   async function loadExtensions(chatIdArg?: string): Promise<void> {
@@ -2367,6 +2370,7 @@ export const useChatStore = defineStore('chat', () => {
     extensionDefinitions,
     extensionLayouts,
     extensionPictures,
+    extensionOwners,
     extensionsLoading: extensionsRequest.loading,
     extensionsError: extensionsRequest.error,
     extensionsLoaded,

@@ -41,6 +41,8 @@ const props = defineProps<{
   issues: readonly RegexValidationIssue[];
   saving?: boolean;
   fill?: boolean;
+  /** The rules of a character, which say whose messages they read. */
+  character?: boolean;
   /** Id of a rule to open and bring into view. */
   show?: string | undefined;
 }>();
@@ -123,7 +125,7 @@ function toggleExpand(key: string): void {
 
 function onAdd(): void {
   search.value = '';
-  commit([...list.value, createDefaultRule(section.value)], places());
+  commit([...list.value, createDefaultRule(section.value, undefined, props.character)], places());
 }
 
 function onUpdate(index: number, patch: Partial<Rule>): void {
@@ -339,6 +341,7 @@ onMounted(() =>
           :expanded="expanded[section].includes(row.key)"
           :issues="issuesByIndex.get(row.index) ?? []"
           :saving="props.saving"
+          :character="props.character"
           @toggle-expand="toggleExpand(row.key)"
           @update="(patch) => onUpdate(row.index, patch)"
           @duplicate="onDuplicate(row.index)"
@@ -368,6 +371,7 @@ onMounted(() =>
           :expanded="expanded[section].includes(row.key)"
           :issues="issuesByIndex.get(row.index) ?? []"
           :saving="props.saving"
+          :character="props.character"
           @toggle-expand="toggleExpand(row.key)"
           @update="(patch) => onUpdate(row.index, patch)"
           @duplicate="onDuplicate(row.index)"

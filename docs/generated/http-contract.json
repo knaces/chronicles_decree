@@ -5444,6 +5444,15 @@
           ]
         },
         {
+          "json": "owners",
+          "go": "Owners",
+          "type": "[]ExtensionOwnerView",
+          "required": true,
+          "nested": [
+            "ExtensionOwnerView"
+          ]
+        },
+        {
           "json": "pictures",
           "go": "Pictures",
           "type": "[]ExtensionPictureView",
@@ -7790,6 +7799,33 @@
         }
       ]
     },
+    "ExtensionOwnerView": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "ext_uid",
+          "go": "ExtUID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ExtensionPictureView": {
       "custom": false,
       "empty": false,
@@ -7849,6 +7885,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "definition",
           "go": "Definition",
@@ -12918,6 +12961,59 @@
         }
       ]
     },
+    "cardparts.ExtensionDefinition": {
+      "custom": true,
+      "empty": false,
+      "fields": []
+    },
+    "cardparts.InstructionSet": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "default_toggle",
+          "go": "DefaultToggle",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "instructions",
+          "go": "Instructions",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "required",
+          "go": "Required",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "scope",
+          "go": "Scope",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "catalog.Result": {
       "custom": false,
       "empty": false,
@@ -13257,6 +13353,24 @@
           "nested": []
         },
         {
+          "json": "extensions",
+          "go": "Extensions",
+          "type": "[]cardparts.ExtensionDefinition",
+          "required": false,
+          "nested": [
+            "cardparts.ExtensionDefinition"
+          ]
+        },
+        {
+          "json": "instructions",
+          "go": "Instructions",
+          "type": "[]cardparts.InstructionSet",
+          "required": false,
+          "nested": [
+            "cardparts.InstructionSet"
+          ]
+        },
+        {
           "json": "note",
           "go": "Note",
           "type": "string",
@@ -13276,6 +13390,22 @@
           "json": "personality",
           "go": "Personality",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "post_instructions",
+          "go": "PostInstructions",
+          "type": "[]cardparts.InstructionSet",
+          "required": false,
+          "nested": [
+            "cardparts.InstructionSet"
+          ]
+        },
+        {
+          "json": "regex",
+          "go": "Regex",
+          "type": "json.RawMessage",
           "required": false,
           "nested": []
         },
@@ -14920,6 +15050,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "member_id",
+          "go": "MemberID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "target",
           "go": "Target",
           "type": "string",
@@ -15048,6 +15185,13 @@
           "json": "scenario",
           "go": "Scenario",
           "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "scope",
+          "go": "Scope",
+          "type": "string",
           "required": false,
           "nested": []
         },
@@ -16421,19 +16565,19 @@
         {
           "json": "extensions",
           "go": "Extensions",
-          "type": "[]universe.ExtensionDefinition",
+          "type": "[]cardparts.ExtensionDefinition",
           "required": false,
           "nested": [
-            "universe.ExtensionDefinition"
+            "cardparts.ExtensionDefinition"
           ]
         },
         {
           "json": "instructions",
           "go": "Instructions",
-          "type": "[]universe.InstructionSet",
+          "type": "[]cardparts.InstructionSet",
           "required": false,
           "nested": [
-            "universe.InstructionSet"
+            "cardparts.InstructionSet"
           ]
         },
         {
@@ -16462,10 +16606,10 @@
         {
           "json": "post_instructions",
           "go": "PostInstructions",
-          "type": "[]universe.InstructionSet",
+          "type": "[]cardparts.InstructionSet",
           "required": false,
           "nested": [
-            "universe.InstructionSet"
+            "cardparts.InstructionSet"
           ]
         },
         {
@@ -16609,59 +16753,6 @@
           "json": "version",
           "go": "Version",
           "type": "string",
-          "required": false,
-          "nested": []
-        }
-      ]
-    },
-    "universe.ExtensionDefinition": {
-      "custom": true,
-      "empty": false,
-      "fields": []
-    },
-    "universe.InstructionSet": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "default_toggle",
-          "go": "DefaultToggle",
-          "type": "bool",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "instructions",
-          "go": "Instructions",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "name",
-          "go": "Name",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "note",
-          "go": "Note",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "required",
-          "go": "Required",
-          "type": "bool",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "scope",
-          "go": "Scope",
-          "type": "[]string",
           "required": false,
           "nested": []
         }

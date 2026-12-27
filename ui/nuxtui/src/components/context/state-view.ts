@@ -4,7 +4,7 @@
 // only; its own layout arrives as a tree the server has read (StateLayout).
 import { humanizeFieldName } from '@/shared/field-name';
 import { displaysOf } from '@/shared/state-displays';
-import type { ExtensionLayoutView, ExtensionPictureView, ExtensionRecordView } from '@/contracts/wire.generated';
+import type { ExtensionLayoutView, ExtensionOwnerView, ExtensionPictureView, ExtensionRecordView } from '@/contracts/wire.generated';
 import {
   extensionColumns,
   extensionDisplayTitle,
@@ -242,6 +242,7 @@ function stateSection(
   display: PlainObject | null,
   layout: ExtensionLayoutView | undefined,
   pictures: readonly ExtensionPictureView[],
+  owners: readonly ExtensionOwnerView[],
 ): StateSection {
   const namespace = namespaceForDefinition(definition, group.namespace);
   const actions = parseActions(display);
@@ -288,15 +289,16 @@ function stateSection(
       })),
     });
   }
+  const owner = owners.find((item) => item.ext_uid === group.extUid);
   const valueOnly = group.records.some((record) => !plainObject(record.value));
   return {
     key: [group.extUid, group.namespace, own(display, 'name') ?? ''].join('/'),
     extUid: group.extUid,
     namespace: group.namespace,
-    title:
-      typeof label === 'string' && label
+    title: (owner ? `${owner.name}: ` : '') +
+      (typeof label === 'string' && label
         ? label
-        : (namespace?.label ?? `${extensionDisplayTitle(definition, group.extUid)}: ${group.namespace}`),
+        : (namespace?.label ?? `${extensionDisplayTitle(definition, group.extUid)}: ${group.namespace}`)),
     description: namespace?.description ?? '',
     undeclared: !namespace,
     show: own(display, 'show') !== false,
@@ -312,6 +314,7 @@ export function stateSections(
   rawDefinitions: readonly unknown[] | null | undefined,
   layouts: readonly ExtensionLayoutView[] | null | undefined = [],
   pictures: readonly ExtensionPictureView[] = [],
+  owners: readonly ExtensionOwnerView[] = [],
 ): StateSection[] {
   const definitions = parseExtensionDefinitions(rawDefinitions);
   const groups = groupExtensionRecords(records);
@@ -326,13 +329,14 @@ export function stateSections(
             display,
             layouts?.find((item) => item.ext_uid === group.extUid && item.display === own(display, 'name')),
             pictures,
+            owners,
           ),
         ),
     ),
   );
   const others = groups.flatMap((group) => {
     const definition = definitionForExtUid(definitions, group.extUid);
-    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null, undefined, pictures);
+    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null, undefined, pictures, owners);
   });
   return [...listed, ...others];
 }

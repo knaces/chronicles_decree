@@ -1991,6 +1991,7 @@ Type: `ChatExtensionsResponse`
 |---|---|---|---|---|
 | `definitions` | Definitions | `[]json.RawMessage` | yes | - |
 | `layouts` | Layouts | `[]ExtensionLayoutView` | yes | nested shape: ExtensionLayoutView |
+| `owners` | Owners | `[]ExtensionOwnerView` | yes | nested shape: ExtensionOwnerView |
 | `pictures` | Pictures | `[]ExtensionPictureView` | yes | nested shape: ExtensionPictureView |
 | `records` | Records | `[]ExtensionRecordView` | yes | nested shape: ExtensionRecordView |
 
@@ -3405,6 +3406,7 @@ Type: `ExtensionPreviewRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `character_id` | CharacterID | `string` | no | - |
 | `definition` | Definition | `json.RawMessage` | yes | - |
 | `universe_id` | UniverseID | `string` | no | - |
 
@@ -3416,6 +3418,7 @@ Type: `ChatExtensionsResponse`
 |---|---|---|---|---|
 | `definitions` | Definitions | `[]json.RawMessage` | yes | - |
 | `layouts` | Layouts | `[]ExtensionLayoutView` | yes | nested shape: ExtensionLayoutView |
+| `owners` | Owners | `[]ExtensionOwnerView` | yes | nested shape: ExtensionOwnerView |
 | `pictures` | Pictures | `[]ExtensionPictureView` | yes | nested shape: ExtensionPictureView |
 | `records` | Records | `[]ExtensionRecordView` | yes | nested shape: ExtensionRecordView |
 
@@ -5948,6 +5951,14 @@ Nested struct shapes referenced by route request and response field tables.
 | `error` | Error | `string` | no | - |
 | `ext_uid` | ExtUID | `string` | yes | - |
 
+### ExtensionOwnerView
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `character_id` | CharacterID | `string` | yes | - |
+| `ext_uid` | ExtUID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+
 ### ExtensionPictureView
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6385,6 +6396,21 @@ Nested struct shapes referenced by route request and response field tables.
 | `kind` | Kind | `string` | yes | - |
 | `version` | Version | `int` | yes | - |
 
+### cardparts.ExtensionDefinition
+
+Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced by the type's `MarshalJSON` method.
+
+### cardparts.InstructionSet
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `default_toggle` | DefaultToggle | `bool` | no | - |
+| `instructions` | Instructions | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
+| `required` | Required | `bool` | no | - |
+| `scope` | Scope | `[]string` | no | - |
+
 ### catalog.Result
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6456,9 +6482,13 @@ Nested struct shapes referenced by route request and response field tables.
 | `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
 | `entries` | Entries | `[]character.LoreEntry` | no | nested shape: character.LoreEntry |
 | `example` | Example | `string` | no | - |
+| `extensions` | Extensions | `[]cardparts.ExtensionDefinition` | no | nested shape: cardparts.ExtensionDefinition |
+| `instructions` | Instructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
 | `note` | Note | `string` | no | - |
 | `notes` | Notes | `character.Entry` | yes | nested shape: character.Entry |
 | `personality` | Personality | `string` | no | - |
+| `post_instructions` | PostInstructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
+| `regex` | Regex | `json.RawMessage` | no | - |
 | `voice` | Voice | `string` | no | - |
 
 ### character.SheetInput
@@ -6754,6 +6784,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `member_id` | MemberID | `string` | no | - |
 | `target` | Target | `string` | yes | - |
 | `text` | Text | `string` | yes | - |
 
@@ -6777,6 +6808,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `older_than` | OlderThan | `*int` | no | - |
 | `replace` | Replace | `string` | yes | - |
 | `scenario` | Scenario | `bool` | no | - |
+| `scope` | Scope | `string` | no | - |
 | `targets` | Targets | `[]string` | no | - |
 
 ### regex.RuleSet
@@ -7025,12 +7057,12 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `characters` | Characters | `[]universe.Character` | no | nested shape: universe.Character |
 | `characters_default_on` | CharactersDefaultOn | `bool` | no | - |
 | `example` | Example | `string` | no | - |
-| `extensions` | Extensions | `[]universe.ExtensionDefinition` | no | nested shape: universe.ExtensionDefinition |
-| `instructions` | Instructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
+| `extensions` | Extensions | `[]cardparts.ExtensionDefinition` | no | nested shape: cardparts.ExtensionDefinition |
+| `instructions` | Instructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
 | `lorebook` | Lorebook | `[]universe.LoreEntry` | no | nested shape: universe.LoreEntry |
 | `lorebook_default_off` | LorebookDefaultOff | `bool` | no | - |
 | `note` | Note | `string` | no | - |
-| `post_instructions` | PostInstructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
+| `post_instructions` | PostInstructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
 | `regex` | Regex | `json.RawMessage` | no | - |
 | `scenarios` | Scenarios | `[]universe.Scenario` | no | nested shape: universe.Scenario |
 | `voice` | Voice | `string` | no | - |
@@ -7059,21 +7091,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `persona` | Persona | `bool` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
-
-### universe.ExtensionDefinition
-
-Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced by the type's `MarshalJSON` method.
-
-### universe.InstructionSet
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `default_toggle` | DefaultToggle | `bool` | no | - |
-| `instructions` | Instructions | `string` | yes | - |
-| `name` | Name | `string` | yes | - |
-| `note` | Note | `string` | no | - |
-| `required` | Required | `bool` | no | - |
-| `scope` | Scope | `[]string` | no | - |
 
 ### universe.LoreEntry
 

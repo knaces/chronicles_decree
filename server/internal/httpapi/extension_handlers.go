@@ -41,7 +41,7 @@ func (h *handlers) chatExtensions(c *Call, _ NoRequest) (ChatExtensionsResponse,
 	if err != nil {
 		return ChatExtensionsResponse{}, err
 	}
-	return extensionsResponse(defs, records, galleries)
+	return extensionsResponse(defs, extensions.WithoutAbsent(defs, records), galleries)
 }
 
 func (h *handlers) extensionPreview(c *Call, req ExtensionPreviewRequest) (ChatExtensionsResponse, error) {

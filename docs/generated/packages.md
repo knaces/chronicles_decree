@@ -14,8 +14,9 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/backup` | internal/apperr, internal/auth, internal/publiclink, internal/storage |
 | `internal/bundle` | internal/apperr, internal/defaults |
 | `internal/cachekeep` | - |
+| `internal/cardparts` | internal/apperr |
 | `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/media, internal/promptbook, internal/provider, internal/quickreply, internal/sillytavern, internal/storage, internal/universe |
-| `internal/character` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |
+| `internal/character` | internal/apperr, internal/cardparts, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/chat` | internal/apperr, internal/commands, internal/compress, internal/library, internal/lore, internal/macros, internal/notify, internal/promptscope, internal/regex, internal/scroll, internal/storage, internal/values |
 | `internal/commands` | internal/apperr, internal/library, internal/regex, internal/script |
 | `internal/companion` | internal/apperr |
@@ -55,14 +56,14 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/storage, internal/values |
 | `internal/sharing` | internal/apperr, internal/safefs |
 | `internal/sillytavern` | internal/apperr, internal/identity, internal/library, internal/lore, internal/lorebook, internal/universe |
-| `internal/space` | internal/api, internal/apperr, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/commands, internal/compress, internal/compressor, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/identity, internal/images, internal/library, internal/lore, internal/lorebook, internal/macros, internal/media, internal/modelinfo, internal/notify, internal/party, internal/pictures, internal/promptbook, internal/promptscope, internal/provider, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/speech, internal/storage, internal/tokenizer, internal/uistate, internal/universe, internal/usage, internal/values, internal/vectors |
+| `internal/space` | internal/api, internal/apperr, internal/cachekeep, internal/cardparts, internal/catalog, internal/character, internal/chat, internal/commands, internal/compress, internal/compressor, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/identity, internal/images, internal/library, internal/lore, internal/lorebook, internal/macros, internal/media, internal/modelinfo, internal/notify, internal/party, internal/pictures, internal/promptbook, internal/promptscope, internal/provider, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/speech, internal/storage, internal/tokenizer, internal/uistate, internal/universe, internal/usage, internal/values, internal/vectors |
 | `internal/speech` | internal/apperr, internal/chat, internal/generation, internal/media, internal/provider, internal/storage |
 | `internal/statichost` | - |
 | `internal/storage` | - |
 | `internal/syscontrol` | internal/companion |
 | `internal/tokenizer` | - |
 | `internal/uistate` | internal/apperr, internal/notify, internal/storage |
-| `internal/universe` | internal/apperr, internal/character, internal/identity, internal/library, internal/lore, internal/storage |
+| `internal/universe` | internal/apperr, internal/cardparts, internal/character, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/usage` | internal/apperr, internal/chat, internal/library, internal/provider, internal/scroll, internal/storage |
 | `internal/values` | - |
 | `internal/vectors` | - |

@@ -7,6 +7,7 @@ import EntityGallery from '@/components/library/EntityGallery.vue';
 import type { Character } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { bundledCharacterMediaId } from '@/shared/universe-characters';
+import CharacterBehavior from './CharacterBehavior.vue';
 import CharacterIdentityFields from './CharacterIdentityFields.vue';
 import CharacterSheetFields from './CharacterSheetFields.vue';
 import { bundledCharacterDraft, bundledCharacterFromDraft, characterPictureCard } from './editor-helpers';
@@ -36,6 +37,7 @@ function update(mutator: (prev: CharacterDraftValue) => CharacterDraftValue): vo
   <div class="@container flex min-w-0 flex-col gap-4" :data-bundled-character="props.character.key">
     <CharacterIdentityFields :value="value" :name-error="props.nameError" @update="update" />
     <CharacterSheetFields :value="value" :list-key="`character-${props.character.key}`" @update="update" />
+    <CharacterBehavior :value="value" :card="{ universe_id: props.saved ? props.universeId : '', character: true }" @update="update" />
     <p v-if="!props.saved" data-bundled-character-unsaved class="m-0 text-xs text-muted">
       Save the universe to add pictures of this character.
     </p>

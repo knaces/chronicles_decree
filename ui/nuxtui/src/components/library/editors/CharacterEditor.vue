@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Character editor (`library.editor` entityKind='character'): Overview, Sheet,
-// Gallery, Advanced. One draft value `{name, persona, created_by,
+// Instructions, Regex, Stored data, Gallery, Advanced. One draft value `{name, persona, created_by,
 // created_date, version, tags, data}` spans all tabs (v-show keeps state).
 // The fields are CharacterIdentityFields and CharacterSheetFields, shared with
 // the characters of a universe; the footer Save persists the full
@@ -15,23 +15,30 @@ import EntityGallery from '@/components/library/EntityGallery.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import CharacterIdentityFields from './CharacterIdentityFields.vue';
 import CharacterSheetFields from './CharacterSheetFields.vue';
+import CardRegexSection from './CardRegexSection.vue';
+import CardStorageSection from './CardStorageSection.vue';
+import InstructionSetsSection from './InstructionSetsSection.vue';
+import { cardRuleSet, regexValidationErrors, validateRegexDraft } from '@/components/settings/regex-core';
 import {
   useCollectionsStore,
   useLibraryStore,
 } from '@/stores';
 import type {
   Sheet,
+  SheetData,
 } from '@/contracts/wire.generated';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
+  CHARACTER_INSTRUCTION_HINTS,
   adoptCharacterSheet,
   buildCharacterUpdateBody,
   characterDraftValueFromSheet,
   characterPictureCard,
   characterEchoFromSheet,
   editorEntityId,
+  withPart,
 } from './editor-helpers';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { CharacterDraftValue } from './editor-helpers';
@@ -46,11 +53,14 @@ const props = defineProps<{ context?: SurfaceContext }>();
 const collections = useCollectionsStore();
 const library = useLibraryStore();
 
-type CharacterTab = 'overview' | 'sheet' | 'gallery' | 'advanced';
-const TAB_IDS: readonly CharacterTab[] = ['overview', 'sheet', 'gallery', 'advanced'];
+type CharacterTab = 'overview' | 'sheet' | 'instructions' | 'regex' | 'storage' | 'gallery' | 'advanced';
+const TAB_IDS: readonly CharacterTab[] = ['overview', 'sheet', 'instructions', 'regex', 'storage', 'gallery', 'advanced'];
 const tabs: SurfaceTab[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'sheet', label: 'Sheet' },
+  { id: 'instructions', label: 'Instructions' },
+  { id: 'regex', label: 'Regex' },
+  { id: 'storage', label: 'Stored data' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
 ];
@@ -150,6 +160,7 @@ const genericError = computed(() =>
 const footerError = computed(() => {
   if (genericError.value) return genericError.value;
   if (duplicateDraftError.value) return duplicateDraftError.value.message;
+  if (regexInvalid.value) return 'Fix the regex rules marked in red before saving.';
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
   return '';
 });
@@ -157,6 +168,7 @@ const saveDisabled = computed(
   () =>
     Boolean(nameLocalError.value) ||
     duplicateDraftError.value !== null ||
+    regexInvalid.value ||
     json.invalid.value ||
     draft.saving.value,
 );
@@ -174,6 +186,18 @@ function updateDraft(
 ): void {
   draft.clearError();
   draft.update(mutator);
+}
+
+// --- Regex and stored data ---------------------------------------------------
+
+const regexIssues = computed(() => validateRegexDraft(cardRuleSet(value.value?.data.regex)));
+const regexInvalid = computed(() => regexValidationErrors(regexIssues.value).length > 0);
+/** Its previews ask the server, so it waits until the tab is opened. */
+const storageSeen = ref(false);
+watch(activeTab, (tab) => { if (tab === 'storage') storageSeen.value = true; }, { immediate: true });
+
+function updateData(change: (prev: SheetData) => SheetData): void {
+  updateDraft((prev) => ({ ...prev, data: change(prev.data) }));
 }
 
 // --- Advanced ---------------------------------------------------------------
@@ -326,6 +350,36 @@ function requestDelete(): void {
         >
           <CharacterSheetFields :value="value" @update="updateDraft" />
         </section>
+
+        <UCard v-show="activeTab === 'instructions'" as="section" data-character-tab="instructions">
+          <InstructionSetsSection
+            :data="value.data"
+            :saving="draft.saving.value"
+            :hints="CHARACTER_INSTRUCTION_HINTS"
+            @update="updateData"
+          />
+        </UCard>
+
+        <CardRegexSection
+          v-show="activeTab === 'regex'"
+          data-character-tab="regex"
+          character
+          :regex="value.data.regex"
+          :issues="regexIssues"
+          :saving="draft.saving.value"
+          @update="(regex) => updateData((prev) => withPart(prev, 'regex', regex))"
+        />
+
+        <CardStorageSection
+          v-if="storageSeen"
+          v-show="activeTab === 'storage'"
+          data-character-tab="storage"
+          :extensions="value.data.extensions"
+          :card-name="value.name"
+          :card="{ character_id: entity?.id ?? '', character: true }"
+          :saving="draft.saving.value"
+          @update="(extensions) => updateData((prev) => withPart(prev, 'extensions', extensions))"
+        />
 
         <!-- Gallery -->
         <section

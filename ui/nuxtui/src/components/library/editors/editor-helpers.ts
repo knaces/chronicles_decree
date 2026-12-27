@@ -15,6 +15,7 @@ import type {
   QuickReply,
   QuickReplyUpdateRequestStrict,
   Sheet,
+  InstructionSet,
   SheetData,
   SheetDataStrict,
   UniverseUpdateRequestStrict,
@@ -23,6 +24,22 @@ import type { DraftEcho } from '@/stores/drafts';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { IDENTITY_PREFIX_RE, entityDisplayName } from '@/shared/entities';
 import { errorMessage } from '@/shared/errors';
+
+/** The instructions a card or character has. */
+export interface CardInstructions {
+  instructions?: InstructionSet[];
+  post_instructions?: InstructionSet[];
+}
+
+export const CHARACTER_INSTRUCTION_HINTS = {
+  instructions: 'Rules about this character. The story gets those of everyone in the party; a party member gets only its own.',
+};
+
+/** The data with one part replaced, or left out when it is undefined. */
+export function withPart<T extends object>(data: T, key: string, part: unknown): T {
+  const { [key]: _old, ...others } = data as Record<string, unknown>;
+  return (part === undefined ? others : { ...others, [key]: part }) as T;
+}
 
 // --- Long text boxes --------------------------------------------------------
 

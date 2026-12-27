@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The values a universe card keeps in a chat (`data.extensions`): tables with
+// The values a universe card or a character keeps in a chat (`data.extensions`): tables with
 // their fields and starting entries, and what the State panel shows of them. A
 // change replaces one definition of the card; schemas, short commands and the
 // place in the prompt are edited on the Advanced tab and stay as they are.
@@ -15,8 +15,9 @@ import StorageTableForm from './storage/StorageTableForm.vue';
 import * as core from './storage/storage-core';
 import { isPlainJsonObject } from '@/shared/json';
 import type { JsonObject } from '@/contracts/common';
+import type { StorageCard } from '@/composables/use-picture-galleries';
 
-const props = defineProps<{ extensions: unknown; cardName: string; universeId: string; saving?: boolean }>();
+const props = defineProps<{ extensions: unknown; cardName: string; card: StorageCard; saving?: boolean }>();
 const emit = defineEmits<{ update: [extensions: unknown] }>();
 
 const storages = computed(() => core.cardStorages(props.extensions));
@@ -57,6 +58,7 @@ function setInPrompt(on: boolean): void {
       <p class="m-0 text-xs text-muted">
         Values this card keeps in each chat, such as health, money or belongings. Replies change them
         through commands, usually picked out by a rule on the Regex tab, and the State panel shows them.
+        <template v-if="card.character">Every chat keeps them for this character alone, also when another card has tables of the same name.</template>
         Schemas, short commands and the place in the prompt are on the Advanced tab.
       </p>
       <div class="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
@@ -100,7 +102,7 @@ function setInPrompt(on: boolean): void {
         @remove="(index) => change(core.removeTable(definition, index))"
       >
         <template #default="{ index }">
-          <StorageTableForm :universe-id="universeId" :definition="definition" :index="index" :saving="saving" @change="change" />
+          <StorageTableForm :card="card" :definition="definition" :index="index" :saving="saving" @change="change" />
         </template>
       </NestedList>
 
@@ -123,7 +125,7 @@ function setInPrompt(on: boolean): void {
         @remove="(index) => change(core.removeDisplay(definition, index))"
       >
         <template #default="{ index }">
-          <StorageDisplayForm :universe-id="universeId" :definition="definition" :index="index" :saving="saving" @change="change" />
+          <StorageDisplayForm :card="card" :definition="definition" :index="index" :saving="saving" @change="change" />
         </template>
       </NestedList>
     </template>

@@ -125,3 +125,12 @@ func ownGalleryFirst(galleries []pictures.Gallery, character string) []pictures.
 	}
 	return slices.Concat(galleries[at:at+1], galleries[:at], galleries[at+1:])
 }
+
+// WithoutAbsent leaves out the records of characters that are not in the party.
+// They stay stored and count again when the character is back.
+func WithoutAbsent(defs []Definition, records []Record) []Record {
+	return slices.DeleteFunc(slices.Clone(records), func(rec Record) bool {
+		_, owner, owned := strings.Cut(rec.ExtUID, "@")
+		return owned && !slices.ContainsFunc(defs, func(d Definition) bool { return d.Owner.CharacterID == owner })
+	})
+}

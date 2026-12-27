@@ -54,6 +54,10 @@ const memberNames = computed<Record<string, string>>(() => {
   return out;
 });
 
+function memberIdOf(name: string | undefined): string {
+  return Object.keys(memberNames.value).find((id) => memberNames.value[id] === name) ?? '';
+}
+
 const names = injectViewMacros();
 const displayName = computed(() => stageDisplayName(props.stage, memberNames.value, names.value));
 
@@ -289,6 +293,7 @@ onBeforeUnmount(() => {
           <ChatProse
             :text="section.text"
             target="shown_party_reply"
+            :member-id="memberIdOf(section.character)"
             :streaming="sectionCaret(index, section.complete)"
           />
         </div>
@@ -317,6 +322,7 @@ onBeforeUnmount(() => {
             class="flex-1"
             :text="props.stage.text"
             :target="props.stage.memberId ? 'shown_party_reply' : 'shown_reply'"
+            :member-id="props.stage.memberId ?? ''"
             :streaming="active"
           />
         </div>

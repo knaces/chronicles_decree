@@ -50,7 +50,7 @@ export const SCALAR_ALIASES = new Set([
 // - defaults.Schema (server/internal/defaults/schema.go): strict catalog
 //   schema object; MarshalJSON always emits `type` and, for objects,
 //   `properties` + `additionalProperties`; other keywords are optional.
-// - universe.ExtensionDefinition (server/internal/universe/types.go):
+// - cardparts.ExtensionDefinition (server/internal/cardparts/cardparts.go):
 //   preserves the arbitrary definition object with top-level `ext_uid`;
 //   writes require a string `ext_uid` and allow any extra fields.
 export const CUSTOM_SHAPES = {
@@ -70,7 +70,7 @@ export const CUSTOM_SHAPES = {
     ].join('\n'),
     strict: null,
   },
-  'universe.ExtensionDefinition': {
+  'cardparts.ExtensionDefinition': {
     read: 'z.looseObject({ ext_uid: z.string().optional() })',
     strict: 'z.looseObject({ ext_uid: z.string() })',
   },

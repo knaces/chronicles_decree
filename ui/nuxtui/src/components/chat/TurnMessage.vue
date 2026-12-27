@@ -798,6 +798,7 @@ onBeforeUnmount(() => {
               <ChatProse
                 :text="pages?.texts[index] ?? bodyText"
                 :target="displayTarget"
+                :member-id="isUserRow ? '' : (props.row.member_id ?? '')"
                 :streaming="props.continuation !== null"
               />
             </template>
