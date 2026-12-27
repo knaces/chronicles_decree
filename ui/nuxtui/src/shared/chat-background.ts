@@ -16,8 +16,9 @@ export interface ShownBackground extends BackgroundLook {
   src: string;
 }
 
-/** Percent of the picture that may show through under text. */
-const BEHIND_TEXT = 10;
+/** Percent of the picture that may show through under text: the most at which
+    text stays readable in every look (design/__tests__/contrast.test.ts). */
+export const BEHIND_TEXT = 10;
 
 export function shownBackground(
   asked: { opacity?: number; fit?: string },

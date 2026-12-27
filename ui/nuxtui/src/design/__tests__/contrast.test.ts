@@ -18,6 +18,7 @@ import {
   relativeLuminance,
   type Rgba,
 } from '../contrast';
+import { BEHIND_TEXT } from '@/shared/chat-background';
 import { LOOKS } from '@/shared/theme';
 import { appConfigUi } from '../theme';
 
@@ -304,6 +305,25 @@ describe('design token contrast contract', () => {
     }
     expect(failures).toEqual([]);
     expect(checked).toBe(MODES.length * CONTROL_TOKENS.length * SOLID_SURFACES.length);
+  });
+});
+
+describe('text over a background picture', () => {
+  it('is at least 4.5:1 over the brightest and the darkest picture', () => {
+    const failures: string[] = [];
+    // The quieter tokens read as toned there (theme.css, data-veil).
+    const texts = ['--ui-text-toned', '--ui-text', '--ui-text-highlighted', ...SEMANTIC_TOKENS];
+    for (const [modeName, mode] of MODES.filter(([name]) => !name.endsWith(' bar'))) {
+      for (const shade of [0, 1]) {
+        const picture = { r: shade, g: shade, b: shade, a: BEHIND_TEXT / 100 };
+        const background = compositeOver(picture, surfaceColor(mode, '--ui-bg'));
+        for (const text of texts) {
+          const ratio = contrastRatio(tokenColor(mode, text), background);
+          if (Number(ratio.toFixed(2)) < TEXT_MIN) failures.push(`${modeName} ${text} on ${shade ? 'white' : 'black'}: ${ratio.toFixed(2)}:1`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });
 
