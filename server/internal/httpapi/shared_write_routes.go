@@ -25,7 +25,7 @@ func registerSharedWriteRoutes(reg *Registry, h *handlers) {
 	Register[SharedExportRequest, SharedFileResponse](reg, http.MethodPost, "/shared-files/export",
 		"Export one entity into a shared drop folder", AccessSession, h.exportSharedFile)
 	Register[Empty, BundleImportResponse](reg, http.MethodPost, "/shared-files/{name}/import",
-		"Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=)", AccessSession, h.importSharedFile)
+		"Import a .json bundle or .zip archive from a shared drop folder (?root=&mode=)", AccessSession, h.importSharedFile)
 }
 
 // checkSharedOverwrite keeps one account from replacing a file every account
@@ -90,7 +90,7 @@ func (h *handlers) exportSharedFile(c *Call, req SharedExportRequest) (SharedFil
 			data, err = json.Marshal(out)
 		}
 	case "archive":
-		data, name, err = c.Space.Catalog.ExportArchive(c.Context, req.Kind, req.ID, h.deps.Version)
+		data, name, err = c.Space.Catalog.ExportArchive(c.Context, req.Kind, req.ID)
 	default:
 		err = apperr.Validation("invalid export format", "format must be json|archive")
 	}
@@ -111,14 +111,14 @@ func (h *handlers) importSharedFile(c *Call, _ Empty) (BundleImportResponse, err
 	}
 	name := c.Params["name"]
 	ext := strings.ToLower(filepath.Ext(name))
-	if ext != ".json" && ext != ".zst" {
+	if ext != ".json" && ext != bundle.ArchiveExt {
 		return BundleImportResponse{}, apperr.Validation("shared file type cannot be imported", ext)
 	}
 	data, err := c.Space.Sharing.Read(c.Context, sharedRoot(c), name)
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	if ext == ".zst" {
+	if ext == bundle.ArchiveExt {
 		res, err := c.Space.Catalog.ImportArchive(c.Context, data, mode, catalog.FileSource(name))
 		if err != nil {
 			return BundleImportResponse{}, err

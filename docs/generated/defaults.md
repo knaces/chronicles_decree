@@ -120,7 +120,7 @@ Catalog hash: `e623ee1239b8fadd319ec6fe4a3a69859ce0aa13f0b25af65325c2491d6b0f5d`
 | compression.server.scope.custom_rate_max | 1 |
 | compression.server.scope.custom_rate_min | 0.1 |
 | compression.server.timeout_secs | 60 |
-| http.max_body_bytes | 67108864 |
+| http.max_body_bytes | 268435456 |
 | http.trusted_proxies | [] |
 | server.listen | "127.0.0.1:8080" |
 | sharing.public_links | false |

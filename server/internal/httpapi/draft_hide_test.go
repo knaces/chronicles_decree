@@ -90,7 +90,7 @@ func TestHiddenRowSurvivesExportAndImport(t *testing.T) {
 	f.hideRow(t, chatID, row, true).expect(t, http.StatusOK)
 	exported := f.h.jsonReq(t, f.client, http.MethodGet, "/bundles/archive/chat/"+chatID, nil)
 	exported.expect(t, http.StatusOK)
-	resp := f.h.request(t, f.client, http.MethodPost, "/bundles/import-archive", exported.Body, "application/zstd", nil)
+	resp := f.h.request(t, f.client, http.MethodPost, "/bundles/import-archive", exported.Body, "application/zip", nil)
 	resp.expect(t, http.StatusOK)
 	chats, err := f.sp.Chat.List(f.ctx)
 	if err != nil {

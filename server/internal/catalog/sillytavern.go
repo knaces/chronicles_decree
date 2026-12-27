@@ -62,7 +62,7 @@ func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options, src S
 			case len(raw) > media.MaxGalleryFileBytes:
 				parsed.Warnings = append(parsed.Warnings, "PNG portrait not imported: image exceeds the gallery size limit")
 			default:
-				item.assets = []bundle.File{{Path: "media/portrait.png", Data: raw, Mode: 0o644}}
+				item.assets = []bundle.File{{Path: "media/portrait.png", Data: raw}}
 				item.assetsOnCreate = true
 			}
 		}

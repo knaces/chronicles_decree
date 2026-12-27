@@ -2039,15 +2039,15 @@ test('a chat can be exported as an archive', async ({ page }) => {
   await page.locator('[aria-label^="Chat menu"]').click();
   const download = page.waitForEvent('download');
   await page.getByRole('menuitem', { name: 'Export chat' }).click();
-  expect((await download).suggestedFilename()).toMatch(/\.tar\.zst$/);
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/);
 });
 
 test('an exported chat imports as a new chat and names what is missing', async ({ page }) => {
   await login(page);
   await page.goto('/');
   await page.locator('[data-view="chats"] input[type="file"]').setInputFiles({
-    name: 'night-watch.tar.zst',
-    mimeType: 'application/zstd',
+    name: 'night-watch.zip',
+    mimeType: 'application/zip',
     buffer: Buffer.from('mock-chat c1'),
   });
   const notice = page.locator('[data-chats-imported]');

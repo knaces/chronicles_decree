@@ -376,7 +376,7 @@ describe('LibraryImportDialog import flow', () => {
 
     uploadFile(
       app,
-      new File(['archive-bytes'], 'world.tar.zst', { type: 'application/zstd' }),
+      new File(['archive-bytes'], 'world.zip', { type: 'application/zip' }),
     );
     await settle();
     expect(q('[data-import-file-selected]').textContent).toContain('Archive');
@@ -394,8 +394,8 @@ describe('LibraryImportDialog import flow', () => {
     expect(archiveCall[0]).toBeInstanceOf(ArrayBuffer);
     expect(new TextDecoder().decode(archiveCall[0] as ArrayBuffer)).toBe('archive-bytes');
     expect(archiveCall[1]).toBe('overwrite');
-    expect(archiveCall[2]).toBe('application/zstd');
-    expect(archiveCall[3]).toBe('world.tar.zst');
+    expect(archiveCall[2]).toBe('application/zip');
+    expect(archiveCall[3]).toBe('world.zip');
     expect(harness.library.bundles.importBundle).not.toHaveBeenCalled();
     expect(q<HTMLButtonElement>('[data-import-submit]').disabled).toBe(true);
     expect(q('[data-import-submit]').getAttribute('aria-busy')).toBe('true');
@@ -413,7 +413,7 @@ describe('LibraryImportDialog import flow', () => {
     // Unsupported file type keeps submit disabled with an inline error.
     uploadFile(app, new File(['text'], 'notes.txt', { type: 'text/plain' }));
     await settle();
-    expect(q('[data-import-file-error]').textContent).toContain('Choose a JSON bundle');
+    expect(q('[data-import-file-error]').textContent).toContain('Choose a card file');
     expect(q<HTMLButtonElement>('[data-import-submit]').disabled).toBe(true);
     rejectUpload(app, [new File(['x'], 'bad.bmp', { type: 'image/bmp' })]);
     await settle();
@@ -533,12 +533,12 @@ describe('LibraryImportDialog export flow', () => {
       expect(harness.library.bundles.exportBundle).toHaveBeenCalledWith('universe', 'u1');
       expect(downloads).toEqual(['Alpha.json']);
 
-      const archiveBlob = new Blob(['archive'], { type: 'application/zstd' });
+      const archiveBlob = new Blob(['archive'], { type: 'application/zip' });
       harness.library.bundles.exportArchive.mockResolvedValueOnce(archiveBlob);
       clickButton('[data-export-archive]');
       await settle();
       expect(harness.library.bundles.exportArchive).toHaveBeenCalledWith('universe', 'u1');
-      expect(downloads).toEqual(['Alpha.json', 'Alpha.tar.zst']);
+      expect(downloads).toEqual(['Alpha.json', 'Alpha.zip']);
 
       // Lorebook: archive gated with explicit reason; entity selection resets on kind change.
       kindSelect!.vm.$emit('update:modelValue', 'lorebook');
@@ -547,20 +547,17 @@ describe('LibraryImportDialog export flow', () => {
       const afterLorebook = selects(app);
       expect(afterLorebook[1]!.props('modelValue')).toBe('');
       expect(q<HTMLButtonElement>('[data-export-bundle]').disabled).toBe(true);
-      expect(q<HTMLButtonElement>('[data-export-archive]').disabled).toBe(true);
-      expect(q('[data-export-archive-disabled-reason]').textContent).toContain(
-        'Archives are available for universes and characters only',
-      );
+      expect(maybe('[data-export-archive]')).toBeNull();
       afterLorebook[1]!.vm.$emit('update:modelValue', 'lb1');
       await settle();
       expect(q<HTMLButtonElement>('[data-export-bundle]').disabled).toBe(false);
-      expect(q<HTMLButtonElement>('[data-export-archive]').disabled).toBe(true);
+      expect(maybe('[data-export-archive]')).toBeNull();
 
       harness.library.bundles.exportBundle.mockResolvedValueOnce({ ...bundle, kind: 'lorebook' });
       clickButton('[data-export-bundle]');
       await settle();
       expect(harness.library.bundles.exportBundle).toHaveBeenCalledWith('lorebook', 'lb1');
-      expect(downloads).toEqual(['Alpha.json', 'Alpha.tar.zst', 'Lore.json']);
+      expect(downloads).toEqual(['Alpha.json', 'Alpha.zip', 'Lore.json']);
 
       // Character: archive becomes available again.
       selects(app)[0]!.vm.$emit('update:modelValue', 'character');
@@ -573,13 +570,12 @@ describe('LibraryImportDialog export flow', () => {
       clickButton('[data-export-archive]');
       await settle();
       expect(harness.library.bundles.exportArchive).toHaveBeenCalledWith('character', 'ch1');
-      expect(downloads).toEqual(['Alpha.json', 'Alpha.tar.zst', 'Lore.json', 'Mara.tar.zst']);
+      expect(downloads).toEqual(['Alpha.json', 'Alpha.zip', 'Lore.json', 'Mara.zip']);
 
       // Promptbook: bundle only.
       selects(app)[0]!.vm.$emit('update:modelValue', 'promptbook');
       await settle();
       expect(harness.library.promptbook.list).toHaveBeenCalledTimes(1);
-      expect(maybe('[data-export-archive-disabled-reason]')?.textContent).toContain('Archives');
       expect(selects(app)[1]!.props('modelValue')).toBe('');
 
       // Bundle error inline + Retry.

@@ -518,6 +518,20 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	}
 }
 
+// archiveOf packs an item and its files.
+func archiveOf(t *testing.T, kind string, item any, files ...bundle.File) []byte {
+	t.Helper()
+	card, err := bundle.CardFile(kind, item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := bundle.WriteArchive(append(files, card), fixedClock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
 func TestArchiveExportImportAndAssets(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -534,23 +548,17 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	first, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID)
 	if err != nil {
 		t.Fatalf("ExportArchive: %v", err)
 	}
-	second, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	second, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID)
 	if err != nil || string(first) != string(second) {
 		t.Fatalf("archive bytes not deterministic: %v", err)
 	}
-	manifest, files, err := bundle.Read(strings.NewReader(string(first)), bundle.DefaultLimits())
-	if err != nil {
-		t.Fatalf("bundle.Read: %v", err)
-	}
-	if manifest.Kind != bundle.KindUniverse || manifest.Name != card.Name || manifest.AppVersion != "9.9.9" || manifest.ExportedAt != "2026-11-15T12:00:00Z" {
-		t.Fatalf("manifest = %+v", manifest)
-	}
-	if len(files) != 1 || !strings.HasSuffix(files[0].Path, "/universe.json") {
-		t.Fatalf("archive files = %+v", files)
+	archive, err := bundle.ReadArchive(first, bundle.DefaultLimits())
+	if err != nil || archive.Kind != bundle.KindUniverse || len(archive.Files) != 0 || !strings.Contains(string(archive.Item), card.Name) {
+		t.Fatalf("archive = %+v, %v", archive, err)
 	}
 
 	dst := newFixture(t, "", nil)
@@ -568,7 +576,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	}
 
 	// Character archive round trip.
-	rawSheet, _, err := src.service.ExportArchive(ctx, bundle.KindCharacter, sheet.ID, "9.9.9")
+	rawSheet, _, err := src.service.ExportArchive(ctx, bundle.KindCharacter, sheet.ID)
 	if err != nil {
 		t.Fatalf("ExportArchive character: %v", err)
 	}
@@ -581,22 +589,12 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	}
 
 	// Unsupported archive kind.
-	if _, _, err := src.service.ExportArchive(ctx, bundle.KindPromptbook, "x", ""); !apperr.Is(err, apperr.CodeValidation) {
+	if _, _, err := src.service.ExportArchive(ctx, bundle.KindPromptbook, "x"); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("bad archive kind = %v", err)
 	}
 
 	// Asset-bearing archive without a media port returns explicit not_configured.
-	_, files, err = bundle.Read(strings.NewReader(string(first)), bundle.DefaultLimits())
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := strings.SplitN(files[0].Path, "/", 2)[0]
-	assetFiles := append([]bundle.File{}, files...)
-	assetFiles = append(assetFiles, bundle.File{Path: root + "/assets/map.txt", Data: []byte("map")})
-	withAsset, err := bundle.Buffer(bundle.Manifest{Kind: bundle.KindUniverse, Name: card.Name, ExportedAt: "2026-11-15T12:00:00Z"}, assetFiles)
-	if err != nil {
-		t.Fatal(err)
-	}
+	withAsset := archiveOf(t, bundle.KindUniverse, universe.CardInput{Name: "Mira"}, bundle.File{Path: "media/map.png", Data: []byte("map")})
 	fresh := newFixture(t, "", nil)
 	if _, err := fresh.service.ImportArchive(ctx, withAsset, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("asset archive without port = %v", err)
@@ -608,13 +606,12 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	// With an asset port, export includes asset files and import passes relative paths.
 	port := &fakeAssets{files: []bundle.File{{Path: "assets/map.txt", Data: []byte("map")}}}
 	withPort := serviceOn(t, src, "", port)
-	assetRaw, _, err := withPort.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	assetRaw, _, err := withPort.ExportArchive(ctx, bundle.KindUniverse, card.ID)
 	if err != nil {
 		t.Fatalf("asset ExportArchive: %v", err)
 	}
-	_, assetEntries, err := bundle.Read(strings.NewReader(string(assetRaw)), bundle.DefaultLimits())
-	if err != nil || len(assetEntries) != 2 {
-		t.Fatalf("asset archive entries = %+v, %v", assetEntries, err)
+	if archive, err = bundle.ReadArchive(assetRaw, bundle.DefaultLimits()); err != nil || len(archive.Files) != 1 {
+		t.Fatalf("asset archive = %+v, %v", archive, err)
 	}
 	importPort := &fakeAssets{}
 	target := newFixture(t, "", importPort)
@@ -649,6 +646,10 @@ type fakeAssets struct {
 
 func (f *fakeAssets) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
 	return f.files, nil
+}
+
+func (f *fakeAssets) HasAssetsTx(context.Context, storage.Tx, string, string) (bool, error) {
+	return len(f.imported) > 0, nil
 }
 
 func (f *fakeAssets) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error {
@@ -753,39 +754,17 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 	if len(asset.Tags) != 2 || asset.Tags[0] != "cover" || asset.Note != "Hero portrait" {
 		t.Fatalf("asset normalization = %+v", asset)
 	}
-	raw, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	raw, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID)
 	if err != nil {
 		t.Fatalf("ExportArchive: %v", err)
 	}
-	_, files, err := bundle.Read(strings.NewReader(string(raw)), bundle.DefaultLimits())
+	archive, err := bundle.ReadArchive(raw, bundle.DefaultLimits())
 	if err != nil {
-		t.Fatalf("bundle.Read: %v", err)
+		t.Fatalf("ReadArchive: %v", err)
 	}
-	var sawEntity, sawImage, sawManifest bool
-	for _, file := range files {
-		switch {
-		case strings.HasSuffix(file.Path, "/universe.json"):
-			sawEntity = true
-		case strings.HasSuffix(file.Path, "/media/"+asset.ID+".png"):
-			sawImage = bytes.Equal(file.Data, testMediaPNG)
-		case strings.HasSuffix(file.Path, "/media/manifest.json"):
-			sawManifest = true
-			var manifest struct {
-				Version int `json:"version"`
-				Assets  []struct {
-					ID string `json:"id"`
-				} `json:"assets"`
-			}
-			if err := json.Unmarshal(file.Data, &manifest); err != nil {
-				t.Fatalf("manifest decode: %v", err)
-			}
-			if manifest.Version != 1 || len(manifest.Assets) != 1 || manifest.Assets[0].ID != asset.ID {
-				t.Fatalf("manifest = %+v", manifest)
-			}
-		}
-	}
-	if !sawEntity || !sawImage || !sawManifest || len(files) != 3 {
-		t.Fatalf("archive entries = %+v (entity=%v image=%v manifest=%v)", files, sawEntity, sawImage, sawManifest)
+	if len(archive.Files) != 2 || archive.Files[0].Path != "media/cover-1.png" || !bytes.Equal(archive.Files[0].Data, testMediaPNG) ||
+		archive.Files[1].Path != "media/manifest.json" || !strings.Contains(string(archive.Files[1].Data), asset.ID) {
+		t.Fatalf("archive entries = %+v", archive.Files)
 	}
 
 	dst, dstMedia, dstStore := newMediaFixture(t)
@@ -811,20 +790,8 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 
 	// A manifest-invalid archive fails inside ImportAssetsTx after the entity
 	// write and rolls the entity back with no files left behind.
-	entityJSON, err := json.Marshal(universe.CardInput{Name: "Broken", Data: universe.CardData{Note: "broken"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	badManifest := []byte(`{"version":1,"assets":[{"id":"missingfile","file":"media/missing.png","mime":"image/png","tags":[],"note":""}]}`)
-	badArchive, err := bundle.Buffer(bundle.Manifest{
-		Kind: bundle.KindUniverse, Name: "Broken", ExportedAt: "2026-11-15T12:00:00Z",
-	}, []bundle.File{
-		{Path: "universe_broken/universe.json", Data: entityJSON},
-		{Path: "universe_broken/media/manifest.json", Data: badManifest},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	badArchive := archiveOf(t, bundle.KindUniverse, universe.CardInput{Name: "Broken", Data: universe.CardData{Note: "broken"}},
+		bundle.File{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"file":"missing.png","tags":[]}]}`)})
 	if _, err := dst.service.ImportArchive(ctx, badArchive, library.ModeSkip, catalog.Source{}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("bad archive import = %v", err)
 	}
@@ -837,31 +804,9 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 
 	// A failure after the gallery is written compensates the new files and
 	// rolls the entity back.
-	secondJSON, err := json.Marshal(universe.CardInput{Name: "Second", Data: universe.CardData{Note: "second"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondManifest, err := json.Marshal(map[string]any{
-		"version": 1,
-		"assets": []map[string]any{{
-			"id": asset.ID, "file": "media/" + asset.ID + ".png",
-			"mime": "image/png", "tags": []string{}, "note": "",
-		}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherPNG := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x02")
-	secondArchive, err := bundle.Buffer(bundle.Manifest{
-		Kind: bundle.KindUniverse, Name: "Second", ExportedAt: "2026-11-15T12:00:00Z",
-	}, []bundle.File{
-		{Path: "universe_second/universe.json", Data: secondJSON},
-		{Path: "universe_second/media/" + asset.ID + ".png", Data: otherPNG},
-		{Path: "universe_second/media/manifest.json", Data: secondManifest},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	secondArchive := archiveOf(t, bundle.KindUniverse, universe.CardInput{Name: "Second", Data: universe.CardData{Note: "second"}},
+		bundle.File{Path: "media/cover-1.png", Data: []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x02")},
+		bundle.File{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"` + asset.ID + `","file":"cover-1.png","tags":[]}]}`)})
 	failing, err := catalog.New(catalog.Deps{
 		DB: dst.db, Universes: dst.universes, Characters: dst.characters, Lorebooks: dst.lorebooks,
 		Promptbook: dst.promptbook, Clock: fixedClock, Assets: failAfterImport{dstMedia},
@@ -940,7 +885,7 @@ func TestArchiveCopyImportNextToSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _, err := f.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	raw, _, err := f.service.ExportArchive(ctx, bundle.KindUniverse, card.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

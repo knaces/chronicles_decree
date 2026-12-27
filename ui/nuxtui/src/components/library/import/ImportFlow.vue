@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // `library.import` flow "import": choose a JSON bundle (.json, or .jsonc with comments) or archive
-// (.tar.zst/.zst), pick the shared decision mode (skip/overwrite/copy), read
+// (.zip), pick the shared decision mode (skip/overwrite/copy), read
 // bytes client-side, and call the library store (importBundle/importArchive).
 // A link to a card file is downloaded by the server, which also takes
 // SillyTavern cards there. Shows inline file/server errors and the tally/results/unresolved report.
@@ -80,8 +80,8 @@ function onReject(files: File[]): void {
   library.resetBundleImport();
   fileError.value =
     names.length > 0
-      ? `Unsupported file: ${names.join(', ')}. Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).`
-      : 'Unsupported file. Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).';
+      ? `Unsupported file: ${names.join(', ')}. Choose a card file (.json or .jsonc), or a .zip with a card and its pictures.`
+      : 'Unsupported file. Choose a card file (.json or .jsonc), or a .zip with a card and its pictures.';
 }
 
 function setLink(value: unknown): void {
@@ -153,9 +153,9 @@ async function submit(): Promise<void> {
 <template>
   <div data-import-flow class="flex min-w-0 flex-col gap-4">
     <FormField
-      label="Bundle or archive file"
+      label="File"
       name="file"
-      help="JSON bundle (.json, or .jsonc with comments) or archive (.tar.zst or .zst)."
+      help="A .json or .jsonc file, or a .zip with a card and its pictures."
     >
       <UFileUpload
         data-import-file
@@ -164,7 +164,7 @@ async function submit(): Promise<void> {
         :multiple="false"
         :preview="false"
         variant="button"
-        label="Choose file (.json, .tar.zst, .zst)"
+        label="Choose file (.json, .zip)"
         :disabled="busy"
         @update:model-value="onFile"
         @reject="onReject"

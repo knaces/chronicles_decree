@@ -58,10 +58,10 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/auth/setup` | public | Create the first admin account (loopback only, when no accounts exist) |
 | GET | `/auth/status` | public | Derived auth state, setup availability, and current session state |
 | POST | `/auth/step-up` | session | Re-verify the account password and rebind session signals |
-| GET | `/bundles/archive/{kind}/{id}` | session | Export one universe, character, or chat as a tar.zst archive |
+| GET | `/bundles/archive/{kind}/{id}` | session | Export one universe, character, or chat as a zip archive |
 | GET | `/bundles/export/{kind}/{id}` | session | Export one entity as a JSON bundle |
 | POST | `/bundles/import` | session | Import a JSON bundle atomically |
-| POST | `/bundles/import-archive` | session | Import a tar.zst archive atomically (?mode=&file=) |
+| POST | `/bundles/import-archive` | session | Import a zip archive atomically (?mode=&file=) |
 | GET | `/capabilities` | public | API version, feature flags, and build version handshake |
 | GET | `/characters` | session | List character sheets |
 | POST | `/characters` | session | Create a character sheet |
@@ -228,7 +228,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/shared-files/{name}` | session | Delete a shared drop-folder file (?root=public\|profile; public needs admin) |
 | GET | `/shared-files/{name}` | session | Read a shared drop-folder file (?root=public\|profile) |
 | PUT | `/shared-files/{name}` | session | Upload a shared drop-folder file from the raw body (?root=public\|profile&overwrite=) |
-| POST | `/shared-files/{name}/import` | session | Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=) |
+| POST | `/shared-files/{name}/import` | session | Import a .json bundle or .zip archive from a shared drop folder (?root=&mode=) |
 | GET | `/speech/previews/{audioID}/bytes` | session | Stream one recent voice preview; supports Range |
 | GET | `/ui-state/events` | session | UI-state change feed (SSE stream of events after a cursor) |
 | POST | `/ui-state/read` | session | Batch-read UI-state rows selected by scopes and namespaces |

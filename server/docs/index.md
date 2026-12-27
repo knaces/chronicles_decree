@@ -26,6 +26,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [party.md](party.md) | Party roster, triggers, response modes, stages, reactions, positions |
 | [character-parts.md](character-parts.md) | Instructions, rules and stored values of characters: whose messages, in which order, whose values |
 | [card-format.md](card-format.md) | Card files by hand: commented examples of every field, storage commands, a worked inventory |
+| [card-pictures.md](card-pictures.md) | Cards that bring their pictures: the .zip, tags from file names, a worked example |
 | [extensions.md](extensions.md) | Card extension definitions, extension-store chat data, command extraction, transient prompt injection, display |
 | [chat-reply.md](chat-reply.md) | Reply pipeline, stream gate, settlement, stop |
 | [generation.md](generation.md) | Job model, queues, pools, limits, streams, idempotency |

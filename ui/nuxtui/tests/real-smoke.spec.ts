@@ -941,7 +941,7 @@ test('an exported chat imports as a new chat with the same messages', async ({ p
     const download = page.waitForEvent('download');
     await page.getByRole('menuitem', { name: 'Export chat' }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toMatch(/\.tar\.zst$/);
+    expect(file.suggestedFilename()).toMatch(/\.zip$/);
     const archive = await file.path();
 
     await page.goto(`${origin}/`);
@@ -958,8 +958,8 @@ test('an exported chat imports as a new chat with the same messages', async ({ p
     // A file that is no archive is refused with a reason, and nothing is added.
     await page.goto(`${origin}/`);
     await page.locator('[data-view="chats"] input[type="file"]').setInputFiles({
-      name: 'broken.tar.zst',
-      mimeType: 'application/zstd',
+      name: 'broken.zip',
+      mimeType: 'application/zip',
       buffer: Buffer.from('not an archive'),
     });
     await expect(page.locator('[data-view="chats"] [role="alert"]')).toBeVisible();

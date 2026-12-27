@@ -5,7 +5,6 @@ go 1.27.3
 require (
 	github.com/caddyserver/certmagic v0.25.6
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.18.0
 	github.com/letsencrypt/pebble/v2 v2.10.1
 	github.com/libdns/cloudflare v0.2.2
 	github.com/libdns/desec v1.1.1

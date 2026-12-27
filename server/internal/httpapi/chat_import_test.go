@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -9,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/chat"
@@ -20,12 +20,12 @@ import (
 
 func readChatJSON(t *testing.T, archive []byte) map[string]any {
 	t.Helper()
-	_, files, err := bundle.Read(bytes.NewReader(archive), bundle.DefaultLimits())
+	got, err := bundle.ReadArchive(archive, bundle.DefaultLimits())
 	if err != nil {
 		t.Fatalf("read archive: %v", err)
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(files[0].Data, &doc); err != nil {
+	if err := json.Unmarshal(got.Item, &doc); err != nil {
 		t.Fatalf("decode chat.json: %v", err)
 	}
 	return doc
@@ -33,12 +33,11 @@ func readChatJSON(t *testing.T, archive []byte) map[string]any {
 
 func chatArchive(t *testing.T, doc map[string]any) []byte {
 	t.Helper()
-	data, err := json.Marshal(doc)
+	card, err := bundle.CardFile(bundle.KindChat, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := bundle.Buffer(bundle.Manifest{Kind: "chat", Name: "x", ExportedAt: "2026-01-01T00:00:00Z"},
-		[]bundle.File{{Path: "chat_x/chat.json", Data: data, Mode: 0o644}})
+	raw, err := bundle.WriteArchive([]bundle.File{card}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +96,7 @@ func TestChatImport(t *testing.T) {
 
 	importInto := func(h *testHarness, client *http.Client, raw []byte) httpapi.BundleImportResponse {
 		t.Helper()
-		resp := h.request(t, client, http.MethodPost, "/bundles/import-archive", raw, "application/zstd", nil)
+		resp := h.request(t, client, http.MethodPost, "/bundles/import-archive", raw, "application/zip", nil)
 		resp.expect(t, http.StatusOK)
 		var out httpapi.BundleImportResponse
 		resp.decode(t, &out)
@@ -212,7 +211,7 @@ func TestChatImport(t *testing.T) {
 		} {
 			doc := readChatJSON(t, archive)
 			change(doc)
-			resp := h.request(t, client, http.MethodPost, "/bundles/import-archive", chatArchive(t, doc), "application/zstd", nil)
+			resp := h.request(t, client, http.MethodPost, "/bundles/import-archive", chatArchive(t, doc), "application/zip", nil)
 			if resp.Status < 400 || resp.Status >= 500 {
 				t.Errorf("%s: status %d %s", name, resp.Status, resp.Body)
 			}

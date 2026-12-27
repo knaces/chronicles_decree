@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -619,18 +621,19 @@ type exportManifest struct {
 }
 
 type exportManifestAsset struct {
-	ID      string   `json:"id"`
-	ShortID string   `json:"short_id,omitempty"`
 	File    string   `json:"file"`
-	MIME    string   `json:"mime"`
+	ShortID string   `json:"short_id,omitempty"`
 	Tags    []string `json:"tags"`
-	Note    string   `json:"note"`
-	Made    *Made    `json:"made,omitempty"`
+	Note    string   `json:"note,omitempty"`
+	// ID is the one inside the app. It keeps chats that show the picture right
+	// when the same card comes back, and may be missing.
+	ID   string `json:"id,omitempty"`
+	Made *Made  `json:"made,omitempty"`
 }
 
 // ExportAssets returns deterministic archive files for one entity's gallery:
-// media/<assetID><ext> bytes plus media/manifest.json. Entities without
-// assets export no files.
+// media/<short id><ext> bytes plus media/manifest.json with their order, tags
+// and notes. Entities without assets export no files.
 func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
 	store, err := m.requireStore()
 	if err != nil {
@@ -665,21 +668,21 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 		if err != nil {
 			return nil, err
 		}
-		filePath := mediaArchivePrefix + asset.ID + "." + ext
+		filePath := mediaArchivePrefix + asset.ShortID + "." + ext
 		tags := asset.Tags
 		if tags == nil {
 			tags = []string{}
 		}
 		manifest.Assets = append(manifest.Assets, exportManifestAsset{
-			ID: asset.ID, ShortID: asset.ShortID, File: filePath, MIME: asset.MIME, Tags: tags, Note: asset.Note, Made: asset.Made,
+			ID: asset.ID, ShortID: asset.ShortID, File: strings.TrimPrefix(filePath, mediaArchivePrefix), Tags: tags, Note: asset.Note, Made: asset.Made,
 		})
-		files = append(files, bundle.File{Path: filePath, Data: data, Mode: 0o644})
+		files = append(files, bundle.File{Path: filePath, Data: data})
 	}
-	manifestJSON, err := json.Marshal(manifest)
+	manifestJSON, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	files = append(files, bundle.File{Path: mediaManifestPath, Data: manifestJSON, Mode: 0o644})
+	files = append(files, bundle.File{Path: mediaManifestPath, Data: manifestJSON})
 	return files, nil
 }
 
@@ -715,6 +718,12 @@ func entityAssetPathsTx(ctx context.Context, tx storage.Tx, kind, id string) ([]
 		return nil, err
 	}
 	return out, nil
+}
+
+// HasAssetsTx reports whether an entity has a picture.
+func (m *Manager) HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) (bool, error) {
+	paths, err := entityAssetPathsTx(ctx, tx, kind, id)
+	return len(paths) > 0, err
 }
 
 type writtenImportFile struct {
@@ -892,14 +901,11 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			return nil, err
 		}
 		if !strings.HasPrefix(file.Path, mediaArchivePrefix) {
-			return nil, apperr.Validation("invalid media asset path", file.Path)
+			return nil, apperr.Validation("pictures go into the folder media", file.Path)
 		}
 		rest := strings.TrimPrefix(file.Path, mediaArchivePrefix)
 		if rest == "" || strings.Contains(rest, "/") {
 			return nil, apperr.Validation("invalid media asset path", file.Path)
-		}
-		if err := validateSegment("media file name", rest); err != nil {
-			return nil, err
 		}
 		if seenPaths[file.Path] {
 			return nil, apperr.Validation("duplicate media asset path", file.Path)
@@ -912,7 +918,7 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 		}
 		mime, ext, err := prepareGalleryImage(file.Data)
 		if err != nil {
-			return nil, err
+			return nil, apperr.Validation("a picture in the archive cannot be used", rest+": "+library.ErrorText(err))
 		}
 		images[file.Path] = imageFile{path: file.Path, mime: mime, ext: ext, data: file.Data}
 		imageOrder = append(imageOrder, file.Path)
@@ -923,13 +929,20 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 	usedIDs := map[string]bool{}
 	if hasManifest {
 		var manifest exportManifest
-		if err := library.DecodeStrictJSON(manifestData, &manifest); err != nil {
+		plain, err := bundle.PlainJSON(manifestData)
+		if err == nil {
+			err = library.DecodeStrictJSON(plain, &manifest)
+		}
+		if err != nil {
 			return nil, apperr.Validation("invalid media manifest", library.ErrorText(err))
 		}
 		if manifest.Version != mediaManifestVersion {
 			return nil, apperr.Validation("unsupported media manifest version", fmt.Sprintf("version must be %d", mediaManifestVersion))
 		}
 		for _, entry := range manifest.Assets {
+			if entry.ID == "" {
+				entry.ID = library.NewID()
+			}
 			if err := validateSegment("asset id", entry.ID); err != nil {
 				return nil, err
 			}
@@ -947,12 +960,6 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			if usedFiles[filePath] {
 				return nil, apperr.Validation("duplicate media manifest file", entry.File)
 			}
-			if strings.TrimSpace(entry.MIME) != "" {
-				declared := strings.ToLower(strings.TrimSpace(entry.MIME))
-				if declared != img.mime {
-					return nil, apperr.Validation("media manifest mime mismatch", entry.File)
-				}
-			}
 			usedIDs[entry.ID] = true
 			usedFiles[filePath] = true
 			planned = append(planned, plannedImportAsset{
@@ -966,17 +973,39 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			continue
 		}
 		img := images[filePath]
-		assetID := library.NewID()
-		for usedIDs[assetID] {
-			assetID = library.NewID()
-		}
-		usedIDs[assetID] = true
+		shortID, tags := readFileName(strings.TrimPrefix(filePath, mediaArchivePrefix))
 		planned = append(planned, plannedImportAsset{
-			id: assetID, mime: img.mime, ext: img.ext, data: img.data,
-			tags: []string{}, note: "",
+			id: library.NewID(), shortID: shortID, mime: img.mime, ext: img.ext, data: img.data,
+			tags: tags,
 		})
 	}
 	return planned, nil
+}
+
+var (
+	fileCount   = regexp.MustCompile(`[-_ ]*(?:\(\d+\)|\d+)$`)
+	fileFeeling = regexp.MustCompile(`(?i)^expression[-_ ]+`)
+)
+
+// readFileName takes the tags of a picture from the name of its file, so a card
+// can be packed by hand: "angry.png" and "angry-2.png" are tagged angry,
+// "harbor, night.png" has two tags, and "expression joy.png" is the feeling
+// joy, since a file name cannot hold the ":" of its tag. A numbered name is
+// also the picture's id.
+func readFileName(name string) (shortID string, tags []string) {
+	name = strings.TrimSpace(strings.TrimSuffix(name, path.Ext(name)))
+	base := fileCount.ReplaceAllString(name, "")
+	if base == "" { // nothing but a number
+		return CleanShortID(name), []string{}
+	}
+	if base != name && !strings.Contains(name, ",") {
+		shortID = CleanShortID(fileFeeling.ReplaceAllString(name, ""))
+	}
+	parts := strings.Split(base, ",")
+	for i, tag := range parts {
+		parts[i] = fileFeeling.ReplaceAllString(strings.TrimSpace(tag), "expression:")
+	}
+	return shortID, NormalizeTags(parts)
 }
 
 func manifestFilePath(raw string) (string, error) {

@@ -25,14 +25,14 @@ const (
 	RootProfile = "profile"
 )
 
-// DefaultMaxBytes is the default per-file read cap (64 MiB).
-const DefaultMaxBytes int64 = 64 << 20
+// DefaultMaxBytes is the default per-file read cap (256 MiB, as large as an archive can be).
+const DefaultMaxBytes int64 = 256 << 20
 
 var allowedExtensions = map[string]bool{
 	".json": true,
 	".md":   true,
 	".txt":  true,
-	".zst":  true,
+	".zip":  true,
 }
 
 var reservedDeviceNames = map[string]bool{

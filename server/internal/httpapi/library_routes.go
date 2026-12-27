@@ -143,11 +143,11 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/bundles/export/{kind}/{id}",
 		"Export one entity as a JSON bundle", AccessSession, h.exportBundle)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/bundles/archive/{kind}/{id}",
-		"Export one universe, character, or chat as a tar.zst archive", AccessSession, h.exportArchive)
+		"Export one universe, character, or chat as a zip archive", AccessSession, h.exportArchive)
 	Register[BundleImportRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import",
 		"Import a JSON bundle atomically", AccessSession, h.importBundle)
 	RegisterStream[NoRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import-archive",
-		"Import a tar.zst archive atomically (?mode=&file=)", AccessSession, h.importArchive)
+		"Import a zip archive atomically (?mode=&file=)", AccessSession, h.importArchive)
 
 	// Chat lorebook export and copy to the user library.
 	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/chats/{id}/lorebooks/{bookID}/export",
@@ -632,12 +632,12 @@ func (h *handlers) copyChatLorebook(c *Call, _ NoRequest) (BundleImportResponse,
 func (h *handlers) exportArchive(c *Call, _ NoRequest) error {
 	kind := c.Params["kind"]
 	id := c.Params["id"]
-	data, filename, err := c.Space.Catalog.ExportArchive(c.Context, kind, id, h.deps.Version)
+	data, filename, err := c.Space.Catalog.ExportArchive(c.Context, kind, id)
 	if err != nil {
 		return err
 	}
 	w := c.ResponseWriter
-	w.Header().Set("Content-Type", catalog.ArchiveContentType)
+	w.Header().Set("Content-Type", bundle.ArchiveContentType)
 	setAttachment(c, filename)
 	w.WriteHeader(http.StatusOK)
 	_, err = w.Write(data)
@@ -677,10 +677,10 @@ func (h *handlers) importArchive(c *Call, _ NoRequest) error {
 		return err
 	}
 	switch mediaType {
-	case "", "application/zstd", "application/x-zstd", "application/octet-stream":
+	case "", bundle.ArchiveContentType, "application/x-zip-compressed", "application/octet-stream":
 	default:
 		return newStatusError(http.StatusUnsupportedMediaType, apperr.CodeValidation,
-			"Content-Type must be application/zstd or application/octet-stream", nil)
+			"Content-Type must be application/zip or application/octet-stream", nil)
 	}
 	raw, err := readRawBody(c, 0)
 	if err != nil {
@@ -726,8 +726,8 @@ func (h *handlers) readSharedFile(c *Call, _ NoRequest) error {
 		contentType = "application/json"
 	case ".md", ".txt":
 		contentType = "text/plain; charset=utf-8"
-	case ".zst":
-		contentType = catalog.ArchiveContentType
+	case bundle.ArchiveExt:
+		contentType = bundle.ArchiveContentType
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))

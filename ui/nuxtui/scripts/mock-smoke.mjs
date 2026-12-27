@@ -3118,7 +3118,7 @@ async function main() {
   check(
     'GET /bundles/archive returns binary archive headers',
     archive.status === 200 &&
-      String(archive.headers.get('content-type') ?? '').includes('zstd') &&
+      String(archive.headers.get('content-type') ?? '').includes('zip') &&
       String(archive.headers.get('content-disposition') ?? '').includes('attachment'),
   );
   const archiveRes = await fetch(`${base}/bundles/archive/universe/u1`, { headers: { Cookie: cookieHeader(cookieJar) } });
@@ -3126,7 +3126,7 @@ async function main() {
   check('archive bytes are non-empty', archiveBytes.length > 0);
   const importArchive = await request('POST', '/bundles/import-archive?mode=copy', {
     rawBody: archiveBytes,
-    contentType: 'application/zstd',
+    contentType: 'application/zip',
   });
   check(
     'POST /bundles/import-archive imports archive',

@@ -26,7 +26,7 @@ const (
 	KindConnection = "connection"
 )
 
-// KindChat is the tar.zst archive kind for one chat.
+// KindChat is one chat. It travels only in an archive.
 const KindChat = "chat"
 
 // JSONBundle is the portable JSON envelope for entity items.
@@ -58,6 +58,14 @@ func EncodeJSON(kind string, items []json.RawMessage) (JSONBundle, error) {
 // DecodeJSON strictly decodes and validates a JSON bundle envelope. When
 // expectKind is non-empty the bundle kind must match.
 func DecodeJSON(raw []byte, expectKind string) (JSONBundle, error) {
+	b, err := decodeEnvelope(raw)
+	if err != nil {
+		return JSONBundle{}, err
+	}
+	return b, Validate(b, expectKind)
+}
+
+func decodeEnvelope(raw []byte) (JSONBundle, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
 		return JSONBundle{}, apperr.Validation("invalid JSON bundle", "empty document")
@@ -75,39 +83,51 @@ func DecodeJSON(raw []byte, expectKind string) (JSONBundle, error) {
 	if err := dec.Decode(&trailing); err != io.EOF {
 		return JSONBundle{}, apperr.Validation("invalid JSON bundle", "unexpected trailing data")
 	}
-	if err := Validate(b, expectKind); err != nil {
-		return JSONBundle{}, err
-	}
 	return b, nil
 }
 
 // DecodeFile decodes a bundle file as a person wrote it: plain JSON exactly
 // like DecodeJSON, and anything else as JSON with comments, trailing commas,
 // and <<< >>> text blocks.
-func DecodeFile(raw []byte) (JSONBundle, error) {
+func DecodeFile(raw []byte) (JSONBundle, error) { return decodeFile(raw, false) }
+
+func decodeFile(raw []byte, chat bool) (JSONBundle, error) {
+	plain, err := PlainJSON(raw)
+	if err != nil {
+		return JSONBundle{}, apperr.Validation("invalid JSON bundle", err.Error())
+	}
+	b, err := decodeEnvelope(plain)
+	if err != nil {
+		return JSONBundle{}, err
+	}
+	return b, validate(b, "", chat)
+}
+
+// PlainJSON turns JSON as a person wrote it, with comments, trailing commas and
+// <<< >>> text blocks, into plain JSON. Plain JSON stays as it is.
+func PlainJSON(raw []byte) ([]byte, error) {
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
 	if json.Valid(raw) {
-		return DecodeJSON(raw, "")
+		return raw, nil
 	}
 	value, err := defaults.ParseJSONC(raw)
 	if err != nil {
-		return JSONBundle{}, apperr.Validation("invalid JSON bundle", err.Error())
+		return nil, err
 	}
-	plain, err := json.Marshal(value)
-	if err != nil {
-		return JSONBundle{}, apperr.Validation("invalid JSON bundle", err.Error())
-	}
-	return DecodeJSON(plain, "")
+	return json.Marshal(value)
 }
 
 // Validate checks a decoded envelope without re-serializing it.
-func Validate(b JSONBundle, expectKind string) error {
+func Validate(b JSONBundle, expectKind string) error { return validate(b, expectKind, false) }
+
+func validate(b JSONBundle, expectKind string, chat bool) error {
 	if b.Format != JSONFormat {
 		return apperr.Validation("invalid JSON bundle", fmt.Sprintf("format must be %q", JSONFormat))
 	}
 	if b.Version != JSONVersion {
 		return apperr.Validation("invalid JSON bundle", fmt.Sprintf("unsupported version %d", b.Version))
 	}
-	if !KnownJSONKind(b.Kind) {
+	if !KnownJSONKind(b.Kind) && !(chat && b.Kind == KindChat) {
 		return apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook|quick_reply|connection", b.Kind))
 	}
 	if expectKind != "" && b.Kind != expectKind {

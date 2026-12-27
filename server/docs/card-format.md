@@ -26,7 +26,7 @@
 - `characters_default_on` and `lorebook_default_off` set what a new chat starts with; the chat can choose otherwise.
 - `appearance` of a character holds only what a picture can show. It also goes into every picture the character is in. More: [images-media](images-media.md).
 - `appearance` and `personality` join the story with `description`, as one entry under its triggers, so do not repeat them there. More: [prompting-lore](prompting-lore.md#variant-defaults).
-- Pictures of the card and its characters travel only in an archive (`.tar.zst`), not in a JSON file. More: [libraries-sharing](libraries-sharing.md#characters-and-lorebook-of-a-universe).
+- Pictures of the card and its characters travel beside it in a `.zip` ([card-pictures](card-pictures.md)), not in a JSON file.
 - Rules and storage in detail: [extensions](extensions.md), [actions](actions.md), [command expressions](command-expressions.md).
 
 ## Regex replacements
@@ -83,13 +83,7 @@ A card works in a narrative chat and in a free-form party ([party-chat.md](party
 
 ## Worked example: pictures
 
-[universe-pictures.jsonc](../defaults/universe-pictures.jsonc) shows a picture for the place, for each person, and for what is carried. Pictures are for the player only, so the parts are the usual ones:
-
-1. The post instruction asks for a block with lines such as `Mara | angry`, and names the tags the card's author gave the pictures.
-2. A rule reads the line and stores the picture it finds: `/person "Mara" add {"look": {{= json(picture("Mara, angry", "random")) }}}`. The same rule puts it beside the reply with `/expression`.
-3. The field `look` has the type `image`, and the display draws it.
-
-Add the pictures in the galleries after the import; a JSON file has none. Every picture has an id, such as `angry-2`, which you can change in the gallery; an archive (`.tar.zst`) keeps ids and tags. [How the search works](command-expressions.md#finding-a-picture).
+[card-pictures.md](card-pictures.md) shows a card that puts pictures into its stored values.
 
 ## Worked example: two characters
 

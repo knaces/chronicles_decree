@@ -44,57 +44,60 @@ func (s *Service) targetFor(item preparedItem) importTarget {
 	return nil
 }
 
-func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarget, item preparedItem, mode library.Mode) (Result, error) {
+// applyOne writes one item. filled reports that the library had the same entity
+// without pictures and got only those.
+func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarget, item preparedItem, mode library.Mode) (result Result, filled bool, err error) {
 	existingID, existingRev, existingName, exists, same, err := target.findExisting(ctx, tx)
 	if err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 	untouched, err := s.untouchedTx(ctx, tx, item, existingID)
 	if err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 	decision, err := library.Resolve(exists, same, untouched, mode, func() (string, error) {
 		return target.copyCandidate(ctx, tx)
 	})
 	if err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
-	result := Result{Index: item.index, Action: decision.Action}
+	result = Result{Index: item.index, Action: decision.Action}
 	imported := false
 	switch decision.Action {
 	case library.ActionAdded:
 		id, name, err := target.create(ctx, tx, targetName(item))
 		if err != nil {
-			return Result{}, err
+			return Result{}, false, err
 		}
 		result.ID, result.Name, imported = id, name, true
 	case library.ActionRenamed:
 		id, name, err := target.create(ctx, tx, decision.Name)
 		if err != nil {
-			return Result{}, err
+			return Result{}, false, err
 		}
 		result.ID, result.Name, imported = id, name, true
 	case library.ActionUpdated, library.ActionOverwritten:
 		id, name, err := target.replace(ctx, tx, existingID, existingRev)
 		if err != nil {
-			return Result{}, err
+			return Result{}, false, err
 		}
 		result.ID, result.Name, imported = id, name, true
 	case library.ActionSkipped, library.ActionDuplicate:
 		result.ID, result.Name = existingID, existingName
 	}
 	replaced := decision.Action == library.ActionUpdated || decision.Action == library.ActionOverwritten
-	if imported && len(item.assets) > 0 && !(replaced && item.assetsOnCreate) {
+	duplicate := decision.Action == library.ActionDuplicate && s.assets != nil
+	if (imported && !(replaced && item.assetsOnCreate) || duplicate) && len(item.assets) > 0 {
 		if s.assets == nil {
-			return Result{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
+			return Result{}, false, apperr.NotConfigured("asset-bearing archives require an entity media manager")
 		}
 		// Asset import runs inside the shared transaction so a failure rolls
 		// the entity writes back before commit; the asset port uses only tx.
-		if err := s.importAssetsTx(ctx, tx, item, result.ID); err != nil {
-			return Result{}, err
+		if filled, err = s.importAssetsTx(ctx, tx, item, result.ID, duplicate); err != nil {
+			return Result{}, false, err
 		}
 	}
-	return result, nil
+	return result, filled && duplicate, nil
 }
 
 func (s *Service) runImport(ctx context.Context, items []preparedItem, mode library.Mode) (ImportResult, error) {
@@ -124,7 +127,7 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 			if target == nil {
 				return apperr.Validation("invalid bundle kind", item.kind)
 			}
-			result, err := applyOne(ctx, s, tx, target, item, mode)
+			result, filled, err := applyOne(ctx, s, tx, target, item, mode)
 			if err != nil {
 				return err
 			}
@@ -133,6 +136,9 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 			}
 			if err := s.markImportedTx(ctx, tx, item, result); err != nil {
 				return err
+			}
+			if filled { // the text was known, its pictures are new
+				result.Action = library.ActionUpdated
 			}
 			results = append(results, result)
 			tally.Add(result.Action)

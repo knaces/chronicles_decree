@@ -197,7 +197,7 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     help: 'Bigger uploads and imports are refused. Raise it when an import is too large.',
     type: 'integer',
     min: 1,
-    defaultValue: 67108864,
+    defaultValue: 268435456,
   },
   {
     path: 'http.trusted_proxies',

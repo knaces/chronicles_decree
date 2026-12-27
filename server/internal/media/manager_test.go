@@ -340,7 +340,7 @@ func TestGalleryTxCompensationRollbackCommitFailureAndDelete(t *testing.T) {
 		// Reuse the existing id and extension with different bytes (overwrite
 		// backup path) plus one new bare file.
 		manifest := []byte(fmt.Sprintf(
-			`{"version":1,"assets":[{"id":%q,"file":"media/%s.png","mime":"image/png","tags":["new"],"note":"n"}]}`,
+			`{"version":1,"assets":[{"id":%q,"file":"media/%s.png","tags":["new"],"note":"n"}]}`,
 			seed.ID, seed.ID))
 		return []bundle.File{
 			{Path: "media/" + seed.ID + ".png", Data: altPNG},
@@ -402,7 +402,7 @@ func TestGalleryTxCompensationRollbackCommitFailureAndDelete(t *testing.T) {
 
 	// Commit success: old path was overwritten in place (reused id/ext), so it
 	// stays; a replacement with a new id deletes the old file.
-	newManifest := []byte(`{"version":1,"assets":[{"id":"replacement","file":"media/new.jpg","mime":"image/jpeg","tags":[],"note":"r"}]}`)
+	newManifest := []byte(`{"version":1,"assets":[{"id":"replacement","file":"media/new.jpg","tags":[],"note":"r"}]}`)
 	newFiles := []bundle.File{
 		{Path: "media/new.jpg", Data: testJPEG},
 		{Path: "media/manifest.json", Data: newManifest},
@@ -516,7 +516,7 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("second export len = %d", len(again))
 	}
 	for i := range files {
-		if files[i].Path != again[i].Path || !bytes.Equal(files[i].Data, again[i].Data) || files[i].Mode != 0o644 {
+		if files[i].Path != again[i].Path || !bytes.Equal(files[i].Data, again[i].Data) {
 			t.Fatalf("export not deterministic at %d", i)
 		}
 	}
@@ -530,8 +530,8 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 			manifestData = file.Data
 		}
 	}
-	if manifestData == nil || string(fileByPath["media/"+a1.ID+".png"]) != string(testPNG) ||
-		string(fileByPath["media/"+a2.ID+".jpg"]) != string(testJPEG) {
+	if manifestData == nil || string(fileByPath["media/cover-1.png"]) != string(testPNG) ||
+		string(fileByPath["media/picture-1.jpg"]) != string(testJPEG) {
 		t.Fatalf("export files = %+v", files)
 	}
 	var manifest testManifest
@@ -543,8 +543,8 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 	}
 	for i, entry := range manifest.Assets {
 		want := expected[i]
-		wantFile := "media/" + want.ID + "." + extFor[want.MIME]
-		if entry.ID != want.ID || entry.File != wantFile || entry.MIME != want.MIME || entry.Note != want.Note {
+		wantFile := want.ShortID + "." + extFor[want.MIME]
+		if entry.ID != want.ID || entry.File != wantFile || entry.Note != want.Note {
 			t.Fatalf("manifest[%d] = %+v want %+v", i, entry, want)
 		}
 		if len(entry.Tags) != len(want.Tags) {
@@ -608,7 +608,7 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("bare import list = %+v, %v", replaced, err)
 	}
 	if replaced[0].ID == "" || replaced[0].ID == a1.ID || replaced[0].ID == a2.ID ||
-		replaced[0].MIME != "image/gif" || replaced[0].Tags == nil || len(replaced[0].Tags) != 0 ||
+		replaced[0].MIME != "image/gif" || replaced[0].Tags == nil || strings.Join(replaced[0].Tags, "") != "bare" ||
 		replaced[0].Note != "" || !strings.HasSuffix(replaced[0].StoragePath, ".gif") {
 		t.Fatalf("bare imported asset = %+v", replaced[0])
 	}
@@ -638,7 +638,7 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 
 	// Manifest basename file reference is resolved under media/.
 	basenameID := "assetbasename"
-	basenameManifest := []byte(`{"version":1,"assets":[{"id":"` + basenameID + `","file":"bare.png","mime":"image/gif","tags":["x"],"note":"y"}]}`)
+	basenameManifest := []byte(`{"version":1,"assets":[{"id":"` + basenameID + `","file":"bare.png","tags":["x"],"note":"y"}]}`)
 	basenameFiles := []bundle.File{
 		{Path: "media/bare.png", Data: testGIF},
 		{Path: "media/manifest.json", Data: basenameManifest},
@@ -671,20 +671,16 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		{"invalid manifest", []bundle.File{{Path: "media/manifest.json", Data: []byte(`{"version":2,"assets":[]}`)}}},
 		{"missing manifest file", []bundle.File{
 			{Path: "media/other.png", Data: testPNG},
-			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"abc123","file":"media/missing.png","mime":"image/png","tags":[],"note":""}]}`)},
-		}},
-		{"mime mismatch", []bundle.File{
-			{Path: "media/x.png", Data: testPNG},
-			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"a1","file":"media/x.png","mime":"image/jpeg","tags":[],"note":""}]}`)},
+			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"abc123","file":"media/missing.png","tags":[],"note":""}]}`)},
 		}},
 		{"duplicate manifest id", []bundle.File{
 			{Path: "media/a.png", Data: testPNG},
 			{Path: "media/b.png", Data: testPNG},
-			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"a1","file":"media/a.png","mime":"image/png","tags":[],"note":""},{"id":"a1","file":"media/b.png","mime":"image/png","tags":[],"note":""}]}`)},
+			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"a1","file":"media/a.png","tags":[],"note":""},{"id":"a1","file":"media/b.png","tags":[],"note":""}]}`)},
 		}},
 		{"duplicate manifest file", []bundle.File{
 			{Path: "media/a.png", Data: testPNG},
-			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"a1","file":"media/a.png","mime":"image/png","tags":[],"note":""},{"id":"a2","file":"media/a.png","mime":"image/png","tags":[],"note":""}]}`)},
+			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"a1","file":"media/a.png","tags":[],"note":""},{"id":"a2","file":"media/a.png","tags":[],"note":""}]}`)},
 		}},
 		{"oversized", []bundle.File{{Path: "media/big.png", Data: oversized}}},
 	}
@@ -731,7 +727,7 @@ func TestGalleryImportCompensationCleanerAndReset(t *testing.T) {
 	// bare file, then fails: written files are compensated and the c2 row
 	// rollback preserves the existing asset.
 	manifestJSON := []byte(fmt.Sprintf(
-		`{"version":1,"assets":[{"id":%q,"file":"media/%s.jpg","mime":"image/jpeg","tags":["new"],"note":"n"}]}`,
+		`{"version":1,"assets":[{"id":%q,"file":"media/%s.jpg","tags":["new"],"note":"n"}]}`,
 		other.ID, other.ID))
 	files := []bundle.File{
 		{Path: "media/" + other.ID + ".jpg", Data: testJPEG},
@@ -877,5 +873,33 @@ func TestShortIDs(t *testing.T) {
 	}
 	if got := names("b"); got != "joy-1 joy-2 old-mill-1 best-one" {
 		t.Errorf("after the archive: %s", got)
+	}
+}
+
+// A card packed by hand needs no list: the names of the files say enough.
+func TestImportReadsFileNames(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newGalleryFixture(t)
+	f.allow("character", "c")
+	files := []bundle.File{{Path: "media/manifest.json", Data: []byte(`{ "version": 1, // the avatar comes first
+		"assets": [{ "file": "front.png", "tags": ["portrait"], }] }`)}}
+	for _, name := range []string{"angry-2.png", "Harbor, night.png", "calm.png", "calm (2).png", "Expression joy.png", "007.png", "\u96e8.png", "front.png"} {
+		files = append(files, bundle.File{Path: "media/" + name, Data: testPNG})
+	}
+	if err := f.db.Write(ctx, func(tx storage.Tx) error { return f.mgr.ImportAssetsTx(ctx, tx, "character", "c", files) }); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.mgr.List(ctx, "character", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, asset := range list {
+		got = append(got, asset.ShortID+"="+strings.Join(asset.Tags, "+"))
+	}
+	want := "portrait-1=portrait angry-2=angry harbor-1=Harbor+night calm-1=calm calm-2=calm joy-1=expression:joy 007= \u96e8-1=\u96e8"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
 	}
 }

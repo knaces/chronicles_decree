@@ -243,7 +243,7 @@ func TestSaveChatPictureToGallery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest := string(files[len(files)-1].Data); !strings.Contains(manifest, `"seed":7`) {
+	if manifest := string(files[len(files)-1].Data); !strings.Contains(manifest, `"seed": 7`) {
 		t.Fatalf("manifest = %s", manifest)
 	}
 	// With tags of its own, in front of the others.

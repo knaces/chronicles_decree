@@ -20,7 +20,7 @@ func TestValidateNameWindowsUnsafeForms(t *testing.T) {
 			t.Errorf("ValidateName(%q) = %v, want validation", name, err)
 		}
 	}
-	for _, name := range []string{"notes.md", "card.json", "archive.tar.zst", "console.md", "com10.txt", "a-b_c.txt"} {
+	for _, name := range []string{"notes.md", "card.json", "archive.zip", "console.md", "com10.txt", "a-b_c.txt"} {
 		if err := ValidateName(name); err != nil {
 			t.Errorf("ValidateName(%q) = %v, want nil", name, err)
 		}

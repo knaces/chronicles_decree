@@ -278,7 +278,7 @@ async function exportChat(chat: Chat): Promise<void> {
   exportFailure.value = null;
   const blob = await chats.exportArchive(chat.id);
   if (blob) {
-    downloadBlob(blob, `${safeExportSlug(chatLabel(chat), 'chat')}.tar.zst`);
+    downloadBlob(blob, `${safeExportSlug(chatLabel(chat), 'chat')}.zip`);
     return;
   }
   // An export failure is not a list failure: retrying the list cannot help.
@@ -343,7 +343,7 @@ onMounted(() => {
         <UFileUpload
           v-slot="{ open }"
           data-chats-import-file
-          accept=".zst,application/zstd"
+          accept=".zip,application/zip"
           :multiple="false"
           :preview="false"
           :model-value="null"
@@ -399,7 +399,7 @@ onMounted(() => {
         data-chats-import-error
         color="error"
         variant="subtle"
-        title="That file could not be imported. Choose a chat exported from Chronicles (.tar.zst)."
+        title="That file could not be imported. Choose a chat exported from Chronicles (.zip)."
         :description="importFailure"
         role="alert"
         close

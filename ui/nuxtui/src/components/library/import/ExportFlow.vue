@@ -2,7 +2,7 @@
 // `library.import` flow "export": pick a bundle kind (universe/character/
 // lorebook/promptbook) and one entity from the collections catalog; download
 // the JSON bundle for every kind and the archive only for universe/character
-// (archive kinds are server-limited). Missing/unknown context or quick replies
+// (archive kinds are server-limited), which leads because it has the pictures. Missing/unknown context or quick replies
 // render an explicit unavailable reason (no silent universe fallback).
 // Downloads use detached anchors; no server writes. Action bar teleports into
 // the host DialogContainer footer outside the body scroll.
@@ -22,7 +22,6 @@ import {
   safeExportSlug,
 } from '@/components/library/editors/download';
 import {
-  ARCHIVE_DISABLED_REASON,
   BUNDLE_KIND_COLLECTIONS,
   BUNDLE_KIND_LABELS,
   BUNDLE_KIND_OPTIONS,
@@ -92,14 +91,6 @@ const bundleDisabledReason = computed(() => {
   if (!selectedEntity.value) return 'Select an entity to export.';
   return '';
 });
-const archiveDisabledReason = computed(() => {
-  if (!kind.value) return EXPORT_KIND_UNAVAILABLE_REASON;
-  if (busy.value) return 'Export in progress.';
-  if (!selectedEntity.value) return 'Select an entity to export.';
-  if (!archiveAllowed.value) return ARCHIVE_DISABLED_REASON;
-  return '';
-});
-
 const { target: footerTarget } = useOverlayDialogFooter(busy);
 
 function ensureKind(kindValue: BundleExportKind): void {
@@ -173,7 +164,7 @@ async function runExport(action: 'bundle' | 'archive'): Promise<void> {
       errorMessage.value = library.error?.message ?? 'Failed to export the archive.';
       return;
     }
-    if (!downloadBlob(blob, `${slug}.tar.zst`)) {
+    if (!downloadBlob(blob, `${slug}.zip`)) {
       failedAction.value = 'archive';
       errorMessage.value = 'The archive was prepared but the browser download could not start.';
     }
@@ -262,6 +253,10 @@ function retryFailed(): void {
         </p>
       </FormField>
 
+      <p v-if="archiveAllowed" data-export-pictures class="text-sm text-muted">
+        The .zip holds the card and all its pictures with their tags and ids<template v-if="kind === 'universe'">, also those of its characters</template>. It can be opened, changed and packed again. The .json is the card alone, for editing by hand.
+      </p>
+
       <UAlert
         v-if="errorMessage"
         data-export-error
@@ -292,28 +287,15 @@ function retryFailed(): void {
       >
         <div data-export-actions class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
           <template v-if="kind">
-            <p
-              v-if="!archiveAllowed"
-              data-export-archive-disabled-reason
-              class="text-xs text-muted"
-            >
-              {{ ARCHIVE_DISABLED_REASON }}
-            </p>
-            <p v-else-if="bundleDisabledReason" data-export-disabled-reason class="text-xs text-muted">
+            <p v-if="bundleDisabledReason" data-export-disabled-reason class="text-xs text-muted">
               {{ bundleDisabledReason }}
-            </p>
-            <p
-              v-else-if="archiveDisabledReason"
-              data-export-archive-disabled-reason
-              class="text-xs text-muted"
-            >
-              {{ archiveDisabledReason }}
             </p>
             <UButton
               data-export-bundle
               type="button"
-              label="Download JSON bundle"
-              color="primary"
+              :label="archiveAllowed ? 'Without pictures (.json)' : 'Download (.json)'"
+              :color="archiveAllowed ? 'neutral' : 'primary'"
+              :variant="archiveAllowed ? 'outline' : 'solid'"
               :loading="exporting === 'bundle'"
               :disabled="!canBundle"
               :aria-busy="exporting === 'bundle' ? 'true' : undefined"
@@ -321,11 +303,11 @@ function retryFailed(): void {
               @click="runExport('bundle')"
             />
             <UButton
+              v-if="archiveAllowed"
               data-export-archive
               type="button"
-              label="Download archive"
-              color="neutral"
-              variant="outline"
+              label="With pictures (.zip)"
+              color="primary"
               :loading="exporting === 'archive'"
               :disabled="!canArchive"
               :aria-busy="exporting === 'archive' ? 'true' : undefined"

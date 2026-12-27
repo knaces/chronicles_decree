@@ -76,9 +76,6 @@ export function isArchiveExportKind(kind: BundleExportKind): kind is ArchiveExpo
   return kind === 'universe' || kind === 'character';
 }
 
-export const ARCHIVE_DISABLED_REASON =
-  'Archives are available for universes and characters only.';
-
 /** The library collection of a kind; connections are not a library collection. */
 export const BUNDLE_KIND_COLLECTIONS: Record<
   Exclude<BundleExportKind, 'connection'>,
@@ -104,7 +101,7 @@ export function bundleKindForLibraryContext(entityKind?: string): BundleExportKi
 export const EXPORT_KIND_UNAVAILABLE_REASON =
   'Export is available only from a library collection.';
 
-export const IMPORT_ACCEPT_ATTR = '.json,.jsonc,.tar.zst,.zst,application/json,application/zstd';
+export const IMPORT_ACCEPT_ATTR = '.json,.jsonc,.zip,application/json,application/zip';
 
 export type ImportFileKind = 'bundle' | 'archive';
 
@@ -114,14 +111,14 @@ export interface ImportFileLike {
   size?: number;
 }
 
-/** Classify a chosen import file as a JSON bundle or a zstd archive. */
+/** Classify a chosen import file as a JSON bundle or a zip archive. */
 export function detectImportFileKind(file: ImportFileLike): ImportFileKind | null {
   const name = (file.name ?? '').trim().toLowerCase();
   const type = (file.type ?? '').trim().toLowerCase();
   if (name.endsWith('.json') || name.endsWith('.jsonc')) return 'bundle';
-  if (name.endsWith('.tar.zst') || name.endsWith('.zst')) return 'archive';
+  if (name.endsWith('.zip')) return 'archive';
   if (type === 'application/json') return 'bundle';
-  if (type === 'application/zstd' || type === 'application/x-zstd') return 'archive';
+  if (type === 'application/zip' || type === 'application/x-zip-compressed') return 'archive';
   return null;
 }
 
@@ -129,7 +126,7 @@ export function importFileError(file: ImportFileLike): string | null {
   const size = typeof file.size === 'number' ? file.size : 0;
   if (size <= 0) return 'File is empty.';
   if (detectImportFileKind(file) === null) {
-    return 'Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).';
+    return 'Choose a card file (.json or .jsonc), or a .zip with a card and its pictures.';
   }
   return null;
 }

@@ -42,7 +42,8 @@ func (s *Service) Duplicate(ctx context.Context, kind, id string) (string, error
 		if len(item.assets) == 0 {
 			return nil
 		}
-		return s.importAssetsTx(ctx, tx, item, copyID)
+		_, err = s.importAssetsTx(ctx, tx, item, copyID, false)
+		return err
 	})
 	if err != nil {
 		return "", err

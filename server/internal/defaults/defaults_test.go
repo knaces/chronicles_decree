@@ -327,7 +327,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 
 	app, _ := m.Catalog("app")
 	assertPathValue(t, app.Values, "server.listen", "127.0.0.1:8080")
-	assertPathValue(t, app.Values, "http.max_body_bytes", float64(67108864))
+	assertPathValue(t, app.Values, "http.max_body_bytes", float64(256<<20))
 	authValues := app.Values["auth"].(map[string]any)
 	if _, ok := authValues["mode"]; ok {
 		t.Error("app defaults must not configure auth.mode")

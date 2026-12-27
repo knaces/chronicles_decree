@@ -152,7 +152,7 @@ async function exportEntity(): Promise<void> {
 const importMode = ref<'skip' | 'overwrite' | 'copy'>('skip');
 
 function importable(name: string): boolean {
-  return /\.(json|zst)$/i.test(name);
+  return /\.(json|zip)$/i.test(name);
 }
 
 const deleteName = ref('');
@@ -178,7 +178,7 @@ async function confirmDelete(): Promise<void> {
             v-slot="{ open }"
             v-model="uploadFile"
             data-shared-upload-file
-            accept=".json,.md,.txt,.zst"
+            accept=".json,.md,.txt,.zip"
             :multiple="false"
             :preview="false"
             :disabled="shared.writing"

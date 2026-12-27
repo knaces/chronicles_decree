@@ -1692,7 +1692,7 @@ const rpcMethodHandlers = {
         const id = reqString(p, 'id');
         const response = await requestRaw('bundles.archive.export', { params: { kind, id } });
         const bytes = await response.arrayBuffer();
-        return { bytes, contentType: response.headers.get('content-type') ?? 'application/zstd' };
+        return { bytes, contentType: response.headers.get('content-type') ?? 'application/zip' };
       },
       'library.bundles.importArchive': async (p, ctx) => {
         const mode = optString(p, 'mode');
@@ -1704,7 +1704,7 @@ const rpcMethodHandlers = {
         return requestWithRawBody<BundleImportResponse>('bundles.importArchive', {
           query: { ...(mode ? { mode } : {}), ...(file ? { file } : {}) },
           body: data as BodyInit,
-          contentType: optString(p, 'contentType') ?? 'application/zstd',
+          contentType: optString(p, 'contentType') ?? 'application/zip',
         });
       },
       'library.shared.list': async (p, ctx) => {

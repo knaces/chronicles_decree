@@ -1172,7 +1172,7 @@ Type: `StepUpResponse`
 ## GET /bundles/archive/{kind}/{id}
 
 - Access: `session`
-- Summary: Export one universe, character, or chat as a tar.zst archive
+- Summary: Export one universe, character, or chat as a zip archive
 - Request type: `NoRequest`
 - Response type: `[]uint8`
 
@@ -1238,7 +1238,7 @@ Type: `BundleImportResponse`
 ## POST /bundles/import-archive
 
 - Access: `session`
-- Summary: Import a tar.zst archive atomically (?mode=&file=)
+- Summary: Import a zip archive atomically (?mode=&file=)
 - Request type: `NoRequest`
 - Response type: `BundleImportResponse`
 
@@ -5241,7 +5241,7 @@ Type: `SharedFileResponse`
 ## POST /shared-files/{name}/import
 
 - Access: `session`
-- Summary: Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=)
+- Summary: Import a .json bundle or .zip archive from a shared drop folder (?root=&mode=)
 - Request type: `Empty`
 - Response type: `BundleImportResponse`
 

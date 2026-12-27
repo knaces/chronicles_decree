@@ -142,7 +142,7 @@
       "listen": "127.0.0.1:8080"
     },
     "http": {
-      "max_body_bytes": 67108864,
+      "max_body_bytes": 268435456,
       // Remote peer IPs/CIDRs whose X-Forwarded-* headers are trusted (empty = never trust forwarded headers).
       "trusted_proxies": []
     },

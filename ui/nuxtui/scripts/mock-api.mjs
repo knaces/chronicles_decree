@@ -4629,7 +4629,7 @@ handlers['shared.files.download'] = (ctx) => {
     throw bad('invalid shared file name', name);
   }
   const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
-  if (!['.json', '.md', '.txt', '.zst'].includes(ext)) {
+  if (!['.json', '.md', '.txt', '.zip'].includes(ext)) {
     throw bad('shared file type is not allowed', ext);
   }
   const info = (state.sharing[root] ?? new Map()).get(name);
@@ -4639,7 +4639,7 @@ handlers['shared.files.download'] = (ctx) => {
       ? 'application/json'
       : ext === '.md' || ext === '.txt'
         ? 'text/plain; charset=utf-8'
-        : 'application/zstd';
+        : 'application/zip';
   sendBytes(ctx.res, 200, ctx.reqId, info.content, contentType, {
     'Cache-Control': 'private, no-store',
   });
@@ -4653,7 +4653,7 @@ function writeSharedFile(ctx, root, name, content, overwrite) {
   if (!name || /[/\\]/.test(name) || name.startsWith('.') || name.endsWith('.')) {
     throw bad('invalid shared file name', name);
   }
-  if (!/\.(json|md|txt|zst)$/i.test(name)) throw bad('shared file type is not allowed', name);
+  if (!/\.(json|md|txt|zip)$/i.test(name)) throw bad('shared file type is not allowed', name);
   if (overwrite && root === 'public' && ctx.auth.account.is_admin !== true) {
     throw forbidden('replacing a public shared file requires admin');
   }
@@ -4692,7 +4692,7 @@ handlers['shared.files.export'] = (ctx) => {
     throw bad('invalid bundle kind', `kind "${kind}" must be universe|character`);
   }
   const bundle = buildJSONBundle(kind, id);
-  const name = `${kind}_${slugify(bundle.items[0].name, kind)}${format === 'json' ? '.json' : '.tar.zst'}`;
+  const name = `${kind}_${slugify(bundle.items[0].name, kind)}${format === 'json' ? '.json' : '.zip'}`;
   const text = JSON.stringify(bundle);
   const content = Buffer.from(format === 'json' ? text : `mock-archive\n${text}`, 'utf8');
   const root = String(ctx.body.root ?? '').trim() || 'public';
@@ -4702,7 +4702,7 @@ handlers['shared.files.export'] = (ctx) => {
 handlers['shared.files.import'] = (ctx) => {
   const mode = importMode(ctx.query.get('mode') ?? '');
   const name = ctx.params.name;
-  if (!/\.(json|zst)$/i.test(name)) throw bad('shared file type cannot be imported', name);
+  if (!/\.(json|zip)$/i.test(name)) throw bad('shared file type cannot be imported', name);
   const root = sharedRoot(ctx);
   const info = (state.sharing[root] ?? new Map()).get(name);
   if (!info) throw notFound('shared file not found');
@@ -5532,8 +5532,8 @@ handlers['bundles.archive.export'] = (ctx) => {
   const kind = ctx.params.kind;
   const id = ctx.params.id;
   if (kind === 'chat') {
-    sendBytes(ctx.res, 200, ctx.reqId, Buffer.from(`mock-chat ${id}`, 'utf8'), 'application/zstd', {
-      'Content-Disposition': `attachment; filename="chat_${slugify(id, 'chat')}.tar.zst"`,
+    sendBytes(ctx.res, 200, ctx.reqId, Buffer.from(`mock-chat ${id}`, 'utf8'), 'application/zip', {
+      'Content-Disposition': `attachment; filename="chat_${slugify(id, 'chat')}.zip"`,
     });
     return;
   }
@@ -5542,8 +5542,8 @@ handlers['bundles.archive.export'] = (ctx) => {
   }
   const bundle = buildJSONBundle(kind, id);
   const bytes = Buffer.from(`mock-archive\n${JSON.stringify(bundle)}`, 'utf8');
-  const filename = `${kind}_${slugify(id, 'entity')}.tar.zst`;
-  sendBytes(ctx.res, 200, ctx.reqId, bytes, 'application/zstd', {
+  const filename = `${kind}_${slugify(id, 'entity')}.zip`;
+  sendBytes(ctx.res, 200, ctx.reqId, bytes, 'application/zip', {
     'Content-Disposition': `attachment; filename="${filename}"`,
   });
   return undefined;
@@ -5554,11 +5554,11 @@ handlers['bundles.importArchive'] = (ctx) => {
   const ct = String(ctx.contentType ?? '').trim();
   if (ct) {
     const mediaType = ct.split(';')[0].trim().toLowerCase();
-    if (!['application/zstd', 'application/x-zstd', 'application/octet-stream'].includes(mediaType)) {
+    if (!['application/zip', 'application/x-zip-compressed', 'application/octet-stream'].includes(mediaType)) {
       throw new HttpError(
         415,
         'validation',
-        'Content-Type must be application/zstd or application/octet-stream',
+        'Content-Type must be application/zip or application/octet-stream',
       );
     }
   }

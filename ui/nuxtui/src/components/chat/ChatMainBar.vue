@@ -216,7 +216,7 @@ async function confirmDelete(): Promise<void> {
 async function exportChat(id: string): Promise<void> {
   const blob = await chats.exportArchive(id);
   if (blob) {
-    downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.tar.zst`);
+    downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.zip`);
     return;
   }
   if (chats.error) chat.reportActionError(chats.error);

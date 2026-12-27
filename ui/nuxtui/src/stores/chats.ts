@@ -179,7 +179,7 @@ export const useChatsStore = defineStore('chats', () => {
     return true;
   }
 
-  /** The whole chat as a tar.zst archive; the component downloads it. */
+  /** The whole chat as a tar.zip archive; the component downloads it. */
   async function exportArchive(id: string): Promise<Blob | null> {
     error.value = null;
     const result = await runStoreMutation(() => sync.library.bundles.exportArchive('chat', id), {
@@ -191,14 +191,14 @@ export const useChatsStore = defineStore('chats', () => {
   }
 
   /**
-   * Add an exported chat (tar.zst) as a new chat. `results[0].id` is the new
+   * Add an exported chat (tar.zip) as a new chat. `results[0].id` is the new
    * chat and `unresolved` names what this profile does not have.
    */
   async function importArchive(file: Blob): Promise<BundleImportResponse | null> {
     error.value = null;
     const data = await file.arrayBuffer();
     const result = await runStoreMutation(
-      () => sync.library.bundles.importArchive(data, 'skip', 'application/zstd'),
+      () => sync.library.bundles.importArchive(data, 'skip', 'application/zip'),
       {
         onError: (ui) => {
           error.value = ui;

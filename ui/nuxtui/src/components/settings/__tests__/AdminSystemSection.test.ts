@@ -94,7 +94,7 @@ describe('AdminSystemSection', () => {
     ).toBe('127.0.0.1:8080');
     expect(
       (field(app, 'http.max_body_bytes').find('input').element as HTMLInputElement).value,
-    ).toBe('67108864');
+    ).toBe('268435456');
 
     expect(app.findAll('[data-footer-save]')).toHaveLength(1);
     expect(app.find('[data-footer-save]').text()).toContain('Save system settings');

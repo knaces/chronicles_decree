@@ -412,7 +412,7 @@
           }
         },
         "http": {
-          "max_body_bytes": 67108864,
+          "max_body_bytes": 268435456,
           "trusted_proxies": []
         },
         "server": {
@@ -7206,7 +7206,7 @@
       }
     },
     "http": {
-      "max_body_bytes": 67108864,
+      "max_body_bytes": 268435456,
       "trusted_proxies": []
     },
     "server": {

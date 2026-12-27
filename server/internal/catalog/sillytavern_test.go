@@ -492,6 +492,10 @@ func (r *recordingAssets) ExportAssets(context.Context, string, string) ([]bundl
 	return nil, nil
 }
 
+func (*recordingAssets) HasAssetsTx(context.Context, storage.Tx, string, string) (bool, error) {
+	return false, nil
+}
+
 func (r *recordingAssets) ImportAssetsTx(_ context.Context, _ storage.Tx, _, _ string, files []bundle.File) error {
 	r.files = append(r.files, files)
 	return nil
@@ -536,7 +540,7 @@ func TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive, _, err := f.service.ExportArchive(ctx, "universe", res.Results[0].ID, "test")
+	archive, _, err := f.service.ExportArchive(ctx, "universe", res.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

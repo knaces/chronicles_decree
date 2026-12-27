@@ -56,7 +56,7 @@
 | Action tag | Registered in-band tag hidden during streaming, stripped from stored text, and dispatched after streaming; unknown tags stay visible. |
 | Surface host / window | Where a UI surface runs: rail/panel, overlay, page, or a real browser window (`/popout/<surface>`); OS windows provide multi-monitor use and are peers, pin context, transfer hosts with state intact, and closing a window/popout restores the prior host. |
 | Lore trigger methods | Turn, keyword (match window, fuzzy, word order), relevance, probability; OR order; recursion passes (separate); transient; ignore-budget; surfaces. |
-| Bundle | Portable archive of library entities (JSON bundle or tar.zst with manifest). |
+| Bundle | Portable archive of library entities (JSON bundle, or a zip archive with its pictures). |
 | Shared folder | Public or profile drop folder for exchange files; no automatic import/export. |
 | Seed / provenance | Shipped defaults applied to profile config as missing leaves with per-leaf status/hash; reimport resets selected leaves. |
 | UI state | Generic server-side JSON rows in one table addressed `(ui, namespace, key, scope)` with revisions and a change feed. |

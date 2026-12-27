@@ -890,7 +890,7 @@
       "method": "GET",
       "path": "/bundles/archive/{kind}/{id}",
       "access": "session",
-      "summary": "Export one universe, character, or chat as a tar.zst archive",
+      "summary": "Export one universe, character, or chat as a zip archive",
       "stream": true,
       "request": {
         "kind": "none",
@@ -941,7 +941,7 @@
       "method": "POST",
       "path": "/bundles/import-archive",
       "access": "session",
-      "summary": "Import a tar.zst archive atomically (?mode=\u0026file=)",
+      "summary": "Import a zip archive atomically (?mode=\u0026file=)",
       "stream": true,
       "request": {
         "kind": "none",
@@ -3780,7 +3780,7 @@
       "method": "POST",
       "path": "/shared-files/{name}/import",
       "access": "session",
-      "summary": "Import a .json bundle or .tar.zst archive from a shared drop folder (?root=\u0026mode=)",
+      "summary": "Import a .json bundle or .zip archive from a shared drop folder (?root=\u0026mode=)",
       "stream": false,
       "request": {
         "kind": "empty",

@@ -772,7 +772,7 @@ describe('library store entity galleries, image jobs, and exports', () => {
     await expect(store.exportBundle('universe', 'u1')).resolves.toEqual(bundle);
     expect(mocks.library.bundles.exportBundle).toHaveBeenCalledWith('universe', 'u1');
 
-    const blob = new Blob(['archive'], { type: 'application/zstd' });
+    const blob = new Blob(['archive'], { type: 'application/zip' });
     mocks.library.bundles.exportArchive.mockResolvedValueOnce(blob);
     await expect(store.exportArchive('character', 'ch1')).resolves.toBe(blob);
     expect(mocks.library.bundles.exportArchive).toHaveBeenCalledWith('character', 'ch1');
@@ -845,8 +845,8 @@ describe('library store import, templates, and SillyTavern flows', () => {
 
     const bytes = new Uint8Array([1, 2, 3]);
     mocks.library.bundles.importArchive.mockResolvedValueOnce(response);
-    await expect(store.importArchive(bytes, 'overwrite', 'world.tar.zst')).resolves.toEqual(response);
-    expect(mocks.library.bundles.importArchive).toHaveBeenCalledWith(bytes, 'overwrite', 'application/zstd', 'world.tar.zst');
+    await expect(store.importArchive(bytes, 'overwrite', 'world.zip')).resolves.toEqual(response);
+    expect(mocks.library.bundles.importArchive).toHaveBeenCalledWith(bytes, 'overwrite', 'application/zip', 'world.zip');
     expect(store.bundleImport.result).toEqual(response);
 
     // Loading state while the RPC is in flight.

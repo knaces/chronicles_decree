@@ -193,17 +193,12 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/bundle
 
-- TestCheckLimitsMatchesRead
+- TestArchiveByHand
+- TestArchiveLimits
+- TestArchiveRefuses
+- TestArchiveRoundTrip
 - TestDecodeFile
-- TestDeterministicBytes
 - TestJSONBundleRoundTrip
-- TestReadLimits
-- TestReadRejectsDuplicateTraversalSymlink
-- TestReadRejectsGarbageMissingManifestAndChecksum
-- TestReadRejectsV2ManifestIntegrityAndCountsDirectoryEntries
-- TestRejectsUnsafePaths
-- TestRoundTrip
-- TestWriteRejectsDuplicateAndUnsafe
 
 ## internal/cachekeep
 
@@ -1142,6 +1137,7 @@ No test functions.
 - TestGalleryManagerCRUDAndNormalization
 - TestGalleryManagerEntityHookAndValidation
 - TestGalleryTxCompensationRollbackCommitFailureAndDelete
+- TestImportReadsFileNames
 - TestMediaCleanupFailureRetriesSuccessfully
 - TestPathBuilders
 - TestShortIDs

@@ -21,7 +21,7 @@ func TestArchiveImportRawBodyRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Universes.Create: %v", err)
 	}
-	archive, _, err := sp.Catalog.ExportArchive(ctx, "universe", card.ID, "test-build")
+	archive, _, err := sp.Catalog.ExportArchive(ctx, "universe", card.ID)
 	if err != nil {
 		t.Fatalf("ExportArchive: %v", err)
 	}
@@ -30,8 +30,8 @@ func TestArchiveImportRawBodyRoutes(t *testing.T) {
 	}
 	path := "/bundles/import-archive?mode=copy"
 
-	// Archive upload with application/zstd succeeds.
-	resp := h.request(t, client, http.MethodPost, path, archive, "application/zstd", nil)
+	// Archive upload with application/zip succeeds.
+	resp := h.request(t, client, http.MethodPost, path, archive, "application/zip", nil)
 	resp.expect(t, http.StatusOK)
 	var imported httpapi.BundleImportResponse
 	resp.decode(t, &imported)
@@ -51,15 +51,15 @@ func TestArchiveImportRawBodyRoutes(t *testing.T) {
 	if e := resp.errorBody(t); e.Code != "validation" {
 		t.Fatalf("unsupported content type code = %q", e.Code)
 	}
-	resp = h.request(t, client, http.MethodPost, path, archive, "application/zstd; charset", nil)
+	resp = h.request(t, client, http.MethodPost, path, archive, "application/zip; charset", nil)
 	resp.expect(t, http.StatusUnsupportedMediaType)
 	if e := resp.errorBody(t); e.Code != "validation" {
 		t.Fatalf("malformed content type code = %q", e.Code)
 	}
 
 	// Empty and corrupt archive bodies are 400 validation.
-	for _, body := range [][]byte{{}, []byte("not a zstd archive")} {
-		resp = h.request(t, client, http.MethodPost, path, body, "application/zstd", nil)
+	for _, body := range [][]byte{{}, []byte("not a zip archive")} {
+		resp = h.request(t, client, http.MethodPost, path, body, "application/zip", nil)
 		resp.expect(t, http.StatusBadRequest)
 		if e := resp.errorBody(t); e.Code != "validation" {
 			t.Fatalf("invalid archive body code = %q", e.Code)
@@ -72,7 +72,7 @@ func TestArchiveImportRawBodyRoutes(t *testing.T) {
 	smallSess := small.setupAdmin(t, smallClient)
 	_ = chatTestSpace(t, small, smallSess.Account.ID)
 	big := make([]byte, 600)
-	resp = small.request(t, smallClient, http.MethodPost, path, big, "application/zstd", nil)
+	resp = small.request(t, smallClient, http.MethodPost, path, big, "application/zip", nil)
 	resp.expect(t, http.StatusRequestEntityTooLarge)
 	e := resp.errorBody(t)
 	if e.Code != "validation" {

@@ -11,11 +11,15 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
+// maxJSONBody bounds a JSON request below http.max_body_bytes, which leaves room
+// for files.
+const maxJSONBody = 64 << 20
+
 // decodeBody is the single strict JSON body decoder in the edge.
 //
 // Rules:
 //   - When Content-Type is present it must be application/json (else 415).
-//   - The body is capped at http.max_body_bytes (else 413).
+//   - The body is capped at min(http.max_body_bytes, 64 MiB) (else 413).
 //   - Unknown fields are rejected and trailing data is rejected (both 400).
 //   - optionalBody allows an absent/empty body for bodyless posts (zero value).
 func decodeBody(c *Call, reqType reflect.Type, dest any, optionalBody bool) error {
@@ -33,6 +37,7 @@ func decodeBody(c *Call, reqType reflect.Type, dest any, optionalBody bool) erro
 		return err
 	}
 
+	maxBytes = min(maxBytes, maxJSONBody)
 	limited := io.LimitReader(r.Body, maxBytes+1)
 	body, err := io.ReadAll(limited)
 	if err != nil {

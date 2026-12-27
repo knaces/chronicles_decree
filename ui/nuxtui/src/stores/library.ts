@@ -968,7 +968,7 @@ export const useLibraryStore = defineStore('library', () => {
   ): Promise<BundleImportResponse | null> {
     bundleImport.value = { loading: true, error: null, result: null };
     const result = await runStoreMutation(() =>
-      sync.library.bundles.importArchive(data, mode, 'application/zstd', file),
+      sync.library.bundles.importArchive(data, mode, 'application/zip', file),
     );
     if (!result.ok) {
       bundleImport.value = { loading: false, error: result.error, result: null };

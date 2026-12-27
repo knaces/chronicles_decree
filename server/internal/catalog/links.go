@@ -22,10 +22,8 @@ import (
 
 const (
 	maxLinkLength = 2000
-	maxLinkBytes  = 64 << 20
+	maxLinkBytes  = bundle.MaxArchiveBytes
 )
-
-var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
 
 // linkSource is the source of a link, without its fragment.
 func linkSource(raw string) (Source, *url.URL, error) {
@@ -65,15 +63,15 @@ func (s *Service) readLinkItems(ctx context.Context, rawURL string) ([]preparedI
 	if err != nil {
 		return nil, nil, err
 	}
-	if bytes.HasPrefix(raw, zstdMagic) {
-		kind, entity, assets, err := s.readArchive(raw)
+	if bundle.IsArchive(raw) {
+		archive, err := s.readArchive(raw)
 		if err != nil {
 			return nil, nil, err
 		}
-		if !hasSource(kind) {
-			return nil, nil, notACard(kind)
+		if !hasSource(archive.Kind) {
+			return nil, nil, notACard(archive.Kind)
 		}
-		item, err := s.prepareArchiveItem(kind, entity, assets, src)
+		item, err := s.prepareArchiveItem(archive, src)
 		return []preparedItem{item}, nil, err
 	}
 	text := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")))

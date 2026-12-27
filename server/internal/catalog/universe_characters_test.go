@@ -52,7 +52,7 @@ func TestUniverseCharactersArchiveAndDuplicate(t *testing.T) {
 	wantPictures(t, gallery, "universe", universe.CharacterMediaID(copyID, "mira"), 1)
 	wantPictures(t, gallery, "universe", copyID, 0)
 
-	raw, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	raw, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +70,24 @@ func TestUniverseCharactersArchiveAndDuplicate(t *testing.T) {
 	}
 	wantPictures(t, dstGallery, "universe", universe.CharacterMediaID(got.ID, "mira"), 1)
 	wantPictures(t, dstGallery, "universe", universe.CharacterMediaID(got.ID, "jax"), 0)
+
+	// Somebody who has the card without pictures gets them, once.
+	plain, _, err := src.service.ExportJSON(ctx, bundle.KindUniverse, card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late, lateGallery, _ := newMediaFixture(t)
+	if res, err = late.service.ImportBundle(ctx, plain, library.ModeSkip, catalog.Source{}); err != nil {
+		t.Fatal(err)
+	}
+	id := res.Results[0].ID
+	for _, want := range []library.Action{library.ActionUpdated, library.ActionDuplicate} {
+		res, err := late.service.ImportArchive(ctx, raw, library.ModeSkip, catalog.Source{})
+		if err != nil || res.Results[0].ID != id || res.Results[0].Action != want {
+			t.Fatalf("import with pictures = %+v, %v, want %s", res, err, want)
+		}
+		wantPictures(t, lateGallery, "universe", universe.CharacterMediaID(id, "mira"), 1)
+	}
 }
 
 // Adding a bundled character makes one ordinary library character, however

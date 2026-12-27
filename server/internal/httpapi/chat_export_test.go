@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -28,15 +27,15 @@ func TestChatExportAndLorebookCopy(t *testing.T) {
 
 	resp = h.jsonReq(t, client, http.MethodGet, "/bundles/archive/chat/"+created.ID, nil)
 	resp.expect(t, http.StatusOK)
-	if got := resp.Header.Get("Content-Disposition"); got != `attachment; filename="chat_Night-Watch.tar.zst"` {
+	if got := resp.Header.Get("Content-Disposition"); got != `attachment; filename="chat_Night-Watch.zip"` {
 		t.Fatalf("archive disposition = %q", got)
 	}
-	manifest, files, err := bundle.Read(bytes.NewReader(resp.Body), bundle.DefaultLimits())
+	archive, err := bundle.ReadArchive(resp.Body, bundle.DefaultLimits())
 	if err != nil {
 		t.Fatalf("read archive: %v", err)
 	}
-	if manifest.Kind != "chat" || len(files) != 1 || files[0].Path != "chat_Night-Watch/chat.json" {
-		t.Fatalf("manifest = %+v", manifest)
+	if archive.Kind != "chat" || len(archive.Files) != 0 {
+		t.Fatalf("archive = %+v", archive)
 	}
 	var doc struct {
 		Lorebooks []struct {
@@ -46,11 +45,11 @@ func TestChatExportAndLorebookCopy(t *testing.T) {
 		Settings map[string]any  `json:"settings"`
 		Party    json.RawMessage `json:"party"`
 	}
-	if err := json.Unmarshal(files[0].Data, &doc); err != nil {
+	if err := json.Unmarshal(archive.Item, &doc); err != nil {
 		t.Fatalf("decode chat.json: %v", err)
 	}
 	if len(doc.Lorebooks) != 1 || len(doc.Lorebooks[0].Entries) != 1 || len(doc.Party) == 0 {
-		t.Fatalf("chat.json = %s", files[0].Data)
+		t.Fatalf("chat.json = %s", archive.Item)
 	}
 	if _, ok := doc.Settings["connection_id"]; ok {
 		t.Fatal("chat.json carries a connection reference")

@@ -84,27 +84,37 @@ func (s *Service) exportAssets(ctx context.Context, kind, id string) ([]bundle.F
 }
 
 // importAssetsTx stores files from exportAssets for the entity written in tx.
-func (s *Service) importAssetsTx(ctx context.Context, tx storage.Tx, item preparedItem, id string) error {
+// With onlyEmpty a gallery that has pictures stays as it is. It reports whether
+// any were stored.
+func (s *Service) importAssetsTx(ctx context.Context, tx storage.Tx, item preparedItem, id string, onlyEmpty bool) (bool, error) {
 	own, byKey, err := splitAssets(item)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if len(own) > 0 {
-		if err := s.assets.ImportAssetsTx(ctx, tx, item.kind, id, own); err != nil {
-			return err
+	stored := false
+	store := func(owner string, files []bundle.File) error {
+		if len(files) == 0 {
+			return nil
 		}
-	}
-	if len(byKey) == 0 {
-		return nil
-	}
-	for _, row := range item.universe.Input.Data.Characters {
-		if files := byKey[row.Key]; len(files) > 0 {
-			if err := s.assets.ImportAssetsTx(ctx, tx, item.kind, universe.CharacterMediaID(id, row.Key), files); err != nil {
+		if onlyEmpty {
+			if held, err := s.assets.HasAssetsTx(ctx, tx, item.kind, owner); err != nil || held {
 				return err
 			}
 		}
+		stored = true
+		return s.assets.ImportAssetsTx(ctx, tx, item.kind, owner, files)
 	}
-	return nil
+	if err := store(id, own); err != nil {
+		return false, err
+	}
+	if len(byKey) > 0 {
+		for _, row := range item.universe.Input.Data.Characters {
+			if err := store(universe.CharacterMediaID(id, row.Key), byKey[row.Key]); err != nil {
+				return false, err
+			}
+		}
+	}
+	return stored, nil
 }
 
 // splitAssets separates the files of a universe from those of its bundled
