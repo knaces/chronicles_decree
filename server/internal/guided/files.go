@@ -26,7 +26,7 @@ func (m *Manager) attachFiles(spec KindSpec, files []File, snapshot provider.Con
 	if !spec.Files || len(messages) == 0 {
 		return apperr.Validation("invalid guided request", fmt.Sprintf("%s does not take files", spec.Kind))
 	}
-	if !m.opts.Providers.TakesPDF(snapshot.Protocol, snapshot.Model, snapshot.Options) {
+	if !m.opts.Providers.TakesPDF(snapshot.APIID, snapshot.Protocol, snapshot.Model, snapshot.Options) {
 		return apperr.Validation("This connection's model is not known to take PDF files", "files")
 	}
 	last := &messages[len(messages)-1]

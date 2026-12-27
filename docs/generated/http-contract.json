@@ -8754,6 +8754,13 @@
           "nested": []
         },
         {
+          "json": "retires_on",
+          "go": "RetiresOn",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "subscription_included",
           "go": "SubscriptionIncluded",
           "type": "*bool",
@@ -8778,6 +8785,13 @@
           "json": "supports_vision",
           "go": "SupportsVision",
           "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "takes_pdf",
+          "go": "TakesPDF",
+          "type": "*bool",
           "required": false,
           "nested": []
         }

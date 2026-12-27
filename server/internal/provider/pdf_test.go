@@ -18,7 +18,7 @@ func TestTakesPDFWithoutCatalog(t *testing.T) {
 		{"nanogpt", on, true},
 		{"koboldcpp", on, false},
 	} {
-		if got := m.TakesPDF(tc.protocol, "some-model", tc.options); got != tc.want {
+		if got := m.TakesPDF("api", tc.protocol, "some-model", tc.options); got != tc.want {
 			t.Errorf("%s %v = %v", tc.protocol, tc.options, got)
 		}
 	}

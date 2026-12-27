@@ -47,6 +47,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLocalGenerationCallsWaitLonger
 - TestMalformed200ModelsAndHealth
 - TestMapRouting
+- TestModelListStatesPDFVisionAndRetirement
 - TestNonStreamingAndHTTPErrors
 - TestOddModelEntriesDoNotCostTheOthers
 - TestOpenChatCancelCloseAndPostDeltaError
@@ -1080,6 +1081,7 @@ No test functions.
 - TestCacheReloadCarriesTypedFields
 - TestEntryCostTiersAndLongCache
 - TestFailedRefreshPreservesCache
+- TestListedIsKeptAndForgotten
 - TestLookupHintAndPrecedence
 - TestLookupPrecedenceAndCorruptCache
 - TestModelsDevFallback

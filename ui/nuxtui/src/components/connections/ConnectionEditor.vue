@@ -35,7 +35,7 @@ import ModelListControls from './ModelListControls.vue';
 import TestAction from './TestAction.vue';
 import UpstreamFields from './UpstreamFields.vue';
 import { routerProtocol } from './upstream-helpers';
-import { modelCostText, pickModels } from './model-list-helpers';
+import { modelCostText, modelFactsText, pickModels } from './model-list-helpers';
 import type { ModelSort } from './model-list-helpers';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -395,9 +395,7 @@ const modelItems = computed(() =>
   }).map((model) => ({
     label: model.id,
     value: model.id,
-    description: model.context_window
-      ? `Context ${model.context_window.toLocaleString('en-US')}`
-      : 'Context size not known',
+    description: modelFactsText(model),
     cost: modelCostText(model),
   })),
 );

@@ -5871,10 +5871,12 @@ Nested struct shapes referenced by route request and response field tables.
 | `mode` | Mode | `string` | no | - |
 | `output_cost_per_million` | OutputCostPerMillion | `float64` | no | - |
 | `owned_by` | OwnedBy | `string` | no | - |
+| `retires_on` | RetiresOn | `string` | no | - |
 | `subscription_included` | SubscriptionIncluded | `*bool` | no | - |
 | `subscription_input_multiplier` | SubscriptionInputMultiplier | `float64` | no | - |
 | `supports_reasoning` | SupportsReasoning | `bool` | no | - |
 | `supports_vision` | SupportsVision | `bool` | no | - |
+| `takes_pdf` | TakesPDF | `*bool` | no | - |
 
 ### Party
 

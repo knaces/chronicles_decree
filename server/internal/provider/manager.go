@@ -461,6 +461,7 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 	}
 	now := m.nowMillis()
 	var updated API
+	moved := false
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
 		if err := m.checkSecretExistsTx(ctx, tx, candidate.SecretName); err != nil {
 			return err
@@ -489,6 +490,7 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 			return apperr.Conflict("api revision conflict", latest)
 		}
 		if !sameEndpoint(current, candidate) {
+			moved = true
 			// Another service: what the old one listed says nothing about it.
 			if _, err := tx.Exec(ctx, `UPDATE connection SET listed_context = 0 WHERE api_id = ?`, id); err != nil {
 				return err
@@ -507,6 +509,9 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 			return API{}, err
 		}
 		return API{}, apperr.Internal(err)
+	}
+	if moved && m.models != nil {
+		m.models.RememberListed(id, nil)
 	}
 	m.publishChange("")
 	return updated, nil
@@ -1180,6 +1185,9 @@ func (m *Manager) ModelLimits(protocol string, conn Connection) (window, maxOutp
 	if m.models != nil {
 		entry, _ := m.models.Lookup(protocol, conn.Model)
 		window, maxOutput = int(max(entry.ContextWindow, 0)), int(max(entry.MaxOutput, 0))
+		if listed := m.models.Listed(conn.APIID, conn.Model).MaxOutput; listed > 0 {
+			maxOutput = int(listed)
+		}
 	}
 	if conn.ListedContext > 0 {
 		window = conn.ListedContext

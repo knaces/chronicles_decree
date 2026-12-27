@@ -2320,10 +2320,12 @@ export const ModelInfoDTOSchema = z.looseObject({
   mode: z.string().optional(),
   output_cost_per_million: z.number().optional(),
   owned_by: z.string().optional(),
+  retires_on: z.string().optional(),
   subscription_included: z.boolean().nullable().optional(),
   subscription_input_multiplier: z.number().optional(),
   supports_reasoning: z.boolean().optional(),
   supports_vision: z.boolean().optional(),
+  takes_pdf: z.boolean().nullable().optional(),
 });
 export type ModelInfoDTO = z.infer<typeof ModelInfoDTOSchema>;
 

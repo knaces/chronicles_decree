@@ -235,6 +235,17 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 	} else if statusErr := m.models.Status().Error; statusErr != "" {
 		result.Warnings = append(result.Warnings, "model catalog: "+statusErr)
 	}
+	if m.models != nil {
+		listed := map[string]modelinfo.Listed{}
+		for _, model := range models {
+			if model.TakesPDF != nil || model.MaxOutputTokens > 0 {
+				listed[model.ID] = modelinfo.Listed{PDF: model.TakesPDF, MaxOutput: model.MaxOutputTokens}
+			}
+		}
+		if len(listed) > 0 {
+			m.models.RememberListed(apiID, listed)
+		}
+	}
 	for _, model := range models {
 		model.ListedContext = model.ContextWindow
 		if m.models == nil {

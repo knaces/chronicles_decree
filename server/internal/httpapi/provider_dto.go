@@ -239,6 +239,8 @@ type ModelInfoDTO struct {
 	Mode                        string  `json:"mode,omitempty"`
 	SupportsVision              bool    `json:"supports_vision,omitempty"`
 	SupportsReasoning           bool    `json:"supports_reasoning,omitempty"`
+	TakesPDF                    *bool   `json:"takes_pdf,omitempty"`
+	RetiresOn                   string  `json:"retires_on,omitempty"`
 	MetadataSource              string  `json:"metadata_source,omitempty"`
 }
 
@@ -411,7 +413,7 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 		if api, err := c.Space.Providers.GetAPI(c.Context, row.APIID); err == nil {
 			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row)
 			dto.ContextSize = c.Space.Providers.HeldContextSize(api.Protocol, row)
-			dto.TakesPDF = row.Type == "chat" && c.Space.Providers.TakesPDF(api.Protocol, row.Model, dto.Options)
+			dto.TakesPDF = row.Type == "chat" && c.Space.Providers.TakesPDF(row.APIID, api.Protocol, row.Model, dto.Options)
 		}
 	}
 	return dto, nil
@@ -470,6 +472,8 @@ func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
 		Mode:              m.Mode,
 		SupportsVision:    m.SupportsVision,
 		SupportsReasoning: m.SupportsReasoning,
+		TakesPDF:          m.TakesPDF,
+		RetiresOn:         m.RetiresOn,
 		MetadataSource:    m.MetadataSource,
 	}
 }

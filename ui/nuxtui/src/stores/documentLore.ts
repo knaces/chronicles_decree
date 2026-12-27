@@ -169,11 +169,18 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     return tokens > 0 ? (length / tokens) * partTokens : partTokens * 4;
   }
 
+  /** The provider's model list says the chosen model takes PDF files. */
+  const listedPdf = ref(false);
   const connection = computed(() =>
     settings.chatConnections.find((entry) => entry.id === guided.activeConnectionId),
   );
   /** Whether scanned pages can go to the model as they are. */
-  const takesPdf = computed(() => connection.value?.takes_pdf === true);
+  const takesPdf = computed(
+    () =>
+      connection.value?.takes_pdf === true ||
+      // The list was read just now; the connection row may be from before that.
+      (listedPdf.value && connection.value?.options.pdf_input !== 'off'),
+  );
   /** OpenRouter charges for reading a PDF a model cannot read itself. */
   const chargesForReading = computed(
     () => settings.apis.find((api) => api.id === connection.value?.api_id)?.protocol === 'openrouter',
@@ -306,12 +313,14 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     () => guided.activeConnectionId,
     async (connectionId) => {
       price.value = null;
+      listedPdf.value = false;
       const connection = settings.chatConnections.find((entry) => entry.id === connectionId);
       if (!connection) return;
       try {
         const { models } = await sync.providers.apis.models(connection.api_id, 'chat');
         const model = models.find((entry) => entry.id === connection.model);
         if (guided.activeConnectionId !== connectionId || !model) return;
+        listedPdf.value = model.takes_pdf === true;
         const { input_cost_per_million: input, output_cost_per_million: output } = model;
         if (input !== undefined || output !== undefined || model.subscription_included) {
           price.value = {

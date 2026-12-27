@@ -248,7 +248,11 @@ type Model struct {
 	Mode                        string  `json:"mode,omitempty"`
 	SupportsVision              bool    `json:"supports_vision,omitempty"`
 	SupportsReasoning           bool    `json:"supports_reasoning,omitempty"`
-	MetadataSource              string  `json:"metadata_source,omitempty"`
+	// TakesPDF is what the provider says about PDF files; nil is nothing.
+	TakesPDF *bool `json:"takes_pdf,omitempty"`
+	// RetiresOn is the day the provider says it takes the model away.
+	RetiresOn      string `json:"retires_on,omitempty"`
+	MetadataSource string `json:"metadata_source,omitempty"`
 }
 
 // ProviderInfo is one selectable upstream provider of an aggregate router.

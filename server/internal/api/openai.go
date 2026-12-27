@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type openAIKind struct {
@@ -851,7 +853,14 @@ type providerModel struct {
 		Vision    flexBool `json:"vision"`
 		Reasoning flexBool `json:"reasoning"`
 		Speech    flexBool `json:"text_to_speech"`
+		// NanoGPT.
+		PDFUpload *flexBool `json:"pdf_upload"`
 	} `json:"capabilities"`
+	// OpenRouter lists what a model can be set to.
+	SupportedParameters []string `json:"supported_parameters"`
+	// OpenRouter and NanoGPT; raw, for one that gives no plain text here.
+	ExpirationDate json.RawMessage `json:"expiration_date"`
+	RetirementDate json.RawMessage `json:"retirement_date"`
 	// OpenCode's shape: limits, prices per million tokens, and modalities.
 	Limit struct {
 		Context flexInt `json:"context"`
@@ -875,6 +884,7 @@ type providerModel struct {
 		Output []string `json:"output"`
 	} `json:"modalities"`
 	Architecture struct {
+		InputModalities  []string `json:"input_modalities"`
 		OutputModalities []string `json:"output_modalities"`
 	} `json:"architecture"`
 	Category string `json:"category"`
@@ -948,6 +958,25 @@ func modelsFromProvider(rows []providerModel) []Model {
 				model.SupportsVision = true
 			}
 		}
+		inputs := row.Architecture.InputModalities
+		if slices.Contains(inputs, "image") {
+			model.SupportsVision = true
+		}
+		if slices.Contains(row.SupportedParameters, "reasoning") {
+			model.SupportsReasoning = true
+		}
+		if stated := row.Capabilities.PDFUpload; stated != nil {
+			takes := bool(*stated)
+			model.TakesPDF = &takes
+		} else if len(inputs) > 0 {
+			// OpenRouter: "file" is a model that reads the file itself.
+			takes := slices.Contains(inputs, "file")
+			model.TakesPDF = &takes
+		}
+		model.RetiresOn = plainDate(row.ExpirationDate)
+		if model.RetiresOn == "" {
+			model.RetiresOn = plainDate(row.RetirementDate)
+		}
 		outputs := row.Architecture.OutputModalities
 		if len(outputs) == 0 {
 			outputs = row.Modalities.Output
@@ -971,6 +1000,18 @@ func modelsFromProvider(rows []providerModel) []Model {
 		out = append(out, model)
 	}
 	return out
+}
+
+// plainDate is the day of a value that starts with one (YYYY-MM-DD), or "".
+func plainDate(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) != nil || len(text) < 10 {
+		return ""
+	}
+	if _, err := time.Parse(time.DateOnly, text[:10]); err != nil {
+		return ""
+	}
+	return text[:10]
 }
 
 // ModeSpeech is the mode of a text-to-speech model.

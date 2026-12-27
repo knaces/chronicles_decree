@@ -129,6 +129,9 @@ type Service struct {
 	upstreamCalls map[string]*upstreamCall
 	upstreamWrite sync.Mutex
 
+	listedMu sync.Mutex
+	listed   map[string]map[string]Listed
+
 	cancel context.CancelFunc
 	done   chan struct{}
 }

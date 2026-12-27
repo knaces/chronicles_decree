@@ -39,6 +39,20 @@ export function subscriptionText(model: ModelInfoDTO): string {
   return times > 1 ? `In the subscription, input counts ${times}x` : 'In the subscription';
 }
 
+/** What helps to choose: size, what it can read, and the day it goes away. */
+export function modelFactsText(model: ModelInfoDTO): string {
+  return [
+    model.context_window
+      ? `Context ${model.context_window.toLocaleString('en-US')}`
+      : 'Context size not known',
+    model.supports_vision ? 'sees pictures' : '',
+    model.takes_pdf ? 'reads PDF files' : '',
+    model.retires_on ? `retires ${model.retires_on}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** The cost line of a model: price and plan. */
 export function modelCostText(model: ModelInfoDTO): string {
   return [modelPriceText(model), subscriptionText(model)].filter(Boolean).join(' · ');
