@@ -34,6 +34,7 @@ func amendValue(ns *Namespace, action commands.StoreAction, current *string, giv
 		value = ns.withDefaults(value)
 	}
 	if action == commands.StoreActionAdd {
+		value, change = ns.amendPictures(value, change)
 		if change, err = ns.boundChanges(change); err != nil {
 			return nil, err
 		}

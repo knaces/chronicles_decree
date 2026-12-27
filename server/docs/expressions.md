@@ -7,7 +7,7 @@
 - **Pictures are gallery pictures.** One tagged `expression:<name>` (for example `expression:joy`) on a character sheet or universe card is a feeling that speaker can show. Names are free: letters, digits, `_`, `-`; case and spaces are normalized. Several pictures may share a name. There is no second picture store and no fixed list of feelings.
 - **A reply stores the name, not the picture**, in `meta.expression` of the chat row. The picture is looked up when shown, so a changed gallery changes old turns too. The name belongs to one text: every variant keeps its own, an edit or a continuation keeps it, and branches and exports carry it.
 - **Speakers:** the character sheet of the party member that wrote the row, else the universe card. A member without a sheet, and the user, have none.
-- `GET /chats/{id}/expressions` lists the speakers (`member_id` empty for the card) with `pictures: [{name, media_id}]` in gallery order.
+- `GET /chats/{id}/expressions` lists the speakers (`member_id` empty for the card) with `pictures: [{name, media_id}]` in gallery order, and as `chosen` the pictures that replies show by id.
 
 ## Choosing
 
@@ -22,7 +22,7 @@ The mode belongs to the chat, copied from the profile when it is made ([creation
 
 - **Model:** while a speaker of the call has pictures, `prompting.scene.expression_writer` is added to the volatile tail after the action writer, with `{{expressions}}` listing what each speaker of this call can show. It is never part of the cached prefix. The model answers `<expression>name</expression>`, a registered action tag ([actions.md](actions.md)) that runs `/expression name` on the reply after its commit.
 - **Keywords:** `expressions.keywords` is a list of `{name, words}` in the profile. The feeling whose words occur most often in the reply wins, the later one on a tie. A name is a keyword of itself, `laugh*` matches the start of a word, and only feelings the speaker has pictures for are considered.
-- **Command:** `/expression [turn=<id>] <name>|none` in the composer (newest reply by default), in a response regex rule, or from the model. A rule can therefore map any pattern to a feeling.
+- **Command:** `/expression [turn=<id>] <name>|<picture id or tags>|none` in the composer (newest reply by default), in a response regex rule, or from the model. A rule can therefore map any pattern to a feeling. Text that is no feeling of the speaker is searched for as in `picture()` ([command-expressions](command-expressions.md#finding-a-picture)), first among the speaker's own pictures, then the card's, and the reply stores the id of the picture found. A rule whose search finds nothing (`/expression {{= picture("...") }}`) changes nothing.
 - A reply with no feeling chosen has no `meta.expression`; the display keeps the speaker's last one.
 
 ## Events

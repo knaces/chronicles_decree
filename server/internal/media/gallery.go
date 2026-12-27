@@ -120,16 +120,22 @@ func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte,
 			kind, id).Scan(&position); err != nil {
 			return err
 		}
-		for _, asset := range assets {
+		taken, err := shortIDsTx(ctx, tx, kind, id)
+		if err != nil {
+			return err
+		}
+		for i := range assets {
+			assets[i].ShortID = newShortID(taken, assets[i].Tags)
+			asset := assets[i]
 			tagsJSON, err := json.Marshal(asset.Tags)
 			if err != nil {
 				return apperr.Internal(err)
 			}
 			position++
 			_, err = tx.Exec(ctx, `INSERT INTO entity_media
-				(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				asset.ID, kind, id, asset.StoragePath, asset.MIME, asset.SizeBytes,
+				(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				asset.ID, asset.ShortID, kind, id, asset.StoragePath, asset.MIME, asset.SizeBytes,
 				string(tagsJSON), asset.Note, position, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("media asset already exists", nil)

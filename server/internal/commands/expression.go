@@ -2,13 +2,12 @@ package commands
 
 import (
 	"context"
-	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 )
 
 // ExpressionCommand is one parsed /expression command. RowID is empty for the
-// newest reply; Name "none" clears.
+// newest reply. Name is a feeling, or the id or tags of a picture; "none" clears.
 type ExpressionCommand struct {
 	RowID string
 	Name  string
@@ -36,10 +35,14 @@ func (r *Registry) handleExpression(ctx context.Context, inv Invocation) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	if name == "" {
-		return Result{}, apperr.Validation("invalid /expression command", "usage: /expression [turn=<id>] <name>|none")
+	if (name == "" || name == "null") && inv.Meta.Context == ContextGenerated {
+		// The search in a rule found nothing: the reply stays as it is.
+		return Result{Kind: ResultToast, Message: "no expression given"}, nil
 	}
-	return executor.ExecuteExpression(ctx, ExpressionCommand{RowID: rowID, Name: strings.ToLower(name)}, inv)
+	if name == "" {
+		return Result{}, apperr.Validation("invalid /expression command", "usage: /expression [turn=<id>] <name>|<picture id or tags>|none")
+	}
+	return executor.ExecuteExpression(ctx, ExpressionCommand{RowID: rowID, Name: name}, inv)
 }
 
 // SetExpressionExecutor wires /expression.

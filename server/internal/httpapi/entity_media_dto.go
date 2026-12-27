@@ -10,6 +10,7 @@ import (
 // edge. Storage paths stay server-internal.
 type EntityMediaAssetResponse struct {
 	ID        string   `json:"id"`
+	ShortID   string   `json:"short_id"`
 	Mime      string   `json:"mime"`
 	SizeBytes int64    `json:"size_bytes"`
 	Tags      []string `json:"tags"`
@@ -28,6 +29,7 @@ type EntityMediaListResponse struct {
 // EntityMediaUpdateRequest is PUT .../media/{assetID}.
 type EntityMediaUpdateRequest struct {
 	ExpectedRevision int64    `json:"expected_revision"`
+	ShortID          string   `json:"short_id,omitempty"` // empty keeps it
 	Tags             []string `json:"tags"`
 	Note             string   `json:"note"`
 }
@@ -52,6 +54,7 @@ func entityMediaAssetFrom(asset media.Asset) EntityMediaAssetResponse {
 	tags := append([]string{}, asset.Tags...)
 	return EntityMediaAssetResponse{
 		ID:        asset.ID,
+		ShortID:   asset.ShortID,
 		Mime:      asset.MIME,
 		SizeBytes: asset.SizeBytes,
 		Tags:      tags,

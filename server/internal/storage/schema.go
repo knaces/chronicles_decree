@@ -857,6 +857,17 @@ var tierMigrations = map[Tier][]migration{
 			// profile stores it, so older data is refused, see oldestReadable.
 			version: 20,
 		},
+		{
+			// v21: gallery pictures have a short id of their own.
+			version: 21,
+			statements: []string{
+				`ALTER TABLE entity_media ADD COLUMN short_id TEXT NOT NULL DEFAULT ''`,
+				`UPDATE entity_media SET short_id = 'picture-' || n.at FROM (
+					SELECT id, ROW_NUMBER() OVER (PARTITION BY entity_kind, entity_id ORDER BY position, created_at, id) AS at
+					FROM entity_media) AS n WHERE n.id = entity_media.id`,
+				`CREATE UNIQUE INDEX idx_entity_media_short ON entity_media(entity_kind, entity_id, short_id) WHERE short_id <> ''`,
+			},
+		},
 	},
 	Chat: {
 		{

@@ -328,6 +328,100 @@ func TestCustomLayoutExample(t *testing.T) {
 	}
 }
 
+// The example with pictures finds them by tags, for the place, a person and what
+// is carried, and keeps the old one when none fits.
+func TestPicturesExample(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-pictures"), library.ModeSkip)
+	if err != nil || res.Tally.Added != 1 {
+		t.Fatalf("import = %+v, %v", res, err)
+	}
+	card, err := sp.Universes.Get(ctx, res.Results[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for tags, owner := range map[string]string{
+		"harbor,night": card.ID, "harbor,day": card.ID, "brass key": card.ID,
+		"calm": universe.CharacterMediaID(card.ID, "mara"), "angry": universe.CharacterMediaID(card.ID, "mara"),
+	} {
+		asset, err := sp.Media.Add(ctx, "universe", owner, uniTestPNG, strings.Split(tags, ","), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids[tags] = asset.ShortID; owner != card.ID {
+			ids[tags] = "Mara, " + asset.ShortID
+		}
+	}
+	created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Harbor", UniverseID: card.ID, Scenario: "the first echo"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules regex.RuleSet
+	if err := json.Unmarshal(card.Data.Regex, &rules); err != nil {
+		t.Fatal(err)
+	}
+	engine, errs := regex.CompileSet(rules, "User", card.DisplayName)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	play := func(block string) chat.Row {
+		t.Helper()
+		if _, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "go"}); err != nil {
+			t.Fatal(err)
+		}
+		shown, cmds := engine.ApplyResponse("Fog.\n\n<look>\n"+block+"\n</look>", regex.TargetToUserResponse)
+		if strings.TrimSpace(shown) != "Fog." {
+			t.Errorf("shown %q", shown)
+		}
+		row, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "assistant", Text: shown})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cmd := range cmds {
+			if _, err := sp.Commands.Execute(ctx, cmd.Text, commands.RequestMeta{ChatID: created.ID,
+				Context: commands.ContextGenerated, Reply: commands.ReplyContext{RowID: row.ID}}); err != nil {
+				t.Errorf("%s: %v", cmd.Text, err)
+			}
+		}
+		row, err = sp.Chat.GetRow(ctx, created.ID, row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	want := func(step, scene, people, things string) {
+		t.Helper()
+		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, text := range map[string]string{"scene": scene, "people": people, "things": things} {
+			if got, _ := json.Marshal(values[name]); string(got) != text {
+				t.Errorf("%s: %s = %s, want %s", step, name, got, text)
+			}
+		}
+	}
+	key := `{"brass key":{"look":"` + ids["brass key"] + `","qty":1},"rope":{"qty":2}}`
+	row := play("scene | harbor, day\nMara | angry\n+ brass key\n+ rope x2\n- lantern")
+	want("first", `{"now":{"look":"`+ids["harbor,day"]+`","place":"harbor, day","seen":["`+ids["harbor,day"]+`"]}}`,
+		`{"Mara":{"look":"`+ids["angry"]+`","mood":"angry"}}`, key)
+	if row.Meta.Expression != ids["angry"] {
+		t.Errorf("beside the reply: %q", row.Meta.Expression)
+	}
+	play("scene | cellar\nMara | afraid\nTom | angry")
+	want("no such pictures", `{"now":{"look":"`+ids["harbor,day"]+`","place":"cellar","seen":["`+ids["harbor,day"]+`"]}}`,
+		`{"Mara":{"look":"`+ids["angry"]+`","mood":"afraid"},"Tom":{"mood":"angry"}}`, key)
+	play("scene | harbor, night")
+	for _, layout := range drawLayouts(t, sp, created.ID) {
+		raw, _ := json.Marshal(layout)
+		if layout.Error != "" || strings.Count(string(raw), `"media_id"`) != 3 {
+			t.Errorf("layout: %s", raw)
+		}
+	}
+}
+
 // withCharacter returns the card with one more bundled character.
 func withCharacter(t *testing.T, card any, raw json.RawMessage) any {
 	t.Helper()
@@ -439,7 +533,11 @@ func drawLayouts(t *testing.T, sp *Space, chatID string) []extensions.Layout {
 		if err != nil {
 			return err
 		}
-		layouts, err = extensions.Layouts(defs, records)
+		galleries, err := PictureGalleriesTx(ctx, tx, sp.Universes, sp.Party, sp.Media)
+		if err != nil {
+			return err
+		}
+		layouts, err = extensions.Layouts(defs, records, galleries)
 		return err
 	})
 	if err != nil {

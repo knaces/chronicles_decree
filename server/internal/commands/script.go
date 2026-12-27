@@ -15,6 +15,13 @@ func (r *Registry) scriptEnv(ctx context.Context, meta RequestMeta) script.Env {
 	var values map[string]any
 	return script.Env{
 		Rand: rand.IntN,
+		Pictures: func(search string) ([]string, error) {
+			executor := r.storeExecutor()
+			if executor == nil || strings.TrimSpace(meta.ChatID) == "" {
+				return nil, nil
+			}
+			return executor.FindPictures(ctx, meta.ChatID, search)
+		},
 		Lookup: func(name string) (any, bool, error) {
 			if values == nil {
 				values = map[string]any{}

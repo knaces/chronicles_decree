@@ -5320,6 +5320,15 @@
       "empty": false,
       "fields": [
         {
+          "json": "chosen",
+          "go": "Chosen",
+          "type": "[]expression.ChosenPicture",
+          "required": true,
+          "nested": [
+            "expression.ChosenPicture"
+          ]
+        },
+        {
           "json": "speakers",
           "go": "Speakers",
           "type": "[]expression.Speaker",
@@ -5348,6 +5357,15 @@
           "required": true,
           "nested": [
             "ExtensionLayoutView"
+          ]
+        },
+        {
+          "json": "pictures",
+          "go": "Pictures",
+          "type": "[]ExtensionPictureView",
+          "required": true,
+          "nested": [
+            "ExtensionPictureView"
           ]
         },
         {
@@ -7352,6 +7370,13 @@
           "nested": []
         },
         {
+          "json": "short_id",
+          "go": "ShortID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "size_bytes",
           "go": "SizeBytes",
           "type": "int64",
@@ -7448,6 +7473,13 @@
           "nested": []
         },
         {
+          "json": "short_id",
+          "go": "ShortID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "tags",
           "go": "Tags",
           "type": "[]string",
@@ -7512,6 +7544,61 @@
         }
       ]
     },
+    "ExtensionPictureView": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entry",
+          "go": "Entry",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "ext_uid",
+          "go": "ExtUID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "media_id",
+          "go": "MediaID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "namespace",
+          "go": "Namespace",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ExtensionPreviewRequest": {
       "custom": false,
       "empty": false,
@@ -7521,6 +7608,13 @@
           "go": "Definition",
           "type": "json.RawMessage",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "universe_id",
+          "go": "UniverseID",
+          "type": "string",
+          "required": false,
           "nested": []
         }
       ]
@@ -13158,6 +13252,40 @@
       "custom": true,
       "empty": false,
       "fields": []
+    },
+    "expression.ChosenPicture": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "media_id",
+          "go": "MediaID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
     },
     "expression.Picture": {
       "custom": false,

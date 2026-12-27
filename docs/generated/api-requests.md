@@ -1493,6 +1493,7 @@ Type: `EntityMediaAssetResponse`
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -1598,6 +1599,7 @@ Type: `EntityMediaUpdateRequest`
 |---|---|---|---|---|
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `note` | Note | `string` | yes | - |
+| `short_id` | ShortID | `string` | no | - |
 | `tags` | Tags | `[]string` | yes | - |
 
 ### Response
@@ -1611,6 +1613,7 @@ Type: `EntityMediaAssetResponse`
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -1939,6 +1942,7 @@ Type: `ChatExpressionsResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `chosen` | Chosen | `[]expression.ChosenPicture` | yes | nested shape: expression.ChosenPicture |
 | `speakers` | Speakers | `[]expression.Speaker` | yes | nested shape: expression.Speaker |
 
 ## GET /chats/{id}/extensions
@@ -1960,6 +1964,7 @@ Type: `ChatExtensionsResponse`
 |---|---|---|---|---|
 | `definitions` | Definitions | `[]json.RawMessage` | yes | - |
 | `layouts` | Layouts | `[]ExtensionLayoutView` | yes | nested shape: ExtensionLayoutView |
+| `pictures` | Pictures | `[]ExtensionPictureView` | yes | nested shape: ExtensionPictureView |
 | `records` | Records | `[]ExtensionRecordView` | yes | nested shape: ExtensionRecordView |
 
 ## GET /chats/{id}/images
@@ -3310,6 +3315,7 @@ Type: `ExtensionPreviewRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `definition` | Definition | `json.RawMessage` | yes | - |
+| `universe_id` | UniverseID | `string` | no | - |
 
 ### Response
 
@@ -3319,6 +3325,7 @@ Type: `ChatExtensionsResponse`
 |---|---|---|---|---|
 | `definitions` | Definitions | `[]json.RawMessage` | yes | - |
 | `layouts` | Layouts | `[]ExtensionLayoutView` | yes | nested shape: ExtensionLayoutView |
+| `pictures` | Pictures | `[]ExtensionPictureView` | yes | nested shape: ExtensionPictureView |
 | `records` | Records | `[]ExtensionRecordView` | yes | nested shape: ExtensionRecordView |
 
 ## GET /guided
@@ -5306,6 +5313,7 @@ Type: `EntityMediaAssetResponse`
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -5411,6 +5419,7 @@ Type: `EntityMediaUpdateRequest`
 |---|---|---|---|---|
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `note` | Note | `string` | yes | - |
+| `short_id` | ShortID | `string` | no | - |
 | `tags` | Tags | `[]string` | yes | - |
 
 ### Response
@@ -5424,6 +5433,7 @@ Type: `EntityMediaAssetResponse`
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -5774,6 +5784,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -5793,6 +5804,18 @@ Nested struct shapes referenced by route request and response field tables.
 | `entries` | Entries | `[]ExtensionLayoutEntryView` | yes | nested shape: ExtensionLayoutEntryView |
 | `error` | Error | `string` | no | - |
 | `ext_uid` | ExtUID | `string` | yes | - |
+
+### ExtensionPictureView
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `entry` | Entry | `string` | yes | - |
+| `ext_uid` | ExtUID | `string` | yes | - |
+| `media_id` | MediaID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `namespace` | Namespace | `string` | yes | - |
 
 ### ExtensionRecordView
 
@@ -6345,6 +6368,15 @@ Nested struct shapes referenced by route request and response field tables.
 ### defaults.Schema
 
 Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced by the type's `MarshalJSON` method.
+
+### expression.ChosenPicture
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `media_id` | MediaID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
 
 ### expression.Picture
 

@@ -210,9 +210,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 20
+Schema version: 21
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
 
 ### Tables
 
@@ -348,10 +348,12 @@ No foreign keys.
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | position | INTEGER | yes | 0 | - |
+| short_id | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
 | idx_entity_media_owner | no | c | entity_kind, entity_id, created_at, id |
+| idx_entity_media_short | yes | c | entity_kind, entity_id, short_id |
 | sqlite_autoindex_entity_media_1 | yes | pk | id |
 
 No foreign keys.

@@ -29,6 +29,9 @@ type Env struct {
 	Lookup func(name string) (any, bool, error)
 	// Rand returns a whole number from 0 up to n (excluded).
 	Rand func(n int) int
+	// Pictures lists the ids of the gallery pictures that fit a search. Nil
+	// where a picture cannot be searched for.
+	Pictures func(search string) ([]string, error)
 }
 
 // Eval evaluates all of src.

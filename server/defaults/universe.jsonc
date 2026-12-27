@@ -114,7 +114,9 @@
               "find": "\\[\\+(\\d+) ([^\\]]+)\\]",
               "replace": "",
               // json() puts the name in quotes, so it may contain spaces.
-              "command": <<</item {{= json("$2") }} add {"qty": $1}>>>,
+              // picture() finds a gallery picture by its tags; with none, "add"
+              // leaves the field as it is.
+              "command": <<</item {{= json("$2") }} add {"qty": $1, "look": {{= json(picture("$2")) }}}>>>,
               "enabled": true // what is already stored stays when you turn it off
             },
             {
@@ -188,18 +190,25 @@
                 "fields": [             // [optional] the fields people see
                   {
                     "name": "qty",      // [required]
-                    "type": "integer",  // string, number, integer, boolean, array, object
+                    "type": "integer",  // string, number, integer, boolean, array, object, image, images
                     "label": "Amount",  // [app]
                     "description": "How many are left.", // [app]
                     "default": 0,       // [optional] what "add" and "update" start from
                     "min": 0,           // [optional] numbers only: the value stops here
                     "max": 10           // the same; also draws a bar. Can name a field that holds it
-                  }
+                  },
+                  // A picture: the id of one, or its tags ("torch, lit"). It is
+                  // looked up in the galleries of the card and its characters
+                  // when it is shown. "images" holds a list of them. Neither is
+                  // sent to the model. universe-pictures.jsonc is a whole card
+                  // with pictures.
+                  { "name": "look", "type": "image", "label": "Picture" }
                 ],
                 "schema": {             // [optional] a value that does not fit is refused
                   "type": "object",
                   "properties": {
-                    "qty": { "type": "integer" }
+                    "qty": { "type": "integer" },
+                    "look": { "type": "string" }
                   },
                   "required": ["qty"],
                   "additionalProperties": false
@@ -216,12 +225,12 @@
                 "label": "Bag",         // default: the label of the namespace
                 "show": true,           // false: closed until the user opens it
                 "view": "table",        // cards or table
-                "fields": ["qty"],      // which fields to show, in order; default: all
+                "fields": ["look", "qty"], // which fields to show, in order; default: all
                 // [optional] Draws each entry this way instead of in a table or
                 // list. universe-custom-layout.jsonc has a larger example, and
                 // server/docs/card-layout.md lists the tags.
                 "layout": <<<
-<div class="row"><b>{{= entry }}</b> <span>x {{= value.qty }}</span></div>
+<div class="row"><b>{{= entry }}</b> <img src="{{= value.look }}"> <span>x {{= value.qty }}</span></div>
 >>>,
                 "actions": [            // up to 6 buttons that fill the message box
                   { "label": "Use", "text": "I use the {entry}." }

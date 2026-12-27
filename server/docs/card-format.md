@@ -81,6 +81,16 @@ A card works in a narrative chat and in a free-form party ([party-chat.md](party
 2. The rule `item gained` finds the tag, removes it from the text, and runs `/item "healing potion" add {"qty": 2}`.
 3. The next prompt lists the values near its end, and the State panel shows them.
 
+## Worked example: pictures
+
+[universe-pictures.jsonc](../defaults/universe-pictures.jsonc) shows a picture for the place, for each person, and for what is carried. Pictures are for the player only, so the parts are the usual ones:
+
+1. The post instruction asks for a block with lines such as `Mara | angry`, and names the tags the card's author gave the pictures.
+2. A rule reads the line and stores the picture it finds: `/person "Mara" add {"look": {{= json(picture("Mara, angry", "random")) }}}`. The same rule puts it beside the reply with `/expression`.
+3. The field `look` has the type `image`, and the display draws it.
+
+Add the pictures in the galleries after the import; a JSON file has none. Every picture has an id, such as `angry-2`, which you can change in the gallery; an archive (`.tar.zst`) keeps ids and tags. [How the search works](command-expressions.md#finding-a-picture).
+
 ## Worked example: RP stats
 
 [universe-rp-stats.jsonc](../defaults/universe-rp-stats.jsonc) can be imported and played. A post instruction sends the stored values and asks for a `<stats>` block with only what changed, such as `Mira | hp -4`, `Mira | + iron sword`, or `Mira | status: bleeding`. Rules add it up, remove the block, and raise the level at 100 experience; the State panel shows the result. A line that does not fit is dropped and the old value stays.

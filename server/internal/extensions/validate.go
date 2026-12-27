@@ -17,12 +17,13 @@ import (
 var (
 	extUIDPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	namespacePattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
-	fieldTypes       = map[string]bool{"string": true, "number": true, "integer": true, "boolean": true, "array": true, "object": true}
-	definitionKeys   = keySet("ext_uid", "name", "title", "description", "namespaces", "displays", "commands", "init", "surfaces", "prompt")
-	namespaceKeys    = keySet("name", "label", "description", "section", "fields", "schema")
-	fieldKeys        = keySet("name", "type", "label", "description", "default", "min", "max")
-	commandKeys      = keySet("name", "target", "description", "args_schema")
-	promptKeys       = keySet("enabled", "order")
+	fieldTypes       = map[string]bool{"string": true, "number": true, "integer": true, "boolean": true, "array": true, "object": true,
+		fieldImage: true, fieldImages: true}
+	definitionKeys = keySet("ext_uid", "name", "title", "description", "namespaces", "displays", "commands", "init", "surfaces", "prompt")
+	namespaceKeys  = keySet("name", "label", "description", "section", "fields", "schema")
+	fieldKeys      = keySet("name", "type", "label", "description", "default", "min", "max")
+	commandKeys    = keySet("name", "target", "description", "args_schema")
+	promptKeys     = keySet("enabled", "order")
 )
 
 func keySet(keys ...string) map[string]bool {

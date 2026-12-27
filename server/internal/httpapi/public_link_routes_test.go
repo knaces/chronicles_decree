@@ -155,7 +155,7 @@ func TestPublicLinkExpiresAndFollowsItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	gallery := r.share(t, "character", sheet.ID, asset.ID)
-	if _, err := r.sp.Media.Update(ctx, "character", sheet.ID, asset.ID, asset.Revision, []string{"x"}, ""); err != nil {
+	if _, err := r.sp.Media.Update(ctx, "character", sheet.ID, asset.ID, asset.Revision, "", []string{"x"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	r.mustShow(t, gallery.Path)

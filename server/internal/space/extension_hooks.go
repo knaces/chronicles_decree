@@ -7,6 +7,9 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/extensions"
+	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
@@ -68,7 +71,7 @@ func extensionChatHooks(extMgr *extensions.Manager, universes *universe.Manager)
 // extensionStoreHooks wires the /store executor's chat transaction access and
 // active definition resolution. The extension manager's caps
 // govern active-definition validation; with nil, package DefaultCaps apply.
-func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, extMgr *extensions.Manager) extensions.StoreHooks {
+func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, extMgr *extensions.Manager, partyMgr *party.Manager, mediaMgr *media.Manager) extensions.StoreHooks {
 	return extensions.StoreHooks{
 		ReadChat:   chatMgr.ReadTx,
 		RowVersion: chatMgr.RowVersionTx,
@@ -76,6 +79,9 @@ func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, ext
 		WriteChat:  chatMgr.WriteTx,
 		Definitions: func(ctx context.Context, tx storage.Tx) ([]extensions.Definition, error) {
 			return ActiveExtensionDefinitionsTx(ctx, tx, universes, extMgr)
+		},
+		Galleries: func(ctx context.Context, tx storage.Tx) ([]pictures.Gallery, error) {
+			return PictureGalleriesTx(ctx, tx, universes, partyMgr, mediaMgr)
 		},
 	}
 }

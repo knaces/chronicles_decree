@@ -119,8 +119,8 @@ func NewRegistry() *Registry {
 		Handler:  r.handleLastReply,
 	})
 	must(Command{
-		Name: "expression", Summary: "Choose the feeling a reply shows",
-		Usage: "/expression [turn=<id>] <name>|none", Contexts: allContexts,
+		Name: "expression", Summary: "Choose the feeling or picture a reply shows",
+		Usage: "/expression [turn=<id>] <name>|<picture id or tags>|none", Contexts: allContexts,
 		Handler: r.handleExpression,
 	})
 	must(Command{

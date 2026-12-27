@@ -207,7 +207,7 @@ func (h *handlers) updateEntityMedia(c *Call, kind string, req EntityMediaUpdate
 		return EntityMediaAssetResponse{}, err
 	}
 	asset, err := mgr.Update(c.Context, kind, c.Params["id"], c.Params["assetID"],
-		req.ExpectedRevision, req.Tags, req.Note)
+		req.ExpectedRevision, req.ShortID, req.Tags, req.Note)
 	if err != nil {
 		return EntityMediaAssetResponse{}, err
 	}

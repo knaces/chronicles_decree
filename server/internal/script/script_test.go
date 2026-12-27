@@ -21,12 +21,25 @@ func testEnv() Env {
 			return nil, false, nil
 		},
 		Rand: func(n int) int { return n - 1 },
+		Pictures: func(search string) ([]string, error) {
+			if search == "joy,winter" {
+				return []string{"a", "b", "c"}, nil
+			}
+			return nil, nil
+		},
 	}
 }
 
 func TestEval(t *testing.T) {
 	for src, want := range map[string]string{
 		"1 + 2 * 3 - 4 / 2":                      "5",
+		`picture("joy,winter")`:                  "a",
+		`picture("joy,winter", "random")`:        "c",
+		`picture("joy,winter", 1)`:               "b",
+		`picture("joy,winter", 3)`:               "null",
+		`picture(null, "random")`:                "null",
+		`json(pictures("joy,winter"))`:           `["a","b","c"]`,
+		`default(picture("x"), "none")`:          "none",
 		"(1 + 2) * -3":                           "-9",
 		"7 % 4 + 0.1 + 0.2":                      "3.3000000000000003",
 		"round(7 / 3, 2)":                        "2.33",

@@ -26,6 +26,9 @@ type ChatExtensionsResponse struct {
 	Definitions []json.RawMessage     `json:"definitions"`
 	Records     []ExtensionRecordView `json:"records"`
 	Layouts     []ExtensionLayoutView `json:"layouts"`
+	// Pictures are what the names in image fields stand for; a name without a
+	// picture is not listed.
+	Pictures []ExtensionPictureView `json:"pictures"`
 }
 
 // ExtensionPreviewRequest is POST /extensions/preview: one definition as an
@@ -33,6 +36,20 @@ type ChatExtensionsResponse struct {
 // stored.
 type ExtensionPreviewRequest struct {
 	Definition json.RawMessage `json:"definition"`
+	// UniverseID is the card being edited; its galleries fill image fields.
+	UniverseID string `json:"universe_id,omitempty"`
+}
+
+// ExtensionPictureView is the gallery picture that one name in an entry's image
+// fields stands for.
+type ExtensionPictureView struct {
+	ExtUID     string `json:"ext_uid"`
+	Namespace  string `json:"namespace"`
+	Entry      string `json:"entry"`
+	Name       string `json:"name"`
+	EntityKind string `json:"entity_kind"`
+	EntityID   string `json:"entity_id"`
+	MediaID    string `json:"media_id"`
 }
 
 // ExtensionLayoutView is the own layout of one display, filled in for each of

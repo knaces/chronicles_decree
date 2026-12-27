@@ -546,6 +546,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDefaultCapsAndDefinitionEnvelope
 - TestDefinitionValidationRejectsInvalidShapes
 - TestFieldDefaultsAndBounds
+- TestImageFields
 - TestInitCloneAndSnapshot
 - TestLayoutIsFilledIn
 - TestLayoutMistakesAreNamed
@@ -1078,6 +1079,7 @@ No test functions.
 - TestGalleryTxCompensationRollbackCommitFailureAndDelete
 - TestMediaCleanupFailureRetriesSuccessfully
 - TestPathBuilders
+- TestShortIDs
 - TestStoreContainment
 - TestStoreContextCancellation
 - TestStoreRejectsLstatOpenSwap
@@ -1158,6 +1160,11 @@ No test functions.
 - TestSlotMathVectors
 - TestTriggerTokens
 - TestWorldTakesTurns
+
+## internal/pictures
+
+- TestFind
+- TestStoredIDs
 
 ## internal/promptbook
 
@@ -1489,6 +1496,7 @@ No test functions.
 - TestClaimCompressionHonorsServerFirstPriority
 - TestClaimCompressionLeasesCandidatesAndWritesThroughCAS
 - TestClaimCompressionNamesThePersonaToKeep
+- TestCommandsFindPictures
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
@@ -1568,6 +1576,7 @@ No test functions.
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPartySwitchesKeepThePrompt
 - TestPathHelpers
+- TestPicturesExample
 - TestPreviewCompressionReturnsTextAndStoresNothing
 - TestPreviewCompressionUsesTheMethodThatIsSetUp
 - TestPreviewPartyConnectionErrorsPropagate

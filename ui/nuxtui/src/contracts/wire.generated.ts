@@ -1022,6 +1022,14 @@ export const ChatDeleteRequestStrictSchema = z.strictObject({
 });
 export type ChatDeleteRequestStrict = z.infer<typeof ChatDeleteRequestStrictSchema>;
 
+export const ChosenPictureSchema = z.looseObject({
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  media_id: z.string(),
+  name: z.string(),
+});
+export type ChosenPicture = z.infer<typeof ChosenPictureSchema>;
+
 export const PictureSchema = z.looseObject({
   media_id: z.string(),
   name: z.string(),
@@ -1037,6 +1045,7 @@ export const SpeakerSchema = z.looseObject({
 export type Speaker = z.infer<typeof SpeakerSchema>;
 
 export const ChatExpressionsResponseSchema = z.looseObject({
+  chosen: z.array(ChosenPictureSchema),
   speakers: z.array(SpeakerSchema),
 });
 export type ChatExpressionsResponse = z.infer<typeof ChatExpressionsResponseSchema>;
@@ -1055,6 +1064,17 @@ export const ExtensionLayoutViewSchema = z.looseObject({
 });
 export type ExtensionLayoutView = z.infer<typeof ExtensionLayoutViewSchema>;
 
+export const ExtensionPictureViewSchema = z.looseObject({
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  entry: z.string(),
+  ext_uid: z.string(),
+  media_id: z.string(),
+  name: z.string(),
+  namespace: z.string(),
+});
+export type ExtensionPictureView = z.infer<typeof ExtensionPictureViewSchema>;
+
 export const ExtensionRecordViewSchema = z.looseObject({
   created_at: z.number().int(),
   entry: z.string(),
@@ -1069,6 +1089,7 @@ export type ExtensionRecordView = z.infer<typeof ExtensionRecordViewSchema>;
 export const ChatExtensionsResponseSchema = z.looseObject({
   definitions: z.array(z.unknown()),
   layouts: z.array(ExtensionLayoutViewSchema),
+  pictures: z.array(ExtensionPictureViewSchema),
   records: z.array(ExtensionRecordViewSchema),
 });
 export type ChatExtensionsResponse = z.infer<typeof ChatExtensionsResponseSchema>;
@@ -1903,6 +1924,7 @@ export const EntityMediaAssetResponseSchema = z.looseObject({
   mime: z.string(),
   note: z.string(),
   revision: z.number().int(),
+  short_id: z.string(),
   size_bytes: z.number().int(),
   tags: z.array(z.string()),
   updated_at: z.number().int(),
@@ -1941,6 +1963,7 @@ export type EntityMediaTagsRequestStrict = z.infer<typeof EntityMediaTagsRequest
 export const EntityMediaUpdateRequestSchema = z.looseObject({
   expected_revision: z.number().int(),
   note: z.string(),
+  short_id: z.string().optional(),
   tags: z.array(z.string()),
 });
 export type EntityMediaUpdateRequest = z.infer<typeof EntityMediaUpdateRequestSchema>;
@@ -1948,6 +1971,7 @@ export type EntityMediaUpdateRequest = z.infer<typeof EntityMediaUpdateRequestSc
 export const EntityMediaUpdateRequestStrictSchema = z.strictObject({
   expected_revision: z.number().int(),
   note: z.string(),
+  short_id: z.string().optional(),
   tags: z.array(z.string()),
 });
 export type EntityMediaUpdateRequestStrict = z.infer<typeof EntityMediaUpdateRequestStrictSchema>;
@@ -1966,11 +1990,13 @@ export type EntryRecord = z.infer<typeof EntryRecordSchema>;
 
 export const ExtensionPreviewRequestSchema = z.looseObject({
   definition: z.unknown(),
+  universe_id: z.string().optional(),
 });
 export type ExtensionPreviewRequest = z.infer<typeof ExtensionPreviewRequestSchema>;
 
 export const ExtensionPreviewRequestStrictSchema = z.strictObject({
   definition: z.unknown(),
+  universe_id: z.string().optional(),
 });
 export type ExtensionPreviewRequestStrict = z.infer<typeof ExtensionPreviewRequestStrictSchema>;
 

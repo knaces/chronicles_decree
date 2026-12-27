@@ -3,9 +3,11 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/extensions"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/storage"
 )
@@ -21,19 +23,25 @@ func (h *handlers) chatExtensions(c *Call, _ NoRequest) (ChatExtensionsResponse,
 	sp := c.Space
 	defs := []extensions.Definition{}
 	records := []extensions.Record{}
+	var galleries []pictures.Gallery
 	err = sp.Chat.ReadTx(c.Context, chatID, func(tx storage.Tx) error {
 		var derr error
 		defs, derr = space.ActiveExtensionDefinitionsTx(c.Context, tx, sp.Universes, sp.Extensions)
 		if derr != nil {
 			return derr
 		}
-		records, derr = sp.Extensions.ListRecords(c.Context, tx)
+		if records, derr = sp.Extensions.ListRecords(c.Context, tx); derr != nil {
+			return derr
+		}
+		if extensions.UsesPictures(defs) {
+			galleries, derr = space.PictureGalleriesTx(c.Context, tx, sp.Universes, sp.Party, sp.Media)
+		}
 		return derr
 	})
 	if err != nil {
 		return ChatExtensionsResponse{}, err
 	}
-	return extensionsResponse(defs, records)
+	return extensionsResponse(defs, records, galleries)
 }
 
 func (h *handlers) extensionPreview(c *Call, req ExtensionPreviewRequest) (ChatExtensionsResponse, error) {
@@ -44,10 +52,17 @@ func (h *handlers) extensionPreview(c *Call, req ExtensionPreviewRequest) (ChatE
 	if err != nil {
 		return ChatExtensionsResponse{}, err
 	}
-	return extensionsResponse([]extensions.Definition{def}, def.InitRecords())
+	defs := []extensions.Definition{def}
+	var galleries []pictures.Gallery
+	if id := strings.TrimSpace(req.UniverseID); id != "" && extensions.UsesPictures(defs) {
+		if galleries, err = space.CardGalleries(c.Context, id, c.Space.Universes, c.Space.Media); err != nil {
+			return ChatExtensionsResponse{}, err
+		}
+	}
+	return extensionsResponse(defs, def.InitRecords(), galleries)
 }
 
-func extensionsResponse(defs []extensions.Definition, records []extensions.Record) (ChatExtensionsResponse, error) {
+func extensionsResponse(defs []extensions.Definition, records []extensions.Record, galleries []pictures.Gallery) (ChatExtensionsResponse, error) {
 	rawDefs := make([]json.RawMessage, 0, len(defs))
 	for _, def := range defs {
 		if len(def.Raw) > 0 {
@@ -58,7 +73,7 @@ func extensionsResponse(defs []extensions.Definition, records []extensions.Recor
 	for _, rec := range records {
 		views = append(views, extensionRecordViewDTO(rec))
 	}
-	filled, err := extensions.Layouts(defs, records)
+	filled, err := extensions.Layouts(defs, records, galleries)
 	if err != nil {
 		return ChatExtensionsResponse{}, err
 	}
@@ -66,5 +81,16 @@ func extensionsResponse(defs []extensions.Definition, records []extensions.Recor
 	if err != nil {
 		return ChatExtensionsResponse{}, err
 	}
-	return ChatExtensionsResponse{Definitions: rawDefs, Records: views, Layouts: layouts}, nil
+	found, err := extensions.Pictures(defs, records, galleries)
+	if err != nil {
+		return ChatExtensionsResponse{}, err
+	}
+	shown := make([]ExtensionPictureView, 0, len(found))
+	for _, p := range found {
+		shown = append(shown, ExtensionPictureView{
+			ExtUID: p.ExtUID, Namespace: p.Namespace, Entry: p.Entry, Name: p.Name,
+			EntityKind: p.EntityKind, EntityID: p.EntityID, MediaID: p.MediaID,
+		})
+	}
+	return ChatExtensionsResponse{Definitions: rawDefs, Records: views, Layouts: layouts, Pictures: shown}, nil
 }

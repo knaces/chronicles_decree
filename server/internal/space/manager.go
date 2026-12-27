@@ -29,6 +29,7 @@ import (
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/quickreply"
@@ -441,7 +442,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	characters.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindCharacter))
 	lorebooks.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindLorebook))
 	promptbookMgr.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindPromptbook))
-	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr))
+	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr, partyMgr, mediaMgr))
 	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr})
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock, Meaning: m.meaningFunc(profile, prov)})
@@ -486,6 +487,13 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	expressionMgr := expression.NewManager(expression.Deps{
 		Chat: chatManager, Party: partyMgr, Media: mediaMgr,
 		Settings: expressionSettingsFunc(profile, m.defs, chatManager),
+		Galleries: func(ctx context.Context, chatID string) (out []pictures.Gallery, err error) {
+			err = chatManager.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+				out, err = PictureGalleriesTx(ctx, tx, universes, partyMgr, mediaMgr)
+				return err
+			})
+			return out, err
+		},
 	})
 	commandRegistry.SetExpressionExecutor(expressionMgr)
 	commandRegistry.SetChoicesExecutor(chatManager.SetReplyChoices)

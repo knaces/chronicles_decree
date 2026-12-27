@@ -39,7 +39,10 @@ const (
 // StoragePath stays server-internal (never serialized into artifact events or
 // API DTOs) and is retained for Go-side bytes routes and media hooks.
 type Asset struct {
-	ID          string   `json:"id"`
+	ID string `json:"id"`
+	// ShortID is what cards, commands and people call the picture. It is unique
+	// in its gallery and travels with exports.
+	ShortID     string   `json:"short_id"`
 	EntityKind  string   `json:"entity_kind"`
 	EntityID    string   `json:"entity_id"`
 	StoragePath string   `json:"-"`
@@ -325,14 +328,14 @@ func prepareGalleryImage(data []byte) (string, string, error) {
 	return mime, ext, nil
 }
 
-const assetColumns = `SELECT id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision`
+const assetColumns = `SELECT id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision`
 
 func scanAsset(row storage.Row) (Asset, error) {
 	var (
 		asset    Asset
 		tagsJSON string
 	)
-	if err := row.Scan(&asset.ID, &asset.EntityKind, &asset.EntityID, &asset.StoragePath,
+	if err := row.Scan(&asset.ID, &asset.ShortID, &asset.EntityKind, &asset.EntityID, &asset.StoragePath,
 		&asset.MIME, &asset.SizeBytes, &tagsJSON, &asset.Note,
 		&asset.CreatedAt, &asset.UpdatedAt, &asset.Revision); err != nil {
 		return Asset{}, err
@@ -408,14 +411,22 @@ func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []
 	return assets[0], nil
 }
 
-// Update replaces asset tags/note metadata with CAS on expectedRevision.
-func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expectedRevision int64, tags []string, note string) (Asset, error) {
+// Update replaces asset tags/note metadata with CAS on expectedRevision. An
+// empty shortID keeps the one the picture has.
+func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expectedRevision int64, shortID string, tags []string, note string) (Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return Asset{}, err
 	}
 	if err := validateSegment("asset id", assetID); err != nil {
 		return Asset{}, err
+	}
+	if strings.TrimSpace(shortID) != "" {
+		clean := cleanShortID(shortID)
+		if clean == "" {
+			return Asset{}, apperr.Validation("invalid picture id", "use up to 64 letters, digits, - and _, starting with a letter or digit")
+		}
+		shortID = clean
 	}
 	normalizedTags := normalizeGalleryTags(tags)
 	normalizedNote := normalizeGalleryNote(note)
@@ -434,14 +445,24 @@ func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expected
 		}
 		now := m.now().UnixMilli()
 		updated := current
+		if shortID != "" && shortID != current.ShortID {
+			taken, err := shortIDsTx(ctx, tx, kind, id)
+			if err != nil {
+				return err
+			}
+			if taken[shortID] {
+				return apperr.Validation("invalid picture id", fmt.Sprintf("another picture of this gallery is called %q", shortID))
+			}
+			updated.ShortID = shortID
+		}
 		updated.Tags = normalizedTags
 		updated.Note = normalizedNote
 		updated.UpdatedAt = now
 		updated.Revision = current.Revision + 1
 		matched, err := storage.ExecCAS(ctx, tx, `UPDATE entity_media
-			SET tags_json = ?, note = ?, updated_at = ?, revision = ?
+			SET short_id = ?, tags_json = ?, note = ?, updated_at = ?, revision = ?
 			WHERE id = ? AND entity_kind = ? AND entity_id = ? AND revision = ?`,
-			string(tagsJSON), updated.Note, updated.UpdatedAt, updated.Revision,
+			updated.ShortID, string(tagsJSON), updated.Note, updated.UpdatedAt, updated.Revision,
 			updated.ID, kind, id, expectedRevision)
 		if err != nil {
 			return err
@@ -563,11 +584,12 @@ type exportManifest struct {
 }
 
 type exportManifestAsset struct {
-	ID   string   `json:"id"`
-	File string   `json:"file"`
-	MIME string   `json:"mime"`
-	Tags []string `json:"tags"`
-	Note string   `json:"note"`
+	ID      string   `json:"id"`
+	ShortID string   `json:"short_id,omitempty"`
+	File    string   `json:"file"`
+	MIME    string   `json:"mime"`
+	Tags    []string `json:"tags"`
+	Note    string   `json:"note"`
 }
 
 // ExportAssets returns deterministic archive files for one entity's gallery:
@@ -613,7 +635,7 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 			tags = []string{}
 		}
 		manifest.Assets = append(manifest.Assets, exportManifestAsset{
-			ID: asset.ID, File: filePath, MIME: asset.MIME, Tags: tags, Note: asset.Note,
+			ID: asset.ID, ShortID: asset.ShortID, File: filePath, MIME: asset.MIME, Tags: tags, Note: asset.Note,
 		})
 		files = append(files, bundle.File{Path: filePath, Data: data, Mode: 0o644})
 	}
@@ -626,12 +648,13 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 }
 
 type plannedImportAsset struct {
-	id   string
-	mime string
-	ext  string
-	data []byte
-	tags []string
-	note string
+	id      string
+	shortID string
+	mime    string
+	ext     string
+	data    []byte
+	tags    []string
+	note    string
 }
 
 // entityAssetPathsTx lists every stored path currently owned by one entity
@@ -709,6 +732,19 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			return err
 		}
 	}
+	// Given ids are kept, and the others are numbered around them.
+	taken := map[string]bool{}
+	for i := range planned {
+		if taken[planned[i].shortID] {
+			planned[i].shortID = ""
+		}
+		taken[planned[i].shortID] = true
+	}
+	for i := range planned {
+		if planned[i].shortID == "" {
+			planned[i].shortID = newShortID(taken, planned[i].tags)
+		}
+	}
 	written := make([]writtenImportFile, 0, len(planned))
 	newPaths := make(map[string]bool, len(planned))
 	cleanupCtx := context.WithoutCancel(ctx)
@@ -760,9 +796,9 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			return apperr.Internal(err)
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO entity_media
-			(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			asset.id, kind, id, rel, asset.mime, int64(len(asset.data)),
+			(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			asset.id, asset.shortID, kind, id, rel, asset.mime, int64(len(asset.data)),
 			string(tagsJSON), asset.note, i+1, now, now, 1)
 		if err != nil {
 			rollbackLocal()
@@ -878,7 +914,7 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			usedIDs[entry.ID] = true
 			usedFiles[filePath] = true
 			planned = append(planned, plannedImportAsset{
-				id: entry.ID, mime: img.mime, ext: img.ext, data: img.data,
+				id: entry.ID, shortID: cleanShortID(entry.ShortID), mime: img.mime, ext: img.ext, data: img.data,
 				tags: normalizeGalleryTags(entry.Tags), note: normalizeGalleryNote(entry.Note),
 			})
 		}

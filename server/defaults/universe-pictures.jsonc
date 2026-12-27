@@ -1,0 +1,202 @@
+// Harbor of Echoes: a universe card whose stored values hold pictures.
+// Import it in the library as it is. The app does not load it by itself.
+//
+// Pictures are not part of a JSON file. After the import, open the card's
+// Gallery and add some, each with tags. The rules look for these:
+//
+//   the card's gallery        harbor, night     harbor, day     lighthouse
+//                             brass key         lantern
+//   Mara's gallery            calm   angry   afraid   (Characters > Mara)
+//
+// A search needs every tag it names. Without a picture that has them all, the
+// value stays as it was, so the card also works with few pictures or none.
+//
+// How it works: the post instruction asks for a <look> block, the rules read
+// it, take it out of the reply, and store the id of the picture they found. The
+// pictures are for the person who plays; the model never gets them.
+//
+// <<< and >>> hold text as it is: no quotes or line breaks to escape.
+{
+  "format": "chronicles-decree",
+  "version": 1,
+  "kind": "universe",
+  "items": [
+    {
+      "name": "Harbor of Echoes",
+      "created_date": "2026-12-27",
+      "created_by": "Example",
+      "version": "1.0.0",
+      "tags": ["example", "pictures"],
+      "data": {
+        "note": "Pictures for the place, the people, and what they carry.",
+
+        "instructions": [
+          {
+            "name": "narrator",
+            "instructions": "You are the narrator of a quiet mystery in a fog-bound harbor town, where the sea repeats words that were spoken years ago. Mara, the lighthouse keeper, helps {{user}} to find out why. Never speak or decide for {{user}}.",
+            "default_toggle": true
+          }
+        ],
+
+        "post_instructions": [
+          {
+            "name": "look",
+            "note": "Asks for the block that the regex rules read. Name the tags of your own pictures here.",
+            "scope": ["user", "universe"],
+            "default_toggle": true,
+            "instructions": <<<End every reply with a <look> block. For example:
+<look>
+scene | harbor, night
+Mara | angry
++ brass key
+- lantern
+</look>
+The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of: calm, angry, afraid. "+" is for a thing someone now carries, "-" for one that is gone. Leave out what did not change. The block is hidden from {{user}}, so never mention it.>>>
+          }
+        ],
+
+        "scenarios": [
+          {
+            "name": "the first echo",
+            "instruction": "{{user}} has just stepped off the last ferry. It is night, and Mara waits at the pier.",
+            "greetings": ["The ferry's lights shrink into the fog. On the pier a woman lifts her lantern. \"You heard it too, didn't you,\" Mara says. \"Out there. Your own name.\""]
+          }
+        ],
+
+        "characters": [
+          {
+            "key": "mara",
+            "name": "Mara",
+            "data": {
+              "description": { "description": "{{self}} keeps the lighthouse and knows the harbor's old stories." },
+              "appearance": "A tall woman in her forties with short grey hair, a yellow oilskin coat, and a brass lantern."
+            }
+          }
+        ],
+
+        "regex": {
+          "response": [
+            {
+              // scene | harbor, night
+              // picture("harbor, night") is the id of the first picture with both
+              // tags. Storing null with "add" changes nothing.
+              "id": "look_scene",
+              "name": "look: place",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*scene[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</scene now add {"look": {{= json(picture("$1")) }}, "seen": {{= json(picture("$1")) }}} ;; /scene now update {"place": {{= json("$1") }}}>>>
+            },
+            {
+              // Mara | angry
+              // The name is searched for too, so it is a picture of that person.
+              // "random" takes any of those that fit. The picture also goes
+              // beside the reply.
+              "id": "look_person",
+              "name": "look: person",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*([^|\n+-][^|\n]*?)[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</person {{= json("$1") }} update {"mood": {{= json("$2") }}} ;; /person {{= json("$1") }} add {"look": {{= json(picture("$1" + "," + "$2", "random")) }}} ;; /expression {{= people["$1"].look }}>>>
+            },
+            {
+              // + brass key      + rope x2
+              "id": "look_gain",
+              "name": "look: thing gained",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*\+[ \t]*([^|\n]+?)(?:[ \t]+x(\d{1,3}))?[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</thing {{= json("$1") }} add {"qty": {{= default("$2", 1) }}, "look": {{= json(picture("$1")) }}}>>>
+            },
+            {
+              // - lantern
+              "id": "look_lose",
+              "name": "look: thing lost",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*-[ \t]*([^|\n]+?)(?:[ \t]+x(\d{1,3}))?[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</if default(things["$1"].qty, 0) > default("$2", 1) :: /thing {{= json("$1") }} add {"qty": -{{= default("$2", 1) }}} :: /if things["$1"] :: /thing {{= json("$1") }} delete>>>
+            },
+            {
+              // Removes what is left of the block, and hides it while it streams.
+              "id": "look_hide",
+              "name": "look: hide the block",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "boundary_begin": "(?i)<look>",
+              "boundary_end": <<<(?i)</look>|\z>>>,
+              "find": <<<(?s)^.+$>>>,
+              "replace": ""
+            }
+          ]
+        },
+
+        "extensions": [
+          {
+            "ext_uid": "example.harbor",
+            "name": "Harbor",
+            "namespaces": [
+              {
+                "name": "scene",
+                "label": "Scene",
+                "fields": [
+                  { "name": "place", "type": "string", "label": "Place" },
+                  // "image" holds one picture, "images" a list of them: ids, or
+                  // tags to look up when it is shown.
+                  { "name": "look", "type": "image", "label": "Picture" },
+                  { "name": "seen", "type": "images", "label": "Places seen", "default": [] }
+                ]
+              },
+              {
+                "name": "people",
+                "label": "People",
+                "fields": [
+                  { "name": "mood", "type": "string", "label": "Mood" },
+                  { "name": "look", "type": "image", "label": "Picture" }
+                ]
+              },
+              {
+                "name": "things",
+                "label": "Carried",
+                "fields": [
+                  { "name": "look", "type": "image", "label": "Picture" },
+                  { "name": "qty", "type": "integer", "label": "Amount", "default": 0, "min": 0 }
+                ]
+              }
+            ],
+            "displays": [
+              {
+                "name": "scene",
+                "data": "scene",
+                // <img> draws a picture field, all of a list, or a picture by
+                // its tags: <img src="lighthouse">.
+                "layout": <<<
+<img class="big" src="{{= value.look }}">
+<p class="center muted">{{= value.place }}</p>
+<div class="row">{{= len(value.seen) > 1 ? "Places seen" : "" }}</div>
+<img src="{{= len(value.seen) > 1 ? value.seen : null }}">
+>>>
+              },
+              { "name": "people", "data": "people" },
+              { "name": "bag", "data": "things", "label": "Carried", "view": "table" }
+            ],
+            "commands": [
+              { "name": "scene", "target": "scene", "description": "Where the story is." },
+              { "name": "person", "target": "people", "description": "Someone in the scene." },
+              { "name": "thing", "target": "things", "description": "Something carried." }
+            ],
+            // A tag can stand here too: it is looked up when the panel shows it.
+            "init": {
+              "scene": { "now": { "place": "harbor, night", "look": "harbor, night" } },
+              "people": { "Mara": { "mood": "calm", "look": "calm" } },
+              "things": { "lantern": { "qty": 1, "look": "lantern" } }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

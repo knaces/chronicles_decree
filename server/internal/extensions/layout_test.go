@@ -13,7 +13,7 @@ func layoutOf(t *testing.T, source string, value string) Layout {
 	out, err := Layouts(defs, []Record{
 		{ExtUID: "demo", Namespace: "stats", Entry: "Mira", ValueJSON: value},
 		{ExtUID: "demo", Namespace: "world", Entry: "now", ValueJSON: `{"place":"pier"}`},
-	})
+	}, nil)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("%v, %v", out, err)
 	}

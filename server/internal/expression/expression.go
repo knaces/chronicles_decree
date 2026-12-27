@@ -12,10 +12,11 @@ import (
 	"unicode"
 
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/pictures"
 )
 
 // TagPrefix marks a gallery tag as a feeling.
-const TagPrefix = "expression:"
+const TagPrefix = pictures.FeelingPrefix
 
 // Modes of choosing a feeling. The /expression command works in all of them.
 const (

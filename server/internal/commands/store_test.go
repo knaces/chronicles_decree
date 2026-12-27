@@ -27,6 +27,10 @@ func (f *fakeStoreExecutor) ResolveDeclared(_ context.Context, _, name string) (
 	return binding, ok, nil
 }
 
+func (f *fakeStoreExecutor) FindPictures(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (f *fakeStoreExecutor) StoreValues(context.Context, string) (map[string]any, error) {
 	return f.values, f.err
 }

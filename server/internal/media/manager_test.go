@@ -107,7 +107,7 @@ func TestGalleryManagerCRUDAndNormalization(t *testing.T) {
 	}
 
 	// Tags are rune-capped, trimmed, deduped; note is trimmed and rune-capped.
-	updated, err := f.mgr.Update(ctx, "character", "char1", asset.ID, 1,
+	updated, err := f.mgr.Update(ctx, "character", "char1", asset.ID, 1, "",
 		[]string{strings.Repeat("y", 100), "dup", " dup ", "   "},
 		"  "+strings.Repeat("é", 600)+"  ")
 	if err != nil {
@@ -124,7 +124,7 @@ func TestGalleryManagerCRUDAndNormalization(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		manyTags = append(manyTags, fmt.Sprintf("t%02d", i))
 	}
-	capped, err := f.mgr.Update(ctx, "character", "char1", asset.ID, 2, manyTags, "")
+	capped, err := f.mgr.Update(ctx, "character", "char1", asset.ID, 2, "", manyTags, "")
 	if err != nil {
 		t.Fatalf("Update capped: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestGalleryManagerCRUDAndNormalization(t *testing.T) {
 	}
 
 	// Stale update conflict returns current asset details.
-	_, err = f.mgr.Update(ctx, "character", "char1", asset.ID, 2, []string{"stale"}, "")
+	_, err = f.mgr.Update(ctx, "character", "char1", asset.ID, 2, "", []string{"stale"}, "")
 	if !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("stale update = %v", err)
 	}
@@ -232,7 +232,7 @@ func TestGalleryManagerEntityHookAndValidation(t *testing.T) {
 	if _, err := f.mgr.Get(ctx, "character", "missing", "a"); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Get missing entity = %v", err)
 	}
-	if _, err := f.mgr.Update(ctx, "character", "missing", "a", 1, nil, ""); !apperr.Is(err, apperr.CodeNotFound) {
+	if _, err := f.mgr.Update(ctx, "character", "missing", "a", 1, "", nil, ""); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Update missing entity = %v", err)
 	}
 	if err := f.mgr.Delete(ctx, "character", "missing", "a", 1); !apperr.Is(err, apperr.CodeNotFound) {
@@ -253,7 +253,7 @@ func TestGalleryManagerEntityHookAndValidation(t *testing.T) {
 		if _, err := f.mgr.Get(ctx, "character", "char1", badID); !apperr.Is(err, apperr.CodeValidation) {
 			t.Fatalf("Get bad asset id %q = %v", badID, err)
 		}
-		if _, err := f.mgr.Update(ctx, "character", "char1", badID, 1, nil, ""); !apperr.Is(err, apperr.CodeValidation) {
+		if _, err := f.mgr.Update(ctx, "character", "char1", badID, 1, "", nil, ""); !apperr.Is(err, apperr.CodeValidation) {
 			t.Fatalf("Update bad asset id %q = %v", badID, err)
 		}
 		if err := f.mgr.Delete(ctx, "character", "char1", badID, 1); !apperr.Is(err, apperr.CodeValidation) {
@@ -277,7 +277,7 @@ func TestGalleryManagerEntityHookAndValidation(t *testing.T) {
 	if _, err := f.mgr.Get(ctx, "character", "char1", "missingasset"); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Get missing asset = %v", err)
 	}
-	if _, err := f.mgr.Update(ctx, "character", "char1", "missingasset", 1, nil, ""); !apperr.Is(err, apperr.CodeNotFound) {
+	if _, err := f.mgr.Update(ctx, "character", "char1", "missingasset", 1, "", nil, ""); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Update missing asset = %v", err)
 	}
 	canceled, cancel := context.WithCancel(context.Background())
@@ -827,5 +827,55 @@ func TestGalleryImportCompensationCleanerAndReset(t *testing.T) {
 	}
 	if _, err := f.mgr.Get(ctx, "universe", "u1", uniAsset.ID); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("reset kept asset row: %v", err)
+	}
+}
+
+// A picture has a short id that the user can change, unique in its gallery, and
+// an archive brings it along.
+func TestShortIDs(t *testing.T) {
+	f := newGalleryFixture(t)
+	ctx := context.Background()
+	f.allow("character", "a")
+	f.allow("character", "b")
+	names := func(owner string) string {
+		t.Helper()
+		assets, err := f.mgr.List(ctx, "character", owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, asset := range assets {
+			out = append(out, asset.ShortID)
+		}
+		return strings.Join(out, " ")
+	}
+	var last media.Asset
+	for _, tags := range [][]string{{"generated", "expression:Joy"}, {"joy"}, {"Old Mill"}, nil} {
+		var err error
+		if last, err = f.mgr.Add(ctx, "character", "a", testPNG, tags, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := names("a"); got != "joy-1 joy-2 old-mill-1 picture-1" {
+		t.Errorf("given ids: %s", got)
+	}
+	if _, err := f.mgr.Update(ctx, "character", "a", last.ID, 1, "Joy-1", nil, ""); !apperr.Is(err, apperr.CodeValidation) {
+		t.Errorf("a taken id: %v", err)
+	}
+	if _, err := f.mgr.Update(ctx, "character", "a", last.ID, 1, "a, b", nil, ""); !apperr.Is(err, apperr.CodeValidation) {
+		t.Errorf("a wrong id: %v", err)
+	}
+	if got, err := f.mgr.Update(ctx, "character", "a", last.ID, 1, "Best One", nil, ""); err != nil || got.ShortID != "best-one" {
+		t.Errorf("a new id: %+v, %v", got, err)
+	}
+	files, err := f.mgr.ExportAssets(ctx, "character", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Write(ctx, func(tx storage.Tx) error { return f.mgr.ImportAssetsTx(ctx, tx, "character", "b", files) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := names("b"); got != "joy-1 joy-2 old-mill-1 best-one" {
+		t.Errorf("after the archive: %s", got)
 	}
 }

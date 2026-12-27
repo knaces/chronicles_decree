@@ -230,6 +230,8 @@ func init() {
 		"with":     {3, -1, with},
 		"random":   {2, 2, random},
 		"roll":     {1, 1, roll},
+		"pictures": {1, 1, pictures},
+		"picture":  {1, 2, picture},
 	}
 }
 
@@ -324,6 +326,60 @@ func random(env Env, name string, args []any) (any, error) {
 		return nil, fail("random(from, to) needs a range of up to %d whole numbers", maxRandom)
 	}
 	return low + float64(env.Rand(int(high-low)+1)), nil
+}
+
+// pictures lists the ids of the pictures that fit: tags with commas between
+// them, or a list of tags. Nothing to look for finds nothing.
+func pictures(env Env, name string, args []any) (any, error) {
+	if env.Pictures == nil {
+		return nil, fail("%s() works only in commands", name)
+	}
+	words, ok := args[0].([]any)
+	if !ok {
+		words = args[:1]
+	}
+	texts := make([]string, len(words))
+	for i, word := range words {
+		if word == nil {
+			continue
+		}
+		var err error
+		if texts[i], err = Text(word); err != nil {
+			return nil, err
+		}
+	}
+	ids, err := env.Pictures(strings.Join(texts, ","))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, len(ids))
+	for i, id := range ids {
+		out[i] = id
+	}
+	return out, nil
+}
+
+// picture is one of the pictures that fit: the first, a random one, or the one
+// at a position, counted from 0 as in a list. It is null when there is none.
+func picture(env Env, name string, args []any) (any, error) {
+	found, err := pictures(env, name, args[:1])
+	if err != nil {
+		return nil, err
+	}
+	list, at := found.([]any), 0.0
+	if len(args) == 2 && args[1] != "first" {
+		if args[1] == "random" && env.Rand != nil {
+			if len(list) > 0 {
+				at = float64(env.Rand(len(list)))
+			}
+		} else if at, err = number(args[1], name+"()"); err != nil {
+			return nil, fail(`picture() takes "first", "random", or a position from 0`)
+		}
+	}
+	if at < 0 || at >= float64(len(list)) || at != math.Trunc(at) {
+		return nil, nil
+	}
+	return list[int(at)], nil
 }
 
 var dice = regexp.MustCompile(`^(\d{0,3})[dD](\d{1,4})\s*([+-]\s*\d{1,6})?$`)

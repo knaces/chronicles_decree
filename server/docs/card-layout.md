@@ -25,6 +25,7 @@ A display with a `layout` ([card-format.md](card-format.md)) is drawn by it, onc
 | `div p span b strong i em small h3 h4 ul ol li table tr th td br hr` | as in HTML, in the app's own type and spacing |
 | `mark` | a badge |
 | `progress`, `meter` | a bar with `value` and `max` |
+| `img src="{{= value.look }}"` | a gallery picture, or one for each of a list; `src="lighthouse"` finds it by tags. Small, or as wide as the panel with class `big`. Never an address: nothing is loaded from outside |
 | `hidden="{{= condition }}"` | leaves the tag out when the condition holds |
 | `class` | `row` (side by side, spread out), `columns` (equal columns that stack when narrow), `box`, `right`, `center`, `big`, `muted`, and the colors `good`, `warn`, `bad`, `accent` |
 
@@ -36,7 +37,7 @@ A display with a `layout` ([card-format.md](card-format.md)) is drawn by it, onc
 ## Guarantees and failure
 
 - The layout is read before any value is filled in, so HTML or `{{= }}` in a model's text is only text.
-- Any other tag, attribute, or class is a mistake: there are no scripts, links, images, styles, or loops.
+- Any other tag, attribute, or class is a mistake: there are no scripts, links, outside images, styles, or loops.
 - A mistake never refuses the card. That display shows the plain list and names the mistake with its line, such as `line 4: </div> comes before the <b> of line 2 is closed`. A mistake in an expression shows once there is an entry to draw.
 - A layout has at most 16 KB, 16 levels of tags, and a bounded output over all entries.
 

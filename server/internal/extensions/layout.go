@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/script"
 )
 
@@ -29,8 +30,8 @@ const (
 
 var (
 	layoutTags = keySet("div", "p", "span", "b", "strong", "i", "em", "small", "mark", "h3", "h4",
-		"ul", "ol", "li", "table", "tr", "th", "td", "br", "hr", "progress", "meter")
-	layoutEmpty   = keySet("br", "hr", "progress", "meter")
+		"ul", "ol", "li", "table", "tr", "th", "td", "br", "hr", "progress", "meter", "img")
+	layoutEmpty   = keySet("br", "hr", "progress", "meter", "img")
 	layoutClasses = keySet("row", "columns", "box", "right", "center", "big", "muted", "good", "warn", "bad", "accent")
 
 	layoutTag = regexp.MustCompile(`^<(/?)([a-zA-Z][a-zA-Z0-9]*)`)
@@ -67,6 +68,8 @@ type LayoutNode struct {
 	Children []LayoutNode `json:"children,omitempty"`
 	Text     string       `json:"text,omitempty"`
 	Field    *[]string    `json:"field,omitempty"`
+	// Picture is what an "img" shows; Text is then the name it was found by.
+	Picture *pictures.Picture `json:"picture,omitempty"`
 }
 
 // LayoutEntry is the layout of one display filled in for one entry.
@@ -85,7 +88,7 @@ type Layout struct {
 }
 
 // Layouts fills in the layouts the definitions bring.
-func Layouts(defs []Definition, records []Record) ([]Layout, error) {
+func Layouts(defs []Definition, records []Record, galleries []pictures.Gallery) ([]Layout, error) {
 	out := []Layout{}
 	var values map[string]any
 	for _, def := range defs {
@@ -111,7 +114,7 @@ func Layouts(defs []Definition, records []Record) ([]Layout, error) {
 				}
 			}
 			layout := Layout{ExtUID: def.ExtUID, Display: display.Name}
-			entries, err := fillLayout(display.Layout, def.ExtUID, display.Data, records, values)
+			entries, err := fillLayout(display.Layout, def.ExtUID, display.Data, records, values, galleries)
 			if err != nil {
 				layout.Error = layoutErrorText(err)
 			} else {
@@ -133,13 +136,13 @@ func layoutErrorText(err error) string {
 	return err.Error()
 }
 
-func fillLayout(source, extUID, namespace string, records []Record, values map[string]any) ([]LayoutEntry, error) {
+func fillLayout(source, extUID, namespace string, records []Record, values map[string]any, galleries []pictures.Gallery) ([]LayoutEntry, error) {
 	nodes, err := parseLayout(source)
 	if err != nil {
 		return nil, err
 	}
 	out := []LayoutEntry{}
-	fill := layoutFill{}
+	fill := layoutFill{galleries: galleries}
 	for _, rec := range records {
 		if rec.ExtUID != extUID || rec.Namespace != namespace {
 			continue
@@ -158,6 +161,7 @@ func fillLayout(source, extUID, namespace string, records []Record, values map[s
 			found, ok := values[name]
 			return found, ok, nil
 		}}
+		fill.entry = rec.Entry
 		filled, err := fill.nodes(nodes)
 		if err != nil {
 			return nil, err
@@ -267,7 +271,8 @@ func (p *layoutParser) attributes(node *layoutNode) (bool, error) {
 		}
 		name := strings.ToLower(key[1])
 		bar := node.tag == "progress" || node.tag == "meter"
-		if name != "class" && name != "hidden" && (!bar || name != "value" && name != "max") {
+		allowed := name == "class" || name == "hidden" || bar && (name == "value" || name == "max") || node.tag == "img" && name == "src"
+		if !allowed {
 			return false, layoutFail(p.line(), "%q cannot be used on <%s>", name, node.tag)
 		}
 		if _, twice := node.attrs[name]; twice {
@@ -365,6 +370,8 @@ func (p *layoutParser) parts(stop func(rest string) bool) ([]layoutPart, error) 
 // layoutFill fills in one display and keeps the sum of its output in bounds.
 type layoutFill struct {
 	env         script.Env
+	entry       string
+	galleries   []pictures.Gallery
 	count, size int
 }
 
@@ -485,6 +492,14 @@ func (f *layoutFill) nodes(nodes []*layoutNode) ([]LayoutNode, error) {
 				return nil, err
 			}
 		}
+		if node.tag == "img" {
+			shown, err := f.pictures(node, next)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, shown...)
+			continue
+		}
 		if node.tag == "progress" || node.tag == "meter" {
 			if next.Value, err = f.number(node, "value", 0); err != nil {
 				return nil, err
@@ -495,6 +510,41 @@ func (f *layoutFill) nodes(nodes []*layoutNode) ([]LayoutNode, error) {
 		} else if next.Children, err = f.nodes(node.children); err != nil {
 			return nil, err
 		}
+		out = append(out, next)
+	}
+	return out, nil
+}
+
+// pictures finds what an "img" shows: one picture, or one for each name of a
+// list. A name without a picture stays as text.
+func (f *layoutFill) pictures(node *layoutNode, base LayoutNode) ([]LayoutNode, error) {
+	parts := node.attrs["src"]
+	var names []string
+	if len(parts) == 1 && parts[0].isRef {
+		value, err := f.eval(node.line, parts[0])
+		if err != nil {
+			return nil, err
+		}
+		names = pictureNames(value)
+	} else {
+		name, err := f.plain(node.line, parts)
+		if err != nil {
+			return nil, err
+		}
+		names = pictureNames(name)
+	}
+	var out []LayoutNode
+	for _, name := range names {
+		if err := f.add(node.line, len(name)); err != nil {
+			return nil, err
+		}
+		picture, ok := pictures.Find(f.galleries, f.entry, name)
+		if !ok {
+			out = append(out, LayoutNode{Text: name})
+			continue
+		}
+		next := base
+		next.Text, next.Picture = name, &picture
 		out = append(out, next)
 	}
 	return out, nil

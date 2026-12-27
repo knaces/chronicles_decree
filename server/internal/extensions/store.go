@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
@@ -27,6 +28,8 @@ type StoreHooks struct {
 	// NewestRow names the message a write without a reply belongs to, "" when
 	// the write is a starting value of the chat.
 	NewestRow func(ctx context.Context, tx storage.Tx) (string, error)
+	// Galleries are those the chat's pictures come from. Nil finds none.
+	Galleries func(ctx context.Context, tx storage.Tx) ([]pictures.Gallery, error)
 }
 
 // writeTx runs one change on the values of the message it belongs to: the reply
@@ -152,6 +155,21 @@ func (m *Manager) StoreValues(ctx context.Context, chatID string) (map[string]an
 			return err
 		}
 		out, err = recordValues(defs, records)
+		return err
+	})
+	return out, err
+}
+
+// FindPictures implements commands.StoreExecutor.
+func (m *Manager) FindPictures(ctx context.Context, chatID, search string) ([]string, error) {
+	hooks := m.storeHooks()
+	if hooks.ReadChat == nil || hooks.Galleries == nil {
+		return nil, nil
+	}
+	var out []string
+	err := hooks.ReadChat(ctx, chatID, func(tx storage.Tx) error {
+		galleries, err := hooks.Galleries(ctx, tx)
+		out = pictures.Search(galleries, search)
 		return err
 	})
 	return out, err

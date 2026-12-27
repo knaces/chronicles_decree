@@ -556,7 +556,8 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, records []Record)
 // ReadSnapshot builds the scroll extension snapshot: ordered valid definitions
 // and current records ordered by (ext_uid, namespace, entry). Records under
 // missing definitions are preserved for raw display but never render because
-// the scroll contributor iterates definitions only.
+// the scroll contributor iterates definitions only. Image fields are left out
+// of the records, not of Values: a card that wants them in a prompt names them.
 func (m *Manager) ReadSnapshot(ctx context.Context, tx storage.Tx, defs []Definition) (*scroll.ExtensionSnapshot, error) {
 	records, err := m.ListRecords(ctx, tx)
 	if err != nil {
@@ -571,9 +572,16 @@ func (m *Manager) ReadSnapshot(ctx context.Context, tx storage.Tx, defs []Defini
 		snap.Definitions = append(snap.Definitions, def.toScrollDefinition())
 	}
 	for _, rec := range records {
+		value, err := withoutPictures(defs, rec)
+		if err != nil {
+			return nil, err
+		}
+		if value == "" {
+			continue
+		}
 		snap.Records = append(snap.Records, scroll.ExtensionRecord{
 			ExtUID: rec.ExtUID, Namespace: rec.Namespace, Entry: rec.Entry,
-			ValueJSON: rec.ValueJSON, Revision: rec.Revision, UpdatedAt: rec.UpdatedAt,
+			ValueJSON: value, Revision: rec.Revision, UpdatedAt: rec.UpdatedAt,
 		})
 	}
 	return snap, nil
