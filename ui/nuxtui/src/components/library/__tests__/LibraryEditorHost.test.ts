@@ -188,6 +188,7 @@ function quickReply(id: string, label: string): QuickReply {
     shortcut: '',
     text: 'text',
     category: '',
+    scope: [],
     position: 0,
     created_by: 'admin',
     version: '1.0',

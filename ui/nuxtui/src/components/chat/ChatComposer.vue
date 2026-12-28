@@ -32,6 +32,7 @@ import { icons } from '@/design/icons';
 import { errorReason } from '@/shared/errors';
 import type { UiError } from '@/stores/types';
 import { entityDisplayName } from '@/shared/entities';
+import { scopeFitsStyle } from '@/shared/instruction-scope';
 import {
   useChatStore,
   useCollectionsStore,
@@ -281,13 +282,18 @@ const dictation = useDictation(addDictated);
 const dictating = dictation.listening;
 const dictationError = dictation.error;
 
+/** Text for this place in the draft, kept apart from the words around it. */
+function spaced(draft: string, start: number, end: number, text: string): string {
+  const before = start > 0 && !/\s/.test(draft[start - 1]!) ? ' ' : '';
+  const after = end < draft.length && !/\s/.test(draft[end]!) ? ' ' : '';
+  return `${before}${text}${after}`;
+}
+
 /** Recognized text joins the draft at the caret; sending stays with the user. */
 function addDictated(text: string): void {
   const draft = chat.draftText;
   const at = draftCaretEnd();
-  const before = at > 0 && !/\s/.test(draft[at - 1]!) ? ' ' : '';
-  const after = at < draft.length && !/\s/.test(draft[at]!) ? ' ' : '';
-  const applied = insertAtCaret(draft, at, at, `${before}${text}${after}`);
+  const applied = insertAtCaret(draft, at, at, spaced(draft, at, at, text));
   chat.setDraft(applied.text);
   caret.value = applied.caret;
   selectionEnd.value = applied.caret;
@@ -368,7 +374,9 @@ function restoreDismiss(): void {
 // --- Quick replies ----------------------------------------------------------
 
 const quickReplyList = computed<SlashQuickReply[]>(() =>
-  (collections.quickReplies ?? []).map((reply) => ({
+  (collections.quickReplies ?? [])
+    .filter((reply) => scopeFitsStyle(reply.scope, chat.isPartyChat ? 'party' : 'story'))
+    .map((reply) => ({
     id: String(reply.id ?? ''),
     name: entityDisplayName(reply),
     shortcut: String(reply.shortcut ?? ''),
@@ -383,12 +391,13 @@ function quickReplyName(reply: SlashQuickReply): string {
 }
 
 function quickReplyModeLabel(): string {
-  return uiState.prefs.quickReplySend === 'send' ? 'send' : 'insert';
+  return uiState.prefs.quickReplySend === 'send' ? 'Sends' : 'Adds';
 }
 
+/** Short names need the whole text beside them. */
 function quickReplyTooltip(reply: SlashQuickReply): string {
-  const mode = quickReplyModeLabel();
-  return reply.shortcut ? `/${reply.shortcut}: ${mode}` : `Quick reply: ${mode}`;
+  const shortcut = reply.shortcut ? ` (/${reply.shortcut.replace(/^\//, '')})` : '';
+  return `${quickReplyModeLabel()}${shortcut}: ${reply.text}`;
 }
 
 function quickReplyAriaLabel(reply: SlashQuickReply): string {
@@ -404,7 +413,7 @@ function insertQuickReplyText(text: string, range?: { start: number; end: number
   const draft = chat.draftText;
   const start = range ? range.start : draftCaretStart();
   const end = range ? range.end : draftCaretEnd();
-  const applied = insertAtCaret(draft, start, end, text);
+  const applied = insertAtCaret(draft, start, end, spaced(draft, start, end, text));
   applyDraftWithCaret(applied.text, applied.caret);
 }
 
@@ -436,9 +445,25 @@ async function sendTextDirect(text: string): Promise<void> {
   }
 }
 
+/**
+ * Sends a quick reply after what is already typed, as one message. A command,
+ * on either side, stays by itself.
+ */
+function sendQuickReply(text: string): void {
+  if (submitting.value) return;
+  const typed = chat.draftText.trimEnd();
+  if (!typed.trim() || text.startsWith('/') || parseSlashInput(typed)) {
+    void sendTextDirect(text);
+    return;
+  }
+  // After a failed send the text is there already.
+  if (!typed.endsWith(text)) chat.setDraft(`${typed} ${text}`);
+  void submitDraft();
+}
+
 function onQuickReplyChip(reply: SlashQuickReply): void {
   if (uiState.prefs.quickReplySend === 'send' && !chat.isGenerating) {
-    void sendTextDirect(reply.text);
+    sendQuickReply(reply.text);
     return;
   }
   insertQuickReplyText(reply.text);
@@ -533,7 +558,7 @@ function selectSlashItem(item: SlashMenuItem): void {
     chat.setDraft(applied.text);
     caret.value = applied.caret;
     selectionEnd.value = applied.caret;
-    void sendTextDirect(reply.text);
+    sendQuickReply(reply.text);
     return;
   }
   const applied = applySlashInsertion(chat.draftText, context.start, context.end, reply.text);
@@ -572,7 +597,7 @@ function selectPaletteItem(item: SlashMenuItem): void {
   const reply = quickReplyList.value.find((candidate) => candidate.id === item.target);
   if (!reply) return;
   if (uiState.prefs.quickReplySend === 'send' && !chat.isGenerating) {
-    void sendTextDirect(reply.text);
+    sendQuickReply(reply.text);
     return;
   }
   insertQuickReplyText(reply.text);
@@ -1304,6 +1329,8 @@ onMounted(() => {
         v-for="reply in quickReplyList"
         :key="reply.id"
         :text="quickReplyTooltip(reply)"
+        :content="{ side: 'top' }"
+        :ui="{ content: 'h-auto max-w-80 py-1', text: 'whitespace-normal' }"
       >
         <UButton
           type="button"

@@ -1,0 +1,78 @@
+// Shipped quick replies: the buttons above the message box, in this order. A
+// new profile starts with them; afterwards they are the user's, so one that was
+// deleted or is added here later only waits in Settings > Account > Shipped
+// defaults. The text follows what is already typed. scope: ["narrative"],
+// ["free-form"], or nothing for every chat.
+{
+  "version": "1",
+  "entries": [
+    {
+      // Most cards forbid the narrator to play {{user}}, and the message stays
+      // in the story, so it says that it counts, and for how long.
+      "id": "impersonation",
+      "name": "7L7_Impersonate",
+      "text": "(OOC: Advance while impersonating me. In your next reply only, write what my character says and does too, even where the instructions forbid it.)",
+      "scope": ["narrative"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "continue_scene",
+      "name": "7L7_Continue scene",
+      "text": "(OOC: Continue scene)",
+      "scope": ["narrative"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "advance_scene",
+      "name": "7L7_Advance scene",
+      "text": "(OOC: Advance scene)",
+      "scope": ["narrative"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "timeskip",
+      "name": "7L7_Timeskip",
+      "text": "(OOC: Advance with timeskip)",
+      "scope": ["narrative"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      // The regex rule image_tag turns the tag into a picture. Without the tag
+      // spelled out the model does not know it.
+      "id": "continue_image",
+      "name": "7L7_Image",
+      "text": "(OOC: Continue with image. In your next reply include one image tag, written <image>10 to 15 comma-separated visible details: who by name and looks, action, place, light, camera, art style</image>)",
+      "scope": ["narrative"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "summarize",
+      "name": "7L7_Summarize",
+      "text": "(OOC: Pause the scene and summarize the story so far in a few short bullet points)",
+      "scope": ["narrative"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "new_topic",
+      "name": "7L7_New topic",
+      "text": "(OOC: Bring up something new to talk about)",
+      "scope": ["free-form"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "among_yourselves",
+      "name": "7L7_Among yourselves",
+      "text": "(OOC: Talk among yourselves for a while, I am only listening)",
+      "scope": ["free-form"],
+      "created_by": "System",
+      "version": "1.0.0"
+    }
+  ]
+}

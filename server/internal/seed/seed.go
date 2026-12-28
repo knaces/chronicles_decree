@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/quickreply"
 	"chronicles-decree/server/internal/storage"
 	vals "chronicles-decree/server/internal/values"
 )
@@ -48,12 +50,13 @@ type resetHookEntry struct {
 // Manager is the single writer of seed_provenance and seed_marker and the only
 // component that requests seed patches through the profile-config manager.
 type Manager struct {
-	db         *storage.DB
-	profile    *config.ProfileConfig
-	defaults   *defaults.Manager
-	promptbook *promptbook.Manager
-	clock      func() time.Time
-	hooks      []resetHookEntry
+	db           *storage.DB
+	profile      *config.ProfileConfig
+	defaults     *defaults.Manager
+	promptbook   *promptbook.Manager
+	quickReplies *quickreply.Manager
+	clock        func() time.Time
+	hooks        []resetHookEntry
 }
 
 // SetPromptbook wires the promptbook manager used by the promptbook seed unit.
@@ -224,7 +227,11 @@ func unitLeaves(u defaults.Unit) []leaf {
 // transaction per unit so config values and provenance commit together. It is
 // idempotent and never overwrites edited values.
 func (m *Manager) ApplyMissing(ctx context.Context) ([]string, error) {
-	applied := []string{}
+	applied, err := m.startQuickReplies(ctx)
+	if err != nil {
+		return []string{}, err
+	}
+	applied = append([]string{}, applied...)
 	for _, unit := range m.defaults.ProfileUnits() {
 		unit := unit
 		leaves := unitLeaves(unit)
@@ -464,7 +471,19 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 	}
 	selectedUnits := uniqueStrings(units)
 	promptbookUnitSelected := false
+	quickSeeds := m.quickReplySeeds()
+	quickPicked := map[string]bool{}
+	quickByPath := map[string]string{}
+	for _, s := range quickSeeds {
+		quickByPath[quickReplyPath(s.ID)] = s.ID
+	}
 	for _, id := range selectedUnits {
+		if id == quickRepliesUnitID && len(quickSeeds) > 0 {
+			for _, s := range quickSeeds {
+				quickPicked[s.ID] = true
+			}
+			continue
+		}
 		if id == promptbookUnitID && promptbookUnitKnown {
 			promptbookUnitSelected = true
 			continue
@@ -481,6 +500,10 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 		}
 		if _, ok := promptbookPlanByPath[path]; ok && promptbookUnitKnown {
 			promptbookLeaves[path] = true
+			continue
+		}
+		if id, ok := quickByPath[path]; ok {
+			quickPicked[id] = true
 			continue
 		}
 		return nil, apperr.Validation("unknown seed leaf", path)
@@ -507,6 +530,7 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 			}
 		}
 	}
+	quickPlans := slices.DeleteFunc(slices.Clone(quickSeeds), func(s defaults.QuickReplySeed) bool { return !quickPicked[s.ID] })
 	version := m.defaults.PromptbookVersion()
 	applied := []string{}
 	var restoredIDs []string
@@ -556,6 +580,14 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 			}
 		}
 		now := m.clock().UnixMilli()
+		if len(quickPlans) > 0 {
+			if err := m.restoreQuickRepliesTx(ctx, tx, quickPlans, now); err != nil {
+				return err
+			}
+			for _, s := range quickPlans {
+				applied = append(applied, quickReplyPath(s.ID))
+			}
+		}
 		targetPaths := sortedKeys(targets)
 		for _, path := range targetPaths {
 			cl := targets[path]
@@ -585,6 +617,9 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 	}
 	for _, id := range restoredIDs {
 		m.promptbook.PublishChange(id)
+	}
+	for _, s := range quickPlans {
+		m.quickReplies.PublishChange(s.ID)
 	}
 	sort.Strings(applied)
 	return applied, nil
@@ -649,6 +684,8 @@ func (m *Manager) Provenance(ctx context.Context) ([]Provenance, error) {
 	}
 	stored := map[string]provRow{}
 	var entries []promptbook.Entry
+	quickSeeds := m.quickReplySeeds()
+	var quickStored map[string]quickreply.QuickReply
 	err = m.db.Read(ctx, func(tx storage.Tx) error {
 		rows, err := tx.Query(ctx,
 			`SELECT unit, path, status, source_version, leaf_hash, updated_at FROM seed_provenance`,
@@ -675,6 +712,11 @@ func (m *Manager) Provenance(ctx context.Context) ([]Provenance, error) {
 		if len(plans) > 0 {
 			entries, err = m.promptbook.ListTx(ctx, tx)
 			if err != nil {
+				return err
+			}
+		}
+		if len(quickSeeds) > 0 {
+			if quickStored, err = m.quickRepliesByIDTx(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -740,6 +782,16 @@ func (m *Manager) Provenance(ctx context.Context) ([]Provenance, error) {
 			}
 			out = append(out, p)
 		}
+	}
+	for _, s := range quickSeeds {
+		p := Provenance{
+			Unit: quickRepliesUnitID, Path: quickReplyPath(s.ID), Status: quickReplyStatus(s, quickStored),
+			SourceVersion: m.defaults.QuickReplies().Version, LeafHash: quickReplyHash(s),
+		}
+		if row, ok := stored[quickRepliesUnitID+"\x00"+p.Path]; ok {
+			p.SourceVersion, p.LeafHash, p.UpdatedAt = row.version, row.leafHash, row.updatedAt
+		}
+		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Unit != out[j].Unit {

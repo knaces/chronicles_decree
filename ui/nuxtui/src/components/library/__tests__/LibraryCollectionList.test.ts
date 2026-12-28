@@ -313,6 +313,7 @@ describe('LibraryCollectionList', () => {
       shortcut: '',
       text: 'text',
       category: '',
+      scope: [],
       position,
       created_by: 'admin',
       version: '1.0',

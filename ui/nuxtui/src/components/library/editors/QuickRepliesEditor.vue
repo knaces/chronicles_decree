@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Quick reply editor (`library.editor` entityKind='quick_reply'): server fields
-// only (name, shortcut, text, category, tags, created_by, version; no invented
+// only (name, shortcut, text, category, scope, tags, created_by, version; no invented
 // kind/insert/send/commands fields). Shortcut UX validation mirrors the server
 // reservation/normalization rules; duplicate name/shortcut conflicts map to
 // inline field errors instead of Reload/Overwrite. List reorder lives in the
@@ -11,11 +11,13 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import CreatedDateField from './CreatedDateField.vue';
 import MetadataSection from './MetadataSection.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
+import { EVERYONE, SCOPE_STYLE_ITEMS, scopeOf, scopeStyle } from '@/shared/instruction-scope';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { QuickReply } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -142,6 +144,10 @@ function setCategory(next: unknown): void {
   updateDraft((prev) => ({ ...prev, category: asText(next) }));
 }
 
+function setStyle(next: unknown): void {
+  updateDraft((prev) => ({ ...prev, scope: scopeOf(EVERYONE, asText(next)) }));
+}
+
 function setMetadata(patch: MetadataPatch): void {
   updateDraft((prev) => ({ ...prev, ...patch }));
 }
@@ -252,9 +258,18 @@ function setMetadata(patch: MetadataPatch): void {
               @update:model-value="setCategory"
             />
           </FormField>
+          <FormField label="Chat style" help="Offered only in chats of this style." name="scope_style" class="w-44 max-w-full">
+            <USelect
+              data-quickreply-style
+              :items="SCOPE_STYLE_ITEMS"
+              :model-value="scopeStyle(value.scope)"
+              class="w-full"
+              @update:model-value="setStyle"
+            />
+          </FormField>
         </div>
 
-        <FormField label="Text" help="Put into the composer when you pick it. A line that starts with / runs as a command." name="text" required>
+        <FormField label="Text" help="Follows what is already typed in the message box, and is sent with it unless Settings says to only insert. A text that starts with / runs as a command by itself." name="text" required>
           <UTextarea
             data-quickreply-text
             :model-value="value.text"

@@ -209,6 +209,8 @@ function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   const parts: string[] = [];
   if (reply.shortcut) parts.push(reply.shortcut);
   if (reply.category) parts.push(reply.category);
+  const style = scopeSummary(reply.scope);
+  if (style) parts.push(style);
   if (tags.length > 0) parts.push(tags.join(', '));
   if (reply.text && reply.text !== reply.name) parts.push(reply.text);
   return parts.join(' - ');
@@ -246,7 +248,7 @@ function searchTextFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
     parts.push(entry.placement ?? '', entry.text ?? '', scopeSummary(entry.scope));
   } else {
     const reply = entity as QuickReply;
-    parts.push(reply.shortcut ?? '', reply.category ?? '', reply.text ?? '');
+    parts.push(reply.shortcut ?? '', reply.category ?? '', reply.text ?? '', scopeSummary(reply.scope));
   }
   return parts.filter((part) => typeof part === 'string' && part.length > 0).join(' ');
 }

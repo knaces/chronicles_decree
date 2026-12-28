@@ -2,8 +2,6 @@ package quickreply
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -21,7 +19,7 @@ func (m *Manager) ListTx(ctx context.Context, tx storage.Tx) ([]QuickReply, erro
 // Portable is the bundle form of a stored quick reply.
 func (q QuickReply) Portable() Input {
 	return Input{
-		Name: q.Name, Text: q.Text, Shortcut: q.Shortcut, Category: q.Category,
+		Name: q.Name, Text: q.Text, Shortcut: q.Shortcut, Category: q.Category, Scope: q.Scope,
 		CreatedBy: q.CreatedBy, Version: q.Version, Tags: q.Tags,
 	}
 }
@@ -44,6 +42,7 @@ func (m *Manager) PrepareImport(in Input) (Input, error) {
 // difference the caller can apply, so callers blank it first.
 func (q QuickReply) SameContent(in Input) bool {
 	return q.Text == in.Text && q.Shortcut == in.Shortcut && q.Category == in.Category &&
+		slices.Equal(q.Scope, in.Scope) &&
 		q.CreatedBy == in.CreatedBy && q.Version == in.Version && slices.Equal(q.Tags, library.CleanTags(in.Tags))
 }
 
@@ -62,20 +61,22 @@ func (m *Manager) ShortcutOwnerTx(ctx context.Context, tx storage.Tx, shortcut, 
 
 // CreateNamedTx appends a prepared import under its canonical name.
 func (m *Manager) CreateNamedTx(ctx context.Context, tx storage.Tx, in Input) (QuickReply, error) {
+	return m.CreateWithIDTx(ctx, tx, library.NewID(), in)
+}
+
+// CreateWithIDTx is CreateNamedTx for a shipped quick reply, which keeps the
+// same id in every profile.
+func (m *Manager) CreateWithIDTx(ctx context.Context, tx storage.Tx, id string, in Input) (QuickReply, error) {
 	var maxPos float64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(position), -1) FROM quick_reply`).Scan(&maxPos); err != nil {
 		return QuickReply{}, err
 	}
 	now := m.clock().UnixMilli()
 	q := QuickReply{
-		ID: library.NewID(), Name: strings.TrimSpace(in.Name), DisplayName: identity.DisplayName(in.Name),
-		Shortcut: in.Shortcut, Text: in.Text, Category: in.Category, Position: maxPos + 1,
+		ID: id, Name: strings.TrimSpace(in.Name), DisplayName: identity.DisplayName(in.Name),
+		Shortcut: in.Shortcut, Text: in.Text, Category: in.Category, Scope: in.Scope, Position: maxPos + 1,
 		CreatedBy: in.CreatedBy, Version: in.Version, Tags: library.CleanTags(in.Tags),
 		CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
-	tagsJSON, err := json.Marshal(q.Tags)
-	if err != nil {
-		return QuickReply{}, apperr.Internal(fmt.Errorf("quick reply tags: %w", err))
-	}
-	return m.insertTx(ctx, tx, q, string(tagsJSON))
+	return m.insertTx(ctx, tx, q)
 }

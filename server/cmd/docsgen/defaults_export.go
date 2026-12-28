@@ -28,6 +28,7 @@ type defaultsExport struct {
 	ProfileUnits    []defaults.Unit       `json:"profile_units"`
 	Defines         []defaults.Define     `json:"defines"`
 	Promptbook      promptbookExport      `json:"promptbook"`
+	QuickReplies    defaults.QuickReplies `json:"quick_replies"`
 	Guided          guidedExport          `json:"guided"`
 	TemplateCatalog templateCatalogExport `json:"templates"`
 	Application     map[string]any        `json:"application"`
@@ -133,6 +134,7 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 		ProfileUnits:    m.ProfileUnits(),
 		Defines:         defines,
 		Promptbook:      promptbookExport{Version: pbVersion, Seeds: pbSeeds},
+		QuickReplies:    m.QuickReplies(),
 		Guided: guidedExport{
 			CatalogVersion: strings.Join(versionList, ","),
 			Kinds:          guidedKinds,

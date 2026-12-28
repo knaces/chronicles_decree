@@ -31,7 +31,7 @@ const changed = computed(() =>
     .map((entry) => ({
       path: entry.path,
       label: seedLabel(entry.path, profileFieldDef(entry.path)),
-      note: entry.status === 'missing' ? 'Removed' : 'Changed',
+      note: entry.status === 'missing' ? 'Missing' : 'Changed',
     }))
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
@@ -83,8 +83,8 @@ function onOpen(open: boolean): void {
   <FormSection title="Shipped defaults" closed data-account-shipped-defaults data-account-tab>
     <div class="flex min-w-0 flex-col gap-3">
       <p class="m-0 text-sm text-muted">
-        Prompts and settings you changed or removed from what the app ships with. Restore the ones
-        you want back; everything else stays as it is.
+        Prompts, quick replies and settings that are not as the app ships them. Restore the ones
+        you want; everything else stays as it is.
       </p>
       <UAlert
         v-if="settings.defaultsError"

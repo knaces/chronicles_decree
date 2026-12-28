@@ -1,8 +1,11 @@
 package promptscope
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+
+	"chronicles-decree/server/internal/apperr"
 )
 
 // Style is a chat style an instruction can be meant for.
@@ -47,6 +50,21 @@ func ForStyle(raw []string, style Style) (Set, bool, error) {
 	who, named := splitStyles(raw)
 	set, err := NormalizeStrings(who)
 	return set, len(named) == 0 || slices.Contains(named, style), err
+}
+
+// NormalizeStyles checks a scope that names chat styles only, for things that
+// are nobody's instruction. Naming no style, or both, is an empty list.
+func NormalizeStyles(raw []string) ([]string, error) {
+	who, named := splitStyles(raw)
+	for _, word := range who {
+		if strings.TrimSpace(word) != "" {
+			return nil, apperr.Validation("invalid chat style", fmt.Sprintf("chat style %q must be narrative|free-form", word))
+		}
+	}
+	if len(named) != 1 {
+		return []string{}, nil
+	}
+	return []string{string(named[0])}, nil
 }
 
 func splitStyles(raw []string) (who []string, named []Style) {

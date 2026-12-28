@@ -26,6 +26,7 @@ function replyFixture(overrides: Partial<QuickReply> = {}): QuickReply {
     shortcut: '/greet',
     text: 'Hello there',
     category: 'social',
+    scope: [],
     position: 0,
     created_by: 'admin',
     version: '1.0',
@@ -53,7 +54,7 @@ afterEach(() => {
 describe('QuickRepliesEditor', () => {
   it('validates shortcut UX rules inline (syntax, reserved, duplicate) and saves the strict server fields only', async () => {
     harness.library.quickReplies.list.mockResolvedValueOnce([
-      replyFixture(),
+      replyFixture({ scope: ['narrative'] }),
       replyFixture({ id: 'q2', name: 'other', shortcut: '/other', position: 1 }),
     ]);
     const { app } = mountEditor(QuickRepliesEditor, context());
@@ -67,10 +68,12 @@ describe('QuickRepliesEditor', () => {
       shortcut: '/greet',
       text: 'Hello there',
       category: 'social',
+      scope: ['narrative'],
       created_by: 'admin',
       version: '1.0',
       tags: ['intro'],
     });
+    expect(query('[data-quickreply-style]').textContent).toContain('Narrative');
     // No invented kind/insert/send/commands fields exist on the form.
     expect(document.body.querySelector('[data-quickreply-kind]')).toBeNull();
 
@@ -130,6 +133,7 @@ describe('QuickRepliesEditor', () => {
       shortcut: '/hi_there',
       text: 'New text',
       category: 'utility',
+      scope: ['narrative'],
       created_by: 'editor',
       version: '2.0',
       tags: ['x', 'y'],

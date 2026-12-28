@@ -108,6 +108,15 @@ func setup(t *testing.T) *testEnv {
 
 func setupEnv(t *testing.T, promptbookDefine string) *testEnv {
 	t.Helper()
+	if promptbookDefine == "" {
+		return setupEnvWith(t, nil)
+	}
+	return setupEnvWith(t, map[string]string{"promptbook.jsonc": promptbookDefine})
+}
+
+// setupEnvWith builds the environment over files in defines/, by name.
+func setupEnvWith(t *testing.T, defines map[string]string) *testEnv {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	cfgDir := filepath.Join(dir, "configs")
@@ -124,13 +133,13 @@ func setupEnv(t *testing.T, promptbookDefine string) *testEnv {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
-	if promptbookDefine != "" {
-		definesDir := filepath.Join(dir, "defines")
+	definesDir := filepath.Join(dir, "defines")
+	for name, content := range defines {
 		if err := os.MkdirAll(definesDir, 0o755); err != nil {
 			t.Fatalf("mkdir defines: %v", err)
 		}
-		if err := os.WriteFile(filepath.Join(definesDir, "promptbook.jsonc"), []byte(promptbookDefine), 0o644); err != nil {
-			t.Fatalf("write promptbook define: %v", err)
+		if err := os.WriteFile(filepath.Join(definesDir, name), []byte(content), 0o644); err != nil {
+			t.Fatalf("write define %s: %v", name, err)
 		}
 	}
 	d, err := defaults.Load(dir)

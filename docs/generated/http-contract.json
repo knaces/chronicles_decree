@@ -11771,6 +11771,13 @@
           "nested": []
         },
         {
+          "json": "scope",
+          "go": "Scope",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "shortcut",
           "go": "Shortcut",
           "type": "string",
@@ -15972,6 +15979,13 @@
           "nested": []
         },
         {
+          "json": "scope",
+          "go": "Scope",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "shortcut",
           "go": "Shortcut",
           "type": "string",
@@ -16058,6 +16072,13 @@
           "json": "revision",
           "go": "Revision",
           "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "scope",
+          "go": "Scope",
+          "type": "[]string",
           "required": true,
           "nested": []
         },

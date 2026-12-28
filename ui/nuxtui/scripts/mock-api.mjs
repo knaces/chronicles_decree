@@ -3672,6 +3672,7 @@ function quickReplyDto(entry) {
     shortcut: entry.shortcut ?? '',
     text: entry.text,
     category: entry.category ?? '',
+    scope: entry.scope ?? [],
     position: typeof entry.position === 'number' ? entry.position : 0,
     created_by: entry.created_by ?? '',
     version: entry.version ?? '1.0',
@@ -4263,7 +4264,9 @@ function validateQuickReplyInput(ctx, body, { requireShortcut = false } = {}) {
   const createdBy = String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin';
   const version = String(body.version ?? '1.0').trim() || '1.0';
   const tags = cleanTags(body.tags);
-  return { name, text, category, shortcut, created_by: createdBy, version, tags };
+  const styles = (body.scope ?? []).filter((word) => word === 'narrative' || word === 'free-form');
+  const scope = styles.length === 1 ? styles : [];
+  return { name, text, category, scope, shortcut, created_by: createdBy, version, tags };
 }
 
 handlers['quickReplies.list'] = () =>
@@ -4322,6 +4325,7 @@ handlers['quickReplies.update'] = (ctx) => {
   current.display_name = humanDisplayName(prepared.name);
   current.text = prepared.text;
   current.category = prepared.category;
+  current.scope = prepared.scope;
   current.shortcut = prepared.shortcut;
   current.created_by = prepared.created_by;
   current.version = prepared.version;

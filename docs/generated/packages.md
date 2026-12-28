@@ -24,7 +24,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/compress` | internal/apperr, internal/scroll, internal/storage |
 | `internal/compressor` | internal/apperr, internal/companion, internal/lore, internal/scroll, internal/values |
 | `internal/config` | internal/apperr, internal/defaults, internal/storage, internal/values |
-| `internal/defaults` | internal/cachekeep, internal/guided/grammar, internal/identity, internal/jsonschema, internal/promptbook, internal/promptscope, internal/values |
+| `internal/defaults` | internal/cachekeep, internal/guided/grammar, internal/identity, internal/jsonschema, internal/library, internal/promptbook, internal/promptscope, internal/values |
 | `internal/expression` | internal/apperr, internal/chat, internal/commands, internal/images, internal/media, internal/party, internal/pictures |
 | `internal/extensions` | internal/apperr, internal/commands, internal/library, internal/lore, internal/pictures, internal/promptscope, internal/script, internal/scroll, internal/storage |
 | `internal/generation` | internal/api, internal/apperr, internal/chat, internal/commands, internal/library, internal/lore, internal/macros, internal/party, internal/promptscope, internal/provider, internal/regex, internal/scroll, internal/storage |
@@ -49,14 +49,14 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/promptscope` | internal/apperr |
 | `internal/provider` | internal/api, internal/apperr, internal/chatgpt, internal/config, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |
 | `internal/publiclink` | internal/apperr, internal/library, internal/storage |
-| `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/storage |
+| `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/regex` | internal/macros, internal/script |
 | `internal/report` | internal/api, internal/provider, internal/usage |
 | `internal/safefs` | - |
 | `internal/script` | internal/apperr |
 | `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/pictures, internal/promptscope, internal/regex, internal/script, internal/values |
 | `internal/secrets` | internal/apperr, internal/storage |
-| `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/storage, internal/values |
+| `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/quickreply, internal/storage, internal/values |
 | `internal/sharing` | internal/apperr, internal/safefs |
 | `internal/sillytavern` | internal/apperr, internal/identity, internal/library, internal/lore, internal/lorebook, internal/universe |
 | `internal/space` | internal/api, internal/apperr, internal/bundle, internal/cachekeep, internal/cardparts, internal/catalog, internal/character, internal/chat, internal/commands, internal/compress, internal/compressor, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/identity, internal/images, internal/library, internal/lore, internal/lorebook, internal/macros, internal/media, internal/modelinfo, internal/notify, internal/party, internal/pictures, internal/profilefile, internal/promptbook, internal/promptscope, internal/provider, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/speech, internal/storage, internal/tokenizer, internal/uistate, internal/universe, internal/usage, internal/values, internal/vectors |

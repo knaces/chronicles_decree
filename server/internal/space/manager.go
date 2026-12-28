@@ -206,6 +206,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	seeds := seed.New(db, profile, m.defs, m.clock)
 	promptbookMgr := promptbook.New(db, m.clock, promptbookHooks())
 	seeds.SetPromptbook(promptbookMgr)
+	commandRegistry := commands.NewRegistry()
+	quickReplies := quickreply.New(db, m.clock, quickreplyHooks(commandRegistry))
+	seeds.SetQuickReplies(quickReplies)
 	if _, err := seeds.ApplyMissing(ctx); err != nil {
 		if cerr := db.Close(); cerr != nil {
 			err = errors.Join(err, cerr)
@@ -270,7 +273,6 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	universes := universe.New(db, m.clock, universeHooks(extMgr))
 	characters := character.New(db, m.clock, characterHooks(extMgr))
 	lorebooks := lorebook.New(db, m.clock, lorebookHooks())
-	commandRegistry := commands.NewRegistry()
 	actionTags := commands.NewActionRegistry()
 	if err := actionTags.Register(commands.ActionTag{Tag: "db", Commands: true}); err != nil {
 		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
@@ -282,7 +284,6 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := actionTags.Register(commands.ActionTag{Tag: "choices", Commands: true, Command: "choices", Tail: true}); err != nil {
 		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
 	}
-	quickReplies := quickreply.New(db, m.clock, quickreplyHooks(commandRegistry))
 	mediaStore := media.NewStore(MediaDir(m.dataDir, accountID))
 	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes))
 	wireMediaHooks(seeds, characters, universes, mediaMgr)

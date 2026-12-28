@@ -1266,6 +1266,7 @@ No test functions.
 - TestAllAndNormalize
 - TestIncludesDecodeEncode
 - TestNormalizeRejectsUnknown
+- TestNormalizeStyles
 - TestScopeAndStageIDs
 - TestScopeWithStyle
 
@@ -1553,6 +1554,8 @@ No test functions.
 - TestApplyMissingIdempotentAndProvenance
 - TestApplyMissingPromptbookEditedNotOverwritten
 - TestApplyMissingPromptbookSeeds
+- TestExistingProfileIsOnlyOfferedQuickReplies
+- TestNewProfileStartsWithQuickReplies
 - TestProfilePatchNotifiesSeedManager
 - TestPromptbookSeedNoOpWithoutManagerOrDefine
 - TestReimportPromptbookNameConflictValidation

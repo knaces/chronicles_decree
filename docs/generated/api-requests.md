@@ -5087,6 +5087,7 @@ Type: `quickreply.Input`
 | `category` | Category | `string` | no | - |
 | `created_by` | CreatedBy | `string` | no | - |
 | `name` | Name | `string` | yes | - |
+| `scope` | Scope | `[]string` | no | - |
 | `shortcut` | Shortcut | `string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `text` | Text | `string` | yes | - |
@@ -5159,6 +5160,7 @@ Type: `QuickReplyUpdateRequest`
 | `created_by` | CreatedBy | `string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `scope` | Scope | `[]string` | no | - |
 | `shortcut` | Shortcut | `string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `text` | Text | `string` | yes | - |
@@ -7282,6 +7284,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `name` | Name | `string` | yes | - |
 | `position` | Position | `float64` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `scope` | Scope | `[]string` | yes | - |
 | `shortcut` | Shortcut | `string` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `text` | Text | `string` | yes | - |

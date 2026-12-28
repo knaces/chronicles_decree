@@ -4,7 +4,7 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `743807325ef241d7976a42412aee8c07c37b647646e517a7573be770e9249325`
+Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 
 ## Catalogs
 
@@ -659,4 +659,5 @@ Catalog hash: `743807325ef241d7976a42412aee8c07c37b647646e517a7573be770e9249325`
 | guided_scenario.jsonc | jsonc |
 | guided_universe.jsonc | jsonc |
 | promptbook.jsonc | jsonc |
+| quick_replies.jsonc | jsonc |
 

@@ -851,7 +851,7 @@ describe('ChatComposer slash + quick reply palette', () => {
     expect(chip?.textContent).toContain('Nod');
     const tooltipTexts = () =>
       app.findAllComponents(UTooltip).map((wrapper) => String(wrapper.props('text')));
-    expect(tooltipTexts().some((text) => text === '/nod: send')).toBe(true);
+    expect(tooltipTexts().some((text) => text === 'Sends (/nod): You nod slowly.')).toBe(true);
 
     chip!.click();
     await settle();
@@ -865,8 +865,45 @@ describe('ChatComposer slash + quick reply palette', () => {
     chip!.click();
     await settle();
     expect(mocks.chat.send).toHaveBeenCalledTimes(1);
-    expect(mocks.chat.draftText).toBe('HelloYou nod slowly.');
-    expect(tooltipTexts().some((text) => text === '/nod: insert')).toBe(true);
+    expect(mocks.chat.draftText).toBe('Hello You nod slowly.');
+    expect(tooltipTexts().some((text) => text === 'Adds (/nod): You nod slowly.')).toBe(true);
+  });
+
+  it('sends a quick reply after what is typed, but keeps commands apart', async () => {
+    mocks.collections.quickReplies = [nodReply, { ...nodReply, id: 'qr2', name: 'Dice', shortcut: '', text: '/roll 1d6' }];
+    mocks.chat.sendState = 'text';
+    mocks.chat.canSend = true;
+    mocks.chat.draftText = 'I open the door. ';
+    mountComposer();
+    await settle();
+
+    query<HTMLButtonElement>('[data-quick-reply="qr2"]')!.click();
+    await settle();
+    expect(mocks.chat.send).toHaveBeenLastCalledWith('/roll 1d6');
+    expect(mocks.chat.draftText).toBe('I open the door. ');
+
+    query<HTMLButtonElement>('[data-quick-reply="qr1"]')!.click();
+    await settle();
+    expect(mocks.chat.setDraft).toHaveBeenCalledWith('I open the door. You nod slowly.');
+    expect(mocks.chat.send).toHaveBeenCalledTimes(2);
+
+    mocks.chat.draftText = '/image a lantern';
+    query<HTMLButtonElement>('[data-quick-reply="qr1"]')!.click();
+    await settle();
+    expect(mocks.chat.send).toHaveBeenLastCalledWith('You nod slowly.');
+  });
+
+  it('offers a quick reply only in chats of its style', async () => {
+    mocks.collections.quickReplies = [
+      nodReply,
+      { ...nodReply, id: 'story', scope: ['narrative'] },
+      { ...nodReply, id: 'party', scope: ['free-form'] },
+    ];
+    mountComposer();
+    await settle();
+    expect(query('[data-quick-reply="qr1"]')).not.toBeNull();
+    expect(query('[data-quick-reply="story"]')).not.toBeNull();
+    expect(query('[data-quick-reply="party"]')).toBeNull();
   });
 
   it('slash quick-reply selection sends or inserts according to the preference', async () => {

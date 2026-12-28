@@ -18,7 +18,7 @@
 | Choices | Answers offered under the newest reply as buttons; stored per reply text in `meta.choices`, written by `<choices>` or `/choices`. |
 | Update token (revision/updated_at) | First-class durable column on every table/entity; writes supply expected state for compare-and-swap (409 on mismatch). |
 | Promptbook | Profile-owned named prompt supplements referenced from profile/chat settings, never from cards; profile default promptbook and default lorebook attachments preselect new chats. |
-| Quick reply | Profile snippet with a `/` shortcut, optionally categorized and ordered. |
+| Quick reply | Profile snippet with a `/` shortcut, optionally categorized, ordered, and limited to one chat style. |
 | API row / connection | API row: endpoint, protocol, auth, concurrency. Connection: model, options, routing, tokenizer, context size, limits. |
 | Connection role | Capability-level profile default connection slot: normal chat (`chat.connection_id`), party text (response + generation pair), universe reaction (optional; uses the generation role), image (`image.connection_id`), image text (`image.text_connection_id`), guided (`guided.connection_id`). |
 | Creation default | A profile setting that a new chat or connection copies and then holds; later changes in Settings reach only what is made after them ([configuration](../server/docs/configuration.md#creation-defaults)). |

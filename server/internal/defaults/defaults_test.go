@@ -534,8 +534,8 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if got := m.CatalogHash(); len(got) != 64 {
 		t.Errorf("CatalogHash = %q, want 64 hex chars", got)
 	}
-	if defs := m.Defines(); len(defs) != 8 {
-		t.Errorf("Defines = %d, want 8", len(defs))
+	if defs := m.Defines(); len(defs) != 9 {
+		t.Errorf("Defines = %d, want 9", len(defs))
 	}
 	if got := m.PromptbookVersion(); got != "1" {
 		t.Errorf("PromptbookVersion = %q, want 1", got)

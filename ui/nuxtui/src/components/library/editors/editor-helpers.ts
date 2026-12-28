@@ -160,6 +160,8 @@ export interface QuickReplyDraftValue {
   shortcut: string;
   text: string;
   category: string;
+  /** The chat style it is offered in; empty is any. */
+  scope: string[];
   created_by: string;
   version: string;
   tags: string[];
@@ -261,6 +263,7 @@ export function quickReplyDraftValueFromEntry(entry: QuickReply): QuickReplyDraf
     shortcut: entry.shortcut ?? '',
     text: entry.text ?? '',
     category: entry.category ?? '',
+    scope: [...(entry.scope ?? [])],
     created_by: entry.created_by ?? '',
     version: entry.version ?? '',
     tags: [...(entry.tags ?? [])],
@@ -403,6 +406,7 @@ export function buildQuickReplyUpdateBody(
     shortcut: normalizeQuickReplyShortcut(value.shortcut),
     text: value.text.trim(),
     category: value.category.trim(),
+    scope: [...value.scope],
     created_by: value.created_by.trim(),
     version: value.version.trim(),
     tags: [...value.tags],

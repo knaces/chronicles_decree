@@ -151,6 +151,7 @@ function promptbookEntry(id: string, name: string): PromptbookEntry {
 function quickReply(id: string, name: string, position: number): QuickReply {
   return {
     category: 'actions',
+    scope: [],
     created_at: 1,
     created_by: 'admin',
     display_name: name,

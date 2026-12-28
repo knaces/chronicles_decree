@@ -1,6 +1,6 @@
 // Package quickreply owns profile quick-reply snippets in the quick_reply
 // table: ordered named text with an optional case-insensitively unique slash
-// shortcut. It is the sole writer of that table.
+// shortcut and the chat style it is offered in. It is the sole writer of that table.
 package quickreply
 
 import (
@@ -15,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -22,19 +23,21 @@ const kindName = "quick_reply"
 
 // QuickReply is one stored reusable snippet.
 type QuickReply struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	DisplayName string   `json:"display_name"`
-	Shortcut    string   `json:"shortcut"`
-	Text        string   `json:"text"`
-	Category    string   `json:"category"`
-	Position    float64  `json:"position"`
-	CreatedBy   string   `json:"created_by"`
-	Version     string   `json:"version"`
-	Tags        []string `json:"tags"`
-	CreatedAt   int64    `json:"created_at"`
-	UpdatedAt   int64    `json:"updated_at"`
-	Revision    int64    `json:"revision"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Shortcut    string `json:"shortcut"`
+	Text        string `json:"text"`
+	Category    string `json:"category"`
+	// Scope names the chat style the reply is offered in; empty is any.
+	Scope     []string `json:"scope"`
+	Position  float64  `json:"position"`
+	CreatedBy string   `json:"created_by"`
+	Version   string   `json:"version"`
+	Tags      []string `json:"tags"`
+	CreatedAt int64    `json:"created_at"`
+	UpdatedAt int64    `json:"updated_at"`
+	Revision  int64    `json:"revision"`
 }
 
 // Input is the create/update surface for a quick reply.
@@ -43,12 +46,13 @@ type Input struct {
 	Text      string   `json:"text"`
 	Shortcut  string   `json:"shortcut,omitempty"`
 	Category  string   `json:"category,omitempty"`
+	Scope     []string `json:"scope,omitempty"`
 	CreatedBy string   `json:"created_by,omitempty"`
 	Version   string   `json:"version,omitempty"`
 	Tags      []string `json:"tags,omitempty"`
 }
 
-const quickReplyColumns = `id, name, display_name, shortcut, text, category, position, created_by, version, tags_json, created_at, updated_at, revision`
+const quickReplyColumns = `id, name, display_name, shortcut, text, category, scope_json, position, created_by, version, tags_json, created_at, updated_at, revision`
 
 // Hooks are optional semantic validators wired at integration.
 type Hooks struct {
@@ -120,6 +124,9 @@ func (m *Manager) prepareFields(in Input) (Input, error) {
 		return Input{}, apperr.Validation("quick reply text is required", "text")
 	}
 	in.Category = strings.TrimSpace(in.Category)
+	if in.Scope, err = promptscope.NormalizeStyles(in.Scope); err != nil {
+		return Input{}, err
+	}
 	in.Shortcut = strings.TrimSpace(in.Shortcut)
 	if in.Shortcut != "" {
 		if !strings.HasPrefix(in.Shortcut, "/") {
@@ -146,12 +153,15 @@ func (m *Manager) List(ctx context.Context) ([]QuickReply, error) {
 
 func scanQuickReply(row storage.Row) (QuickReply, error) {
 	var (
-		q        QuickReply
-		tagsJSON string
+		q                   QuickReply
+		scopeJSON, tagsJSON string
 	)
-	if err := row.Scan(&q.ID, &q.Name, &q.DisplayName, &q.Shortcut, &q.Text, &q.Category, &q.Position,
+	if err := row.Scan(&q.ID, &q.Name, &q.DisplayName, &q.Shortcut, &q.Text, &q.Category, &scopeJSON, &q.Position,
 		&q.CreatedBy, &q.Version, &tagsJSON, &q.CreatedAt, &q.UpdatedAt, &q.Revision); err != nil {
 		return QuickReply{}, err
+	}
+	if err := json.Unmarshal([]byte(scopeJSON), &q.Scope); err != nil {
+		return QuickReply{}, apperr.Internal(fmt.Errorf("quick reply scope: %w", err))
 	}
 	if strings.TrimSpace(tagsJSON) != "" {
 		if err := json.Unmarshal([]byte(tagsJSON), &q.Tags); err != nil {
@@ -253,7 +263,7 @@ func (m *Manager) Duplicate(ctx context.Context, id string) (QuickReply, error) 
 			return err
 		}
 		out, err = m.CreateTx(ctx, tx, Input{
-			Name: src.DisplayName, Text: src.Text, Category: src.Category,
+			Name: src.DisplayName, Text: src.Text, Category: src.Category, Scope: src.Scope,
 			CreatedBy: src.CreatedBy, Version: src.Version, Tags: src.Tags,
 		})
 		return err
@@ -301,25 +311,25 @@ func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in Input) (QuickR
 	q := QuickReply{
 		ID: library.NewID(), Name: prepared.Name, DisplayName: identity.DisplayName(prepared.Name),
 		Shortcut: prepared.Shortcut, Text: prepared.Text,
-		Category: prepared.Category, Position: maxPos + 1,
+		Category: prepared.Category, Scope: prepared.Scope, Position: maxPos + 1,
 		CreatedBy: prepared.CreatedBy, Version: prepared.Version, Tags: prepared.Tags,
 		CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	if q.Tags == nil {
 		q.Tags = []string{}
 	}
-	tagsJSON, err := json.Marshal(q.Tags)
-	if err != nil {
-		return QuickReply{}, apperr.Internal(err)
-	}
-	return m.insertTx(ctx, tx, q, string(tagsJSON))
+	return m.insertTx(ctx, tx, q)
 }
 
-func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, q QuickReply, tagsJSON string) (QuickReply, error) {
-	_, err := tx.Exec(ctx, `INSERT INTO quick_reply
-		(id, name, display_name, shortcut, text, category, position, created_by, version, tags_json, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		q.ID, q.Name, q.DisplayName, q.Shortcut, q.Text, q.Category, q.Position,
+func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, q QuickReply) (QuickReply, error) {
+	scopeJSON, tagsJSON, err := listColumns(q)
+	if err != nil {
+		return QuickReply{}, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO quick_reply
+		(id, name, display_name, shortcut, text, category, scope_json, position, created_by, version, tags_json, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		q.ID, q.Name, q.DisplayName, q.Shortcut, q.Text, q.Category, scopeJSON, q.Position,
 		q.CreatedBy, q.Version, tagsJSON, q.CreatedAt, q.UpdatedAt, q.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
@@ -328,6 +338,19 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, q QuickReply, tag
 		return QuickReply{}, err
 	}
 	return q, nil
+}
+
+// listColumns encodes the lists of q as they are stored.
+func listColumns(q QuickReply) (scope, tags string, err error) {
+	scopeJSON, err := json.Marshal(q.Scope)
+	if err != nil {
+		return "", "", apperr.Internal(err)
+	}
+	tagsJSON, err := json.Marshal(q.Tags)
+	if err != nil {
+		return "", "", apperr.Internal(err)
+	}
+	return string(scopeJSON), string(tagsJSON), nil
 }
 
 func (m *Manager) constraintConflict(ctx context.Context, tx storage.Tx, candidate QuickReply, selfID string) error {
@@ -396,20 +419,21 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	updated := current
 	updated.Name, updated.DisplayName = prepared.Name, identity.DisplayName(prepared.Name)
 	updated.Shortcut, updated.Text, updated.Category = prepared.Shortcut, prepared.Text, prepared.Category
+	updated.Scope = prepared.Scope
 	updated.CreatedBy, updated.Version, updated.Tags = prepared.CreatedBy, prepared.Version, prepared.Tags
 	if updated.Tags == nil {
 		updated.Tags = []string{}
 	}
 	updated.UpdatedAt, updated.Revision = now, current.Revision+1
-	tagsJSON, err := json.Marshal(updated.Tags)
+	scopeJSON, tagsJSON, err := listColumns(updated)
 	if err != nil {
-		return QuickReply{}, apperr.Internal(err)
+		return QuickReply{}, err
 	}
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE quick_reply SET name = ?, display_name = ?, shortcut = ?, text = ?, category = ?,
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE quick_reply SET name = ?, display_name = ?, shortcut = ?, text = ?, category = ?, scope_json = ?,
 		created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		updated.Name, updated.DisplayName, updated.Shortcut, updated.Text, updated.Category,
-		updated.CreatedBy, updated.Version, string(tagsJSON), updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
+		updated.Name, updated.DisplayName, updated.Shortcut, updated.Text, updated.Category, scopeJSON,
+		updated.CreatedBy, updated.Version, tagsJSON, updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return QuickReply{}, m.constraintConflict(ctx, tx, updated, current.ID)

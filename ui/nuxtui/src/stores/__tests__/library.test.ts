@@ -169,6 +169,7 @@ function promptbook(revision = 1, id = 'pb1'): PromptbookEntry {
 function quickReply(id = 'q1', position = 0, revision = 1): QuickReply {
   return {
     category: 'actions',
+    scope: [],
     created_at: 1,
     created_by: 'admin',
     display_name: `Quick ${id}`,

@@ -145,8 +145,8 @@ func TestLazyOpenMigratesAndSeeds(t *testing.T) {
 		if p.Status != "seeded" {
 			t.Errorf("provenance %s.%s status = %q, want seeded", p.Unit, p.Path, p.Status)
 		}
-		if p.Unit == "promptbook" {
-			// Promptbook provenance tracks shipped library entries rather than
+		if p.Unit == "promptbook" || p.Unit == "quick_replies" {
+			// Their provenance tracks shipped library entries rather than
 			// profile config leaves.
 			continue
 		}

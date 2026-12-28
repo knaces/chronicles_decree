@@ -19,6 +19,7 @@ import (
 	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/guided/grammar"
 	"chronicles-decree/server/internal/identity"
+	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/promptscope"
 	vals "chronicles-decree/server/internal/values"
@@ -63,6 +64,23 @@ type PromptbookSeed struct {
 	Version   string   `json:"version"`
 }
 
+// QuickReplySeed is one shipped quick reply from defines/quick_replies.jsonc.
+type QuickReplySeed struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Text      string   `json:"text"`
+	Scope     []string `json:"scope"`
+	CreatedBy string   `json:"created_by"`
+	Version   string   `json:"version"`
+}
+
+// QuickReplies is defines/quick_replies.jsonc: what a new profile has above the
+// message box, in this order.
+type QuickReplies struct {
+	Version string           `json:"version"`
+	Entries []QuickReplySeed `json:"entries"`
+}
+
 // GuidedDefine is one shipped guided template/schema definition from
 // defines/guided_<kind>.jsonc.
 type GuidedDefine struct {
@@ -89,6 +107,7 @@ type Manager struct {
 	defines           []Define
 	promptbookVersion string
 	promptbookSeeds   []PromptbookSeed
+	quickReplies      QuickReplies
 	guidedDefines     []GuidedDefine
 }
 
@@ -313,6 +332,10 @@ func (m *Manager) loadDefines() error {
 				}
 				m.promptbookVersion = version
 				m.promptbookSeeds = seeds
+			} else if rel == "quick_replies.jsonc" {
+				if m.quickReplies, err = parseQuickReplies(obj, display); err != nil {
+					return err
+				}
 			} else if isGuidedDefinePath(rel) {
 				def, err := validateGuidedDefine(obj, display, rel)
 				if err != nil {
@@ -330,6 +353,47 @@ func (m *Manager) loadDefines() error {
 		}
 	}
 	return nil
+}
+
+func parseQuickReplies(obj map[string]any, display string) (QuickReplies, error) {
+	raw, err := json.Marshal(obj)
+	if err != nil {
+		return QuickReplies{}, fmt.Errorf("%s: %w", display, err)
+	}
+	var out QuickReplies
+	if err := library.DecodeStrictJSON(raw, &out); err != nil {
+		return QuickReplies{}, fmt.Errorf("%s: %w", display, err)
+	}
+	if strings.TrimSpace(out.Version) == "" {
+		return QuickReplies{}, fmt.Errorf("%s: version: must not be empty", display)
+	}
+	seen := map[string]bool{}
+	for i, entry := range out.Entries {
+		path := fmt.Sprintf("entries[%d]", i)
+		if err := promptbook.ValidateSeedID(entry.ID); err != nil {
+			return QuickReplies{}, fmt.Errorf("%s: %s: %v", display, joinPath(path, "id"), err)
+		}
+		if !identity.HasPrefix(entry.Name) {
+			return QuickReplies{}, fmt.Errorf("%s: %s: must start with a date code", display, joinPath(path, "name"))
+		}
+		if strings.TrimSpace(entry.Text) == "" {
+			return QuickReplies{}, fmt.Errorf("%s: %s: must not be empty", display, joinPath(path, "text"))
+		}
+		if entry.Scope, err = promptscope.NormalizeStyles(entry.Scope); err != nil {
+			return QuickReplies{}, fmt.Errorf("%s: %s: %v", display, joinPath(path, "scope"), err)
+		}
+		if entry.Version, err = identity.NormalizeVersion(entry.Version); err != nil {
+			return QuickReplies{}, fmt.Errorf("%s: %s: %v", display, joinPath(path, "version"), err)
+		}
+		for _, key := range []string{"id " + entry.ID, "name " + entry.Name} {
+			if seen[key] {
+				return QuickReplies{}, fmt.Errorf("%s: %s: duplicate %s", display, path, key)
+			}
+			seen[key] = true
+		}
+		out.Entries[i] = entry
+	}
+	return out, nil
 }
 
 var promptbookEntryKeys = map[string]bool{
@@ -603,6 +667,12 @@ func (m *Manager) PromptbookVersion() string {
 	return m.promptbookVersion
 }
 
+// QuickReplies returns the shipped quick replies in button order; the version
+// is "" when there is no such define.
+func (m *Manager) QuickReplies() QuickReplies {
+	return m.quickReplies
+}
+
 // GuidedDefines returns shipped guided definitions sorted by kind.
 func (m *Manager) GuidedDefines() []GuidedDefine {
 	out := make([]GuidedDefine, len(m.guidedDefines))
@@ -772,11 +842,14 @@ func CatalogHash(units []Unit) string {
 }
 
 // CatalogHash returns the catalog hash of the manager's profile units plus
-// the promptbook seed unit when a promptbook define is present.
+// the promptbook and quick reply seed units when their defines are present.
 func (m *Manager) CatalogHash() string {
 	units := m.ProfileUnits()
 	if version := m.PromptbookVersion(); version != "" {
 		units = append(units, Unit{ID: "promptbook", Version: version})
+	}
+	if version := m.quickReplies.Version; version != "" {
+		units = append(units, Unit{ID: "quick_replies", Version: version})
 	}
 	return CatalogHash(units)
 }

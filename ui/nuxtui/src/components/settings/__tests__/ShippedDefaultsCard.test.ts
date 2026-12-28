@@ -62,7 +62,7 @@ describe('ShippedDefaultsCard', () => {
     await settle();
     expect(mocks.settings.loadDefaults).toHaveBeenCalledWith(true);
     expect(app.findAll('[data-shipped-entry]').map((node) => node.text())).toEqual([
-      'Promptbook: user agency (removed)',
+      'Promptbook: user agency (missing)',
       'Template: universe, template (changed)',
     ]);
     const restore = document.body.querySelector<HTMLButtonElement>('[data-shipped-restore]')!;

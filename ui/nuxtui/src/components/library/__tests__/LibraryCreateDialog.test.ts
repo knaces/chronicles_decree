@@ -90,6 +90,7 @@ function quickReply(): QuickReply {
     shortcut: '',
     text: 'Text',
     category: '',
+    scope: [],
     position: 0,
     created_by: 'admin',
     version: '1.0',

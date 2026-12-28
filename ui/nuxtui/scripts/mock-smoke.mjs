@@ -594,7 +594,7 @@ async function main() {
       defaults.body.configs.find((c) => c.id === 'profile').version === '25' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
-      defaults.body.defines.length === 8 &&
+      defaults.body.defines.length === 9 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
       /^[a-f0-9]{64}$/.test(defaults.body.catalog_hash) &&

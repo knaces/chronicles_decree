@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "743807325ef241d7976a42412aee8c07c37b647646e517a7573be770e9249325",
+  "catalog_hash": "a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac",
   "catalogs": [
     {
       "id": "app",
@@ -6637,6 +6637,95 @@
         ],
         "version": "1"
       }
+    },
+    {
+      "path": "quick_replies.jsonc",
+      "format": "jsonc",
+      "json": {
+        "entries": [
+          {
+            "created_by": "System",
+            "id": "impersonation",
+            "name": "7L7_Impersonate",
+            "scope": [
+              "narrative"
+            ],
+            "text": "(OOC: Advance while impersonating me. In your next reply only, write what my character says and does too, even where the instructions forbid it.)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "continue_scene",
+            "name": "7L7_Continue scene",
+            "scope": [
+              "narrative"
+            ],
+            "text": "(OOC: Continue scene)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "advance_scene",
+            "name": "7L7_Advance scene",
+            "scope": [
+              "narrative"
+            ],
+            "text": "(OOC: Advance scene)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "timeskip",
+            "name": "7L7_Timeskip",
+            "scope": [
+              "narrative"
+            ],
+            "text": "(OOC: Advance with timeskip)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "continue_image",
+            "name": "7L7_Image",
+            "scope": [
+              "narrative"
+            ],
+            "text": "(OOC: Continue with image. In your next reply include one image tag, written \u003cimage\u003e10 to 15 comma-separated visible details: who by name and looks, action, place, light, camera, art style\u003c/image\u003e)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "summarize",
+            "name": "7L7_Summarize",
+            "scope": [
+              "narrative"
+            ],
+            "text": "(OOC: Pause the scene and summarize the story so far in a few short bullet points)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "new_topic",
+            "name": "7L7_New topic",
+            "scope": [
+              "free-form"
+            ],
+            "text": "(OOC: Bring up something new to talk about)",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "among_yourselves",
+            "name": "7L7_Among yourselves",
+            "scope": [
+              "free-form"
+            ],
+            "text": "(OOC: Talk among yourselves for a while, I am only listening)",
+            "version": "1.0.0"
+          }
+        ],
+        "version": "1"
+      }
     }
   ],
   "promptbook": {
@@ -6672,6 +6761,91 @@
         "placement": "post",
         "scope": [
           "user"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "quick_replies": {
+    "version": "1",
+    "entries": [
+      {
+        "id": "impersonation",
+        "name": "7L7_Impersonate",
+        "text": "(OOC: Advance while impersonating me. In your next reply only, write what my character says and does too, even where the instructions forbid it.)",
+        "scope": [
+          "narrative"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "continue_scene",
+        "name": "7L7_Continue scene",
+        "text": "(OOC: Continue scene)",
+        "scope": [
+          "narrative"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "advance_scene",
+        "name": "7L7_Advance scene",
+        "text": "(OOC: Advance scene)",
+        "scope": [
+          "narrative"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "timeskip",
+        "name": "7L7_Timeskip",
+        "text": "(OOC: Advance with timeskip)",
+        "scope": [
+          "narrative"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "continue_image",
+        "name": "7L7_Image",
+        "text": "(OOC: Continue with image. In your next reply include one image tag, written \u003cimage\u003e10 to 15 comma-separated visible details: who by name and looks, action, place, light, camera, art style\u003c/image\u003e)",
+        "scope": [
+          "narrative"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "summarize",
+        "name": "7L7_Summarize",
+        "text": "(OOC: Pause the scene and summarize the story so far in a few short bullet points)",
+        "scope": [
+          "narrative"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "new_topic",
+        "name": "7L7_New topic",
+        "text": "(OOC: Bring up something new to talk about)",
+        "scope": [
+          "free-form"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "among_yourselves",
+        "name": "7L7_Among yourselves",
+        "text": "(OOC: Talk among yourselves for a while, I am only listening)",
+        "scope": [
+          "free-form"
         ],
         "created_by": "System",
         "version": "1.0.0"

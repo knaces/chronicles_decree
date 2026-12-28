@@ -146,8 +146,8 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 	if defaults.Configs[1].Version != "25" {
 		t.Fatalf("profile catalog version = %q, want 23", defaults.Configs[1].Version)
 	}
-	if len(defaults.Defines) != 8 {
-		t.Fatalf("defines = %d, want 8", len(defaults.Defines))
+	if len(defaults.Defines) != 9 {
+		t.Fatalf("defines = %d, want 9", len(defaults.Defines))
 	}
 	if defaults.CatalogHash == "" || len(defaults.CatalogHash) != 64 {
 		t.Fatalf("catalog_hash = %q", defaults.CatalogHash)

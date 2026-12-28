@@ -33,3 +33,18 @@ func TestScopeWithStyle(t *testing.T) {
 		t.Fatal("no style means any")
 	}
 }
+
+func TestNormalizeStyles(t *testing.T) {
+	for _, tc := range []struct{ raw, want []string }{
+		{nil, []string{}},
+		{[]string{" Narrative "}, []string{"narrative"}},
+		{[]string{"free-form", "narrative"}, []string{}},
+	} {
+		if got, err := NormalizeStyles(tc.raw); err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("NormalizeStyles(%v) = %v, %v, want %v", tc.raw, got, err, tc.want)
+		}
+	}
+	if _, err := NormalizeStyles([]string{"party"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("a surface is no style: %v", err)
+	}
+}

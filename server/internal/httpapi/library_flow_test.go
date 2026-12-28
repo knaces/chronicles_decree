@@ -121,7 +121,9 @@ func TestReorderQuickReplies(t *testing.T) {
 	resp.decode(t, &out)
 	var order []string
 	for _, e := range out.Entries {
-		order = append(order, e.Text)
+		if ids[e.Text] != "" { // the shipped ones stand among them
+			order = append(order, e.Text)
+		}
 	}
 	if got := strings.Join(order, " "); got != "three one two" {
 		t.Fatalf("order = %s", got)

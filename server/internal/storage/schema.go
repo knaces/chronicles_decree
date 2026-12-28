@@ -901,6 +901,11 @@ var tierMigrations = map[Tier][]migration{
 				cleanupTrigger("entity_source", "source", "promptbook", "promptbook_entry"),
 			},
 		},
+		{
+			// v24: a quick reply can be for one chat style.
+			version:    24,
+			statements: []string{`ALTER TABLE quick_reply ADD COLUMN scope_json TEXT NOT NULL DEFAULT '[]'`},
+		},
 	},
 	Chat: {
 		{
