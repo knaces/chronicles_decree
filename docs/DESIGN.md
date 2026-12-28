@@ -123,8 +123,7 @@ Rule, then reason. The linked page owns how it works.
 ## Documentation
 
 - A change in behavior updates its design page in the same commit. A decision about the product goes on the page that owns it, or above, with its reason.
-- Design pages are present-tense contracts of purpose and ownership, not contracts of identifiers. Invariants are explicit; implementation detail stays local to the code.
-- Page skeleton, size, and formatting rules: [AGENTS.md](AGENTS.md).
+- Design pages are present-tense contracts of purpose and ownership, not contracts of identifiers. Invariants are explicit; implementation detail stays local to the code. Page skeleton, size, and formatting rules: [AGENTS.md](AGENTS.md).
 
 ## Verification
 
