@@ -3,17 +3,15 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/guided"
-	"chronicles-decree/server/internal/identity"
-	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 	"chronicles-decree/server/internal/values"
@@ -65,13 +63,8 @@ type guidedKindExport struct {
 }
 
 type templateCatalogExport struct {
-	Universes  []templateItemExport `json:"universes"`
-	Characters []templateItemExport `json:"characters"`
-}
-
-type templateItemExport struct {
-	Name        string `json:"name"`
-	DisplayName string `json:"display_name"`
+	Universes  []catalog.TemplateItem `json:"universes"`
+	Characters []catalog.TemplateItem `json:"characters"`
 }
 
 // generateDefaultsJSON emits the machine-readable shipped defaults snapshot
@@ -120,25 +113,9 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 	}
 	sort.Strings(versionList)
 
-	universes, err := templateItems(filepath.Join(dir, "universes"), func(raw []byte) (string, error) {
-		var in universe.CardInput
-		if err := library.DecodeStrictJSON(raw, &in); err != nil {
-			return "", err
-		}
-		return strings.TrimSpace(in.Name), nil
-	})
+	shipped, err := catalog.ShippedTemplates(dir, universe.Hooks{}, character.Hooks{})
 	if err != nil {
-		return nil, fmt.Errorf("defaults snapshot universes: %w", err)
-	}
-	characters, err := templateItems(filepath.Join(dir, "characters"), func(raw []byte) (string, error) {
-		var in character.SheetInput
-		if err := library.DecodeStrictJSON(raw, &in); err != nil {
-			return "", err
-		}
-		return strings.TrimSpace(in.Name), nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("defaults snapshot characters: %w", err)
+		return nil, fmt.Errorf("defaults snapshot templates: %w", err)
 	}
 
 	appValues := map[string]any{}
@@ -161,7 +138,7 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 			Kinds:          guidedKinds,
 			Definitions:    guidedDefs,
 		},
-		TemplateCatalog: templateCatalogExport{Universes: universes, Characters: characters},
+		TemplateCatalog: templateCatalogExport{Universes: shipped.Universes, Characters: shipped.Characters},
 		Application:     appValues,
 	}
 	data, err := json.MarshalIndent(export, "", "  ")
@@ -174,43 +151,6 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 	}
 	ascii = append(ascii, '\n')
 	return ascii, nil
-}
-
-func templateItems(dir string, nameOf func([]byte) (string, error)) ([]templateItemExport, error) {
-	out := []templateItemExport{}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return out, nil
-		}
-		return nil, err
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".json") {
-			continue
-		}
-		names = append(names, entry.Name())
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		raw, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return nil, err
-		}
-		canonical, err := nameOf(raw)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		if canonical == "" {
-			return nil, fmt.Errorf("%s: template name is required", name)
-		}
-		out = append(out, templateItemExport{
-			Name:        canonical,
-			DisplayName: identity.DisplayName(canonical),
-		})
-	}
-	return out, nil
 }
 
 // asciiJSON escapes non-ASCII runes in JSON text as \uXXXX so generated files

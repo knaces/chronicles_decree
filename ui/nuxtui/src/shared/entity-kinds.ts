@@ -55,6 +55,7 @@ export const WIRE_RECORD_KINDS = [
   'starred',
   'shared',
   'avatars',
+  'templates',
 ] as const;
 export type KnownRecordKind = (typeof WIRE_RECORD_KINDS)[number];
 

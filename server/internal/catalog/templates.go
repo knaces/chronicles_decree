@@ -56,14 +56,32 @@ func (t templateItem) listed() TemplateItem {
 // with the supplied semantic hooks so malformed shipped content fails server
 // startup instead of waiting for the first space open.
 func ValidateTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks) error {
-	if strings.TrimSpace(root) == "" {
-		return nil
-	}
-	clock := time.Now
-	_, err := loadTemplates(root,
-		universe.New(nil, clock, universeHooks),
-		character.New(nil, clock, characterHooks))
+	_, err := ShippedTemplates(root, universeHooks, characterHooks)
 	return err
+}
+
+// ShippedTemplates lists what ships, without a library to compare it with.
+func ShippedTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks) (TemplateList, error) {
+	list := newTemplateList()
+	templates, err := loadTemplates(root,
+		universe.New(nil, time.Now, universeHooks),
+		character.New(nil, time.Now, characterHooks))
+	for _, tpl := range templates {
+		list.add(tpl.kind, tpl.listed())
+	}
+	return list, err
+}
+
+func newTemplateList() TemplateList {
+	return TemplateList{Universes: []TemplateItem{}, Characters: []TemplateItem{}, Warnings: []string{}}
+}
+
+func (l *TemplateList) add(kind string, item TemplateItem) {
+	if kind == kindUniverse {
+		l.Universes = append(l.Universes, item)
+	} else {
+		l.Characters = append(l.Characters, item)
+	}
 }
 
 func loadTemplates(root string, universes *universe.Manager, characters *character.Manager) ([]templateItem, error) {
@@ -174,11 +192,7 @@ func loadTemplates(root string, universes *universe.Manager, characters *charact
 // ListTemplates reports the shipped templates and how the library's copies
 // compare with them.
 func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
-	list := TemplateList{
-		Universes:  []TemplateItem{},
-		Characters: []TemplateItem{},
-		Warnings:   []string{},
-	}
+	list := newTemplateList()
 	if len(s.templates) > 0 && s.starter != nil {
 		chosen, err := s.starter.StarterChosen(ctx)
 		if err != nil {
@@ -214,11 +228,7 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 		if err != nil {
 			return TemplateList{}, err
 		}
-		if tpl.kind == kindUniverse {
-			list.Universes = append(list.Universes, item)
-		} else {
-			list.Characters = append(list.Characters, item)
-		}
+		list.add(tpl.kind, item)
 	}
 	return list, nil
 }

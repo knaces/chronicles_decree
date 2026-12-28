@@ -232,6 +232,8 @@ async function readSingleton<T>(kind: string, routeId: string): Promise<T> {
   return res;
 }
 
+const readTemplates = () => readSingleton<TemplatesResponse>('templates', 'library.templates.list');
+
 async function readSecrets(): Promise<SecretDTO[]> {
   const res = await requestRoute<SecretsResponse>('secrets.list');
   await replaceRecords(
@@ -1387,6 +1389,7 @@ const rpcMethodHandlers = {
           readEffective,
           readRegex,
           readDefaults,
+          readTemplates,
           readSecrets,
           readConnections,
           () => fetchRecordList('api'),
@@ -1703,7 +1706,7 @@ const rpcMethodHandlers = {
         return requestRoute<SillyTavernImportResponse>('library.links.import', { body: reqBody(p) });
       },
       'library.templates.list': async (p, ctx) => {
-        return requestRoute<TemplatesResponse>('library.templates.list');
+        return readTemplates();
       },
       'library.sillyTavern.preview': async (p, ctx) => {
         return applySillyTavernRoute('library.sillyTavern.preview', p);
@@ -1712,9 +1715,12 @@ const rpcMethodHandlers = {
         return applySillyTavernRoute('library.sillyTavern.import', p);
       },
       'library.templates.import': async (p, ctx) => {
-        return requestRoute<TemplatesImportResponse>('library.templates.import', {
+        const res = await requestRoute<TemplatesImportResponse>('library.templates.import', {
           body: reqBody(p),
         });
+        // It also answered what a new profile starts with, for every window.
+        await rereadMirror(ctx, readTemplates);
+        return res;
       },
       'library.bundles.import': async (p, ctx) => {
         const body = reqBody(p) as { bundle?: { kind?: string }; text?: string };

@@ -263,6 +263,38 @@ export function toggleSelectedName(
   return selected.filter((item) => item !== name);
 }
 
+/** Names of the shipped cards that are ticked, by kind. */
+export interface TemplateSelection {
+  universes: string[];
+  characters: string[];
+}
+
+const counted = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+
+/** "10 universes and 8 characters", without a kind that has none. */
+export function countOf(selection: TemplateSelection): string {
+  const parts = [
+    ...(selection.universes.length ? [counted(selection.universes.length, 'universe')] : []),
+    ...(selection.characters.length ? [counted(selection.characters.length, 'character')] : []),
+  ];
+  return parts.join(' and ') || 'nothing';
+}
+
+/** What a shipped card is, in its own words. */
+export function templateText(item: TemplateItem): string {
+  return item.description || (item.persona ? 'A blank character for you to play.' : '');
+}
+
+/** What a universe brings along in its own card; empty when only itself. */
+export function templateBrings(item: TemplateItem): string {
+  const parts = [
+    ...(item.scenarios ? [counted(item.scenarios, 'scenario')] : []),
+    ...(item.characters ? [counted(item.characters, 'character')] : []),
+    ...(item.lore ? [counted(item.lore, 'lore entry', 'lore entries')] : []),
+  ];
+  return parts.length ? `Includes ${parts.join(', ')}` : '';
+}
+
 export function buildTemplatesImportBody(
   universes: readonly string[],
   characters: readonly string[],

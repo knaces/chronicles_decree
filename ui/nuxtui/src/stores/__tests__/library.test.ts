@@ -1051,7 +1051,7 @@ describe('library store import, templates, and SillyTavern flows', () => {
     store.templatesImport = { loading: false, error: { message: 'b', code: 'y' }, result: null };
     store.sillyTavernPreview = { loading: false, error: { message: 'c', code: 'z' }, result: null };
     store.sillyTavernImport = { loading: false, error: { message: 'd', code: 'w' }, result: null };
-    const catalog = { universes: [], characters: [], warnings: ['keep'] };
+    const catalog = { universes: [], characters: [], warnings: ['keep'], choice_pending: false };
     store.templatesCatalog = { loading: false, loaded: true, error: null, catalog };
     store.resetImportFlows();
     expect(store.bundleImport).toEqual({ loading: false, error: null, result: null });

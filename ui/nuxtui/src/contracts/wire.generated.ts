@@ -3793,11 +3793,16 @@ export const SystemConfigResponseSchema = z.looseObject({
 export type SystemConfigResponse = z.infer<typeof SystemConfigResponseSchema>;
 
 export const TemplateItemSchema = z.looseObject({
+  characters: z.number().int().optional(),
+  description: z.string().optional(),
   display_name: z.string(),
   edited: z.boolean().optional(),
   imported: z.boolean(),
+  lore: z.number().int().optional(),
   name: z.string(),
   newer: z.boolean().optional(),
+  persona: z.boolean().optional(),
+  scenarios: z.number().int().optional(),
 });
 export type TemplateItem = z.infer<typeof TemplateItemSchema>;
 
@@ -3824,6 +3829,7 @@ export type TemplatesImportResponse = z.infer<typeof TemplatesImportResponseSche
 
 export const TemplatesResponseSchema = z.looseObject({
   characters: z.array(TemplateItemSchema),
+  choice_pending: z.boolean(),
   universes: z.array(TemplateItemSchema),
   warnings: z.array(z.string()),
 });

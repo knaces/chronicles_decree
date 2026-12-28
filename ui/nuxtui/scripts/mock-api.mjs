@@ -3183,6 +3183,7 @@ handlers['profile.reset'] = (ctx) => {
   state.defaults.skippedAt = 0;
   if (ctx.body.keep_connections === false) state.connections = [];
   if (ctx.body.keep_secrets === false) state.secrets = [];
+  state.starterChosen = false;
   resetUiState();
   return ok({
     values: cloneJson(state.profile.values),
@@ -4874,17 +4875,14 @@ function importMode(raw) {
 }
 
 handlers['library.templates.list'] = () => {
-  const universes = state.templates.universes.map((t) => ({
-    name: t.name,
-    display_name: t.display_name,
-    imported: state.universes.some((u) => u.name === t.name),
-  }));
-  const characters = state.templates.characters.map((t) => ({
-    name: t.name,
-    display_name: t.display_name,
-    imported: state.characters.some((c) => c.name === t.name),
-  }));
-  return ok({ universes, characters, warnings: [] });
+  const listed = (templates, owned) =>
+    templates.map((t) => ({ ...t, imported: owned.some((one) => one.name === t.name) }));
+  return ok({
+    universes: listed(state.templates.universes, state.universes),
+    characters: listed(state.templates.characters, state.characters),
+    warnings: [],
+    choice_pending: !state.starterChosen,
+  });
 };
 
 handlers['library.templates.import'] = (ctx) => {
@@ -4916,6 +4914,7 @@ handlers['library.templates.import'] = (ctx) => {
     addTally(tally, result.action);
     index += 1;
   }
+  state.starterChosen = true;
   return ok({ tally, unresolved: [], warnings: [] });
 };
 
@@ -9850,9 +9849,9 @@ function handleMockControl(req, res, pathname) {
           return;
         }
         const body = await readControlBody(req);
-        rejectUnknownControlFields(body, ['long', 'pictures'], 'reset');
+        rejectUnknownControlFields(body, ['long', 'pictures', 'fresh'], 'reset');
         releaseSaves();
-        resetMockState({ long: body.long === true, pictures: body.pictures === true });
+        resetMockState({ long: body.long === true, pictures: body.pictures === true, fresh: body.fresh === true });
         entitySources.clear();
         writeControlJson(res, 200, { ok: true });
         return;

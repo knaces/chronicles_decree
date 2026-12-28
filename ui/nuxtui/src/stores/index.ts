@@ -252,6 +252,7 @@ export type {
   PendingGuardState,
 } from './drafts';
 export { useAvatarsStore } from './avatars';
+export { useStarterStore } from './starter';
 export { LIBRARY_VIEW_KINDS, sortEntryRecords, useLibraryStore } from './library';
 export type {
   LibraryConflict,

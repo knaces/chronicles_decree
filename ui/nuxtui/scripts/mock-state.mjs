@@ -8,7 +8,7 @@
 import { makePngBuffer, deepMerge, identityDateCode, identityFormatDate } from './mock-util.mjs';
 import { defaultsSnapshot, schemaValueError, validateProfileValues } from './mock-contract.mjs';
 
-function makeSeedState({ emptyAccounts = false } = {}) {
+function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
   const BASE = Date.now() - 6 * 3600 * 1000;
   const seedDateTime = new Date(BASE);
   const seedCode = identityDateCode(seedDateTime);
@@ -1177,6 +1177,8 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     chats: { c1, c2, c3 },
     sharing,
     templates,
+    // The profile is new until somebody chose what it starts with.
+    starterChosen: !fresh,
     uiState,
     actions: {},
     jobs: {},

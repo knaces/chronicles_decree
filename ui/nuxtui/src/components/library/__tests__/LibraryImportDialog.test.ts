@@ -711,10 +711,10 @@ describe('LibraryImportDialog templates flow', () => {
     const boxes = checkboxes(app);
     expect(boxes).toHaveLength(3);
     expect(boxes[1]!.props('modelValue')).toBe(false);
-    boxes[0]!.vm.$emit('update:modelValue', true);
-    boxes[1]!.vm.$emit('update:modelValue', true);
-    boxes[2]!.vm.$emit('update:modelValue', true);
-    await settle();
+    for (const box of boxes) {
+      box.vm.$emit('update:modelValue', true);
+      await settle();
+    }
     expect(q<HTMLButtonElement>('[data-templates-import-submit]').disabled).toBe(false);
     expect(maybe('[data-templates-disabled-reason]')).toBeNull();
 
