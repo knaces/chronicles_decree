@@ -77,9 +77,11 @@ describe('top bar nav builders', () => {
       { id: 'chats', label: 'Chats', path: '/', active: true },
       { id: 'library', label: 'Library', path: '/library', active: false },
       { id: 'connections', label: 'Connections', path: '/connections', active: false },
-      { id: 'activity', label: 'Activity', path: '/activity', active: false },
       { id: 'settings', label: 'Settings', path: '/settings', active: false },
     ]);
+    // Activity is reached from the status button.
+    expect(buildTopBarNavItems('/activity').some((item) => item.active)).toBe(false);
+    expect(resolveDocumentTitle({ meta: {}, path: '/activity' })).toBe('Activity - Chronicles Decree');
     const settings = buildTopBarNavItems('/settings/scroll');
     expect(settings.filter((item) => item.active).map((item) => item.id)).toEqual(['settings']);
     expect(buildTopBarNavItems('/chat/c1').filter((item) => item.active).map((item) => item.id)).toEqual([
@@ -110,7 +112,6 @@ describe('top bar nav builders', () => {
       { label: 'Chats', to: '/', active: true, 'aria-current': 'page' },
       { label: 'Library', to: '/library', active: false },
       { label: 'Connections', to: '/connections', active: false },
-      { label: 'Activity', to: '/activity', active: false },
       { label: 'Settings', to: '/settings', active: false },
     ]);
     // Mobile active flags agree with the desktop nav for the same path.

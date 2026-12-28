@@ -60,6 +60,8 @@ export interface PrefsState {
   lastPersonaId: string | null;
   /** Chats kept at the top of the chat list. */
   pinnedChatIds: string[];
+  /** Failures up to this time were seen on the Activity page. */
+  failuresSeenAt: number;
   /** First-launch guided tour dismissed or finished. */
   tourSeen: boolean;
   /** Saved tag sets for gallery pictures. */
@@ -79,6 +81,7 @@ export const PREF_KEYS = [
   'lastChatId',
   'lastPersonaId',
   'pinnedChatIds',
+  'failuresSeenAt',
   'tourSeen',
   'galleryTagSets',
 ] as const;
@@ -97,6 +100,7 @@ export const DEFAULT_PREFS: PrefsState = {
   lastChatId: null,
   lastPersonaId: null,
   pinnedChatIds: [],
+  failuresSeenAt: 0,
   tourSeen: false,
   galleryTagSets: [],
 };
@@ -186,6 +190,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     lastChatId: null,
     lastPersonaId: null,
     pinnedChatIds: [],
+    failuresSeenAt: 0,
     tourSeen: DEFAULT_PREFS.tourSeen,
     galleryTagSets: [],
   };
@@ -215,6 +220,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   if (Array.isArray(rowValues.pinnedChatIds)) {
     out.pinnedChatIds = rowValues.pinnedChatIds.filter((id): id is string => typeof id === 'string');
   }
+  if (typeof rowValues.failuresSeenAt === 'number') out.failuresSeenAt = rowValues.failuresSeenAt;
   const filters = rowValues.historyFilters;
   if (isRecord(filters)) {
     const next: HistoryFilters = {};

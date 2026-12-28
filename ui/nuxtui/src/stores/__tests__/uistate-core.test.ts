@@ -32,6 +32,7 @@ describe('UI-state defaults', () => {
       lastChatId: null,
       lastPersonaId: null,
       pinnedChatIds: [],
+      failuresSeenAt: 0,
       tourSeen: false,
       galleryTagSets: [],
     });

@@ -21,6 +21,8 @@ interface MenuDestinationDef {
   description: string;
   keywords: string;
   icon: IconRef;
+  /** False for a page reached from the status button, shortcuts and the palette only. */
+  inMenu: boolean;
   isActive: (path: string) => boolean;
 }
 
@@ -32,6 +34,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     description: 'Chats home and chat list',
     keywords: 'chats home landing conversations chat list',
     icon: icons.messageSquare,
+    inMenu: true,
     isActive: (path) => path === '/' || path.startsWith('/chat/'),
   },
   {
@@ -41,6 +44,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     description: 'Universes, characters, lorebooks, promptbook, quick replies',
     keywords: 'library universes characters lorebooks promptbook quick replies',
     icon: icons.book,
+    inMenu: true,
     isActive: (path) => path === '/library' || path.startsWith('/library/'),
   },
   {
@@ -50,6 +54,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     description: 'Connections, defaults, global queue, images',
     keywords: 'connections api endpoints secrets providers models defaults queue images',
     icon: icons.plug,
+    inMenu: true,
     isActive: (path) => path === '/connections' || path.startsWith('/connections/'),
   },
   {
@@ -59,6 +64,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     description: 'Running and finished work of every chat, guided add and the library',
     keywords: 'activity jobs queue running finished guided drafts notifications',
     icon: icons.activity,
+    inMenu: false,
     isActive: (path) => path === '/activity',
   },
   {
@@ -68,6 +74,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     description: 'Scroll, compression, regex, shared, account, admin, debug, about',
     keywords: 'settings preferences configuration scroll compression regex shared account admin debug about',
     icon: icons.settings,
+    inMenu: true,
     isActive: (path) => path === '/settings' || path.startsWith('/settings/'),
   },
 ]);
@@ -75,6 +82,9 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
 export function destinationForPath(path: string): MenuDestinationDef | undefined {
   return MENU_DESTINATIONS.find((dest) => dest.isActive(path));
 }
+
+/** The destinations the top bar offers. */
+const MENU_PAGES = MENU_DESTINATIONS.filter((dest) => dest.inMenu);
 
 export type MenuActionId =
   | 'new-chat'
@@ -146,7 +156,7 @@ export function getMenuAction(id: MenuActionId): MenuActionDef | undefined {
  * destination for `currentPath` flagged. Feeds the inline md+ nav links.
  */
 export function buildTopBarNavItems(currentPath: string): TopBarNavItem[] {
-  return MENU_DESTINATIONS.map((dest) => ({
+  return MENU_PAGES.map((dest) => ({
     id: dest.id,
     label: dest.label,
     path: dest.path,
@@ -163,7 +173,7 @@ export function buildTopBarNavItems(currentPath: string): TopBarNavItem[] {
  * reachable through the command palette and hotkeys, never a second menu.
  */
 export function buildDestinationMenuItems(currentPath: string): TopBarMenuItem[] {
-  return MENU_DESTINATIONS.map((dest) => {
+  return MENU_PAGES.map((dest) => {
     const active = dest.isActive(currentPath);
     return {
       label: dest.label,

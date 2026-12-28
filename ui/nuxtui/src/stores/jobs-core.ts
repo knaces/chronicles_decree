@@ -43,7 +43,7 @@ export function jobCategory(job: Pick<JobDoc, 'kind'>): JobCategory {
   return 'other';
 }
 
-function timestampOf(job: JobDoc): number {
+export function timestampOf(job: JobDoc): number {
   if (typeof job.finished_at === 'number' && Number.isFinite(job.finished_at)) return job.finished_at;
   if (typeof job.updated_at === 'number' && Number.isFinite(job.updated_at)) return job.updated_at;
   return job.localUpdatedAt ?? 0;
@@ -95,6 +95,21 @@ export function selectCompletedJobs(
     .filter((job) => chatId === null || jobChatId(job) === chatId)
     .sort(compareTerminalNewestFirst)
     .slice(0, cap);
+}
+
+/** Failed work of no chat, such as guided add and library pictures; a chat shows its own. */
+export function selectUnseenFailures(
+  jobs: readonly JobDoc[],
+  seenAt: number,
+  excludeIds?: ReadonlySet<string>,
+): JobDoc[] {
+  return jobs.filter(
+    (job) =>
+      job.state === 'error' &&
+      jobChatId(job) === null &&
+      timestampOf(job) > seenAt &&
+      !(excludeIds?.has(job.id) ?? false),
+  );
 }
 
 /** Toast auto-dismiss duration: done/cancelled 5s, error persistent (null). */

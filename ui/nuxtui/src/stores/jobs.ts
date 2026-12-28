@@ -12,6 +12,8 @@ import {
   selectActiveActivity,
   selectCompletedJobs,
   selectQueuedActions,
+  selectUnseenFailures,
+  timestampOf,
   shouldToastTerminal as shouldToastTerminalPure,
   toastDurationMs as toastDurationMsPure,
 } from './jobs-core';
@@ -20,6 +22,7 @@ import type {
   QueuedActionRow,
 } from './jobs-core';
 import { toUiError } from './helpers';
+import { useUiStateStore } from './uiState';
 import type { ActionResult, JobState, UiError } from './types';
 import { DEDUPE_CAP, markBounded } from '@/shared/dedupe';
 
@@ -47,6 +50,7 @@ interface CancelRouteTarget {
 }
 
 export const useJobsStore = defineStore('jobs', () => {
+  const uiState = useUiStateStore();
   const lastError = ref<UiError | null>(null);
   const initialized = ref(false);
 
@@ -89,6 +93,16 @@ export const useJobsStore = defineStore('jobs', () => {
 
   /** Queued actions count as active queue work alongside live job docs. */
   const activeCount = computed(() => activeItems.value.length);
+
+  const unseenFailures = computed(() =>
+    selectUnseenFailures(jobDocs.value ?? [], uiState.prefs.failuresSeenAt, clearedCompletedIds),
+  );
+
+  /** The Activity page showed them. */
+  function markFailuresSeen(): void {
+    if (unseenFailures.value.length === 0) return;
+    void uiState.setPref('failuresSeenAt', Math.max(...unseenFailures.value.map(timestampOf)));
+  }
 
   // --- Terminal transition detection ----------------------------------------
 
@@ -273,6 +287,7 @@ export const useJobsStore = defineStore('jobs', () => {
     activeItems,
     completedIn,
     activeCount,
+    unseenFailures,
     recentTerminals,
     clearedCompletedIds,
     acknowledgedIds,
@@ -286,6 +301,7 @@ export const useJobsStore = defineStore('jobs', () => {
     cancelJob,
     cancelActivityItem,
     clearCompleted,
+    markFailuresSeen,
     consumeTerminal,
     clearError,
   };

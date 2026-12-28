@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const health = reactive({ isOnline: true, syncState: 'authenticated' });
-  const jobs = reactive({ activeCount: 2 });
+  const jobs = reactive({ activeCount: 2, unseenFailures: [] as unknown[] });
   const session = reactive({ requireStepUp: vi.fn(async () => true) });
   const ui = reactive({
     failedOutboxRows: [] as any[],
@@ -216,7 +216,7 @@ describe('StatusPopover activity opener', () => {
   it('leads to the page with all work', async () => {
     await openPopover();
     const link = document.body.querySelector('[data-status-popover] a');
-    expect(link?.textContent).toContain('Activity (2)');
+    expect(link?.textContent).toContain('Activity: 2 running');
     expect(link?.getAttribute('href')).toBe('/activity');
   });
 
@@ -297,5 +297,22 @@ describe('StatusPopover live trigger state', () => {
       app.find('[data-status-trigger] [data-status-indicator]').attributes('data-status-state'),
     ).toBe('healthy');
     app.unmount();
+  });
+
+  it('shows running and failed work on the button itself', async () => {
+    const app = await openPopover();
+    const trigger = app.find('[data-status-trigger]');
+    expect(trigger.find('[data-status-running]').text()).toBe('2 running');
+    expect(trigger.find('[data-status-failed]').exists()).toBe(false);
+
+    mocks.jobs.activeCount = 0;
+    mocks.jobs.unseenFailures = [{ id: 'j1' }];
+    await flushPromises();
+    expect(trigger.find('[data-status-running]').exists()).toBe(false);
+    expect(trigger.find('[data-status-failed]').text()).toBe('1 failed');
+    expect(trigger.attributes('aria-label')).toContain('1 failed');
+    expect(document.body.querySelector('[data-status-activity]')?.textContent).toContain('Activity: 1 failed');
+    mocks.jobs.activeCount = 2;
+    mocks.jobs.unseenFailures = [];
   });
 });

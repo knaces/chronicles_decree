@@ -12,6 +12,7 @@ import {
   selectActiveJobs,
   selectCompletedJobs,
   selectQueuedActions,
+  selectUnseenFailures,
   shouldToastTerminal,
   toQueuedActionRow,
   toastDurationMs,
@@ -67,6 +68,15 @@ describe('job selectors', () => {
   it('completed newest first and capped', () => {
     expect(selectCompletedJobs(jobs).map((job) => job.id)).toEqual(['done2', 'error1', 'done1']);
     expect(selectCompletedJobs(jobs, 2).map((job) => job.id)).toEqual(['done2', 'error1']);
+  });
+
+  it('counts failed work of no chat until it was seen', () => {
+    const guided = { kind: 'guided', owner: { kind: 'guided', id: 'g' } as ActionOwner, chat_id: undefined, chatId: null };
+    const failed = makeJob({ id: 'g1', state: 'error', finished_at: 4_000, ...guided });
+    const list = [...jobs, failed, makeJob({ id: 'g2', state: 'done', finished_at: 4_500, ...guided })];
+    expect(selectUnseenFailures(list, 0).map((job) => job.id)).toEqual(['g1']);
+    expect(selectUnseenFailures(list, 4_000)).toEqual([]);
+    expect(selectUnseenFailures(list, 0, new Set(['g1']))).toEqual([]);
   });
 
   it('detects live -> terminal transitions only', () => {

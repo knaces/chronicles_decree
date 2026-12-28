@@ -25,6 +25,9 @@ vi.mock('@/sync', async () => {
       if (kind === 'chat_actions') return records$.asObservable();
       return new BehaviorSubject([]).asObservable();
     },
+    observeUiState: () => new BehaviorSubject([]).asObservable(),
+    observeOutbox: () => new BehaviorSubject([]).asObservable(),
+    observeUiStateHydrated: () => new BehaviorSubject(true).asObservable(),
     stopChat: mocks.stopChat,
     guidedCancel: mocks.guidedCancel,
     submitAction: mocks.submitAction,

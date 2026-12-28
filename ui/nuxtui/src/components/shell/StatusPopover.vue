@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Top-bar status/health popover: connection state from the health store,
 // failed outbox writes with Retry/Discard (step_up rows gate through the
-// session prompt), and the Activity shortcut with active job count.
+// session prompt), and running and failed work with the way to Activity.
 import { computed, reactive } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import { icons } from '@/design/icons';
 import {
@@ -39,7 +40,7 @@ const onlineLabel = computed(() => (online.value ? 'Online' : 'Offline'));
 // failed writes or any other non-authenticated sync state degrade it,
 // otherwise healthy.
 type TriggerState = 'healthy' | 'degraded' | 'error' | 'offline';
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** Only while something is wrong, where the healthy state is no news. */
     problemsOnly?: boolean;
@@ -60,8 +61,18 @@ const triggerDotClass = computed(() =>
       ? 'bg-warning'
       : 'bg-error',
 );
+// A chat shows its own work, so its status button leaves the counts out.
+const running = computed(() => (props.problemsOnly ? 0 : jobs.activeCount));
+const failed = computed(() => (props.problemsOnly ? 0 : jobs.unseenFailures.length));
+const workLabel = computed(() =>
+  [
+    ...(jobs.activeCount > 0 ? [`${jobs.activeCount} running`] : []),
+    ...(jobs.unseenFailures.length > 0 ? [`${jobs.unseenFailures.length} failed`] : []),
+  ].join(', '),
+);
 const triggerLabel = computed(() => {
   const parts = [`Status and health: ${online.value ? 'online' : 'offline'}`];
+  if (!props.problemsOnly && workLabel.value) parts.push(workLabel.value);
   if (online.value && failedRows.value.length > 0) {
     const count = failedRows.value.length;
     parts.push(`${count} failed write${count === 1 ? '' : 's'}`);
@@ -124,22 +135,30 @@ async function discardRow(row: FailedRowLike): Promise<void> {
 <template>
   <UPopover v-if="!problemsOnly || triggerState !== 'healthy'" :content="{ align: 'end', side: 'bottom' }">
     <UButton
-      :icon="icons.activity"
       color="neutral"
       variant="soft"
-      square
-      class="relative touch-target touch-square"
+      :square="running + failed === 0"
+      class="touch-target touch-square"
       :aria-label="triggerLabel"
       :title="triggerLabel"
       data-status-trigger
     >
-      <span
-        data-status-indicator
-        :data-status-state="triggerState"
-        :class="triggerDotClass"
-        class="pointer-events-none absolute right-1.5 top-1.5 size-2 rounded-full"
-        aria-hidden="true"
-      />
+      <span class="relative inline-flex">
+        <UIcon :name="icons.activity" class="size-5" aria-hidden="true" />
+        <span
+          data-status-indicator
+          :data-status-state="triggerState"
+          :class="triggerDotClass"
+          class="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full"
+          aria-hidden="true"
+        />
+      </span>
+      <span v-if="running > 0" data-status-running class="tabular-nums">
+        {{ running }}<span class="max-sm:hidden"> running</span>
+      </span>
+      <span v-if="failed > 0" data-status-failed class="tabular-nums text-error">
+        {{ failed }}<span class="max-sm:hidden"> failed</span>
+      </span>
     </UButton>
     <template #content="{ close }">
       <div
@@ -208,13 +227,13 @@ async function discardRow(row: FailedRowLike): Promise<void> {
           </div>
 
           <UButton
-            :label="`Activity (${jobs.activeCount})`"
+            :label="workLabel ? `Activity: ${workLabel}` : 'Activity'"
             size="sm"
             color="neutral"
             variant="soft"
             block
             class="touch-target"
-            :aria-label="`Open activity (${jobs.activeCount} active jobs)`"
+            data-status-activity
             to="/activity"
             @click="close?.()"
           />
