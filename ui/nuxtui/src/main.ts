@@ -9,9 +9,11 @@ import App from '@/App.vue';
 import { applyAppearance } from '@/app/appearance';
 import { applyLook } from '@/app/color-mode';
 import { installFullText } from '@/app/full-text';
+import { keepIconsLocal } from '@/app/local-icons';
 import { router } from '@/app/router';
 import { installScrollbars } from '@/app/scrollbars';
 
+keepIconsLocal();
 applyLook();
 applyAppearance();
 installFullText();

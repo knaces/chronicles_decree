@@ -1,9 +1,8 @@
-import { _api } from '@iconify/vue';
 import { vi } from 'vitest';
+import { keepIconsLocal } from './src/app/local-icons';
 
-// The app has its icons in the build (main.ts installs them). A test mounts parts
-// without that step, and the icon component would ask the public Iconify server.
-_api.setFetch(async () => new Response(null, { status: 404 }));
+// Tests mount parts without the icons of the build, which main.ts installs.
+keepIconsLocal();
 
 // Token counters need the settings and counting stores, which component tests
 // replace with their own mocks. They are stubbed everywhere; TokenCount.test.ts
