@@ -12,6 +12,7 @@ import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import UToggle from '@nuxt/ui/components/Toggle.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import FormField from '@/components/container/FormField.vue';
 import ListPane from '@/components/container/ListPane.vue';
@@ -56,6 +57,9 @@ const { initialLoading } = useListLoadState({
 const search = ref('');
 const type = ref<SharedFileType>('all');
 const sort = ref<SharedFileSort>('name');
+/** Small screens only: type, sort and import mode are shown. */
+const filtersOpen = ref(false);
+const filtered = computed(() => type.value !== 'all' || sort.value !== 'name');
 const shown = computed(() =>
   sharedFilesShown(files.value, { search: search.value, type: type.value, sort: sort.value }),
 );
@@ -239,35 +243,54 @@ const linksText = computed(() => {
             class="min-w-0 max-w-md flex-1 basis-40"
             :ui="{ base: 'touch-target' }"
           />
-          <USelect
-            v-model="type"
-            data-shared-type
-            :items="SHARED_TYPE_OPTIONS"
-            aria-label="Type"
-            title="Show only one type of file"
-            class="touch-target min-w-0 max-w-44 flex-1 basis-32"
+          <UToggle
+            v-model="filtersOpen"
+            data-shared-filters-toggle
+            label="Filter"
+            title="Type, order, and what an import does with entries you have"
+            variant="outline"
+            :color="filtered ? 'primary' : 'neutral'"
+            aria-controls="shared-filters"
+            :aria-expanded="filtersOpen"
+            class="touch-target sm:hidden"
           />
-          <USelect
-            v-model="sort"
-            data-shared-sort
-            :items="SHARED_SORT_OPTIONS"
-            aria-label="Sort by"
-            title="Sort the list"
-            class="touch-target min-w-0 max-w-44 flex-1 basis-32"
-          />
-          <FormField
-            label="On import"
-            help="When your library already has the entry: skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name."
-            orientation="horizontal"
+          <!-- On a phone these fold away, so the files keep the room. -->
+          <div
+            id="shared-filters"
+            data-shared-filters
+            class="w-full min-w-0 flex-wrap items-center gap-2 sm:contents"
+            :class="filtersOpen ? 'flex' : 'hidden'"
           >
             <USelect
-              data-shared-import-mode
-              :model-value="importMode"
-              :items="IMPORT_MODE_OPTIONS"
-              class="touch-target w-40"
-              @update:model-value="importMode = normalizeImportMode($event)"
+              v-model="type"
+              data-shared-type
+              :items="SHARED_TYPE_OPTIONS"
+              aria-label="Type"
+              title="Show only one type of file"
+              class="touch-target min-w-0 max-w-44 flex-1 basis-32"
             />
-          </FormField>
+            <USelect
+              v-model="sort"
+              data-shared-sort
+              :items="SHARED_SORT_OPTIONS"
+              aria-label="Sort by"
+              title="Sort the list"
+              class="touch-target min-w-0 max-w-44 flex-1 basis-32"
+            />
+            <FormField
+              label="On import"
+              help="When your library already has the entry: skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name."
+              orientation="horizontal"
+            >
+              <USelect
+                data-shared-import-mode
+                :model-value="importMode"
+                :items="IMPORT_MODE_OPTIONS"
+                class="touch-target w-40"
+                @update:model-value="importMode = normalizeImportMode($event)"
+              />
+            </FormField>
+          </div>
         </div>
       </template>
 
