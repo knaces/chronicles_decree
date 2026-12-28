@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { sync } from '@/sync';
 import type { RecordDoc } from '@/sync';
 import type { TemplatesResponse } from '../contracts/wire.generated';
 import { useLibraryStore } from './library';
 
-// What a new profile can start with. The library store imports the choice.
+// Whether the guided start shows. It comes by itself while the profile has not
+// chosen what its library starts with, and when the user opens it.
 
 export const useStarterStore = defineStore('starter', () => {
   const library = useLibraryStore();
@@ -17,14 +18,33 @@ export const useStarterStore = defineStore('starter', () => {
   });
 
   /**
-   * What ships, while nobody chose what this profile starts with; else null.
-   * Read from the mirror, so an answer in one window counts in all, and only
-   * once this window asked the server: the mirror may be from an earlier visit.
+   * What ships. Read from the mirror, so an answer in one window counts in all,
+   * and only once this window asked the server: the mirror may be from an
+   * earlier visit.
    */
-  const offer = computed<TemplatesResponse | null>(() => {
-    const data = library.templatesCatalog.catalog ? listed.value?.data : undefined;
-    return data?.choice_pending ? data : null;
+  const shipped = computed<TemplatesResponse | null>(() =>
+    library.templatesCatalog.catalog ? (listed.value?.data ?? null) : null,
+  );
+  /** Nobody chose yet what this profile starts with. */
+  const pending = computed(() => shipped.value?.choice_pending === true);
+
+  const asked = ref(false);
+  const later = ref(false);
+  const open = computed(() => asked.value || (pending.value && !later.value));
+
+  /** Opens it because the user wants to. */
+  function start(): void {
+    asked.value = true;
+  }
+  /** Closes it; a choice still open is asked again at the next start. */
+  function close(): void {
+    asked.value = false;
+    later.value = pending.value;
+  }
+  // A profile reset asks again, also in a window that put it off before.
+  watch(pending, (now) => {
+    if (!now) later.value = false;
   });
 
-  return { offer };
+  return { shipped, pending, open, start, close };
 });

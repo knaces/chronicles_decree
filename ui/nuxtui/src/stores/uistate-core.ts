@@ -64,6 +64,8 @@ export interface PrefsState {
   failuresSeenAt: number;
   /** First-launch guided tour dismissed or finished. */
   tourSeen: boolean;
+  /** Steps of the guided start the user skipped. */
+  starterSkipped: string[];
   /** Saved tag sets for gallery pictures. */
   galleryTagSets: TagSet[];
   /** The Gallery panel shows the newest turns with pictures large, so many; 0 shows all small. */
@@ -91,6 +93,7 @@ export const PREF_KEYS = [
   'pinnedChatIds',
   'failuresSeenAt',
   'tourSeen',
+  'starterSkipped',
   'galleryTagSets',
   'galleryLargeTurns',
   'connectionOrder',
@@ -114,6 +117,7 @@ export const DEFAULT_PREFS: PrefsState = {
   pinnedChatIds: [],
   failuresSeenAt: 0,
   tourSeen: false,
+  starterSkipped: [],
   galleryTagSets: [],
   galleryLargeTurns: 0,
   connectionOrder: [],
@@ -212,6 +216,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     pinnedChatIds: [],
     failuresSeenAt: 0,
     tourSeen: DEFAULT_PREFS.tourSeen,
+    starterSkipped: stringList(rowValues.starterSkipped),
     galleryTagSets: [],
     galleryLargeTurns: DEFAULT_PREFS.galleryLargeTurns,
     connectionOrder: stringList(rowValues.connectionOrder),

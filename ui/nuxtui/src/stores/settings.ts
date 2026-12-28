@@ -462,27 +462,28 @@ export const useSettingsStore = defineStore('settings', () => {
     return mutate(() => sync.profile.config.patch(body), configDoc, effectiveDoc, defaultsDoc);
   }
 
-  /** Make a connection the profile's Normal chat default. */
-  async function setDefaultChatConnection(
-    id: string,
+  async function patchLatestConfig(
+    patch: ProfileConfigPatchRequestStrict['patch'],
   ): Promise<StoreResult<ProfileConfigResponse>> {
     // Read the stored revision first; a cached one may predate another browser's save.
     const current = await mutate(() => sync.profile.config.get(), configDoc);
     if (!current.ok) return current;
-    return patchProfileConfig({
-      expected_revision: current.value.revision,
-      patch: { chat: { connection_id: id } },
-    });
+    return patchProfileConfig({ expected_revision: current.value.revision, patch });
+  }
+
+  /** Make a connection the profile's Normal chat default. */
+  function setDefaultChatConnection(id: string): Promise<StoreResult<ProfileConfigResponse>> {
+    return patchLatestConfig({ chat: { connection_id: id } });
+  }
+
+  /** The persona new chats start with. */
+  function setDefaultPersona(id: string): Promise<StoreResult<ProfileConfigResponse>> {
+    return patchLatestConfig({ party: { user_character_id: id } });
   }
 
   /** Days that sent requests and error texts of model calls are kept. */
-  async function setDetailsDays(days: number): Promise<StoreResult<ProfileConfigResponse>> {
-    const current = await mutate(() => sync.profile.config.get(), configDoc);
-    if (!current.ok) return current;
-    return patchProfileConfig({
-      expected_revision: current.value.revision,
-      patch: { usage: { details_days: days } },
-    });
+  function setDetailsDays(days: number): Promise<StoreResult<ProfileConfigResponse>> {
+    return patchLatestConfig({ usage: { details_days: days } });
   }
 
   // --- Profile regex -----------------------------------------------------------
@@ -591,6 +592,7 @@ export const useSettingsStore = defineStore('settings', () => {
     testConnection,
     patchProfileConfig,
     setDefaultChatConnection,
+    setDefaultPersona,
     setDetailsDays,
     listApiModels,
     catalogContextWindow,

@@ -110,6 +110,7 @@ export type MenuActionId =
   | 'new-chat'
   | 'command-palette'
   | 'help-shortcuts'
+  | 'guided-start'
   | 'restore-windows'
   | 'sign-in'
   | 'sign-out';
@@ -143,6 +144,13 @@ export const MENU_ACTIONS: readonly MenuActionDef[] = Object.freeze([
     description: 'Keyboard shortcuts help',
     keywords: 'help keyboard shortcuts keys',
     icon: icons.circleHelp,
+  },
+  {
+    id: 'guided-start',
+    label: 'Guided start',
+    description: 'Set up a persona, a connection and starter cards',
+    keywords: 'guided start setup first steps wizard onboarding persona connection starter',
+    icon: icons.list,
   },
   {
     id: 'restore-windows',

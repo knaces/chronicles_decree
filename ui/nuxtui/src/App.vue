@@ -27,7 +27,7 @@ import ConnectionBar from '@/components/shell/ConnectionBar.vue';
 import DraftGuardHost from '@/components/shell/DraftGuardHost.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import SelfDialogHost from '@/components/shell/SelfDialogHost.vue';
-import StarterDialog from '@/components/library/StarterDialog.vue';
+import StarterDialog from '@/components/starter/StarterDialog.vue';
 import TerminalToasts from '@/components/shell/TerminalToasts.vue';
 import ReturnToChat from '@/components/shell/ReturnToChat.vue';
 import ProfileMenu from '@/components/shell/ProfileMenu.vue';

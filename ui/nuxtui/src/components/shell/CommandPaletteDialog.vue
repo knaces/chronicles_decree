@@ -36,7 +36,7 @@ import {
 } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import { openWindowCount } from '@/surfaces/windows';
-import { useChatsStore, useSessionStore } from '@/stores';
+import { useChatsStore, useSessionStore, useStarterStore } from '@/stores';
 import { logoutAvailable } from '@/stores/auth-modes';
 
 defineProps<{ context?: SurfaceContext }>();
@@ -60,6 +60,7 @@ const GLOBAL_SEARCH_LIMIT = 10;
 const router = useRouter();
 const chats = useChatsStore();
 const session = useSessionStore();
+const starter = useStarterStore();
 const toasts = useOutcomeToasts();
 
 const searchTerm = ref('');
@@ -242,6 +243,8 @@ function actionItem(action: MenuActionDef): CommandPaletteItem | null {
       return { ...base, onSelect: () => run(() => openNewChat()) };
     case 'help-shortcuts':
       return { ...base, onSelect: () => run(() => openShortcuts()) };
+    case 'guided-start':
+      return { ...base, onSelect: () => run(() => starter.start()) };
     case 'restore-windows': {
       const count = restoreCount.value;
       return {

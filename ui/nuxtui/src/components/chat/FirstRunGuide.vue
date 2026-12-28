@@ -10,12 +10,13 @@ import { libraryEntityId } from '@/components/library/library-helpers';
 import type { LibraryEntity } from '@/components/library/library-helpers';
 import { icons } from '@/design/icons';
 import { openLibraryImport, openNewChat } from '@/surfaces/openers';
-import { useCollectionsStore, useConnectionsStore, useSettingsStore } from '@/stores';
+import { useCollectionsStore, useConnectionsStore, useSettingsStore, useStarterStore } from '@/stores';
 
 const router = useRouter();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 const connections = useConnectionsStore();
+const starter = useStarterStore();
 
 const hasConnection = computed(() => settings.chatConnections.length > 0);
 const hasUniverse = computed(() => collections.universes.length > 0);
@@ -41,7 +42,19 @@ onMounted(() => {
 
 <template>
   <section data-first-run class="flex flex-col gap-3" aria-label="Get started">
-    <p class="text-sm text-muted">No chats yet. Three steps to the first one:</p>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p class="text-sm text-muted">No chats yet. Three steps to the first one:</p>
+      <UButton
+        data-first-run-guided
+        label="Guide me"
+        title="Set up your persona, a connection and starter cards step by step"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        @click="starter.start()"
+      />
+    </div>
     <ol class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),32rem))] items-start gap-3">
       <li
         data-first-run-step="connection"

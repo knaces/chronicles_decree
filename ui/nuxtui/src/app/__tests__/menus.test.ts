@@ -63,6 +63,7 @@ describe('menu action registry', () => {
       'new-chat',
       'command-palette',
       'help-shortcuts',
+      'guided-start',
       'restore-windows',
       'sign-in',
       'sign-out',

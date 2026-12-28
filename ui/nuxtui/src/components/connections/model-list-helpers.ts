@@ -1,4 +1,7 @@
 import type { ModelInfoDTO } from '@/contracts/wire.generated';
+import { startingContextSize } from '@/shared/number-picks';
+import { setConnectionScrollCacheValue } from '@/stores';
+import type { ConnectionDraftValue } from '@/stores';
 
 // What the model picker says about a listed model. Only what the provider's
 // own list reports is shown: a price it leaves out is never guessed.
@@ -91,4 +94,23 @@ export function pickModels(
     .map((model) => ({ model, price: sortPrice(model) }))
     .sort((a, b) => compare(a.price[0], b.price[0]) || compare(a.price[1], b.price[1]))
     .map(({ model }) => model);
+}
+
+/**
+ * A new connection for a model as the service lists it: the starting context
+ * size within what it takes, and the billing of a plan that pays for it.
+ */
+export function connectionForModel(
+  draft: ConnectionDraftValue,
+  id: string,
+  listed: { model?: ModelInfoDTO | undefined; window: number; planPays: boolean },
+): ConnectionDraftValue {
+  const included = listed.planPays && listed.model?.subscription_included === true;
+  return {
+    ...draft,
+    model: id,
+    context_size: startingContextSize(listed.window),
+    listed_context: listed.model?.listed_context ?? 0,
+    scroll: setConnectionScrollCacheValue(draft.scroll, 'billing_mode', included ? 'subscription' : ''),
+  };
 }
