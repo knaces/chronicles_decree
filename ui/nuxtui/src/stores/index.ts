@@ -3,6 +3,7 @@
 
 export { useSessionStore } from './session';
 export { useHealthStore } from './health';
+export { useReadingStore } from './reading';
 export { useUiStateStore } from './uiState';
 export { useChatsStore } from './chats';
 export { useUnsentDraftsStore } from './unsentDrafts';

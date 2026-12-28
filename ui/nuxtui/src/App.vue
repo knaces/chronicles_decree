@@ -18,6 +18,7 @@ import { useChatRoute } from '@/app/chat-route';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { buildDestinationMenuItems, buildTopBarNavItems } from '@/app/menus';
 import { useOpenInAppHandler } from '@/app/open-in-app';
+import { pendingPath } from '@/app/pending-route';
 import { useWindowIntentHandler } from '@/app/window-intents';
 import AppTopBar from '@/components/container/AppTopBar.vue';
 import ChatMainBar from '@/components/chat/ChatMainBar.vue';
@@ -25,6 +26,7 @@ import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import ChatPagePane from '@/components/shell/ChatPagePane.vue';
 import ConnectionBar from '@/components/shell/ConnectionBar.vue';
 import DraftGuardHost from '@/components/shell/DraftGuardHost.vue';
+import LoadingBar from '@/components/shell/LoadingBar.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import SelfDialogHost from '@/components/shell/SelfDialogHost.vue';
 import StarterDialog from '@/components/starter/StarterDialog.vue';
@@ -100,8 +102,10 @@ const showShell = computed(
   () => session.authenticated && layoutKind.value === 'shell' && !awaitingAuthRedirect.value,
 );
 
-const navItems = computed(() => buildTopBarNavItems(route.path, session.isAdmin));
-const mobileMenuItems = computed(() => buildDestinationMenuItems(route.path, session.isAdmin));
+/** The clicked destination is marked before its page is there. */
+const markedPath = computed(() => pendingPath.value ?? route.path);
+const navItems = computed(() => buildTopBarNavItems(markedPath.value, session.isAdmin));
+const mobileMenuItems = computed(() => buildDestinationMenuItems(markedPath.value, session.isAdmin));
 
 // Single global shortcut listener for the shell: Mod+K opens the palette, '?'
 // opens shortcut help, Mod+, navigates to settings (dirty-leave guard
@@ -263,7 +267,11 @@ watch(showShell, (visible) => {
         <template v-else-if="route.name !== 'chats'" #chat><ReturnToChat /></template>
         <template #theme><ThemeToggle :reading-width="chatRoute !== null" /></template>
         <!-- A chat shows its own activity, so only trouble is news there; the account is not part of playing. -->
-        <template #status><StatusPopover :problems-only="chatRoute !== null" /></template>
+        <template #status>
+          <StatusPopover :problems-only="chatRoute !== null" />
+          <!-- In the top bar for its colors: it lies over that bar. -->
+          <LoadingBar />
+        </template>
         <template v-if="!chatRoute" #profile><ProfileMenu /></template>
       </AppTopBar>
 
@@ -314,6 +322,8 @@ watch(showShell, (visible) => {
       </RouterView>
     </div>
 
+    <!-- Starting has a bar of its own. -->
+    <LoadingBar v-if="!booting && !showShell" />
     <OverlayHost />
     <StarterDialog v-if="showShell" />
     <SelfDialogHost />

@@ -90,6 +90,7 @@ const CHILD_STUBS = {
   AppTopBar: true,
   ChatMainBar: true,
   DraftGuardHost: true,
+  LoadingBar: true,
   OverlayHost: true,
   StarterDialog: true,
   SelfDialogHost: true,

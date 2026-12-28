@@ -24,6 +24,7 @@ import {
   pageDraftKeys,
 } from './chat-route';
 import { resolveDocumentTitle } from './menus';
+import { followPendingRoute } from './pending-route';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -222,6 +223,7 @@ router.beforeEach(async (to, from) => {
   }
   return true;
 });
+followPendingRoute(router);
 
 router.afterEach((to, _from, failure) => {
   if (!failure) followChatRoute(to);

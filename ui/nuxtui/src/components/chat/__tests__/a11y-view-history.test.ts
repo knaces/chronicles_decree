@@ -182,6 +182,9 @@ vi.mock('@/composables/drafts', () => ({
   useUnloadGuard: vi.fn(),
 }));
 
+vi.mock('@/components/shell/LoadingBar.vue', () => ({
+  default: { name: 'LoadingBar', setup: () => () => null },
+}));
 vi.mock('@/components/shell/DraftGuardHost.vue', () => ({
   default: { name: 'DraftGuardHost', setup: () => () => null },
 }));

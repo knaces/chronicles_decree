@@ -273,6 +273,7 @@ import {
   watchPartyChat,
 } from './party-conductor';
 import type { PartyRun } from '../shared/party-run';
+import { countRead, reading$ } from './reading';
 import { entityMediaBytesUrl, sharedFileDownloadUrl, templatePictureUrl } from './transport';
 import type { EntityMediaKind, QueryValue } from './transport';
 import type { ActionRouteId } from './transport';
@@ -300,7 +301,7 @@ function bridgeWorkerClient(client: WorkerClient): WorkerClient {
 }
 
 function rpc<T = unknown>(method: DirectMethodId, params?: unknown): Promise<T> {
-  return bridgeWorkerClient(getWorkerClient()).rpc<T>(method, params);
+  return countRead(method, bridgeWorkerClient(getWorkerClient()).rpc<T>(method, params));
 }
 
 function nudgeOutbox(): void {
@@ -1872,6 +1873,7 @@ export const sync = {
   connect,
   onSessionEnded,
   status$,
+  reading$,
   connection$,
   chatDeleted$,
   nudgeOutbox,
