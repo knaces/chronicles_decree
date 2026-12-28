@@ -73,8 +73,7 @@ Rule, then reason. The linked page owns how it works.
 - When the whole party stays silent, the universe does not react ([party](../server/docs/party.md)).
 
 **Text and display**
-- Expressions, view rules and choices never change the stored text ([expressions](../server/docs/expressions.md), [choices](../server/docs/choices.md)).
-- Choices and tracked state use the ordinary loop of tag or rule -> command -> stored data -> prompt and display. There is no separate game mode.
+- Expressions, view rules and choices never change the stored text ([expressions](../server/docs/expressions.md), [choices](../server/docs/choices.md)). Choices and tracked state use the ordinary loop of tag or rule -> command -> stored data -> prompt and display. There is no separate game mode.
 - Stored values belong to the message they changed with, the user's own edits too, and each such message keeps the full set. A swipe goes back to the message before. Reordering or deleting older messages is not followed up: the user does not need it ([extensions](../server/docs/extensions.md)).
 - A card lists its displays; what none names stays out of the State panel ([extensions](../server/docs/extensions.md)).
 - Pictures in stored values are for the user's eyes. By default the model is told nothing about pictures or tags; a card asks for a fixed format in its own instruction, and a regex rule finds the picture with the existing commands ([extensions](../server/docs/extensions.md)). A card may list its tags or ids for a stronger model with an expression in that instruction, never with a new command ([command-expressions](../server/docs/command-expressions.md#finding-a-picture)).
@@ -119,9 +118,7 @@ Rule, then reason. The linked page owns how it works.
 - Errors stay until they are closed and share one notice, so that a row of them does not pile up ([spec](../ui/nuxtui/docs/functional-spec.md)).
 - A problem report is made by hand and shown first; the app has no telemetry and never sends anything by itself. Keys, addresses and names always stay out, chat texts unless the user includes them ([problem-report](../server/docs/problem-report.md)). Requests and error texts of model calls are kept for a limited time, since old ones become useless; counts and costs stay ([usage](../server/docs/usage.md)).
 - An API on the user's own computer starts with one request at once; hosted ones start without a limit ([reason](../server/docs/picture-programs.md)).
-- A second model may reword each reply, for example a fast smart model for the story and another for the prose. The original shows while it streams and is then replaced, and stays as a swipe; it is optional, so seeing it matters more than hiding it (2026-12-28; [rewording](../server/docs/rewording.md)).
-- Summaries are made turn by turn, through any connection the user picks, with an instruction they can edit. When unsure, a summary keeps the detail. Summaries of longer ranges lose and mislead too much without a timeline of the story ([compression](../server/docs/companion.md#llm-method)).
-- A judge that finds bad replies and regenerates them was dropped: little value for the wait (2026-12-28).
+- A second model may reword each reply, for example a fast smart one for the story and another for the prose. The original shows while it streams, is then replaced and stays as a swipe, because seeing it matters more than hiding it ([rewording](../server/docs/rewording.md)). Summaries are made turn by turn, through any connection the user picks, with an instruction they can edit, and keep the detail when unsure; summaries of longer ranges lose and mislead too much without a timeline of the story ([compression](../server/docs/companion.md#llm-method)). A judge that finds bad replies and regenerates them was dropped: little value for the wait (2026-12-28).
 
 ## Documentation
 

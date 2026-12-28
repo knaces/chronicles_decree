@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '26' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '27' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 9 &&
