@@ -118,7 +118,7 @@ describe('mirror re-reads after a mutation', () => {
       'GET /profile/effective': {
         values: { a: 1, b: 2 },
         server_compression_available: true,
-        server_compression_ready: true,
+        server_compression_ready: true, server_compression_block: '',
       },
       'GET /defaults': {
         catalog_hash: 'next',

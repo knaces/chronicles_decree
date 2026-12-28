@@ -454,6 +454,7 @@ No test functions.
 - TestCrashAfterHealthBacksOff
 - TestEndpointNormalization
 - TestHeartbeatReportsUntilStopped
+- TestInstallInTheAppFolder
 - TestInterruptedInstallIsNotReady
 - TestLaunchArgsCarryResidency
 - TestManagerCloseBlocksProbeAndPreventsPostCloseStatusWrites
@@ -475,7 +476,9 @@ No test functions.
 - TestManagerStartLoopAndClose
 - TestManagerUnreadyNeverKilled
 - TestManagerWaitsQuietlyForSetup
+- TestOneInstallServesEveryAppFolder
 - TestOneMissedProbeKeepsSidecar
+- TestRemoveAndSweep
 - TestResolveNode
 - TestResolveScriptSeam
 - TestRunSetup
@@ -483,6 +486,7 @@ No test functions.
 - TestRunSetupWithoutNodeSaysHowToGetIt
 - TestSetupCommandNeedsNoScript
 - TestShutdownTokenRandom
+- TestStoppedSetupLeavesNothingInstalled
 
 ## internal/compress
 

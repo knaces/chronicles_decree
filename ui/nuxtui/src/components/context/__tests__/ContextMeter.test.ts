@@ -28,6 +28,20 @@ it('names each part with its tokens and its share of the context', () => {
   expect(app.findAll('[data-context-heavy]').map((el) => el.text())).toEqual(['A lot']);
 });
 
+it('shows an empty Compressed row when that room went to turns sent whole', () => {
+  const usage = contextUsage({
+    token_estimate: 700,
+    budget: {
+      mcw: 1000,
+      hard: { instructions: 100, lore: 0, current_turn: 0, recent_rounds: 0 },
+      used: { compression: 300, lore: 0, summary: 0, verbatim: 300 },
+    },
+  } as unknown as PromptContextResponse)!;
+  const row = usage.parts.find((part) => part.label === 'Compressed');
+  expect(row?.value).toBe(0);
+  expect(row?.help).toContain('word for word');
+});
+
 it('tells which part the pointer is on, and marks it in the list', async () => {
   const usage = {
     used: 60, size: 100, state: 'ok' as const, heavyInstructions: false, hints: [],

@@ -23,6 +23,16 @@ const embedResponseLimit = 16 << 20
 // lore and messages (2026-12-26).
 var embedThreshold = map[string]float64{EmbedSmallEnglish: 0.22, EmbedSmallMultilingual: 0.80}
 
+// errNotInstalled is an ErrUnavailable that waiting does not cure. Its text is
+// shown to the user as it is.
+type errNotInstalled struct{}
+
+func (errNotInstalled) Error() string {
+	return "The companion is not installed; an administrator sees how in Server > Companion."
+}
+
+func (errNotInstalled) Is(target error) bool { return target == ErrUnavailable }
+
 // Embedder is one of the sidecar's embedding models.
 type Embedder struct {
 	manager *Manager
@@ -61,6 +71,9 @@ func (e Embedder) Embed(ctx context.Context, texts []string, query bool) ([][]fl
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
+		if e.manager.Status().State == StateNotSetUp {
+			return nil, errNotInstalled{}
+		}
 		return nil, fmt.Errorf("%w: the companion does not answer", ErrUnavailable)
 	}
 	defer func() { _ = res.Body.Close() }()

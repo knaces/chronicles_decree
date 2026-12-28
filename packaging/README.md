@@ -55,9 +55,9 @@ Install actions:
 
 Manage the service: `systemctl status chronicles`, `journalctl -u chronicles -f`, `systemctl stop chronicles`.
 
-A portable bundle has `install_companion.cmd` (Windows) or `install_companion.sh`; the systemd install below uses the installed binary instead.
+A portable bundle has `install_companion.cmd` (Windows) or `install_companion.sh`; the systemd install below uses the installed binary instead. It installs once per user, for every copy of the app ([setup](../companion/docs/setup.md#where-it-is-installed)); a service has its own account, so it keeps the companion in its app folder.
 
-Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles-decree -companion-setup -data /var/lib/chronicles` once (installs `/opt/chronicles/companion/node_modules` and downloads the model), then `sudo chown -R chronicles:chronicles /var/lib/chronicles`; the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
+Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles-decree -companion-in-app -companion-setup -data /var/lib/chronicles` once (installs `/opt/chronicles/companion/node_modules` and downloads the model), then `sudo chown -R chronicles:chronicles /var/lib/chronicles`; the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
 
 ## Container
 
@@ -79,7 +79,7 @@ docker run -d --name chronicles --stop-timeout 40 -p 8080:8080 -v chronicles-dat
 
 ## Env and flags precedence
 
-Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`, and `CHRONICLES_ACME_DIRECTORY` (no flag; certificate trials). `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
+Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`, `-companion-in-app`, `-companion-remove`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`, and `CHRONICLES_ACME_DIRECTORY` (no flag; certificate trials). `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
 
 | Deployment | Base env | Overrides |
 |---|---|---|

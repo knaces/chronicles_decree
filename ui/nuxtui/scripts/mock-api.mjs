@@ -956,7 +956,9 @@ function companionStatusDto() {
     restarts: c.restarts ?? 0,
     running: c.running === true,
     script: c.script ?? '',
+    shared: c.shared === true,
     state: c.state ?? 'stopped',
+    ...(c.setup_command ? { setup_command: c.setup_command } : {}),
   };
 }
 
@@ -3114,6 +3116,7 @@ handlers['profile.effective.get'] = () =>
     server_compression_available:
       getPath(applicationConfigValues(state.systemConfig.values), 'compression.server.enabled') === true,
     server_compression_ready: compressionStatusDto().ready,
+    server_compression_block: state.syscontrol.companion.state === 'not_set_up' ? 'not_installed' : '',
   });
 
 handlers['profile.config.patch'] = (ctx) => {

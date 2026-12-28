@@ -14,6 +14,7 @@ import { formatTimestamp } from '@/components/chat/helpers';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore } from '@/stores';
 import type { CompanionControlAction } from '@/stores';
+import CompanionInstall from './CompanionInstall.vue';
 import {
   COMPANION_ACTIONS,
   COMPANION_ACTION_LABELS,
@@ -162,7 +163,7 @@ onMounted(() => {
           <dd data-companion-field="state" class="m-0 break-words">
             <UBadge
               data-companion-state
-              :label="status.state || 'unknown'"
+              :label="status.state === 'not_set_up' ? 'not installed' : status.state || 'unknown'"
               :color="stateColor"
               variant="subtle"
               size="sm"
@@ -199,6 +200,7 @@ onMounted(() => {
           <dt class="text-muted">Backoff until</dt>
           <dd data-companion-field="backoff" class="m-0 break-words">{{ backoffText }}</dd>
         </dl>
+        <CompanionInstall v-if="status" />
         <p v-else-if="!admin.statusError" class="m-0 text-sm text-muted">
           Companion status has not loaded yet.
         </p>

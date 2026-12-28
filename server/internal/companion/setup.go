@@ -19,7 +19,7 @@ const EnvCacheDir = "CHRONICLES_COMPANION_CACHE"
 type SetupOptions struct {
 	// Node is an explicit node executable (app.companion.node).
 	Node string
-	// DataDir receives the downloaded model.
+	// DataDir receives the downloaded model of an install in the app folder.
 	DataDir string
 	// Port is where a companion that already runs answers (0 = the default).
 	Port int
@@ -27,6 +27,8 @@ type SetupOptions struct {
 	Force bool
 	// Check only reports the environment (returns an error when not ready).
 	Check bool
+	// InApp installs into the app folder instead of the user's folder.
+	InApp bool
 }
 
 // SetupEnv carries injectable process/filesystem seams for deterministic tests.
@@ -56,7 +58,7 @@ func (e SetupEnv) withDefaults() SetupEnv {
 		}
 	}
 	if e.RemoveAll == nil {
-		e.RemoveAll = os.RemoveAll
+		e.RemoveAll = takeAway
 	}
 	if e.Health == nil {
 		e.Health = func(ctx context.Context, port int) (Health, error) {
@@ -98,19 +100,7 @@ The companion is optional: the browser compression engine (Settings > Compressio
 // setupCommand is the command that sets the sidecar up: this server binary, so
 // no script has to be allowed to run.
 func setupCommand(exe, dataDir, node, goos string) string {
-	command := `chronicles-decree -companion-setup`
-	switch {
-	case exe == "" || strings.Contains(exe, "go-build"):
-		// `go run` builds into a go-build folder under the temporary folder.
-		command = `go run ./cmd/chronicles -companion-setup`
-	case strings.ContainsAny(exe, " ()&"):
-		command = `"` + exe + `" -companion-setup`
-		if goos == "windows" {
-			command = "& " + command // PowerShell needs the call operator.
-		}
-	default:
-		command = exe + " -companion-setup"
-	}
+	command := binaryCommand(exe, "-companion-setup", goos)
 	if dir := cacheDir(dataDir); dir != "" {
 		command += ` -data "` + filepath.Dir(dir) + `"`
 	}
@@ -120,9 +110,54 @@ func setupCommand(exe, dataDir, node, goos string) string {
 	return command
 }
 
-func currentSetupCommand(dataDir, node string) string {
+// binaryCommand is this server binary with one flag, as typed in a terminal.
+func binaryCommand(exe, flag, goos string) string {
+	command := `chronicles-decree ` + flag
+	switch {
+	case exe == "" || strings.Contains(exe, "go-build"):
+		// `go run` builds into a go-build folder under the temporary folder.
+		command = `go run ./cmd/chronicles ` + flag
+	case strings.ContainsAny(exe, " ()&"):
+		command = `"` + exe + `" ` + flag
+		if goos == "windows" {
+			command = "& " + command // PowerShell needs the call operator.
+		}
+	default:
+		command = exe + " " + flag
+	}
+	return command
+}
+
+// currentSetupCommand names the data folder only for an install in the app
+// folder, which keeps its models there.
+func currentSetupCommand(script, dataDir, node string) string {
 	exe, _ := os.Executable()
-	return setupCommand(exe, dataDir, node, runtime.GOOS)
+	probe := NodeProbe{}.withDefaults()
+	if setupInApp(script, probe) {
+		return setupCommand(exe, dataDir, node, runtime.GOOS)
+	}
+	// systemd sets this for a service, whose user folder is not that of the
+	// person who types the command.
+	if probe.Getenv("INVOCATION_ID") != "" {
+		return setupCommand(exe, dataDir, node, runtime.GOOS) + " -companion-in-app"
+	}
+	return setupCommand(exe, "", node, runtime.GOOS)
+}
+
+func currentRemoveCommand(dataDir string, shared bool) string {
+	exe, _ := os.Executable()
+	command := binaryCommand(exe, "-companion-remove", runtime.GOOS)
+	if dir := cacheDir(dataDir); dir != "" && !shared {
+		command += ` -data "` + filepath.Dir(dir) + `"`
+	}
+	return command
+}
+
+// setupInApp says that setup installs into the app folder without being told:
+// a checkout, a folder that already has its own packages, or no user folder.
+func setupInApp(script string, probe NodeProbe) bool {
+	_, err := probe.Stat(filepath.Join(companionDir(script), "node_modules", ".package-lock.json"))
+	return err == nil || isCheckout(script, probe) || sharedPackages(script, probe) == ""
 }
 
 // RunSetup installs or repairs the companion using real process seams.
@@ -140,71 +175,109 @@ func RunSetupWith(ctx context.Context, script string, opts SetupOptions, out io.
 	if strings.TrimSpace(script) == "" {
 		return fmt.Errorf("the companion folder was not found next to this binary; run from the package or checkout folder")
 	}
-	dir := companionDir(script)
-	node := ResolveNodeWith(script, opts.Node, env.Probe)
-	if opts.Check {
-		if node.Note != "" {
-			return fmt.Errorf("companion is not ready: %s", node.Note)
-		}
-		say("companion is ready (%s)", node.Path)
-		return nil
-	}
-	if _, note := findNode(ctx, opts.Node, env.Probe); note != "" {
-		say("%s", nodeMissingText(note, env.Probe.GOOS))
-		return fmt.Errorf("Node.js is needed first")
-	}
-	npm, err := findNPM(node.Path, env.Probe)
+	at, err := locate(script, opts.DataDir, env.Probe)
 	if err != nil {
 		return err
 	}
+	if opts.Check {
+		node := ResolveNodeWith(at.Script, opts.Node, env.Probe)
+		if node.Note != "" {
+			return fmt.Errorf("companion is not ready: %s", node.Note)
+		}
+		say("companion is ready (%s, packages in %s)", node.Path, at.dir())
+		return nil
+	}
+	node, note := findNode(ctx, opts.Node, env.Probe)
+	if note != "" {
+		say("%s", nodeMissingText(note, env.Probe.GOOS))
+		return fmt.Errorf("Node.js is needed first")
+	}
+	npm, err := findNPM(node, env.Probe)
+	if err != nil {
+		return err
+	}
+	inApp := opts.InApp || setupInApp(script, env.Probe)
+	dir := companionDir(script)
+	if !inApp {
+		dir = sharedPackages(script, env.Probe)
+	}
 	if opts.Force {
 		say("==> removing installed packages")
-		if err := env.RemoveAll(filepath.Join(dir, "node_modules")); err != nil {
+		installed := dir
+		if inApp {
+			installed = filepath.Join(dir, "node_modules")
+		}
+		if err := env.RemoveAll(installed); err != nil {
 			return fmt.Errorf("remove packages: %w", err)
 		}
 	}
 	// A checkout has the sources and builds the script; a bundle ships it built.
-	_, buildErr := env.Probe.Stat(filepath.Join(dir, "build.mjs"))
-	source := buildErr == nil
+	source := isCheckout(script, env.Probe)
 	// Install scripts are not needed: the native runtimes ship prebuilt.
 	// Errors only: npm's deprecation warnings read like a failed install.
 	install := []string{"ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"}
 	if !source {
 		install = append(install, "--omit=dev")
 	}
-	say("This can take several minutes. Please wait until it says the companion is ready.")
-	say("==> installing packages into %s (about 400 MB)", dir)
 	// npm's own wrapper starts `node` from PATH; make sure it finds this one.
-	pathEnv := []string{"PATH=" + filepath.Dir(node.Path) + string(os.PathListSeparator) + env.Probe.Getenv("PATH")}
+	pathEnv := []string{"PATH=" + filepath.Dir(node) + string(os.PathListSeparator) + env.Probe.Getenv("PATH")}
 	// run is env.Run for a step that can stay silent long enough to look stuck.
-	run := func(extra []string, name string, args ...string) error {
+	run := func(in string, extra []string, name string, args ...string) error {
 		defer heartbeat(env.Heartbeat, say)()
-		return env.Run(ctx, out, dir, extra, name, args...)
+		return env.Run(ctx, out, in, extra, name, args...)
 	}
-	if err := run(pathEnv, npm, install...); err != nil {
-		return fmt.Errorf("npm ci failed: %w", err)
-	}
-	if source {
-		say("==> building the sidecar")
-		if err := run(pathEnv, node.Path, "build.mjs"); err != nil {
-			return fmt.Errorf("build failed: %w", err)
+	npmCI := func(in string) error {
+		if err := run(in, pathEnv, npm, install...); err != nil {
+			return fmt.Errorf("npm ci failed: %w", err)
 		}
+		return nil
+	}
+	say("This can take several minutes. Please wait until it says the companion is ready.")
+	switch {
+	case inApp:
+		say("==> installing packages into %s (about 400 MB)", dir)
+		if err := npmCI(dir); err != nil {
+			return err
+		}
+		if source {
+			say("==> building the sidecar")
+			if err := run(dir, pathEnv, node, "build.mjs"); err != nil {
+				return fmt.Errorf("build failed: %w", err)
+			}
+		}
+		at = place{Script: script, Models: cacheDir(opts.DataDir)}
+	case packagesNote(dir, env.Probe) == "":
+		say("==> the packages are already installed in %s", dir)
+	default:
+		say("==> installing packages into %s (about 400 MB)", dir)
+		if err := installShared(ctx, script, dir, env, npmCI); err != nil {
+			return err
+		}
+	}
+	if !inApp {
+		if at, err = shareScript(script, dir); err != nil {
+			return err
+		}
+		sweepShared(filepath.Dir(dir), dir, time.Now())
 	}
 	if running, err := runningIsReady(ctx, opts.Port, env, say); err != nil {
 		return err
 	} else if running {
 		say("\nThe companion is ready and already running.")
-		return nil
+	} else {
+		say("==> downloading and checking the default model (about 180 MB, once)")
+		var cache []string
+		if at.Models != "" {
+			cache = []string{EnvCacheDir + "=" + at.Models}
+		}
+		if err := run(at.dir(), cache, node, at.Script, "--prepare"); err != nil {
+			return fmt.Errorf("model check failed: %w", err)
+		}
+		say("\nThe companion is ready. A running server picks it up within a minute.")
 	}
-	say("==> downloading and checking the default model (about 180 MB, once)")
-	var cache []string
-	if models := cacheDir(opts.DataDir); models != "" {
-		cache = []string{EnvCacheDir + "=" + models}
+	if at.Shared {
+		say("It is installed for your user account in %s.\nEvery copy of the app you start uses it, so a new app folder needs no setup.\n-companion-remove removes it.", filepath.Dir(dir))
 	}
-	if err := run(cache, node.Path, script, "--prepare"); err != nil {
-		return fmt.Errorf("model check failed: %w", err)
-	}
-	say("\nThe companion is ready. A running server picks it up within a minute.")
 	return nil
 }
 

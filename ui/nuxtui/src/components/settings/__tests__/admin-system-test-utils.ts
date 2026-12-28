@@ -114,6 +114,7 @@ export function companionStatusFixture(
     restarts: 0,
     running: true,
     script: 'companion.py',
+    shared: false,
     state: 'ready',
     ...overrides,
   };

@@ -212,6 +212,10 @@ type ProfileEffectiveResponse struct {
 	// ServerCompressionReady reports whether the server engine can compress
 	// right now. While false, turns wait uncompressed and are retried.
 	ServerCompressionReady bool `json:"server_compression_ready"`
+	// ServerCompressionBlock names what somebody has to change before the server
+	// can compress: "not_installed" (the companion). Empty means nothing, or a
+	// cause that may pass by itself.
+	ServerCompressionBlock string `json:"server_compression_block"`
 }
 
 // ProfileConfigResponse is GET /profile/config and PATCH /profile/config.

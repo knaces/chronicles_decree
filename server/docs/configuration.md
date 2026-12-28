@@ -98,7 +98,7 @@ Restart and shutdown cancel request contexts to end streaming responses, drain f
 ## Reads
 
 - `GET /defaults`: shipped defaults plus sources/provenance view; never profile overrides.
-- `GET /profile/effective`: effective (inherited) profile values for editors, plus `server_compression_available` (the administrator's `compression.server.enabled`) and `server_compression_ready` (whether the server engine can compress right now; the rest of the app config stays admin-only).
+- `GET /profile/effective`: effective (inherited) profile values for editors, plus `server_compression_available` (the administrator's `compression.server.enabled`) and `server_compression_ready` (whether the server engine can compress right now) and `server_compression_block` (`not_installed` while the companion is missing, else empty; the rest of the app config stays admin-only).
 - Unknown/stale stored keys are rejected (never silently returned) on application resolution and both reads (`/defaults`, `/profile/effective`, `/profile/config`); a clear patch may target an existing stale path to remove it.
 
 ## Future hooks

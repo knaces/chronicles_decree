@@ -166,6 +166,10 @@ export const useSettingsStore = defineStore('settings', () => {
   const serverCompressionReady = computed<boolean | null>(
     () => profileEffective.value?.server_compression_ready ?? null,
   );
+  /** What somebody has to change before the server can compress; '' for nothing. */
+  const serverCompressionBlock = computed(
+    () => profileEffective.value?.server_compression_block ?? '',
+  );
   const storedProfileValues = computed<Record<string, unknown>>(
     () => profileConfig.value?.values ?? {},
   );
@@ -531,6 +535,7 @@ export const useSettingsStore = defineStore('settings', () => {
     effectiveValues,
     serverCompressionAvailable,
     serverCompressionReady,
+    serverCompressionBlock,
     storedProfileValues,
     loaded: profileLoader.loaded,
     loading: profileLoader.loading,

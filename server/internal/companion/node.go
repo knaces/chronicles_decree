@@ -60,7 +60,7 @@ func (p NodeProbe) withDefaults() NodeProbe {
 
 // ResolveNode reports whether the sidecar at script can be launched: Node.js
 // (configured, on PATH, or in the Windows default folder) and the packages the
-// setup installs next to it.
+// setup installs in the folder above it.
 func ResolveNode(script, configured string) NodeRuntime {
 	return ResolveNodeWith(script, configured, NodeProbe{})
 }
@@ -72,16 +72,8 @@ func ResolveNodeWith(script, configured string, probe NodeProbe) NodeRuntime {
 	if note != "" {
 		return NodeRuntime{Path: path, Note: note}
 	}
-	// onnxruntime-node arrives with transformers; both must be installed.
-	modules := filepath.Join(companionDir(script), "node_modules")
-	for _, name := range []string{filepath.Join("@huggingface", "transformers"), "onnxruntime-node", "js-tiktoken"} {
-		if _, err := probe.Stat(filepath.Join(modules, name, "package.json")); err != nil {
-			return NodeRuntime{Path: path, Note: "its packages are not installed"}
-		}
-	}
-	// npm writes this file last, so a stopped or running install lacks it.
-	if _, err := probe.Stat(filepath.Join(modules, ".package-lock.json")); err != nil {
-		return NodeRuntime{Path: path, Note: "its packages are not completely installed"}
+	if note := packagesNote(companionDir(script), probe); note != "" {
+		return NodeRuntime{Path: path, Note: note}
 	}
 	if _, err := probe.Stat(script); err != nil {
 		return NodeRuntime{Path: path, Note: "it has not been built"}

@@ -409,7 +409,7 @@ func (s Status) unavailableReason() string {
 	}
 	switch s.State {
 	case StateNotSetUp:
-		return "the companion is not set up (optional; the browser engine needs no setup)"
+		return "the companion is not installed (optional; the browser engine needs nothing installed)"
 	case StateDisabled:
 		return "companion autolaunch is off and nothing answers at " + s.Endpoint
 	case StateStopped:
@@ -870,15 +870,25 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 		m.waitForSetup(now, NodeRuntime{Note: "the companion folder is missing"}, "")
 		return
 	}
-	node := m.resolveNode(script, cfg.Node)
+	at, err := locate(script, cfg.DataDir, NodeProbe{})
+	if err != nil {
+		m.failAttempt(now, fmt.Sprintf("companion: %v", err))
+		return
+	}
+	node := m.resolveNode(at.Script, cfg.Node)
 	if node.Note != "" {
-		m.waitForSetup(now, node, currentSetupCommand(cfg.DataDir, cfg.Node))
+		m.waitForSetup(now, node, currentSetupCommand(script, cfg.DataDir, cfg.Node))
 		return
 	}
 	m.mu.Lock()
 	m.status.Runtime = node.Path
 	m.status.RuntimeNote = ""
 	m.status.SetupCommand = ""
+	m.status.Script = at.Script
+	m.status.Shared = at.Shared
+	m.status.PackagesDir = at.dir()
+	m.status.ModelsDir = at.Models
+	m.status.RemoveCommand = currentRemoveCommand(cfg.DataDir, at.Shared)
 	m.setupLogged = false
 	m.runtimeCheckAt = now
 	m.mu.Unlock()
@@ -887,15 +897,15 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	if m.newToken != nil {
 		token = m.newToken()
 	}
-	args := launchArgs(script, cfg)
+	args := launchArgs(at.Script, cfg)
 	spec := launchSpec{
 		Path:          node.Path,
 		Args:          args,
-		Script:        script,
+		Script:        at.Script,
 		Host:          cfg.Host,
 		Port:          cfg.Port,
 		ShutdownToken: token,
-		CacheDir:      cacheDir(cfg.DataDir),
+		CacheDir:      at.Models,
 	}
 	proc, err := m.launch(spec)
 	if err != nil {
@@ -941,6 +951,10 @@ func (m *Manager) waitForSetup(now time.Time, node NodeRuntime, command string) 
 	m.status.Runtime = node.Path
 	m.status.RuntimeNote = node.Note
 	m.status.SetupCommand = command
+	m.status.Shared = false
+	m.status.PackagesDir = ""
+	m.status.ModelsDir = ""
+	m.status.RemoveCommand = ""
 	m.status.Error = ""
 	m.status.Managed = false
 	m.status.Running = false
@@ -954,9 +968,9 @@ func (m *Manager) waitForSetup(now time.Time, node NodeRuntime, command string) 
 	}
 	suffix := ""
 	if command != "" {
-		suffix = ". To set it up: " + command
+		suffix = ". To install it: " + command
 	}
-	m.logf("companion: optional compression sidecar is not set up (%s)%s", node.Note, suffix)
+	m.logf("companion: optional compression sidecar is not installed (%s)%s", node.Note, suffix)
 }
 
 func (m *Manager) failAttempt(now time.Time, msg string) {

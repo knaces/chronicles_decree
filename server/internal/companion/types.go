@@ -58,6 +58,12 @@ type Status struct {
 	BackoffUntil int64    `json:"backoff_until,omitempty"`
 	// SetupCommand installs the sidecar; set while it cannot be launched.
 	SetupCommand string `json:"setup_command,omitempty"`
+	// Where a launched sidecar is installed, and what removes it. Shared means
+	// the user's folder, which every copy of the app uses.
+	Shared        bool   `json:"shared"`
+	PackagesDir   string `json:"packages_dir,omitempty"`
+	ModelsDir     string `json:"models_dir,omitempty"`
+	RemoveCommand string `json:"remove_command,omitempty"`
 }
 
 // Config is the companion supervision configuration (from app.companion.*).

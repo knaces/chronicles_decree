@@ -467,6 +467,9 @@ function cotHelp(without: number): string {
   return `${PROMPT_PARTS.summary.help} Of them, ${turns} sent compressed or verbatim.`;
 }
 
+const NOT_COMPRESSED =
+  'None of the older turns is compressed yet, so they are sent word for word and fewer fit. Settings > Compression shows whether a method works.';
+
 /** What fills the context, from the server's report of the built prompt. */
 export function contextUsage(preview: PromptContextResponse | null): ContextUsage | null {
   const budget = preview?.budget;
@@ -499,7 +502,9 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
       part('lore', lore),
       // A chat whose old replies all lack a COT shows the row, to be noticed.
       ...(cot > 0 || without > 0 ? [{ ...part('summary', cot), help: cotHelp(without) }] : []),
+      // So does one whose room for compressed turns went to turns sent whole.
       ...(older > 0 ? [part('older', older)] : []),
+      ...(older === 0 && budget.used.compression > 0 ? [{ ...part('older', 0), help: NOT_COMPRESSED }] : []),
       part('turns', left),
       part('free', unused),
     ],

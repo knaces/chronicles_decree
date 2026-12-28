@@ -10712,6 +10712,13 @@
           "nested": []
         },
         {
+          "json": "server_compression_block",
+          "go": "ServerCompressionBlock",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "server_compression_ready",
           "go": "ServerCompressionReady",
           "type": "bool",
@@ -14518,10 +14525,31 @@
           "nested": []
         },
         {
+          "json": "models_dir",
+          "go": "ModelsDir",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "packages_dir",
+          "go": "PackagesDir",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "ready",
           "go": "Ready",
           "type": "bool",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "remove_command",
+          "go": "RemoveCommand",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {
@@ -14564,6 +14592,13 @@
           "go": "SetupCommand",
           "type": "string",
           "required": false,
+          "nested": []
+        },
+        {
+          "json": "shared",
+          "go": "Shared",
+          "type": "bool",
+          "required": true,
           "nested": []
         },
         {

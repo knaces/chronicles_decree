@@ -13,7 +13,7 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 - `--allow` (repeatable) limits the models served; others get 400. Default: all.
 - `--max-resident <n>` unloads the least recently used model once more than `n` are loaded; 0 (default) is no limit. A new model loads before the old one is unloaded, and `--preload` loads at most `n`.
 - Inference runs on the CPU, on a worker thread, one request at a time.
-- `CHRONICLES_COMPANION_CACHE` sets the model folder (default `companion/models`; the server passes `<data>/companion-models`).
+- `CHRONICLES_COMPANION_CACHE` sets the model folder (default `companion/models`; the server passes the folder of the [install](setup.md#where-it-is-installed)).
 - `CHRONICLES_SHUTDOWN_TOKEN=<token>` in the environment enables `POST /shutdown`; absent/empty disables the endpoint (403); the token is never passed on argv.
 
 ## Models
@@ -37,7 +37,7 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 
 ## Troubleshooting
 
-- Log says `optional compression sidecar is not set up`: run the command it shows, or ignore it.
+- Log says `optional compression sidecar is not installed`: run the command it shows, or ignore it.
 - Log says `companion: exited` or repeated restarts: read the child's stderr above that line (port in use, model download failure).
 - `/health` returns `ready: false`: inspect `error`; reinstall with `-companion-force -companion-setup`.
 

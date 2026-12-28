@@ -20,6 +20,7 @@ import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import LorebookSize from '@/components/panels/LorebookSize.vue';
 import LorebookCompressDialog from './LorebookCompressDialog.vue';
+import CompressUnavailable from '@/components/panels/CompressUnavailable.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
@@ -792,13 +793,7 @@ watch(
             @update:model-value="setEnabledFilter"
           />
 
-          <p
-            v-if="manualCompression.method === null"
-            data-compress-unavailable
-            class="m-0 text-xs text-muted"
-          >
-            Compressing entries is not available. {{ manualCompression.hint }}
-          </p>
+          <CompressUnavailable v-if="manualCompression.method === null" what="Compressing entries" />
           <UButton
             v-else
             data-lorebook-compress-open

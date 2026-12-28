@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     effectiveValues: {} as Record<string, unknown>,
     serverCompressionAvailable: true as boolean | null,
     serverCompressionReady: true as boolean | null,
+    serverCompressionBlock: '',
     ensureLoaded: async () => undefined,
     refresh: async () => undefined,
   },
@@ -46,6 +47,7 @@ function input(over: Partial<ManualCompressionInput>): ManualCompressionInput {
     values: values(['server', 'browser', 'llm']),
     serverAvailable: true,
     serverReady: true,
+    serverBlock: '',
     browserSupported: true,
     ...over,
   };
@@ -78,6 +80,11 @@ describe('manual compression method', () => {
     expect(hint({ values: values([]) })).toContain('Turn a compression method on');
     expect(hint({ values: values(['llm']) })).toContain('Pick a connection');
     expect(hint({ values: values(['server']), serverReady: false })).toContain('not working');
+    const missing = { values: values(['server']), serverReady: false, serverBlock: 'not_installed' };
+    expect(hint(missing)).toContain('not installed');
+    expect(hint(missing)).not.toContain('Try again later');
+    expect(selectManualCompression(input(missing)).block).toBe('not_installed');
+    expect(selectManualCompression(input({ ...missing, values: values(['server', 'browser']) })).block).toBe('');
     expect(hint({ values: values(['server']), serverAvailable: false })).toContain('administrator');
   });
 });

@@ -10,7 +10,7 @@
 ## Server supervision
 
 - Model residency is app `companion.allowed_models` (`base`, `large`; empty = all), `preload`, and `max_resident` (0 = no limit), passed to a launched sidecar as `--allow`, `--preload`, and `--max-resident`; a change needs a restart. An external sidecar takes its operator's own flags.
-- Startup is asynchronous and never blocks listening. The sidecar is launched only when it can run: Node.js 20 or newer (`app.companion.node`, else `node` on PATH, else the Windows default folder), its installed packages, and the built script ([../../companion/docs/setup.md](../../companion/docs/setup.md)).
+- Startup is asynchronous and never blocks listening. The sidecar is launched only when it can run: Node.js 20 or newer (`app.companion.node`, else `node` on PATH, else the Windows default folder), its installed packages, and the built script. The packages are in the app folder or, normally, in a folder of the user that every copy of the app shares ([../../companion/docs/setup.md](../../companion/docs/setup.md#where-it-is-installed)); the status names the place and the command that removes it.
 - Otherwise the state is `not_set_up`: it is logged once with the setup command (`companion.setup_command` in the admin status), is not an error, and is checked again every minute, so a finished setup needs no restart. The server never installs packages by itself.
 - The supervisor probes `/health` periodically, separates liveness from readiness, applies startup grace, replaces a sidecar after three missed probes, restarts a dead one with backoff (2 s doubling to 30 s, then every 5 minutes, without a limit), launches with a random shutdown token passed by environment (`CHRONICLES_SHUTDOWN_TOKEN`, never argv) and the model folder (`CHRONICLES_COMPANION_CACHE`), and cleans up via job object on Windows; external sidecars are never killed or shut down.
 - A live sidecar that is still loading is never killed. One whose libraries failed to load cannot recover, so it is replaced every 5 minutes.
@@ -69,7 +69,7 @@ The same sidecar embeds text for [lore matching by meaning](prompting-lore.md#ma
 
 ## Failure modes
 
-- Not set up -> status `not_set_up` with what is missing; the setup command in the log and Server > Compression server; turns wait uncompressed.
+- Not installed -> status `not_set_up` with what is missing; the setup command in the log, Server > Companion and Server > Compression server; `GET /profile/effective` answers `server_compression_block: "not_installed"`, so the UI says that instead of "try again later"; turns wait uncompressed and go into prompts word for word, which the context details show as an empty Compressed row.
 - Sidecar crash or hang -> supervisor restarts with backoff; the lease is released and the row is retried later.
 - Lease lost or stale -> write rejected; next scan retries.
 - Model download fails -> the request reports it, the server engine pauses, and a later request downloads again. A file cut off by a crash is removed before the next load, unless it changed in the last minute (another process may be writing it).
