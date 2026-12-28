@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A lorebook or a character of a universe to read on top of whatever is open,
-// which stays as it is. It can move to a window of its own.
+// which stays as it is. It can move to a window of its own, to read only: the
+// switches belong to what opened it.
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -14,7 +15,22 @@ export type ToRead =
   | { kind: 'universe' | 'lorebook'; id: string }
   | { kind: 'character'; universeId: string; key: string };
 
+const props = withDefaults(
+  defineProps<{ switches?: Record<string, boolean>; bookOff?: boolean; disabled?: boolean }>(),
+  { switches: undefined, bookOff: false, disabled: false },
+);
+const emit = defineEmits<{ 'update:switches': [next: Record<string, boolean>] }>();
 const item = defineModel<ToRead | null>({ required: true });
+const ofLorebook = computed(() =>
+  item.value && item.value.kind !== 'character'
+    ? {
+        switches: props.switches,
+        bookOff: props.bookOff,
+        disabled: props.disabled,
+        'onUpdate:switches': (next: Record<string, boolean>) => emit('update:switches', next),
+      }
+    : {},
+);
 
 const context = computed<SurfaceContext | undefined>(() => {
   const read = item.value;
@@ -49,7 +65,7 @@ function toWindow(): void {
         data-reader-popout
         :icon="icons.popout"
         label="Own window"
-        title="Open in its own window"
+        :title="props.switches && item?.kind !== 'character' ? 'Read in its own window, without the switches' : 'Open in its own window'"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -64,6 +80,7 @@ function toWindow(): void {
         :key="JSON.stringify(context)"
         class="h-[min(40rem,75dvh)]! max-md:h-full!"
         :context="context"
+        v-bind="ofLorebook"
       />
     </template>
   </DialogContainer>

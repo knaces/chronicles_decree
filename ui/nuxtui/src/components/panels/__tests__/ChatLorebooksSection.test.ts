@@ -36,11 +36,18 @@ describe('ChatLorebooksSection', () => {
     chat.settings = { values: { universe_id: 'u1', 'toggles.lorebook': { universe: false } } };
     collections.universes = [{ id: 'u1', data: { lorebook: [{}, {}] } }];
     const section = mountInApp(ChatLorebooksSection);
-    expect(section.find('[data-universe-lorebook]').text()).toContain('2 entries');
+    expect(section.find('[data-shared-lorebook="universe"]').text()).toContain('2 entries');
     const state = (id: string) => section.find(`[data-lorebook-switch="${id}"]`).attributes('aria-checked');
     expect([state('universe'), state('b1')]).toEqual(['false', 'true']);
     await section.find('[data-lorebook-switch="b1"]').trigger('click');
     expect(chat.updateSettings).toHaveBeenCalledWith({ 'toggles.lorebook': { universe: false, b1: false } });
+  });
+
+  it('lists the lorebooks attached from the library, to open', () => {
+    chat.settings = { values: { 'lorebook.refs': ['lb1', 'gone'] } };
+    collections.lorebooks = [{ id: 'lb1', name: 'Town', size: makeSize({ entries: 1 }) }];
+    const section = mountInApp(ChatLorebooksSection);
+    expect(section.findAll('[data-shared-lorebook]').map((row) => row.text())).toEqual(['Town1 entry']);
   });
 
   it('opens nothing while a note is being edited', () => {

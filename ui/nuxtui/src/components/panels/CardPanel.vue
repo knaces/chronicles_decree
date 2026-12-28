@@ -7,7 +7,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useOpenInApp } from '@/app/open-in-app';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
-import ReaderDialog from '@/components/library/ReaderDialog.vue';
+import ChatLoreReader from './ChatLoreReader.vue';
 import type { ToRead } from '@/components/library/ReaderDialog.vue';
 import ScenarioCover from '@/components/media/ScenarioCover.vue';
 import ReadingRow from '@/components/library/ReadingRow.vue';
@@ -129,6 +129,6 @@ function editCard(): void {
         @click="reading = { kind: 'universe', id: universeId }"
       />
     </template>
-    <ReaderDialog v-model="reading" />
+    <ChatLoreReader v-model="reading" :chat-id="chatId" />
   </section>
 </template>

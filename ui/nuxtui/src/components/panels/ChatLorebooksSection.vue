@@ -12,7 +12,7 @@ import { useChatLoreStore } from '@/stores';
 import type { ChatLorebook } from '@/contracts/wire.generated';
 import { bookSizeText, browsableBooks } from './lore-helpers';
 import LorebookSwitch from './LorebookSwitch.vue';
-import UniverseLorebookRow from './UniverseLorebookRow.vue';
+import SharedLorebookRows from './SharedLorebookRows.vue';
 
 withDefaults(defineProps<{ locked?: boolean }>(), { locked: false });
 const emit = defineEmits<{ open: [bookId: string] }>();
@@ -64,7 +64,7 @@ async function createBook(): Promise<void> {
       <h2 id="lore-books-heading" class="m-0 text-sm font-semibold text-highlighted">Lorebooks</h2>
       <FieldHelp
         label="Lorebooks"
-        text="Facts that only matter in this story. The switch turns a lorebook and its starred notes off for this chat, from the next message on. Lorebooks of the universe and of your library also apply; they are edited in the library."
+        text="Facts that only matter in this story. The switch turns a lorebook and its starred notes off for this chat, from the next message on. Lorebooks of the universe and of your library come first: open one to switch single entries for this chat. They are edited in the library."
       />
       <UButton
         v-if="!naming"
@@ -100,7 +100,7 @@ async function createBook(): Promise<void> {
         {{ nameError }}
       </p>
     </form>
-    <UniverseLorebookRow />
+    <SharedLorebookRows />
     <p v-if="books.length === 0 && !naming" data-lorebooks-empty class="m-0 text-sm text-muted">
       This chat has no lorebook of its own.
     </p>

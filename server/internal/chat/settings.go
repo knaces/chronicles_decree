@@ -41,8 +41,12 @@ const (
 	SettingTogglesInstructions = "toggles.instructions"
 	SettingTogglesPromptbook   = "toggles.promptbook"
 	SettingTogglesLorebook     = "toggles.lorebook"
-	SettingRegexDisabled       = "regex.disabled"
-	SettingActionsDB           = "actions.toggles.db"
+	// SettingTogglesLoreEntries switches single entries of the card's lorebook
+	// and of attached library lorebooks, by the entry's Ref. An entry of a chat
+	// lorebook has its own switch.
+	SettingTogglesLoreEntries = "toggles.lore_entries"
+	SettingRegexDisabled      = "regex.disabled"
+	SettingActionsDB          = "actions.toggles.db"
 	// SettingActionsTexts lets cards and the model reword replies and set
 	// compressed texts (MayChangeTexts); absent is off.
 	SettingActionsTexts = "actions.toggles.texts"
@@ -60,6 +64,13 @@ func LorebookOff(values map[string]any, key string) bool {
 	toggles, _ := settingBoolMap(values[SettingTogglesLorebook])
 	on, set := toggles[key]
 	return set && !on
+}
+
+// LoreEntryToggles are the entries the chat switched itself; one that is
+// missing is as its lorebook says.
+func LoreEntryToggles(values map[string]any) map[string]bool {
+	toggles, _ := settingBoolMap(values[SettingTogglesLoreEntries])
+	return toggles
 }
 
 func invalidSetting(key, reason string) error {
@@ -205,6 +216,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingTogglesInstructions: ParseBoolMapSetting,
 		SettingTogglesPromptbook:   ParseBoolMapSetting,
 		SettingTogglesLorebook:     ParseBoolMapSetting,
+		SettingTogglesLoreEntries:  ParseBoolMapSetting,
 		SettingRegexDisabled:       ParseStringArraySetting,
 		SettingActionsDB:           ParseBoolSetting,
 		SettingActionsTexts:        ParseBoolSetting,

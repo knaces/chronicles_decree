@@ -1657,6 +1657,7 @@ No test functions.
 - TestDescriptorForNormalizesConnection
 - TestEndWithUserAppendsPlaceholderAfterBreak
 - TestEndpointHostPath
+- TestEntryAndInstructionSwitches
 - TestGuidedProfileOverrideValidation
 - TestHiddenVersionReturnsAfterOlderDelete
 - TestIdleSecondsAndMissCooldown

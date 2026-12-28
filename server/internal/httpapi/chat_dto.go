@@ -148,7 +148,9 @@ type ChatCreateRequest struct {
 	// Absent takes the default of the card.
 	UniverseLorebook *bool `json:"universe_lorebook,omitempty"`
 	// Settings are values for settings a new chat copies from the profile, taken
-	// instead of the profile's. The connection has its own field.
+	// instead of the profile's, and the switches toggles.instructions and
+	// toggles.lore_entries. An instruction of a picked universe character is
+	// named universe:<key>/<name>. The connection has its own field.
 	Settings map[string]any `json:"settings,omitempty"`
 }
 

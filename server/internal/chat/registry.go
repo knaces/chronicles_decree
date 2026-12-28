@@ -49,7 +49,8 @@ type CreateInput struct {
 	// UserCharacterID is the user's persona, a library character. Nil takes the
 	// profile persona, empty is no persona.
 	UserCharacterID *string
-	// Settings replace profile values the chat would copy.
+	// Settings replace profile values the chat would copy, and switch single
+	// instructions and lore entries.
 	Settings map[string]any
 }
 
@@ -182,8 +183,10 @@ func (m *Manager) WithSettingDefaults(ctx context.Context, values map[string]any
 func (m *Manager) applyCreateSettings(ctx context.Context, defaults, chosen map[string]any) error {
 	own := map[string]any{}
 	for key, value := range chosen {
-		if _, copied := defaults[key]; !copied || key == SettingConnectionID {
-			return apperr.Validation("invalid chat creation", "settings."+key+": not a setting a new chat copies from the profile")
+		_, copied := defaults[key]
+		switches := key == SettingTogglesInstructions || key == SettingTogglesLoreEntries
+		if !copied && !switches || key == SettingConnectionID {
+			return apperr.Validation("invalid chat creation", "settings."+key+": not a setting to choose for a new chat")
 		}
 		parsed, err := m.normalizeSettingValue(key, value)
 		if err != nil {

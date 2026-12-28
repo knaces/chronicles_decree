@@ -369,6 +369,58 @@ describe('NewChatDialog', () => {
     }
   });
 
+  it('sends the switches of entries and optional instructions that differ from the cards', async () => {
+    const card = mocks.collections.universes[0];
+    const original = card.data;
+    const set = (name: string, more = {}) => ({ name, instructions: `About ${name}`, ...more });
+    card.data = {
+      lorebook: [{ key: 'inn', position: 0, spec: { description: 'An inn.' } }],
+      instructions: [set('rules', { required: true, default_toggle: true }), set('weather'), set('style', { default_toggle: true })],
+      characters: [{ key: 'mara', name: 'Mara', data: { instructions: [set('speech', { default_toggle: true })] } }],
+    };
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      const state = dialogState(app);
+      state.pickUniverse('u1');
+      state.selectedConnectionId = 'chat-1';
+      await flushPromises();
+      const title = () => app.find('[data-instruction-switches-toggle]').text();
+      expect(title()).toBe('Optional instructions: 1 of 2 on');
+      state.universeCharacters = ['mara'];
+      await flushPromises();
+      expect(title()).toBe('Optional instructions: 2 of 3 on');
+      await app.find('[data-instruction-switches-toggle]').trigger('click');
+      const row = (name: string) => app.find(`[data-instruction-switch="${name}"]`);
+      expect(row('rules').exists()).toBe(false);
+      for (const name of ['weather', 'style', 'universe:mara/speech']) await row(name).find('[data-reading-switch]').trigger('click');
+      expect(title()).toBe('Optional instructions: 1 of 3 on');
+
+      state.entrySwitches = { universe: { 'card:inn': false }, lb1: { 'book:e1': false } };
+      await state.submit();
+      const sent = () => mocks.chats.create.mock.lastCall![0].settings;
+      // The library lorebook is not part of this chat.
+      expect(sent()).toEqual({
+        'toggles.lore_entries': { 'card:inn': false },
+        'toggles.instructions': { weather: true, style: false, 'universe:mara/speech': false },
+      });
+      state.selectedLorebookRefs = ['lb1'];
+      state.universeCharacters = [];
+      await flushPromises();
+      await state.submit();
+      expect(sent()).toEqual({
+        'toggles.lore_entries': { 'card:inn': false, 'book:e1': false },
+        'toggles.instructions': { weather: true, style: false },
+      });
+      state.selectedUniverseId = '';
+      await flushPromises();
+      expect(state.entrySwitches).toEqual({ lb1: { 'book:e1': false } });
+      expect(state.instructionSwitches).toEqual({});
+    } finally {
+      card.data = original;
+    }
+  });
+
   it('leaves the turns of the world to the profile until they are changed, and only for a free-form party', async () => {
     mocks.chats.create.mockResolvedValue({ id: 'c1' });
     mocks.settings.effectiveValues = { party: { chat: { world: true, world_triggers: ['turn:party:2'] } } };

@@ -540,30 +540,49 @@ export interface InstructionToggle {
   initial: boolean;
   /** What to show for it when that is not the name. */
   label?: string;
+  text?: string;
+}
+
+/** What the card says about a set; the server leaves `default_toggle` out when it is off. */
+export function instructionInitial(set: { default_toggle?: boolean | null }): boolean {
+  return set.default_toggle === true;
 }
 
 export function instructionToggles(
-  sets: readonly { name?: string; label?: string; default_toggle?: boolean | null; required?: boolean | null; scope?: string[] | null }[],
+  sets: readonly { name?: string; label?: string; instructions?: string; default_toggle?: boolean | null; required?: boolean | null; scope?: string[] | null }[],
   style: ChatStyle,
 ): InstructionToggle[] {
   const byName = new Map<string, InstructionToggle>();
   for (const set of sets) {
     if (set.name && !set.required && scopeFitsStyle(set.scope, style)) {
-      byName.set(set.name, { name: set.name, initial: set.default_toggle !== false, ...(set.label && { label: set.label }) });
+      byName.set(set.name, { name: set.name, initial: instructionInitial(set), ...(set.label && { label: set.label }), ...(set.instructions && { text: set.instructions }) });
     }
   }
   return [...byName.values()];
 }
 
-/** The map with one name switched; a value equal to the default is not kept. */
+/** The map with these names switched; a value equal to the default is not kept. */
+export function withToggles(
+  value: unknown,
+  sets: readonly { name: string; initial: boolean }[],
+  on: boolean,
+): Record<string, boolean> {
+  const next = { ...parseBooleanMapInput(value) };
+  for (const { name, initial } of sets) {
+    if (on === initial) delete next[name];
+    else next[name] = on;
+  }
+  return next;
+}
+
+/** `withToggles` for one name; null when nothing is left to keep. */
 export function withToggle(
   value: unknown,
   name: string,
   on: boolean,
   initial: boolean,
 ): Record<string, boolean> | null {
-  const { [name]: _, ...rest } = parseBooleanMapInput(value) ?? {};
-  const next = on === initial ? rest : { ...rest, [name]: on };
+  const next = withToggles(value, [{ name, initial }], on);
   return Object.keys(next).length > 0 ? next : null;
 }
 

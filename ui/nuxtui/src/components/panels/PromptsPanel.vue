@@ -4,15 +4,14 @@
 // A switch saves at once and reaches the prompt with the next message.
 import { computed, onMounted, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOpenInApp } from '@/app/open-in-app';
 import ReadingRow from '@/components/library/ReadingRow.vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
-import { parseBooleanMapInput, withToggle } from '@/components/settings/chat-settings-helpers';
+import { instructionInitial, parseBooleanMapInput, withToggle } from '@/components/settings/chat-settings-helpers';
 import { characterInstructions, useChatCharacters } from '@/composables/chat-characters';
 import { useChatCard } from '@/composables/chat-card';
 import { promptbookOptionLabel } from '@/composables/profile-form-helpers';
-import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import { useChatSwitches } from '@/composables/chat-switches';
 import { icons } from '@/design/icons';
 import { scenarioLabel, useChatStore, useCollectionsStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -34,7 +33,10 @@ interface PromptRow {
 const chat = useChatStore();
 const collections = useCollectionsStore();
 const openInApp = useOpenInApp();
-const toasts = useOutcomeToasts();
+const switchers = {
+  'toggles.instructions': useChatSwitches('toggles.instructions'),
+  'toggles.promptbook': useChatSwitches('toggles.promptbook'),
+};
 const chatId = computed(() => props.context?.chatId ?? chat.activeChatId ?? '');
 const { values, universeId, card } = useChatCard(() => chatId.value);
 
@@ -58,7 +60,7 @@ const instructions = computed<PromptRow[]>(() =>
     name: set.label,
     text: set.instructions,
     required: set.required === true,
-    initial: set.default_toggle !== false,
+    initial: instructionInitial(set),
   })),
 );
 const entries = computed<PromptRow[]>(() => {
@@ -90,21 +92,10 @@ function isOn(setting: ToggleSetting, row: PromptRow): boolean {
 }
 
 const open = ref<Record<string, boolean>>({});
-// The switches of a kind share one setting, so they save one at a time.
-const saving = ref('');
+const { saving } = switchers['toggles.instructions'];
 
-async function set(setting: ToggleSetting, row: PromptRow, on: boolean): Promise<void> {
-  if (saving.value) return;
-  saving.value = `${setting}:${row.key}`;
-  try {
-    const next = withToggle(values.value[setting], row.key, on, row.initial);
-    const saved = next
-      ? await chat.updateSettings({ [setting]: next })
-      : await chat.updateSettings({}, { clear: [setting] });
-    if (!saved) toasts.failed(chat.error?.message ?? `${row.name} could not be switched`);
-  } finally {
-    saving.value = '';
-  }
+function set(setting: ToggleSetting, row: PromptRow, on: boolean): void {
+  void switchers[setting].save(withToggle(values.value[setting], row.key, on, row.initial) ?? {}, row.key, row.name);
 }
 </script>
 
@@ -127,33 +118,21 @@ async function set(setting: ToggleSetting, row: PromptRow, on: boolean): Promise
           />
         </div>
         <p v-if="group.rows.length === 0" class="m-0 text-sm text-muted">{{ group.empty }}</p>
-        <div
+        <ReadingRow
           v-for="row in group.rows"
           :key="row.key"
-          class="flex min-w-0 items-start gap-2"
           :data-prompt-row="row.key"
-        >
-          <ReadingRow
-            class="flex-1"
-            :name="row.name"
-            :text="row.text"
-            :labels="row.required ? ['Always on'] : []"
-            :off="!isOn(group.setting, row)"
-            :open="open[`${group.setting}:${row.key}`] === true"
-            @update:open="open[`${group.setting}:${row.key}`] = $event"
-          />
-          <USwitch
-            v-if="!row.required && chat.settings"
-            size="sm"
-            class="mt-3 shrink-0"
-            :model-value="isOn(group.setting, row)"
-            :loading="saving === `${group.setting}:${row.key}`"
-            :disabled="saving !== ''"
-            :aria-label="`Use ${row.name} in this chat`"
-            title="Use in this chat"
-            @update:model-value="set(group.setting, row, $event === true)"
-          />
-        </div>
+          :name="row.name"
+          :text="row.text"
+          :labels="row.required ? ['Always on'] : []"
+          :off="!isOn(group.setting, row)"
+          :switchable="!row.required && chat.settings !== null"
+          :saving="switchers[group.setting].isSaving(row.key)"
+          :disabled="saving !== ''"
+          :open="open[`${group.setting}:${row.key}`] === true"
+          @update:open="open[`${group.setting}:${row.key}`] = $event"
+          @switch="set(group.setting, row, $event)"
+        />
       </section>
     </template>
   </section>

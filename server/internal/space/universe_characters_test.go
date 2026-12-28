@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/universe"
@@ -353,5 +354,95 @@ func TestPartySwitchesKeepThePrompt(t *testing.T) {
 		if err != nil || len(sel.Members) != want {
 			t.Fatalf("selection after %q = %+v, %v", reply, sel.Members, err)
 		}
+	}
+}
+
+// A chat switches single lore entries and optional instructions, from its first
+// prompt on; the card and the library lorebook stay as they are.
+func TestEntryAndInstructionSwitches(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	mira := describedSheet("Mira", "MIRA-SHEET")
+	mira.Data.Instructions = []universe.InstructionSet{{Name: "speech", Instructions: "MIRA-SPEECH", DefaultToggle: true}}
+	card, err := sp.Universes.Create(ctx, universe.CardInput{Name: "World", Data: universe.CardData{
+		Instructions: []universe.InstructionSet{
+			{Name: "rules", Instructions: "WORLD-RULES", DefaultToggle: true, Required: true},
+			{Name: "weather", Instructions: "WORLD-WEATHER"},
+			{Name: "style", Instructions: "WORLD-STYLE", DefaultToggle: true},
+		},
+		Lorebook: []universe.LoreEntry{
+			{Key: "gate", Spec: json.RawMessage(`{"description":"GATE-LORE"}`)},
+			{Key: "well", Spec: json.RawMessage(`{"description":"WELL-LORE","enabled":false}`)},
+		},
+		Characters: []universe.Character{{Key: "mira", SheetInput: mira}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Town"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := func(key, spec string) string {
+		t.Helper()
+		created, err := sp.Lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{Key: key, Spec: json.RawMessage(spec)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "book:" + created.ID
+	}
+	inn := entry("inn", `{"description":"INN-LORE"}`)
+	entry("mill", `{"description":"MILL-LORE"}`)
+	entry("gate", `{"description":"GATE-LORE"}`)
+
+	p := newPromptProbe(t, sp, func(connID string) string {
+		created, err := sp.CreateChat(ctx, chat.CreateInput{
+			Name: "Switched", UniverseID: card.ID, ConnectionID: connID, LorebookRefs: []string{book.ID},
+			Settings: map[string]any{
+				chat.SettingTogglesInstructions: map[string]any{"rules": false, "weather": true, "style": false, "universe:mira/speech": false},
+				chat.SettingTogglesLoreEntries:  map[string]any{"card:well": true, inn: false},
+			},
+		}, []string{"mira"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "hello"}); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	})
+	p.want("first", true, "WORLD-RULES", "WORLD-WEATHER", "!WORLD-STYLE", "MIRA-SHEET", "!MIRA-SPEECH",
+		"GATE-LORE", "WELL-LORE", "!INN-LORE", "MILL-LORE")
+
+	patch := func(values map[string]any) {
+		t.Helper()
+		settings, err := sp.Chat.GetSettings(ctx, p.chat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sp.Chat.PatchSettings(ctx, p.chat, settings.Revision, map[string]any{chat.SettingTogglesLoreEntries: values}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The same entry of the attached book takes the place of a card entry that is off.
+	patch(map[string]any{"card:gate": false})
+	p.want("card entry off", true, "GATE-LORE", "!WELL-LORE", "INN-LORE")
+	p.want("next turn", false, "!WELL-LORE")
+
+	settings, err := sp.Chat.GetSettings(ctx, p.chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := sp.Party.Get(ctx, p.chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toggles, _ := settings.Values[chat.SettingTogglesInstructions].(map[string]any)
+	if on, set := toggles[state.Members[0].CharacterID+"/speech"].(bool); !set || on || len(toggles) != 4 {
+		t.Fatalf("instruction switches = %v", toggles)
+	}
+	if _, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Bad", UniverseID: card.ID,
+		Settings: map[string]any{chat.SettingGreetingIndex: 0}}, nil); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("setting that is not chosen here err = %v", err)
 	}
 }

@@ -26,7 +26,10 @@ import { bookSizeText } from '@/components/panels/lore-helpers';
 import WorldTurns from '@/components/panels/WorldTurns.vue';
 import { worldTriggerErrors, worldTurnsOf } from '@/components/panels/party-helpers';
 import type { WorldTurnsDraft } from '@/components/panels/party-helpers';
+import { instructionToggles } from '@/components/settings/chat-settings-helpers';
+import { characterInstructions } from '@/composables/chat-characters';
 import GreetingPicker from './GreetingPicker.vue';
+import InstructionSwitches from './InstructionSwitches.vue';
 import NewChatUniverseParts from './NewChatUniverseParts.vue';
 import PersonaPicker from './PersonaPicker.vue';
 import UniverseBrowser from './UniverseBrowser.vue';
@@ -101,6 +104,10 @@ const selectedCharacterIds = ref<string[]>([]);
 /** Keys of characters bundled with the universe that join the party. */
 const universeCharacters = ref<string[]>([]);
 const universeLorebook = ref(true);
+/** Entries switched for this chat, by lorebook: its id, or `universe`. */
+const entrySwitches = ref<Record<string, Record<string, boolean>>>({});
+/** Optional instructions that differ from what their card says. */
+const instructionSwitches = ref<Record<string, boolean>>({});
 const creating = ref(false);
 /** The chat this dialog made, when it could not be opened. */
 const createdId = ref('');
@@ -116,6 +123,8 @@ const entered = computed(
     selectedPromptbookRefs.value.length > 0 ||
     selectedLorebookRefs.value.length > 0 ||
     selectedCharacterIds.value.length > 0 ||
+    Object.keys(instructionSwitches.value).length > 0 ||
+    Object.values(entrySwitches.value).some((map) => Object.keys(map).length > 0) ||
     selectedUniverseId.value !==
       (props.context?.entityKind === 'universe' ? (props.context.entityId ?? '') : ''),
 );
@@ -255,9 +264,56 @@ const lorebookOptions = computed(() =>
 
 /** The lorebook or character open for reading on top of the form. */
 const reading = ref<ToRead | null>(null);
-const pickedLorebooks = computed(() =>
-  collections.lorebooks.filter((book) => selectedLorebookRefs.value.includes(book.id)),
+/** The lorebooks the chat gets: those of the profile, then the ones picked here. */
+const pickedLorebooks = computed(() => {
+  const defaults = getByPath(settings.effectiveValues, 'prompting.lorebook');
+  const own = Array.isArray(defaults) ? defaults : [];
+  return [...new Set([...own, ...selectedLorebookRefs.value])].flatMap((id) => {
+    const book = collections.lorebooks.find((item) => item.id === id);
+    return book ? [{ ...book, fromProfile: own.includes(id) }] : [];
+  });
+});
+
+const readingBook = computed(() =>
+  reading.value?.kind === 'universe' ? 'universe' : reading.value?.kind === 'lorebook' ? reading.value.id : '',
 );
+const switchedIn = (book: string): number => Object.keys(entrySwitches.value[book] ?? {}).length;
+const entryChoices = computed<Record<string, boolean>>(() =>
+  Object.assign({}, ...['universe', ...pickedLorebooks.value.map((book) => book.id)].map((id) => entrySwitches.value[id])),
+);
+
+/** The server gives a picked universe character its library id when the chat is made. */
+const universeInstructions = computed(() => {
+  const data = selectedUniverse.value?.data;
+  return instructionToggles(
+    [
+      ...(data?.instructions ?? []),
+      ...(data?.post_instructions ?? []),
+      ...characterInstructions(
+        (data?.characters ?? [])
+          .filter((row) => universeCharacters.value.includes(row.key))
+          .map((row) => ({ id: `universe:${row.key}`, name: row.name, data: row.data })),
+      ),
+    ],
+    chatType.value,
+  );
+});
+const libraryInstructions = computed(() =>
+  instructionToggles(
+    characterInstructions(
+      [personaId.value, ...partyCharacterIds.value].flatMap((id) => {
+        const sheet = collections.characters.find((item) => item.id === id);
+        return sheet?.data ? [{ id: sheet.id, name: entityDisplayName(sheet), data: sheet.data }] : [];
+      }),
+    ),
+    chatType.value,
+  ),
+);
+/** The choices for the instructions this chat has now. */
+const instructionChoices = computed(() => {
+  const names = new Set([...universeInstructions.value, ...libraryInstructions.value].map((set) => set.name));
+  return Object.fromEntries(Object.entries(instructionSwitches.value).filter(([name]) => names.has(name)));
+});
 
 const promptbookHelp = computed(() => {
   if (promptbookLoading.value && !promptbookLoaded.value) return 'Loading promptbook entries...';
@@ -326,6 +382,11 @@ function pickScenario(value: string): void {
 }
 
 watch(selectedUniverseId, (id) => {
+  // What was switched in the last universe says nothing about this one.
+  const { universe: _, ...books } = entrySwitches.value;
+  entrySwitches.value = books;
+  const kept = new Set(libraryInstructions.value.map((set) => set.name));
+  instructionSwitches.value = Object.fromEntries(Object.entries(instructionSwitches.value).filter(([name]) => kept.has(name)));
   scenarioValue.value = NO_SCENARIO_VALUE;
   greetingIndex.value = 0;
   scenarioDefaultPending.value = id !== '';
@@ -384,6 +445,8 @@ watch(
     selectedCharacterIds,
     universeCharacters,
     universeLorebook,
+    entrySwitches,
+    instructionSwitches,
   ],
   () => {
     if (createError.value) createError.value = null;
@@ -432,6 +495,13 @@ async function submit(): Promise<void> {
     return;
   }
   creating.value = true;
+  const chosen = {
+    ...(chatType.value === 'party' && pickedWorld.value
+      ? { [WORLD_SETTINGS.on]: pickedWorld.value.on, [WORLD_SETTINGS.triggers]: pickedWorld.value.triggers }
+      : {}),
+    ...(Object.keys(entryChoices.value).length > 0 ? { 'toggles.lore_entries': entryChoices.value } : {}),
+    ...(Object.keys(instructionChoices.value).length > 0 ? { 'toggles.instructions': instructionChoices.value } : {}),
+  };
   const payload = buildNewChatPayload({
     type: chatType.value,
     name: chatName.value,
@@ -446,10 +516,7 @@ async function submit(): Promise<void> {
     characterIds: partyCharacterIds.value,
     universeCharacters: universeCharacters.value,
     universeLorebook: universeLorebook.value,
-    settings:
-      chatType.value === 'party' && pickedWorld.value
-        ? { [WORLD_SETTINGS.on]: pickedWorld.value.on, [WORLD_SETTINGS.triggers]: pickedWorld.value.triggers }
-        : null,
+    settings: Object.keys(chosen).length > 0 ? chosen : null,
   });
   // Held until the chat is open: a second press would create a second chat.
   try {
@@ -656,6 +723,9 @@ onMounted(() => {
         <NewChatUniverseParts
           v-model:lorebook="universeLorebook"
           v-model:characters="universeCharacters"
+          v-model:instructions="instructionSwitches"
+          :instruction-sets="universeInstructions"
+          :switched-entries="switchedIn('universe')"
           :universe="selectedUniverse"
           :connection-id="selectedConnectionId"
           :disabled="creating"
@@ -724,12 +794,14 @@ onMounted(() => {
                 <span class="min-w-0 flex-1 wrap-anywhere text-muted">
                   <span class="text-default">{{ entityDisplayName(book) || book.id }}</span>
                   <template v-if="book.size">: {{ bookSizeText(book.size.entries, book.size.tokens) }}</template>
+                  <template v-if="book.fromProfile">, from your profile</template>
+                  <template v-if="switchedIn(book.id) > 0">, {{ switchedIn(book.id) }} switched for this chat</template>
                 </span>
                 <UButton
                   :data-new-chat-lorebook-view="book.id"
-                  label="View"
-                  title="Read its entries"
-                  :aria-label="`View ${entityDisplayName(book) || book.id}`"
+                  label="View entries"
+                  title="Read its entries and switch them for this chat"
+                  :aria-label="`View entries of ${entityDisplayName(book) || book.id}`"
                   :icon="icons.eye"
                   size="xs"
                   color="neutral"
@@ -794,6 +866,13 @@ onMounted(() => {
             </div>
           </FormField>
 
+          <InstructionSwitches
+            v-model="instructionSwitches"
+            class="col-span-full"
+            title="Optional instructions of these characters"
+            :sets="libraryInstructions"
+            :disabled="creating"
+          />
         </fieldset>
       </template>
 
@@ -809,7 +888,13 @@ onMounted(() => {
     </UForm>
   </ScrollPane>
 
-  <ReaderDialog v-model="reading" />
+  <ReaderDialog
+    v-model="reading"
+    :switches="entrySwitches[readingBook] ?? {}"
+    :book-off="readingBook === 'universe' && !universeLorebook"
+    :disabled="creating"
+    @update:switches="entrySwitches = { ...entrySwitches, [readingBook]: $event }"
+  />
 
   <Teleport v-if="footerTarget" :to="footerTarget">
     <div

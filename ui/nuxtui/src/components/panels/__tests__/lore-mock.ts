@@ -13,7 +13,7 @@ export const chat = reactive({
   settings: null as { values: Record<string, unknown> } | null,
   updateSettings: vi.fn(async (_values: Record<string, unknown>) => null),
 });
-export const collections = reactive({ universes: [] as unknown[], ensureLoaded: vi.fn(async () => {}) });
+export const collections = reactive({ universes: [] as unknown[], lorebooks: [] as unknown[], ensureLoaded: vi.fn(async () => {}) });
 export const lore = reactive({
   activeChatId: 'c1' as string | null,
   starred: [] as StarredNote[],

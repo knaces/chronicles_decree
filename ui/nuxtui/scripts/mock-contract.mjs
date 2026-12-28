@@ -1712,6 +1712,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['toggles.instructions', { type: 'bool-map' }],
   ['toggles.promptbook', { type: 'bool-map' }],
   ['toggles.lorebook', { type: 'bool-map' }],
+  ['toggles.lore_entries', { type: 'bool-map' }],
   ['regex.disabled', { type: 'string-array' }],
   ['actions.toggles.db', { type: 'bool' }],
   ['actions.toggles.texts', { type: 'bool' }],

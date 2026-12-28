@@ -526,15 +526,18 @@ describe('instruction set switches', () => {
     expect(
       instructionToggles([
         { name: 'Weather', default_toggle: false },
-        { name: 'Style' },
+        { name: 'Style', default_toggle: true, instructions: 'Short.' },
+        // The server leaves out what is off.
+        { name: 'Seasons' },
         { name: 'Rules', required: true },
-        { name: 'Style' },
+        { name: 'Style', default_toggle: true, instructions: 'Short.' },
         { name: 'Table', scope: ['party', 'free-form'] },
         {},
       ], 'story'),
     ).toEqual([
       { name: 'Weather', initial: false },
-      { name: 'Style', initial: true },
+      { name: 'Style', initial: true, text: 'Short.' },
+      { name: 'Seasons', initial: false },
     ]);
   });
 

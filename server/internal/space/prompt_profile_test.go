@@ -263,7 +263,7 @@ func TestInternalPromptResolverProfileLoreSkipsMalformed(t *testing.T) {
 			},
 		},
 	}
-	entries, err := r.profileLore(ctx, card, "Malformed World", []string{})
+	entries, err := r.profileLore(ctx, card, "Malformed World", []string{}, nil)
 	if err != nil {
 		t.Fatalf("profileLore: %v", err)
 	}

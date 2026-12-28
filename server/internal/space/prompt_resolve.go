@@ -226,7 +226,7 @@ func (r *promptProfileResolver) resolve(
 	if chat.LorebookOff(settings, chat.LorebookToggleUniverse) {
 		loreCard = nil
 	}
-	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs)
+	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs, chat.LoreEntryToggles(settings))
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -385,8 +385,10 @@ func promptStringMapPath(values map[string]any, path string) map[string]string {
 // (creation snapshot lorebook.refs, in attachment order, literal {{self}}).
 // An attached entry that repeats a card entry (same key and content) is left
 // out: the card's lorebook has no book id, so a copy of it has refs of its own.
-// Malformed stored entries are skipped, never break prompts.
-func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string) ([]lore.Entry, error) {
+// toggles are the entries the chat switched, by ref; a card entry that is off
+// leaves the place to its copy. Malformed stored entries are skipped, never
+// break prompts.
+func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string, toggles map[string]bool) ([]lore.Entry, error) {
 	out := []lore.Entry{}
 	fromCard := map[string]lore.Entry{}
 	if card != nil && len(card.Data.Lorebook) > 0 {
@@ -410,10 +412,17 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 			if err != nil {
 				continue
 			}
-			fromCard[key] = entry
+			ref := "card:" + key
+			on, switched := toggles[ref]
+			if on || !switched {
+				fromCard[key] = entry
+			}
+			if switched {
+				entry.Enabled = on
+			}
 			entry.Home = lore.HomeUniverse
 			entry.ID = strconv.FormatInt(int64(i+1), 10)
-			entry.Ref = "card:" + key
+			entry.Ref = ref
 			entry.Self = cardName
 			out = append(out, entry)
 		}
@@ -437,6 +446,9 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 		}
 		if same, ok := fromCard[key]; ok && reflect.DeepEqual(same, entry) {
 			continue
+		}
+		if on, switched := toggles[view.Ref]; switched {
+			entry.Enabled = on
 		}
 		entry.Home = lore.HomeUser
 		entry.ID = strconv.FormatInt(view.ID, 10)

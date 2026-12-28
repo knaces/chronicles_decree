@@ -18,7 +18,7 @@
 
 - Each text stands under a heading with the character's name. In the story's reply `instructions` stand in the cached prefix.
 - A member's or reaction call sends that prefix unchanged, so it reads what the story's reply put into the provider's cache, and adds its own part behind the history: `instructions` of the characters it is about, the call's own instruction, then `post_instructions`. The `instructions` are repeated there on purpose: the prefix lists those of everyone, the tail says whose count now. Order and exceptions: [prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls).
-- `scope` ([words](card-format.md#narrator-and-party)), `default_toggle` and `required` work as on a universe card. A chat switches one off by the name `<character id>/<name>`.
+- `scope` ([words](card-format.md#narrator-and-party)), `default_toggle` and `required` work as on a universe card. A chat switches one on or off by the name `<character id>/<name>`. At creation a character still inside the universe card has no id, so its switch is named `universe:<key>/<name>` and renamed when it joins.
 
 ## Whose messages a rule reads
 

@@ -1464,8 +1464,9 @@ function chatSettingDefaults() {
 function createSettings(chosen) {
   return Object.fromEntries(
     Object.entries(chosen ?? {}).map(([key, value]) => {
-      if (!CHAT_SETTING_DEFAULTS.has(key) || key === 'connection_id') {
-        throw bad('invalid chat creation', `settings.${key}: not a setting a new chat copies from the profile`);
+      const switches = key === 'toggles.instructions' || key === 'toggles.lore_entries';
+      if ((!CHAT_SETTING_DEFAULTS.has(key) && !switches) || key === 'connection_id') {
+        throw bad('invalid chat creation', `settings.${key}: not a setting to choose for a new chat`);
       }
       const parsed = parseChatSettingValue(key, value);
       if (parsed.error) throw bad('invalid setting', parsed.error);
@@ -7195,10 +7196,19 @@ handlers['chats.create'] = (ctx) => {
   const pickedKeys =
     b.universe_characters ??
     (universe?.data?.characters_default_on === true ? cardCharacters.map((row) => row.key) : []);
-  const memberIds = mergeRefs(
-    b.party_character_ids,
-    pickedKeys.length > 0 ? addUniverseCharacters(universe ?? {}, pickedKeys).map((result) => result.id) : [],
-  );
+  const copies = pickedKeys.length > 0 ? addUniverseCharacters(universe ?? {}, pickedKeys).map((result) => result.id) : [];
+  const memberIds = mergeRefs(b.party_character_ids, copies);
+  const ownSettings = createSettings(b.settings);
+  // Instructions of universe characters go by the library copy from here on.
+  const switched = ownSettings['toggles.instructions'];
+  if (switched) {
+    ownSettings['toggles.instructions'] = Object.fromEntries(
+      Object.entries(switched).map(([name, on]) => {
+        const at = pickedKeys.findIndex((key) => name.startsWith(`universe:${key}/`));
+        return [at < 0 ? name : `${copies[at]}${name.slice(`universe:${pickedKeys[at]}`.length)}`, on];
+      }),
+    );
+  }
   const members = memberIds.map((characterId, index) => {
     const sheet = findCharacter(characterId);
     if (!sheet) throw bad('unknown character reference', characterId);
@@ -7240,7 +7250,7 @@ handlers['chats.create'] = (ctx) => {
         greeting_index: greetingIndex,
         'toggles.lorebook': { universe: b.universe_lorebook ?? universe?.data?.lorebook_default_off !== true },
         ...(connectionId ? { connection_id: connectionId } : {}),
-        ...createSettings(b.settings),
+        ...ownSettings,
         ...(b.type === 'party' ? { chat_type: 'party' } : {}),
       },
       revision: 1,

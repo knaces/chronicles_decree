@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { h } from 'vue';
+import { h, ref } from 'vue';
 import UApp from '@nuxt/ui/components/App.vue';
 
 const mocks = vi.hoisted(() => ({ load: vi.fn() }));
@@ -68,6 +68,42 @@ describe('LorebookReader', () => {
     expect(app.find('[data-reading-text]').exists()).toBe(false);
     await rows()[0]!.find('button').trigger('click');
     expect(app.find('[data-reading-text]').text()).toBe('Nobody leaves.');
+  });
+
+  it('switches entries for a chat: one, or all that the search found', async () => {
+    const changes: Record<string, boolean>[] = [];
+    const switches = ref<Record<string, boolean>>({});
+    const app = mount(UApp, {
+      props: { toaster: null },
+      slots: {
+        default: () => h(LorebookReader, {
+          context: { surfaceId: 'lorebook.view', entityKind: 'universe', entityId: 'u1' },
+          switches: switches.value,
+          'onUpdate:switches': (next: Record<string, boolean>) => { changes.push(next); switches.value = next; },
+        }),
+      },
+    });
+    await flushPromises();
+    const row = (key: string) => app.find(`[data-lorebook-reader-entry="${key}"]`);
+    const count = () => app.find('[data-lorebook-reader-chat]').text();
+    expect(count()).toContain('2 of 3 on in this chat.');
+    expect(row('old').text()).not.toContain('Triggers off');
+    await row('old').find('[data-reading-switch]').trigger('click');
+    await row('fog').find('[data-reading-switch]').trigger('click');
+    expect(changes.at(-1)).toEqual({ 'card:old': true, 'card:fog': false });
+    expect(count()).toContain('2 of 3 on');
+
+    await app.find('input[type="search"]').setValue('gate');
+    await app.find('[data-lorebook-reader-all="off"]').trigger('click');
+    expect(changes.at(-1)).toEqual({ 'card:old': true, 'card:fog': false, 'card:curse': false });
+    await app.find('input[type="search"]').setValue('');
+    await app.find('[data-lorebook-reader-all="on"]').trigger('click');
+    // Back to what the lorebook says is not kept.
+    expect(changes.at(-1)).toEqual({ 'card:old': true });
+  });
+
+  it('has no switches without a chat', async () => {
+    expect((await read('universe', 'u1')).find('[data-reading-switch]').exists()).toBe(false);
   });
 
   it('loads a library lorebook and says when that fails', async () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // What a universe brings into a new chat, for the user to take or leave: its
-// lorebook, and its characters all at once or one by one. Shows nothing for a
-// universe without either.
+// lorebook, its characters all at once or one by one, and the instructions it
+// leaves to the chat. Shows nothing for a universe without any of them.
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
@@ -9,18 +9,31 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import LorebookSize from '@/components/panels/LorebookSize.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import { universeCharacterItems } from '@/components/library/universe-character-items';
+import type { InstructionToggle } from '@/components/settings/chat-settings-helpers';
 import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useSettingsStore } from '@/stores';
+import InstructionSwitches from './InstructionSwitches.vue';
 
 const emit = defineEmits<{ viewLorebook: []; viewCharacter: [key: string] }>();
 const settings = useSettingsStore();
-const props = withDefaults(defineProps<{ universe: Card; connectionId?: string; disabled?: boolean }>(), {
+const props = withDefaults(defineProps<{
+  universe: Card;
+  connectionId?: string;
+  disabled?: boolean;
+  /** Optional instructions of the universe and of its picked characters. */
+  instructionSets?: InstructionToggle[];
+  /** How many entries of the lorebook are switched for this chat. */
+  switchedEntries?: number;
+}>(), {
   connectionId: '',
+  instructionSets: () => [],
+  switchedEntries: 0,
   disabled: false,
 });
 const lorebook = defineModel<boolean>('lorebook', { required: true });
 const picked = defineModel<string[]>('characters', { required: true });
+const instructions = defineModel<Record<string, boolean>>('instructions', { required: true });
 
 const items = computed(() => universeCharacterItems(props.universe));
 const contextSize = computed(
@@ -42,7 +55,7 @@ function pick(key: string, on: boolean): void {
 
 <template>
   <fieldset
-    v-if="entryCount > 0 || items.length > 0"
+    v-if="entryCount > 0 || items.length > 0 || props.instructionSets.length > 0"
     data-new-chat-universe-parts
     class="col-span-full m-0 flex min-w-0 flex-col gap-3 rounded-md border border-default px-3 pt-1 pb-3"
   >
@@ -66,9 +79,9 @@ function pick(key: string, on: boolean): void {
       />
       <UButton
         data-new-chat-universe-lorebook-view
-        label="View"
-        title="Read its entries"
-        aria-label="View the lorebook of the universe"
+        label="View entries"
+        title="Read its entries and switch them for this chat"
+        aria-label="View entries of the lorebook of the universe"
         :icon="icons.eye"
         size="sm"
         color="neutral"
@@ -76,6 +89,9 @@ function pick(key: string, on: boolean): void {
         class="touch-target"
         @click="emit('viewLorebook')"
       />
+      <span v-if="props.switchedEntries > 0" data-new-chat-universe-lorebook-switched class="text-xs text-muted">
+        {{ props.switchedEntries }} switched for this chat
+      </span>
     </div>
     <template v-if="items.length > 0">
       <WithHelp
@@ -129,5 +145,11 @@ function pick(key: string, on: boolean): void {
         </template>
       </UCollapsible>
     </template>
+    <InstructionSwitches
+      v-model="instructions"
+      title="Optional instructions"
+      :sets="props.instructionSets"
+      :disabled="props.disabled"
+    />
   </fieldset>
 </template>
