@@ -93,6 +93,7 @@ vi.mock('@/stores', async () => {
   return {
     useChatStore: () => chat,
     useChatRowUiStore: rowUiModule.useChatRowUiStore,
+    useUiStateStore: () => ({ prefs: { appearance: { pictureSide: 'under', pictureSize: 24 } } }),
     useSpeechStore: () => ({ current: null, available: false, play: vi.fn(), resume: vi.fn(), stop: vi.fn() }),
   };
 });

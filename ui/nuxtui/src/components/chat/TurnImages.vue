@@ -1,119 +1,97 @@
 <script setup lang="ts">
-// Anchored turn images (timeline media card): collapsible card grouping
-// variants by root (`variant_of || id`) with active-variant arrows and n/m
-// counter, status placeholders/missing retry, lightbox/inspector openers, and
-// an action menu (Regenerate / Edit generation / Delete per state). Prompt is
-// metadata caption only and is never editable inline; images anchor to turns,
-// never rows or prompts. Fixed preview height, no internal scroll.
-import { computed, ref, useId, watch } from 'vue';
+// The pictures of a turn: one at a time, whole and in its own proportions, in a
+// box of the size set in Settings > Appearance; several are a swipe apart, with
+// the versions of a picture next to each other. The box is as tall as the tallest
+// of them and known before a picture is loaded, so the text around it stays where
+// it is. A click opens the viewer; the menu on the picture regenerates, edits and
+// deletes. Images anchor to turns, never rows or prompts. No internal scroll.
+import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
-import UIcon from '@nuxt/ui/components/Icon.vue';
-import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import SwipePages from '@/components/container/SwipePages.vue';
 import ImageTile from '@/components/media/ImageTile.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import {
   groupRootId,
   groupVariantImages,
-  imageAriaLabel,
-  imageErrorLabel,
   isImageActive,
+  pictureRatio,
   statusLabel,
   variantGroupSize,
-  type VariantImageGroup,
 } from '@/components/media/media-helpers';
 import { icons } from '@/design/icons';
-import { useChatStore, useMediaStore } from '@/stores';
+import type { PictureSide } from '@/shared/appearance';
+import { useChatStore, useMediaStore, useUiStateStore } from '@/stores';
 import type { ImageRow } from '@/stores';
 
-const props = defineProps<{
-  images: ImageRow[];
-}>();
+const props = withDefaults(defineProps<{ images: ImageRow[]; side?: PictureSide }>(), {
+  side: 'under',
+});
+
+/** Beside text that is wide enough, and above its box, which reaches under a float; otherwise after it (TurnMessage.vue). */
+const PLACE: Record<PictureSide, string> = {
+  under: '',
+  left: 'relative z-1 order-last @xl:float-left @xl:mr-4 @xl:mb-2 @xl:max-w-[45%]',
+  right: 'relative z-1 order-last @xl:float-right @xl:ml-4 @xl:mb-2 @xl:max-w-[45%]',
+};
 
 const chat = useChatStore();
 const media = useMediaStore();
-const uid = useId();
+const uiState = useUiStateStore();
 
 const ACTIVE_HINT =
   'Image is still generating - regenerate and delete are disabled until it finishes.';
 
-const expanded = ref(false);
-const actionFeedback = ref('');
+const toasts = useOutcomeToasts();
 const actionErrorText = ref('');
 
-function setExpanded(open: boolean): void {
-  expanded.value = open;
+// --- Which picture shows ------------------------------------------------------------------
+
+const pictures = computed(() =>
+  groupVariantImages(props.images).flatMap((group) =>
+    group.images.map((image, index) => ({
+      image,
+      label: [
+        `Image ${statusLabel(image.status)}: ${image.prompt || image.id}`,
+        group.images.length > 1 ? `version ${index + 1} of ${group.images.length}` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    })),
+  ),
+);
+const shownId = ref('');
+const shownIndex = computed(() =>
+  Math.max(0, pictures.value.findIndex(({ image }) => image.id === shownId.value)),
+);
+
+function show(index: number): void {
+  shownId.value = pictures.value[index]?.image.id ?? '';
 }
 
-// --- Variant groups + active variant per root ---------------------------------------------
-
-const groups = computed<VariantImageGroup[]>(() => groupVariantImages(props.images));
-const activeIds = ref<Record<string, string>>({});
-let lastMembers: Record<string, string> = {};
-
-// Reset a group's active variant when its membership changes.
+// A picture that was just asked for comes into view while it is made.
 watch(
-  groups,
-  (list) => {
-    const nextMembers: Record<string, string> = {};
-    const nextActive = { ...activeIds.value };
-    let changed = false;
-    for (const group of list) {
-      const signature = group.images.map((image) => image.id).join(',');
-      nextMembers[group.rootId] = signature;
-      const previous = lastMembers[group.rootId];
-      if (previous !== undefined && previous !== signature && nextActive[group.rootId] !== undefined) {
-        delete nextActive[group.rootId];
-        changed = true;
-      }
-    }
-    lastMembers = nextMembers;
-    if (changed) activeIds.value = nextActive;
+  () => props.images.map((image) => image.id),
+  (_, before) => {
+    const started = props.images.find((image) => !before.includes(image.id) && isImageActive(image));
+    if (started) shownId.value = started.id;
   },
-  { immediate: true },
 );
 
-function activeImageFor(group: VariantImageGroup): ImageRow {
-  const id = activeIds.value[group.rootId];
-  if (id) {
-    const found = group.images.find((image) => image.id === id);
-    if (found) return found;
-  }
-  return group.images[0] as ImageRow;
-}
+// --- Size ---------------------------------------------------------------------------------
 
-function activeIndexFor(group: VariantImageGroup): number {
-  const active = activeImageFor(group);
-  return Math.max(0, group.images.findIndex((image) => image.id === active.id));
-}
-
-const cards = computed(() =>
-  groups.value.map((group) => {
-    const active = activeImageFor(group);
-    return {
-      rootId: group.rootId,
-      root: group,
-      active,
-      index: activeIndexFor(group),
-      total: group.images.length,
-    };
-  }),
-);
-
-function showVariant(rootId: string, index: number): void {
-  const next = groups.value.find((group) => group.rootId === rootId)?.images[index];
-  if (next) activeIds.value = { ...activeIds.value, [rootId]: next.id };
-}
-
-function metaLabel(image: ImageRow): string {
-  const parts = [statusLabel(image.status), image.origin, image.prompt];
-  return parts.filter((part) => typeof part === 'string' && part.trim().length > 0).join(' - ');
-}
+/** Neither side of a picture goes over this. */
+const longest = computed(() => `min(${uiState.prefs.appearance.pictureSize}rem, 70svh)`);
+const ratios = computed(() => props.images.map(pictureRatio));
+const width = computed(() => `min(100%, calc(${longest.value} * ${Math.min(1, Math.max(...ratios.value))}))`);
+const frame = computed(() => ({ aspectRatio: String(Math.min(...ratios.value)), maxHeight: longest.value }));
+const box = computed(() => ({ width: `min(100%, ${longest.value})`, height: longest.value }));
+/** Pictures of other proportions, and the arrows, keep to the outer edge. */
+const edge = computed(() => (props.side === 'right' ? '@xl:justify-end' : ''));
 
 // --- Openers ------------------------------------------------------------------------------
 
@@ -137,13 +115,27 @@ function openInspector(image: ImageRow): void {
 async function regenerate(image: ImageRow): Promise<void> {
   if (isImageActive(image)) return;
   actionErrorText.value = '';
-  actionFeedback.value = '';
   const res = await chat.regenerateImage(image.id);
   if (res.ok) {
-    actionFeedback.value = 'Image regenerate queued';
+    toasts.done('Image regenerate queued');
     return;
   }
   actionErrorText.value = res.error?.message ?? res.reason ?? 'Regenerate failed';
+}
+
+/** The first version holds the others together, so it goes only with all of them. */
+function deleteItems(image: ImageRow): DropdownMenuItem[] {
+  const item = (label: string, group: boolean): DropdownMenuItem => ({
+    label,
+    icon: icons.trash,
+    disabled: isImageActive(image),
+    onSelect: () => requestDelete(image, group),
+  });
+  if (variantGroupSize(props.images, image.id) <= 1) return [item('Delete', false)];
+  return [
+    ...(groupRootId(image) === image.id ? [] : [item('Delete this version', false)]),
+    item('Delete all versions', true),
+  ];
 }
 
 function actionItems(image: ImageRow): DropdownMenuItem[] {
@@ -170,12 +162,7 @@ function actionItems(image: ImageRow): DropdownMenuItem[] {
       icon: icons.pencil,
       onSelect: () => openInspector(image),
     },
-    {
-      label: 'Delete',
-      icon: icons.trash,
-      disabled: active,
-      onSelect: () => requestDelete(image),
-    },
+    ...deleteItems(image),
   ];
 }
 
@@ -194,7 +181,7 @@ const replacement = useConfirmDelete<string>({
   },
   onSuccess: () => {
     actionErrorText.value = '';
-    actionFeedback.value = 'Image replacement queued';
+    toasts.done('Image replacement queued');
   },
 });
 const {
@@ -237,8 +224,7 @@ const deletion = useConfirmDelete<DeleteRequest>({
     }
     if (isImageActive(live)) return { ok: false, error: ACTIVE_HINT };
     actionErrorText.value = '';
-    actionFeedback.value = '';
-    if (request.group) {
+      if (request.group) {
       const deleted = await chat.deleteImageGroup(live.id, revision);
       if (deleted === null) {
         return { ok: false, error: chat.imageError ?? 'Delete group failed' };
@@ -250,9 +236,6 @@ const deletion = useConfirmDelete<DeleteRequest>({
       return { ok: false, error: chat.imageError ?? 'Delete image failed' };
     }
     return true;
-  },
-  onSuccess: (request) => {
-    actionFeedback.value = request.group ? 'Variant group deleted' : 'Image deleted';
   },
 });
 const {
@@ -288,170 +271,67 @@ const confirmMessage = computed(() => {
   return `Delete image ${live.id}? This cannot be undone.`;
 });
 
-function requestDelete(image: ImageRow): void {
+function requestDelete(image: ImageRow, group: boolean): void {
   if (isImageActive(image)) return;
-  const size = variantGroupSize(props.images, image.id);
   requestDeleteOpen({
     imageId: image.id,
     rootId: groupRootId(image),
-    group: size > 1,
+    group,
   });
-}
-
-// --- Collapsed preview strip (non-interactive) --------------------------------------------
-
-const stripBroken = ref<Record<string, boolean>>({});
-
-function stripSrc(image: ImageRow): string {
-  return chat.imageUrl(image, chat.activeChatId) ?? '';
-}
-
-function onStripError(imageId: string): void {
-  stripBroken.value = { ...stripBroken.value, [imageId]: true };
-}
-
-function stripIcon(status: string): string {
-  if (status === 'error') return icons.warning;
-  if (status === 'cancelled') return icons.close;
-  return icons.image;
 }
 </script>
 
 <template>
-  <div v-if="props.images.length > 0" data-turn-images class="turn-images flex flex-col gap-2">
-    <UCollapsible
-      class="min-w-0"
-      :class="expanded ? 'w-full' : ''"
-      :open="expanded"
-      @update:open="setExpanded"
+  <div
+    v-if="props.images.length > 0"
+    data-turn-images
+    class="turn-images flex min-w-28 flex-col gap-2"
+    :class="PLACE[props.side]"
+    :style="{ width }"
+  >
+    <SwipePages
+      v-slot="{ index }"
+      :controls="pictures.length > 1 ? 'row' : undefined"
+      noun="picture"
+      wrap
+      mouse
+      :index="shownIndex"
+      :total="pictures.length"
+      label="Pictures of this turn"
+      :show="show"
+      :class="edge"
     >
-      <template v-slot:default="{ open }">
-        <UButton
-          data-turn-images-toggle
-          :icon="open ? icons.chevronDown : icons.chevronRight"
-          :label="`Images (${props.images.length})`"
-          :aria-label="`${open ? 'Collapse' : 'Expand'} images - Images (${props.images.length})`"
-          :aria-expanded="open"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-         class="touch-target touch-square"/>
-      </template>
-
-      <template #content>
-        <div class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
-          <article
-            v-for="(card, cardIndex) in cards"
-            :key="card.rootId"
-            class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
-            :data-image-id="card.active.id"
-            :data-turn-image-group="card.rootId"
-            :aria-label="`Image ${statusLabel(card.active.status)}: ${card.active.prompt || card.active.id}`"
-          >
-            <SwipePages
-              v-slot="{ index }"
-              controls="sides"
-              noun="variant"
-              wrap
-              :index="card.index"
-              :total="card.total"
-              label="Image variants"
-              :show="(index) => showVariant(card.rootId, index)"
-              mouse
-            >
-              <ImageTile
-                :image="card.root.images[index] ?? card.active"
-                :chat-id="chat.activeChatId"
-                max-height="14rem"
-                openable
-                @open="openLightbox"
-              />
-            </SwipePages>
-
-            <span
-              v-if="card.total > 1"
-              data-turn-image-count
-              class="text-center text-meta text-muted tabular-nums"
-            >
-              {{ card.index + 1 }}/{{ card.total }}
-            </span>
-
-            <div class="flex flex-wrap items-center gap-1">
-              <span data-turn-image-caption class="min-w-0 flex-1 truncate text-meta text-muted">
-                {{ metaLabel(card.active) }}
-              </span>
-              <UDropdownMenu :items="actionItems(card.active)">
+      <div class="w-full" :style="frame">
+        <article
+          v-for="{ image, label } in pictures.slice(index, index + 1)"
+          :key="image.id"
+          class="flex w-full min-w-0"
+          :class="edge"
+          :data-image-id="image.id"
+          :data-turn-image-group="groupRootId(image)"
+          :aria-label="label"
+        >
+          <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox">
+            <div class="absolute top-2 right-2 opacity-80 focus-within:opacity-100 hover:opacity-100">
+              <UDropdownMenu :items="actionItems(image)">
                 <UButton
                   data-turn-image-actions
                   :icon="icons.ellipsis"
                   size="xs"
                   color="neutral"
-                  variant="ghost"
+                  variant="outline"
                   square
                   aria-label="Image actions"
-                  :title="isImageActive(card.active) ? ACTIVE_HINT : 'Image actions'"
-                  :aria-describedby="
-                    isImageActive(card.active) ? `${uid}-hint-${cardIndex}` : undefined
-                  "
-                 class="touch-target touch-square"/>
+                  :title="isImageActive(image) ? ACTIVE_HINT : 'Image actions'"
+                  class="hit-target size-7 justify-center"
+                />
               </UDropdownMenu>
             </div>
-
-            <p
-              v-if="isImageActive(card.active)"
-              :id="`${uid}-hint-${cardIndex}`"
-              data-turn-image-active-hint
-              class="text-meta text-muted"
-            >
-              {{ ACTIVE_HINT }}
-            </p>
-          </article>
-        </div>
-      </template>
-    </UCollapsible>
-
-    <div
-      v-if="!expanded && cards.length > 0"
-      class="flex flex-wrap items-center gap-2"
-      role="list"
-      aria-label="Image previews"
-    >
-      <div
-        v-for="card in cards"
-        :key="card.rootId"
-        class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-muted"
-        role="listitem"
-        :aria-label="`Image ${statusLabel(card.active.status)} preview`"
-        :title="card.active.status === 'error' ? imageErrorLabel(card.active) : undefined"
-      >
-        <button
-          v-if="card.active.status === 'ready' && !stripBroken[card.active.id] && stripSrc(card.active)"
-          type="button"
-          data-turn-image-preview
-          class="h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-          @click="openLightbox(card.active)"
-        >
-          <img
-            :src="stripSrc(card.active)"
-            :alt="imageAriaLabel(card.active)"
-            class="block h-full w-full object-cover"
-            @error="onStripError(card.active.id)"
-          />
-        </button>
-        <USkeleton v-else-if="isImageActive(card.active)" class="h-full w-full" />
-        <UIcon
-          v-else
-          :name="stripIcon(card.active.status)"
-          class="size-5"
-          :class="card.active.status === 'error' ? 'text-error' : 'text-muted'"
-          aria-hidden="true"
-        />
+          </ImageTile>
+        </article>
       </div>
-    </div>
+    </SwipePages>
 
-    <span v-if="actionFeedback" role="status" aria-live="polite" class="text-meta text-muted">
-      {{ actionFeedback }}
-    </span>
     <UAlert
       v-if="actionErrorText"
       data-turn-images-action-error

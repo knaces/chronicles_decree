@@ -64,6 +64,21 @@ export const TEXT_COLORS = [
 ] as const;
 export type TextColor = (typeof TEXT_COLORS)[number]['value'];
 
+/** Where the pictures of a turn stand; beside the text only while it stays wide enough. */
+export const PICTURE_SIDES = [
+  { value: 'under', label: 'Under the text' },
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+] as const;
+export type PictureSide = (typeof PICTURE_SIDES)[number]['value'];
+
+/** The most a picture in a turn takes in either direction, in rem. */
+export const PICTURE_SIZES = [
+  { value: 12, label: 'Small' },
+  { value: 24, label: 'Medium' },
+  { value: 40, label: 'Large' },
+] as const;
+
 export interface Appearance {
   chatSize: number;
   appSize: number;
@@ -80,6 +95,8 @@ export interface Appearance {
   action: TextColor;
   /** Who wrote a message shows as a picture beside the name. */
   chatAvatars: boolean;
+  pictureSide: PictureSide;
+  pictureSize: number;
   /** Pictures that a story puts behind the messages are shown. */
   backgrounds: boolean;
   /** Percent, for a background that names none; and the most any gets. */
@@ -101,6 +118,8 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
   speech: 'gold',
   action: 'muted',
   chatAvatars: true,
+  pictureSide: 'under',
+  pictureSize: 24,
   backgrounds: false,
   backgroundOpacity: 40,
   backgroundMax: 100,
@@ -140,6 +159,8 @@ export function parseAppearance(value: unknown): Appearance {
     speech: oneOf<TextColor>(TEXT_COLORS, raw.speech, base.speech),
     action: oneOf<TextColor>(TEXT_COLORS, raw.action, base.action),
     chatAvatars: typeof raw.chatAvatars === 'boolean' ? raw.chatAvatars : base.chatAvatars,
+    pictureSide: oneOf<PictureSide>(PICTURE_SIDES, raw.pictureSide, base.pictureSide),
+    pictureSize: oneOf<number>(PICTURE_SIZES, raw.pictureSize, base.pictureSize),
     backgrounds: typeof raw.backgrounds === 'boolean' ? raw.backgrounds : base.backgrounds,
     backgroundOpacity: sizeIn(raw.backgroundOpacity, BACKGROUND_OPACITY, base.backgroundOpacity),
     backgroundMax: sizeIn(raw.backgroundMax, BACKGROUND_OPACITY, base.backgroundMax),

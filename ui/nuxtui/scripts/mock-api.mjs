@@ -9850,9 +9850,9 @@ function handleMockControl(req, res, pathname) {
           return;
         }
         const body = await readControlBody(req);
-        rejectUnknownControlFields(body, ['long'], 'reset');
+        rejectUnknownControlFields(body, ['long', 'pictures'], 'reset');
         releaseSaves();
-        resetMockState({ long: body.long === true });
+        resetMockState({ long: body.long === true, pictures: body.pictures === true });
         entitySources.clear();
         writeControlJson(res, 200, { ok: true });
         return;

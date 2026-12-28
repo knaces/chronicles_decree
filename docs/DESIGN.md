@@ -91,6 +91,7 @@ Rule, then reason. The linked page owns how it works.
 - Automatic pictures are bounded by a rate and a rest in turns, not by a total: that keeps a long chat affordable without ever running out (2026-12-27). A picture without room waits and a newer request replaces it, since a picture shows where the story is; there is no setting for skipping instead. What the user asks for by hand is never held back.
 - Size, steps and CFG set on an image connection go before those of the chat: they belong to the model, and a fast model given the steps of a slow one makes a bad picture ([images-media](../server/docs/images-media.md)).
 - ComfyUI takes a workflow of the user's own and finds itself where the prompt goes; the app has no workflow editor, since ComfyUI is one ([providers](../server/docs/picture-programs.md)).
+- Pictures in a turn have two settings, place and size, and no separate mode for small previews: Small is that (2026-12-27). Under the text is the default because it never narrows a story; beside it, a picture needs a column wide enough for both.
 - Avatars go along with a picture request only once the user switches it on for the connection, since that uploads pictures of characters to the provider and can cost extra (2026-12-27). The dialog shows whose go along ([images-media](../server/docs/images-media.md)).
 - Picture style stays with the profile although a chat can set its own: the card's style comes before the profile's, and a copy in the chat would come before the card's.
 

@@ -98,6 +98,20 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   margin-top: 0;
 }
 
+/* Text beside a picture (TurnMessage.vue) is a plain flow, which wraps around it;
+   boxes with an edge or marks of their own stand next to it instead. */
+[data-beside-picture] .markdown-prose :deep(.comark-content) {
+  display: block;
+}
+
+[data-beside-picture] .markdown-prose :deep(.comark-content > * + *) {
+  margin-top: var(--chat-gap, 0.75em);
+}
+
+[data-beside-picture] .markdown-prose :deep(.comark-content > :is(ul, ol, blockquote, .markdown-code)) {
+  display: flow-root;
+}
+
 .markdown-prose :deep(.comark-content h1) {
   font-size: 2em;
 }

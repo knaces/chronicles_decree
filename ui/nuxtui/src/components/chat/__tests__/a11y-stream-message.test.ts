@@ -36,6 +36,7 @@ vi.mock('@nuxt/ui/components/Icon.vue', () => ({
 vi.mock('@/stores', async () => {
   const { reactive: makeReactive } = await import('vue');
   const chat = makeReactive({
+    imageUrl: () => '/picture',
     party: null as { members: { id: string; name: string }[] } | null,
     saving: {} as Record<string, boolean>,
     isGenerating: false,
@@ -64,7 +65,8 @@ vi.mock('@/stores', async () => {
   h_mocks.chat = chat;
   const { useChatRowUiStore } = await import('@/stores/chatRowUi');
   const speech = makeReactive({ current: null, available: false, play: vi.fn(), resume: vi.fn(), stop: vi.fn() });
-  return { useChatStore: () => chat, useChatRowUiStore, useSpeechStore: () => speech };
+  const ui = makeReactive({ prefs: { appearance: { pictureSide: 'under', pictureSize: 24 } } });
+  return { useChatStore: () => chat, useChatRowUiStore, useSpeechStore: () => speech, useUiStateStore: () => ui, useMediaStore: () => ({}), useJobsStore: () => ({ jobs: [] }) };
 });
 
 enableAutoUnmount(afterEach);
@@ -913,6 +915,23 @@ describe('live replies of a turn with party rows', () => {
     expect(row.text()).toContain('Writing a new version');
     expect(row.text()).not.toContain('Old words');
     expect(child.findAll('article')).toHaveLength(3);
+  });
+
+  it('puts pictures beside the reply when that is set, else between the messages', async () => {
+    const image = { id: 'i1', variant_of: '', status: 'ready', prompt: 'P', width: 2, height: 1, position: 4, anchor_turn_id: 'u' };
+    const { useUiStateStore } = (await import('@/stores')) as any;
+    const look = useUiStateStore().prefs.appearance;
+    const wrapper = mountInAppReactive(TurnCard, {
+      turn: makeTurn({ key: 'u', boundary, rows: [boundary, reply, asked], tailRows: [reply, asked], isTail: false }),
+      images: [image],
+    }).child;
+    const holder = () => wrapper.find('[data-turn-images]').element.closest('[data-row-id]')?.getAttribute('data-row-id');
+    expect(holder()).toBeUndefined();
+    look.pictureSide = 'left';
+    await nextTick();
+    expect(holder()).toBe('a');
+    expect(wrapper.findAll('[data-turn-images]')).toHaveLength(1);
+    look.pictureSide = 'under';
   });
 
   it('keeps asked replies after the reply that is written before them', async () => {

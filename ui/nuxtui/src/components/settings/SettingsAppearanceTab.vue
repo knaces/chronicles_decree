@@ -27,9 +27,11 @@ import {
   FONTS,
   LINE_HEIGHTS,
   PARAGRAPH_GAPS,
+  PICTURE_SIDES,
+  PICTURE_SIZES,
   TEXT_COLORS,
 } from '@/shared/appearance';
-import type { FontChoice, TextColor } from '@/shared/appearance';
+import type { FontChoice, PictureSide, TextColor } from '@/shared/appearance';
 import { useUiStateStore } from '@/stores';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import SizeField from './SizeField.vue';
@@ -41,7 +43,7 @@ const SAMPLE = `The rain has not let up since noon. *She shakes the water from h
 const uiState = useUiStateStore();
 const { appearance, set, anyChanged, resetAll, setCustomCss, saveError } = useAppearance();
 
-type ChoiceKey = 'chatLine' | 'chatGap' | 'density' | 'corners';
+type ChoiceKey = 'chatLine' | 'chatGap' | 'pictureSize' | 'density' | 'corners';
 const items = <T extends { label: string }>(options: readonly T[]): T[] => [...options];
 const appFonts = items(FONTS);
 const chatFonts = FONTS.map((font) =>
@@ -51,6 +53,9 @@ const chatFonts = FONTS.map((font) =>
 // A toggle group sends nothing when the chosen one is pressed again.
 function choose(key: ChoiceKey, value: unknown): void {
   if (typeof value === 'number') void set(key, value);
+}
+function chooseSide(value: unknown): void {
+  if (value) void set('pictureSide', value as PictureSide);
 }
 const chooseFont = (key: 'chatFont' | 'appFont', value: unknown): void =>
   void set(key, value as FontChoice);
@@ -177,6 +182,35 @@ function removeCss(): void {
                 aria-label="Pictures beside names"
                 data-chat-avatars
                 @update:model-value="(value) => set('chatAvatars', value === true)"
+              />
+            </FormField>
+          </FieldGroup>
+
+          <FieldGroup title="Pictures in a turn" :fields="2" cell="line">
+            <FormField label="Place" name="picture-side" help="Left or right puts them beside the reply and the text flows around them. Where the messages are narrow, as on a phone, they go under it. Several pictures are a swipe apart.">
+              <UToggleGroup
+                :items="items(PICTURE_SIDES)"
+                :model-value="appearance.pictureSide"
+                aria-label="Place of pictures in a turn"
+                variant="outline"
+                size="sm"
+                class="flex-wrap"
+                :ui="{ item: 'touch-target' }"
+                data-picture-side
+                @update:model-value="chooseSide"
+              />
+            </FormField>
+            <FormField label="Size" name="picture-size" help="The most a picture takes; it keeps its proportions. A click shows it in full.">
+              <UToggleGroup
+                :items="items(PICTURE_SIZES)"
+                :model-value="appearance.pictureSize"
+                aria-label="Size of pictures in a turn"
+                variant="outline"
+                size="sm"
+                class="flex-wrap"
+                :ui="{ item: 'touch-target' }"
+                data-picture-size
+                @update:model-value="(value: unknown) => choose('pictureSize', value)"
               />
             </FormField>
           </FieldGroup>

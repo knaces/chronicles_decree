@@ -8,7 +8,7 @@
 import { computed, useTemplateRef } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import { useDisposed } from '@/composables/use-disposed';
-import { useChatRowUiStore, useChatStore } from '@/stores';
+import { useChatRowUiStore, useChatStore, useUiStateStore } from '@/stores';
 import type { ImageRow, LiveStageVM, TurnVM } from '@/stores';
 import { rowVariants } from '@/stores/chat-core';
 import LiveTurn from './LiveTurn.vue';
@@ -38,6 +38,7 @@ const emit = defineEmits<{
 
 const chat = useChatStore();
 const rowUi = useChatRowUiStore();
+const uiState = useUiStateStore();
 const guard = useDisposed();
 
 const chatId = computed(() => chat.activeChatId ?? '');
@@ -102,6 +103,16 @@ const tailParts = computed(() => [
   null,
   ...keptItems.value,
 ]);
+/**
+ * The message the pictures stand beside: the turn's reply, or the greeting.
+ * Without one they stay between the messages, as with the place `under`.
+ */
+const pictureSide = computed(() => uiState.prefs.appearance.pictureSide);
+const pictureRowId = computed(() => {
+  if (pictureSide.value === 'under' || props.images.length === 0) return '';
+  const greeting = greetingTurn.value ? props.turn.boundary?.id : undefined;
+  return mainReplyId.value || props.turn.tailRows[0]?.id || greeting || '';
+});
 const actions = useTemplateRef('actions');
 
 const turnLabel = computed(() => {
@@ -196,7 +207,11 @@ function onToggleSelect(rowId: string): void {
       :selection-mode="props.selectionMode"
       :selected="selectedSet.has(props.turn.boundary.id)"
       @toggle-select="onToggleSelect"
-    />
+    >
+      <template v-if="props.turn.boundary.id === pictureRowId" #picture>
+        <TurnImages :images="props.images" :side="pictureSide" />
+      </template>
+    </TurnMessage>
 
     <template v-for="item in tailParts" :key="item?.row.id ?? 'live'">
       <TurnMessage
@@ -208,9 +223,13 @@ function onToggleSelect(rowId: string): void {
         :continuation="continuations.get(item.row.id) ?? null"
         @toggle-select="onToggleSelect"
         @regenerate="actions?.askRegenerateTurn()"
-      />
+      >
+        <template v-if="item.row.id === pictureRowId" #picture>
+          <TurnImages :images="props.images" :side="pictureSide" />
+        </template>
+      </TurnMessage>
       <template v-else>
-        <TurnImages v-if="props.images.length > 0" :images="props.images" />
+        <TurnImages v-if="props.images.length > 0 && !pictureRowId" :images="props.images" />
 
         <LiveTurn
           v-if="showLive"

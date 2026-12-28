@@ -379,8 +379,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
 
   // Timeline media card -> lightbox -> close.
   const log = page.getByRole('log', { name: 'Chat history' });
-  await log.getByRole('button', { name: 'Expand images' }).first().click();
-  await log.locator('[data-turn-images] [data-image-tile="img1"] button').click();
+  await log.locator('[data-turn-images] [data-image-tile="img1"] > button').click();
   await expect(page.locator('[data-media-lightbox]')).toBeVisible();
   await expect(page.locator('[data-lightbox-img]')).toBeVisible();
   // Use the dialog header close (the body close sits under the header close tooltip on short viewports).
@@ -1849,8 +1848,7 @@ test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, 
   // Lightbox: seeded single image gates variant arrows out; zoom by button
   // and by keyboard, then reset.
   const log = page.getByRole('log', { name: 'Chat history' });
-  await log.getByRole('button', { name: 'Expand images' }).first().click();
-  await log.locator('[data-turn-images] [data-image-tile="img1"] button').click();
+  await log.locator('[data-turn-images] [data-image-tile="img1"] > button').click();
   await expect(page.locator('[data-media-lightbox]')).toBeVisible();
   await expect(page.locator('[data-lightbox-stage]').getByRole('button', { name: /^(Previous|Next) / })).toHaveCount(0);
   await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('100%');
@@ -2397,4 +2395,42 @@ test('activity: a chat lists its own work; a guided draft goes back to its card 
   await page.locator('[data-guided-finish]').click();
   await expect(page.locator('[data-guided-dialog]')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: /^Scenarios/ })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('pictures of a turn stand beside the reply without moving it when they load', async ({ page, request }) => {
+  await resetMock(request, false, true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await page.goto('/settings/appearance');
+  await page.locator('[data-picture-side]').getByRole('button', { name: 'Left' }).or(page.locator('[data-picture-side]').getByRole('radio', { name: 'Left' })).click();
+
+  let load = (): void => undefined;
+  const held = new Promise<void>((resolve) => (load = resolve));
+  await page.route('**/images/*/bytes*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openChat(page, 'c1');
+  const reply = page.locator('[data-row-id="r6"]');
+  const picture = reply.locator('[data-swipe-page="shown"] [data-image-tile]');
+  await expect(picture).toBeVisible();
+  const box = async () => (await reply.boundingBox())!;
+  await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(150);
+  const before = (await box()).height;
+  load();
+  await expect(picture.locator('img')).not.toHaveClass(/opacity-0/);
+  expect((await box()).height).toBe(before);
+
+  // The text is beside the picture, and the picture takes the clicks.
+  const text = (await reply.locator('.comark-content p').first().evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects()[0]!.left;
+  }));
+  const frame = (await picture.boundingBox())!;
+  expect(text).toBeGreaterThan(frame.x + frame.width);
+  await reply.getByRole('button', { name: 'Next picture' }).click();
+  await expect(picture).toHaveAttribute('data-image-tile', 'pic-wide');
+  await picture.getByRole('button', { name: /^Open in lightbox/ }).click();
+  await expect(page.locator('[data-media-lightbox]')).toBeVisible();
 });

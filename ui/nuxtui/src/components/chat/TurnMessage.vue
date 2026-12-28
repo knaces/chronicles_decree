@@ -763,12 +763,21 @@ onBeforeUnmount(() => {
             @more="askForNew"
           >
             <template #default="{ index }">
-              <ChatProse
-                :text="pages?.texts[index] ?? bodyText"
-                :target="displayTarget"
-                :member-id="isUserRow ? '' : (props.row.member_id ?? '')"
-                :streaming="props.continuation !== null"
-              />
+              <!-- A picture beside the text goes under it where that leaves too little room. -->
+              <div :class="$slots.picture ? '@container' : ''">
+                <div
+                  :class="$slots.picture ? 'flex flex-col gap-3 @xl:flow-root' : ''"
+                  :data-beside-picture="$slots.picture ? '' : undefined"
+                >
+                  <slot name="picture" />
+                  <ChatProse
+                    :text="pages?.texts[index] ?? bodyText"
+                    :target="displayTarget"
+                    :member-id="isUserRow ? '' : (props.row.member_id ?? '')"
+                    :streaming="props.continuation !== null"
+                  />
+                </div>
+              </div>
             </template>
             <template #extra>
               <UButton

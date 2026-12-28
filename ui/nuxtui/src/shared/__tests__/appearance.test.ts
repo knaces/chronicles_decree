@@ -17,7 +17,7 @@ describe('appearance', () => {
   });
 
   it('drops unknown values and keeps sizes in range', () => {
-    expect(parseAppearance({ chatSize: 99, appSize: 1, density: 7, chatFont: 'x' })).toEqual({
+    expect(parseAppearance({ chatSize: 99, appSize: 1, density: 7, chatFont: 'x', pictureSide: 'top', pictureSize: 500 })).toEqual({
       ...DEFAULT_APPEARANCE,
       chatSize: 28,
       appSize: 11,

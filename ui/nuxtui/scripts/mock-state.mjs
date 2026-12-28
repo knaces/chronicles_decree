@@ -1229,7 +1229,47 @@ export function resetMockState(options = {}) {
   }
   state = makeSeedState(options);
   if (options.long) lengthenNames(state);
+  if (options.pictures) addPictures(state);
   return state;
+}
+
+/** A drawn landscape: enough to see the shape of a picture and tell two apart. */
+function drawnPicture(width, height, hue) {
+  const ground = height * 0.68;
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+      `<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="hsl(${hue} 45% 22%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360} 60% 62%)"/></linearGradient></defs>` +
+      `<rect width="100%" height="100%" fill="url(#s)"/><circle cx="${width * 0.72}" cy="${height * 0.24}" r="${Math.min(width, height) * 0.09}" fill="hsl(45 90% 85%)"/>` +
+      `<path d="M0 ${ground} L${width * 0.3} ${height * 0.4} L${width * 0.55} ${ground} L${width * 0.8} ${height * 0.5} L${width} ${ground} V${height} H0Z" fill="hsl(${hue} 35% 26%)"/>` +
+      `<rect y="${ground}" width="100%" height="${height - ground}" fill="hsl(${hue} 30% 16%)"/></svg>`,
+  );
+}
+
+/** Chat c1 with one picture in turn 1 and three (one in two versions) in turn 2. */
+function addPictures(seed) {
+  const chat = seed.chats.c1;
+  const [base] = chat.images;
+  const picture = (id, anchor, width, height, hue, prompt, variantOf = '') => ({
+    ...base,
+    id,
+    short_id: id,
+    position: 8000 + chat.images.length * 100,
+    anchor_turn_id: anchor,
+    variant_of: variantOf,
+    prompt,
+    width,
+    height,
+    mime: 'image/svg+xml',
+    _bytes: drawnPicture(width, height, hue),
+  });
+  chat.images = [];
+  for (const args of [
+    ['pic-one', 'r2', 1216, 832, 220, 'The road to the Ember Tavern under a low moon'],
+    ['pic-tall', 'r5', 832, 1216, 20, 'Dorn folding his map by the fire'],
+    ['pic-wide', 'r5', 1536, 640, 150, 'The river bend, seen from the hill'],
+    ['pic-square', 'r5', 1024, 1024, 290, 'The cellar door'],
+    ['pic-square-2', 'r5', 1024, 1024, 340, 'The cellar door, ajar', 'pic-square'],
+  ]) chat.images.push(picture(...args));
 }
 
 const LONG_NAME = ', as told by the lamplighters of the far northern harbour district';

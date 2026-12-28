@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import type { DOMWrapper } from '@vue/test-utils';
 import type { ImageRow } from '@/stores';
@@ -36,7 +36,7 @@ vi.mock('@/stores', async () => {
   mocks.chat = chat;
   mocks.jobs = { jobs: [], cancelJob: vi.fn(async () => ({ ok: true })) };
   mocks.media = media;
-  return { useJobsStore: () => mocks.jobs, useChatStore: () => chat, useMediaStore: () => media };
+  return { useJobsStore: () => mocks.jobs, useChatStore: () => chat, useMediaStore: () => media, useUiStateStore: () => ({ prefs: { appearance: { pictureSide: 'under', pictureSize: 24 } } }) };
 });
 
 import TurnImages from '../TurnImages.vue';
@@ -74,8 +74,8 @@ function makeImage(overrides: Partial<ImageRow> & { id: string }): ImageRow {
   } as ImageRow;
 }
 
-async function mountImages(images: ImageRow[]) {
-  const child = mountInApp(TurnImages, { props: { images } });
+async function mountImages(images: ImageRow[], props: { images: ImageRow[] } = { images }) {
+  const child = mountInApp(TurnImages, { props });
   await flushPromises();
   await nextTick();
   return child;
@@ -121,70 +121,58 @@ beforeEach(() => {
   });
 });
 
-describe('TurnImages card structure and grouping', () => {
-  it('renders a collapsible card with root-count label, grouped variant cards, and read-only prompt captions', async () => {
-    const images = [
-      makeImage({ id: 'i-other', position: 2, prompt: 'Other prompt' }),
-      makeImage({ id: 'i-root', position: 1, prompt: 'Root prompt' }),
-      makeImage({ id: 'i-var', position: 3, prompt: 'Variant prompt', variant_of: 'i-root' }),
-      makeImage({ id: 'i-queued-var', position: 4, status: 'queued', prompt: 'Queued variant', variant_of: 'i-root' }),
-    ];
-    const wrapper = await mountImages(images);
-
-    expect(wrapper.find('[data-turn-images]').exists()).toBe(true);
-    const expand = wrapper.find('[data-turn-images-toggle]');
-    expect(expand.exists()).toBe(true);
-    expect(expand.text()).toContain('Images (4)');
-    expect(expand.attributes('aria-expanded')).toBe('false');
-    expect(expand.attributes('aria-label')).toContain('Images (4)');
-    expect(expand.attributes('aria-label')).toContain('Expand');
-    // Collapsed preview strip: one preview per variant group.
-    expect(wrapper.findAll('[role="list"][aria-label="Image previews"] [role="listitem"]')).toHaveLength(2);
-
-    await expand.trigger('click');
+/** Turns to the next picture until this one shows. */
+async function turnTo(wrapper: ReturnType<typeof mountInApp>, id: string): Promise<DOMWrapper<Element>> {
+  const shown = () => wrapper.find('[data-swipe-page="shown"] article');
+  for (let step = 0; step < 10 && shown().attributes('data-image-id') !== id; step += 1) {
+    await wrapper.find('button[aria-label="Next picture"]').trigger('click');
     await flush();
+  }
+  expect(shown().attributes('data-image-id')).toBe(id);
+  return shown();
+}
 
-    const collapse = wrapper.find('[data-turn-images-toggle]');
-    expect(collapse.exists()).toBe(true);
-    expect(collapse.text()).toContain('Images (4)');
-    expect(collapse.attributes('aria-expanded')).toBe('true');
-    expect(collapse.attributes('aria-label')).toContain('Images (4)');
-    expect(collapse.attributes('aria-label')).toContain('Collapse');
-    expect(wrapper.findAll('[role="list"][aria-label="Image previews"]')).toHaveLength(0);
+describe('TurnImages pictures of a turn', () => {
+  it('shows a single picture whole, without arrows, in a box known before it loads', async () => {
+    const wrapper = await mountImages([makeImage({ id: 'i-one', width: 1200, height: 800 })]);
+    expect(wrapper.findAll('article')).toHaveLength(1);
+    expect(wrapper.find('button[aria-label="Next picture"]').exists()).toBe(false);
+    expect(wrapper.find<HTMLElement>('[data-image-tile]').element.style.aspectRatio).toBe('1200 / 800');
+    expect(wrapper.find('article').attributes('aria-label')).toBe('Image Ready: Prompt i-one');
+    expect(wrapper.findAll('input, textarea')).toHaveLength(0);
+  });
 
-    const articles = wrapper.findAll('article[data-image-id]');
-    expect(articles.map((node) => node.attributes('data-image-id'))).toEqual(['i-root', 'i-other']);
-    expect(articles[0]!.attributes('data-turn-image-group')).toBe('i-root');
-    expect(articles[0]!.text()).toContain('Ready');
-    expect(articles[0]!.text()).toContain('scene');
-    expect(articles[0]!.text()).toContain('Root prompt');
-    expect(articles[0]!.find('[data-turn-image-count]').text()).toContain('1/3');
-    expect(articles[0]!.find<HTMLImageElement>('img').attributes('src')).toBe(
-      '/chats/c1/images/i-root/bytes',
-    );
-    expect(articles[1]!.find('[data-turn-image-count]').exists()).toBe(false);
-    expect(articles[1]!.text()).toContain('Other prompt');
+  it('puts the versions of a picture next to each other and gives all pages one height', async () => {
+    const wrapper = await mountImages([
+      makeImage({ id: 'i-other', position: 2, width: 1600, height: 800 }),
+      makeImage({ id: 'i-root', position: 1, width: 800, height: 1000 }),
+      makeImage({ id: 'i-var', position: 3, width: 800, height: 1000, variant_of: 'i-root' }),
+    ]);
+    const heights = wrapper.findAll<HTMLElement>('article').map(({ element }) => element.parentElement!.style.aspectRatio);
+    expect(new Set(heights)).toEqual(new Set(['0.8 / 1']));
+    expect((await turnTo(wrapper, 'i-var')).attributes('aria-label')).toBe('Image Ready: Prompt i-var, version 2 of 2');
+    await turnTo(wrapper, 'i-other');
+    await turnTo(wrapper, 'i-root');
+  });
 
-    // Prompt is metadata caption only: no editable fields anywhere in the card.
-    expect(wrapper.findAll('input')).toHaveLength(0);
-    expect(wrapper.findAll('textarea')).toHaveLength(0);
-
-    await collapse.trigger('click');
-    await flush();
-    const collapsedAgain = wrapper.find('[data-turn-images-toggle]');
-    expect(collapsedAgain.exists()).toBe(true);
-    expect(collapsedAgain.attributes('aria-expanded')).toBe('false');
-    expect(collapsedAgain.attributes('aria-label')).toContain('Images (4)');
-    expect(wrapper.findAll('[role="list"][aria-label="Image previews"] [role="listitem"]')).toHaveLength(2);
+  it('turns to a picture that is started, not to an older one that arrives', async () => {
+    const images = [makeImage({ id: 'i-a', position: 1 }), makeImage({ id: 'i-b', position: 2 })];
+    const props = reactive({ images });
+    const wrapper = await mountImages(images, props);
+    const show = async (next: ImageRow[]) => {
+      props.images = next;
+      await flush();
+      return wrapper.find('[data-swipe-page="shown"] article').attributes('data-image-id');
+    };
+    await turnTo(wrapper, 'i-b');
+    expect(await show([makeImage({ id: 'i-0', position: 0 }), ...images])).toBe('i-b');
+    expect(await show([...images, makeImage({ id: 'i-new', position: 3, status: 'queued' })])).toBe('i-new');
   });
 
   it('opens the lightbox when an interactive ready tile is clicked', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-ready', position: 1, prompt: 'Root prompt' }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     const article = wrapper.find('article[data-image-id="i-ready"]');
     const openButton = article.find<HTMLButtonElement>('button[aria-label*="lightbox"]');
     expect(openButton.exists()).toBe(true);
@@ -194,43 +182,6 @@ describe('TurnImages card structure and grouping', () => {
     await flush();
     expect(mocks.media.openLightbox).toHaveBeenCalledWith('c1', 'i-ready');
   });
-
-  it('steps variants with prev/next arrows, wraps, and updates the active tile and counter', async () => {
-    const wrapper = await mountImages([
-      makeImage({ id: 'i-root', position: 1, prompt: 'Root prompt' }),
-      makeImage({ id: 'i-var1', position: 2, prompt: 'Variant one', variant_of: 'i-root' }),
-      makeImage({ id: 'i-var2', position: 3, prompt: 'Variant two', variant_of: 'i-root' }),
-    ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
-    const activeArticle = () => wrapper.find('article[data-image-id]');
-    expect(activeArticle().attributes('data-image-id')).toBe('i-root');
-    expect(activeArticle().find('[data-turn-image-count]').text()).toContain('1/3');
-
-    await wrapper.find('button[aria-label="Next variant"]').trigger('click');
-    await flush();
-    expect(activeArticle().attributes('data-image-id')).toBe('i-var1');
-    expect(activeArticle().find('[data-turn-image-count]').text()).toContain('2/3');
-    expect(activeArticle().find<HTMLImageElement>('[data-swipe-page="shown"] img').attributes('src')).toBe(
-      '/chats/c1/images/i-var1/bytes',
-    );
-
-    await wrapper.find('button[aria-label="Next variant"]').trigger('click');
-    await flush();
-    expect(activeArticle().attributes('data-image-id')).toBe('i-var2');
-    expect(activeArticle().find('[data-turn-image-count]').text()).toContain('3/3');
-
-    await wrapper.find('button[aria-label="Next variant"]').trigger('click');
-    await flush();
-    expect(activeArticle().attributes('data-image-id')).toBe('i-root');
-    expect(activeArticle().find('[data-turn-image-count]').text()).toContain('1/3');
-
-    await wrapper.find('button[aria-label="Previous variant"]').trigger('click');
-    await flush();
-    expect(activeArticle().attributes('data-image-id')).toBe('i-var2');
-    expect(activeArticle().find('[data-turn-image-count]').text()).toContain('3/3');
-  });
 });
 
 describe('TurnImages statuses and missing retry', () => {
@@ -238,8 +189,6 @@ describe('TurnImages statuses and missing retry', () => {
     const job = { id: 'j1', kind: 'image', state: 'running', image_id: 'i-gen', image_percent: 40 };
     mocks.jobs.jobs = [job];
     const wrapper = await mountImages([makeImage({ id: 'i-gen', position: 1, status: 'generating' })]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
     expect(wrapper.find('[data-image-progress]').text()).toBe('40% done');
     await wrapper.find('[data-image-cancel]').trigger('click');
     expect(mocks.jobs.cancelJob).toHaveBeenCalledWith(job);
@@ -254,9 +203,6 @@ describe('TurnImages statuses and missing retry', () => {
       makeImage({ id: 'i-error', position: 4, status: 'error', error: 'Provider failed' }),
       makeImage({ id: 'i-cancel', position: 5, status: 'cancelled' }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     const ready = wrapper.find('article[data-image-id="i-ready"]');
     expect(ready.find<HTMLImageElement>('img').attributes('src')).toBe(
       '/chats/c1/images/i-ready/bytes',
@@ -272,16 +218,16 @@ describe('TurnImages statuses and missing retry', () => {
       '/chats/c1/images/i-ready/bytes?retry=1',
     );
 
-    const queued = wrapper.find('article[data-image-id="i-queued"]');
+    const queued = await turnTo(wrapper, 'i-queued');
     expect(queued.text()).toContain('Queued');
     expect(queued.find('[role="status"]').exists()).toBe(true);
-    const generating = wrapper.find('article[data-image-id="i-gen"]');
+    const generating = await turnTo(wrapper, 'i-gen');
     expect(generating.text()).toContain('Generating');
 
-    const errored = wrapper.find('article[data-image-id="i-error"]');
+    const errored = await turnTo(wrapper, 'i-error');
     expect(errored.find('[role="alert"]').text()).toContain('Provider failed');
 
-    expect(wrapper.find('article[data-image-id="i-cancel"]').text()).toContain(
+    expect((await turnTo(wrapper, 'i-cancel')).text()).toContain(
       'Image was cancelled.',
     );
   });
@@ -292,9 +238,6 @@ describe('TurnImages action menu', () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     const article = () => wrapper.find('article[data-image-id="i-ready"]');
 
     let items = await openMenu(article());
@@ -325,9 +268,6 @@ describe('TurnImages action menu', () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     const items = await openMenu(wrapper.find('article[data-image-id="i-ready"]'));
     menuItem(items, 'Replace picture').click();
     await flush();
@@ -345,11 +285,9 @@ describe('TurnImages action menu', () => {
       makeImage({ id: 'i-root', position: 1, prompt: 'Root prompt' }),
       makeImage({ id: 'i-var', position: 2, prompt: 'Variant prompt', variant_of: 'i-root' }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     const items = await openMenu(wrapper.find('article[data-image-id="i-root"]'));
-    menuItem(items, 'Delete').click();
+    expect(items.map((item) => item.textContent?.trim())).not.toContain('Delete this version');
+    menuItem(items, 'Delete all versions').click();
     await flush();
     const dialogText = document.body.querySelector('[role="dialog"]')?.textContent ?? '';
     expect(dialogText).toContain(
@@ -361,15 +299,25 @@ describe('TurnImages action menu', () => {
     expect(mocks.chat.deleteImage).not.toHaveBeenCalled();
   });
 
+  it('deletes one version of a picture and keeps the others', async () => {
+    const wrapper = await mountImages([
+      makeImage({ id: 'i-root', position: 1 }),
+      makeImage({ id: 'i-var', position: 2, variant_of: 'i-root' }),
+    ]);
+    menuItem(await openMenu(await turnTo(wrapper, 'i-var')), 'Delete this version').click();
+    await flush();
+    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+    await flush();
+    expect(mocks.chat.deleteImage).toHaveBeenCalledWith('i-var', 1);
+    expect(mocks.chat.deleteImageGroup).not.toHaveBeenCalled();
+  });
+
   it('keeps the timeline delete confirm open with an inline error on failure', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
       makeImage({ id: 'i-root', position: 2, prompt: 'Root prompt' }),
       makeImage({ id: 'i-var', position: 3, prompt: 'Variant prompt', variant_of: 'i-root' }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     const readyMenu = await openMenu(wrapper.find('article[data-image-id="i-ready"]'));
     menuItem(readyMenu, 'Delete').click();
     await flush();
@@ -387,8 +335,8 @@ describe('TurnImages action menu', () => {
     expect(document.body.querySelector('[data-confirm-dialog-confirm]')).toBeNull();
 
     mocks.chat.imageError = null;
-    const rootMenu = await openMenu(wrapper.find('article[data-image-id="i-root"]'));
-    menuItem(rootMenu, 'Delete').click();
+    const rootMenu = await openMenu(await turnTo(wrapper, 'i-root'));
+    menuItem(rootMenu, 'Delete all versions').click();
     await flush();
     mocks.chat.deleteImageGroup.mockResolvedValueOnce(null);
     mocks.chat.imageError = { message: 'group delete blocked' };
@@ -411,16 +359,9 @@ describe('TurnImages action menu', () => {
       makeImage({ id: 'i-error', position: 3, status: 'error', error: 'Provider failed' }),
       makeImage({ id: 'i-ready', position: 4 }),
     ]);
-    await wrapper.find('[data-turn-images-toggle]').trigger('click');
-    await flush();
-
     for (const id of ['i-queued', 'i-gen']) {
-      const article = wrapper.find(`article[data-image-id="${id}"]`);
-      const hint = article.find('[data-turn-image-active-hint]');
-      expect(hint.exists()).toBe(true);
-      expect(hint.text()).toContain('Image is still generating');
-      const trigger = article.find('button[aria-label="Image actions"]');
-      expect(trigger.attributes('aria-describedby')).toBe(hint.attributes('id'));
+      const article = await turnTo(wrapper, id);
+      expect(article.find('button[aria-label="Image actions"]').attributes('title')).toContain('still generating');
 
       const items = await openMenu(article);
       expect(menuItemDisabled(menuItem(items, 'Regenerate'))).toBe(true);
@@ -434,7 +375,7 @@ describe('TurnImages action menu', () => {
     expect(mocks.chat.deleteImage).not.toHaveBeenCalled();
 
     // Error rows allow all actions (mutations are not blocked while not active).
-    const errorItems = await openMenu(wrapper.find('article[data-image-id="i-error"]'));
+    const errorItems = await openMenu(await turnTo(wrapper, 'i-error'));
     expect(menuItemDisabled(menuItem(errorItems, 'Regenerate'))).toBe(false);
     expect(menuItemDisabled(menuItem(errorItems, 'Delete'))).toBe(false);
     menuItem(errorItems, 'Regenerate').click();
@@ -442,7 +383,7 @@ describe('TurnImages action menu', () => {
     expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-error');
 
     // Ready rows regenerate immediately.
-    const readyItems = await openMenu(wrapper.find('article[data-image-id="i-ready"]'));
+    const readyItems = await openMenu(await turnTo(wrapper, 'i-ready'));
     const readyRegenerate = menuItem(readyItems, 'Regenerate');
     expect(menuItemDisabled(readyRegenerate)).toBe(false);
     readyRegenerate.click();
