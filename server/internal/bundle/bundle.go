@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -139,6 +140,21 @@ func WriteArchive(files []File, at time.Time) ([]byte, error) {
 		return nil, fmt.Errorf("bundle: close zip: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// ReadFolder reads the files of a folder as those of an archive.
+func ReadFolder(dir string) ([]File, error) {
+	root := os.DirFS(dir)
+	var files []File
+	err := fs.WalkDir(root, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || leftBehind(name) {
+			return err
+		}
+		data, err := fs.ReadFile(root, name)
+		files = append(files, File{Path: name, Data: data})
+		return err
+	})
+	return files, err
 }
 
 // ReadArchive decodes and validates an archive. The entity is the only .json or

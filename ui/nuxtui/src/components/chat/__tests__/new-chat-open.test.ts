@@ -87,7 +87,7 @@ vi.mock('@/stores', async () => {
   return {
     CHAT_CONNECTION_ROLE: 'chat.connection_id',
     useSettingsStore: () => mocks.settings,
-    useAvatarsStore: () => ({ coverFor: () => '' }),
+    useAvatarsStore: () => ({ urlFor: () => '', coverFor: () => '' }),
     useCollectionsStore: () => mocks.collections,
     useChatsStore: () => mocks.chats,
     useUiStateStore: () => mocks.uiState,

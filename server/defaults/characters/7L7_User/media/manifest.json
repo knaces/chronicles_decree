@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "avatar.webp",
+      "short_id": "avatar",
+      "tags": [
+        "avatar"
+      ],
+      "made": {
+        "prompt": "A blank open journal with a feather quill lying on it and a small lit candle. Painterly storybook illustration of a single still life seen close up, visible soft brushwork, rich muted colors, warm amber light on a plain dark teal background, the object large and in the center with free space around it. No people, no text, no letters, no writing, no signature.",
+        "width": 1024,
+        "height": 1024,
+        "provider": "nanogpt",
+        "model": "z-image-turbo"
+      }
+    }
+  ]
+}

@@ -93,7 +93,9 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 		}
 		// Asset import runs inside the shared transaction so a failure rolls
 		// the entity writes back before commit; the asset port uses only tx.
-		if filled, err = s.importAssetsTx(ctx, tx, item, result.ID, duplicate); err != nil {
+		// A card the app ships never takes the place of pictures somebody chose.
+		onlyEmpty := duplicate || replaced && item.source.Origin == OriginShipped
+		if filled, err = s.importAssetsTx(ctx, tx, item, result.ID, onlyEmpty); err != nil {
 			return Result{}, false, err
 		}
 	}

@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,8 @@ func TestPictureOfABundledCharacter(t *testing.T) {
 		resp.expect(t, http.StatusOK)
 		var out httpapi.EntityAvatarsResponse
 		resp.decode(t, &out)
-		return out.Avatars
+		// The shipped cards have theirs.
+		return slices.DeleteFunc(out.Avatars, func(a media.Avatar) bool { return a.EntityID != owner })
 	}
 	if got, want := avatar(), []media.Avatar{{EntityKind: "universe", EntityID: owner, AssetID: assets[0].ID}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("avatars = %+v, want %+v", got, want)

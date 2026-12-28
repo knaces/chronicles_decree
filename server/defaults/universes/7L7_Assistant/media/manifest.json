@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "cover.webp",
+      "short_id": "cover",
+      "tags": [
+        "cover"
+      ],
+      "made": {
+        "prompt": "A tidy wooden desk by a window in the evening: a lit brass lamp, an open blank notebook, a pencil, a cup of tea and a small plant. Nobody is there. Painterly storybook illustration, visible soft brushwork, rich muted colors, teal shadows and warm amber light, simple strong composition with the subject in the center. No text, no letters, no writing, no signature.",
+        "width": 1024,
+        "height": 1024,
+        "provider": "nanogpt",
+        "model": "z-image-turbo"
+      }
+    }
+  ]
+}

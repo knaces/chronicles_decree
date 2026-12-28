@@ -1716,6 +1716,7 @@ No test functions.
 - TestScenarioImageStyleIgnoresLegacyScopeFields
 - TestSendIsAcceptedWhileTheTokenizerTableLoads
 - TestSharedEntryUndoUnderLaterReply
+- TestShippedCardsBringTheirPictures
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback
 - TestSnapshotChatOpenAndClosedPaths

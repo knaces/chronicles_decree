@@ -36,7 +36,7 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
   - `media/manifest.json` lists the pictures in gallery order: `file`, `short_id`, `tags`, `note`, `made`, and the app's own `id`. It is optional, and so is an entry in it: a picture without one takes tags and id from its file name.
   - Reading is lenient about wrapping: one folder around everything, comments in the JSON, `.txt` and `.md` files at the top, and files that systems leave behind. It refuses unsafe or repeated paths, links, a second card, and anything over 4096 files, 64 MiB for one file, or 256 MiB unpacked. An export over these limits is refused too.
   - Pictures of an archive pass the same checks as an upload ([images-media](images-media.md)).
-  - An identical card is a duplicate, but a gallery of it that is empty takes the pictures (`updated`).
+  - An identical card is a duplicate, but a gallery of it that is empty takes the pictures (`updated`). A [shipped card](defaults-seed.md#shipped-content) fills an empty gallery also when it updates or overwrites, and leaves one with pictures alone.
 - **Shared filenames:** every export sends `<kind>_<name slug>.json|.zip` as the attachment name; the slug is derived from the entity name only, at most 80 characters.
 - **Quick-reply bundles:** one item carries name, text, shortcut, category, creator, version, and tags; import follows the shared decision contract. A shortcut another entry holds is left off and listed in `unresolved`.
 - **Connection bundles:** one item carries the connection and its API row; rules in [providers.md](providers.md).

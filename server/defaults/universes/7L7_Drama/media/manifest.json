@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "cover.webp",
+      "short_id": "cover",
+      "tags": [
+        "cover"
+      ],
+      "made": {
+        "prompt": "Evening in a small cafe after closing: one table by candlelight with two cups, a sealed envelope lying between them, a coat left on one of the two chairs, chairs put up on the other tables in the dark background. Painterly storybook illustration, visible soft brushwork, rich muted colors, teal shadows and warm amber light, simple strong composition with the subject in the center. No text, no letters, no writing, no signature.",
+        "width": 1024,
+        "height": 1024,
+        "provider": "nanogpt",
+        "model": "z-image-turbo"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "cover.webp",
+      "short_id": "cover",
+      "tags": [
+        "cover"
+      ],
+      "made": {
+        "prompt": "Two empty armchairs face each other by a rainy window, a small round table with two steaming cups between them, one lamp. Quiet and inviting. Painterly storybook illustration, visible soft brushwork, rich muted colors, teal shadows and warm amber light, simple strong composition with the subject in the center. No text, no letters, no writing, no signature.",
+        "width": 1024,
+        "height": 1024,
+        "provider": "nanogpt",
+        "model": "z-image-turbo"
+      }
+    }
+  ]
+}

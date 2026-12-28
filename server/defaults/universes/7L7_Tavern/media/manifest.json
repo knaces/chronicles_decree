@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "cover.webp",
+      "short_id": "cover",
+      "tags": [
+        "cover"
+      ],
+      "made": {
+        "prompt": "The inside of a cozy old tavern: a friendly bartender behind a polished wooden bar pours a drink for two guests on stools, shelves of bottles behind, warm lanterns, a fireplace glowing at the side. Painterly storybook illustration, visible soft brushwork, rich muted colors, teal shadows and warm amber light, simple strong composition with the subject in the center. No text, no letters, no writing, no signature.",
+        "width": 1024,
+        "height": 1024,
+        "provider": "nanogpt",
+        "model": "z-image-turbo"
+      }
+    }
+  ]
+}

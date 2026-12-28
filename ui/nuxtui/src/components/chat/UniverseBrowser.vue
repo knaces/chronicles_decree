@@ -17,10 +17,11 @@ import {
   libraryListItems,
   tagsInUse,
 } from '@/components/library/library-helpers';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import TagFilter from '@/components/library/TagFilter.vue';
 import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
-import { useCollectionsStore } from '@/stores';
+import { useAvatarsStore, useCollectionsStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import { recommendedFirst, styleTagsFirst } from '@/shared/chat-style';
 import type { ChatStyle } from '@/shared/chat-style';
@@ -32,6 +33,7 @@ const props = defineProps<{ selected: Card | null; chatType?: ChatStyle | undefi
 const emit = defineEmits<{ pick: [id: string]; keep: [] }>();
 
 const adapter = LIBRARY_ADAPTERS.universes;
+const avatars = useAvatarsStore();
 const collections = useCollectionsStore();
 
 const search = ref('');
@@ -238,7 +240,12 @@ function contents(card: Card): string {
           asCard(item).id === selected?.id ? 'bg-primary/10' : 'bg-default',
         ]"
       >
-        <div class="flex min-w-0 items-start gap-1">
+        <div class="flex min-w-0 items-start gap-2">
+          <EntityAvatar
+            :src="avatars.urlFor('universe', asCard(item).id)"
+            :name="adapter.label(asCard(item))"
+            class="size-11"
+          />
           <!-- The whole card picks the universe; the star stays above it. -->
           <button
             :id="`universe-card-${asCard(item).id}`"

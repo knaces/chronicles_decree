@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
@@ -22,11 +23,13 @@ type templateItem struct {
 	display   string
 	universe  universe.PreparedCard
 	character character.PreparedSheet
+	// assets are the pictures beside the card, laid out as in an archive.
+	assets []bundle.File
 }
 
 // item is the template as an import candidate.
 func (t templateItem) item(index int) preparedItem {
-	item := preparedItem{kind: t.kind, index: index, source: Source{Origin: OriginShipped, Name: t.name}}
+	item := preparedItem{kind: t.kind, index: index, assets: t.assets, source: Source{Origin: OriginShipped, Name: t.name}}
 	if t.kind == kindUniverse {
 		item.universe = &t.universe
 	} else {
@@ -72,7 +75,11 @@ func loadTemplates(root string, universes *universe.Manager, characters *charact
 			return fmt.Errorf("catalog: read templates %s: %w", subdir, err)
 		}
 		names := make([]string, 0, len(entries))
+		folders := map[string]bool{}
 		for _, entry := range entries {
+			if entry.IsDir() {
+				folders[entry.Name()] = true
+			}
 			if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".json") {
 				continue
 			}
@@ -122,7 +129,16 @@ func loadTemplates(root string, universes *universe.Manager, characters *charact
 				return fmt.Errorf("catalog: %s: duplicate template %q", rel, item.name)
 			}
 			seen[key] = true
+			if folder := strings.TrimSuffix(name, filepath.Ext(name)); folders[folder] {
+				delete(folders, folder)
+				if item.assets, err = bundle.ReadFolder(filepath.Join(dir, folder)); err != nil {
+					return fmt.Errorf("catalog: %s/%s: %w", subdir, folder, err)
+				}
+			}
 			out = append(out, item)
+		}
+		for folder := range folders {
+			return fmt.Errorf("catalog: %s/%s: a folder of pictures needs a card %s.json beside it", subdir, folder, folder)
 		}
 		return nil
 	}
@@ -324,6 +340,11 @@ func (s *Service) seedTemplateTx(ctx context.Context, tx storage.Tx, tpl templat
 		item := tpl.item(index)
 		if id, _, err = s.targetFor(item).create(ctx, tx, tpl.name); err != nil {
 			return Result{}, err
+		}
+		if s.assets != nil {
+			if _, err := s.importAssetsTx(ctx, tx, item, id, false); err != nil {
+				return Result{}, err
+			}
 		}
 		if err := s.recordSourceTx(ctx, tx, tpl.kind, id, item.source); err != nil {
 			return Result{}, err

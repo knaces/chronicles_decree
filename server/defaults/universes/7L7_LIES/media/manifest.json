@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "file": "cover.webp",
+      "short_id": "cover",
+      "tags": [
+        "cover"
+      ],
+      "made": {
+        "prompt": "A round brass and glass orrery on a table; inside each of its glass spheres is a tiny different world: a foggy old city, a green forest, a sailing ship on a dark sea, a snowy mountain temple, a space station. Painterly storybook illustration, visible soft brushwork, rich muted colors, teal shadows and warm amber light, simple strong composition with the subject in the center. No text, no letters, no writing, no signature.",
+        "width": 1024,
+        "height": 1024,
+        "provider": "nanogpt",
+        "model": "z-image-turbo"
+      }
+    }
+  ]
+}

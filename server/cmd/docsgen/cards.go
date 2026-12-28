@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -49,18 +48,11 @@ func packCardExample(root string) (string, []byte, error) {
 		return "", nil, err
 	}
 	files := []bundle.File{{Path: card + ".jsonc", Data: raw}}
-	pictures := os.DirFS(filepath.Join(dir, card))
-	err = fs.WalkDir(pictures, ".", func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(pictures, name)
-		files = append(files, bundle.File{Path: name, Data: data})
-		return err
-	})
+	pictures, err := bundle.ReadFolder(filepath.Join(dir, card))
 	if err != nil {
 		return "", nil, err
 	}
+	files = append(files, pictures...)
 	packed, err := bundle.WriteArchive(files, time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC))
 	return "../../server/defaults/" + card + ".zip", packed, err
 }

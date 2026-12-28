@@ -242,6 +242,13 @@ func TestTemplateCatalogMalformed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "characters/bad.json") || !strings.Contains(err.Error(), "extra") {
 		t.Fatalf("character template err = %v", err)
 	}
+	writeFile(t, filepath.Join(root, "characters", "bad.json"), `{"name":"Fine"}`)
+	if err := os.MkdirAll(filepath.Join(root, "characters", "lost", "media"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err = newServiceExpectErr(t, root); err == nil || !strings.Contains(err.Error(), "characters/lost") {
+		t.Fatalf("pictures without a card err = %v", err)
+	}
 }
 
 func TestImportDecisionMatrix(t *testing.T) {
