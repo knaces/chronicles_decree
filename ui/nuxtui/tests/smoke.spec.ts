@@ -2715,8 +2715,11 @@ test('promptbook entries of a chat are added and taken out in Chat settings and 
   await option.click();
   await expect(rows).toHaveCount(before + 1);
   await expect(rows.last()).toContainText(label);
-  await pane.locator('xpath=ancestor::*[@role="dialog"]').locator('[data-footer-save]').click();
+  const saveButton = pane.locator('xpath=ancestor::*[@role="dialog"]').locator('[data-footer-save]');
+  await saveButton.click();
   await expect(page.locator('[data-chat-name]')).toHaveText('Prompt trial');
+  // The name shows a moment before the form knows it is saved; leaving earlier asks about it.
+  await expect(saveButton.and(page.locator(':enabled'))).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
 
