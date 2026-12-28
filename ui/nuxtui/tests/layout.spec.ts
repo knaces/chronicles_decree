@@ -55,7 +55,7 @@ const WINDOW_QUERY: Record<string, string> = {
 type Found = Map<string, string>;
 
 test.beforeEach(async ({ page, request }) => {
-  await resetMock(request, true);
+  await resetMock(request, { long: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // Switching a settings tab can leave a draft; it does not matter here.
   page.on('dialog', (dialog) => void dialog.accept());
@@ -268,6 +268,14 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
         const stores = (await import(/* @vite-ignore */ '/src/stores/index.ts' as string)) as { useSessionStore: () => { stepUpOpen: boolean } };
         stores.useSessionStore().stepUpOpen = true;
       }),
+  ],
+  // A profile reset asks again; the tallest state is the list. Last, as the question stays.
+  StarterDialog: [
+    '/chat/c1',
+    async (page) => {
+      await store(page, 'useAccountStore', 'resetProfile', true, true);
+      await page.locator('[data-starter]').getByRole('radio', { name: /^Choose/ }).click();
+    },
   ],
 };
 

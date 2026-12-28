@@ -459,6 +459,8 @@ export async function setupAccountViaApi(
   if (status.authenticated !== true) {
     throw new Error('browser session is not authenticated after /auth/setup');
   }
+  // What the profile starts with: nothing.
+  await apiOk(page, 'POST', '/library/templates/import', { body: { universes: [], characters: [], mode: 'skip' } });
 }
 
 /** Drive the first-account setup form through the real UI. */
@@ -471,6 +473,13 @@ export async function setupFirstAccountViaUI(page: Page, origin: string): Promis
   await page.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
+  // Nothing came in unasked; the preselected default set does now.
+  await expect(page.locator('[data-starter]')).toBeVisible();
+  const universes = async () => (await apiOk<{ universes: unknown[] }>(page, 'GET', '/universes')).universes.length;
+  expect(await universes()).toBe(0);
+  await page.locator('[data-starter-submit]').click();
+  await expect(page.locator('[data-starter]')).toHaveCount(0);
+  expect(await universes()).toBeGreaterThan(0);
   await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
 }
 

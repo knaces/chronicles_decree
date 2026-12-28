@@ -58,7 +58,7 @@ onMounted(() => {
 });
 
 const CHOICES = computed(() => [
-  { value: 'default', label: 'Default set', description: `Everything below: ${countOf(everything.value)}.` },
+  { value: 'default', label: 'Default set', description: `Everything that comes with the app: ${countOf(everything.value)}.` },
   { value: 'none', label: 'Nothing', description: 'An empty library, for your own cards.' },
   { value: 'choose', label: 'Choose', description: 'Pick them one by one.' },
 ]);
@@ -86,7 +86,7 @@ async function submit(): Promise<void> {
           v-model="choice"
           data-starter-choice
           :items="CHOICES"
-          legend="Ready-made universes and characters come with the app."
+          legend="Universes and characters that are ready to play."
           orientation="horizontal"
           variant="card"
           :disabled="busy"

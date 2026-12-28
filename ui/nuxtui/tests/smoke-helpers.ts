@@ -73,7 +73,7 @@ export async function login(page: Page): Promise<void> {
   await page.locator('input[name="password"]').fill(LOGIN_PASSWORD);
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+  await expect(page.locator('[data-chats-body]')).toBeVisible();
 }
 
 /** Open a chat route and wait for the timeline log + composer to be ready. */
@@ -84,9 +84,9 @@ export async function openChat(page: Page, chatId: string): Promise<void> {
   await expect(page.getByRole('textbox', { name: 'Message text' })).toBeVisible();
 }
 
-/** Mock-only reset: returns the dev mock server to its seeded baseline; `long` with long names, `pictures` with drawn pictures in two turns of c1. */
-export async function resetMock(request: APIRequestContext, long = false, pictures = false): Promise<void> {
-  const res = await request.post('/__mock/reset', { data: { long, pictures } });
+/** Mock-only reset: returns the dev mock server to its seeded baseline; `long` with long names, `pictures` with drawn pictures in two turns of c1, `fresh` before the choice of what a profile starts with. */
+export async function resetMock(request: APIRequestContext, options: { long?: boolean; pictures?: boolean; fresh?: boolean } = {}): Promise<void> {
+  const res = await request.post('/__mock/reset', { data: options });
   expect(res.ok(), `POST /__mock/reset -> ${res.status()}`).toBe(true);
   const body = (await res.json()) as { ok?: boolean };
   expect(body.ok).toBe(true);

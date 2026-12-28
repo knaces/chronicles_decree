@@ -2431,7 +2431,7 @@ test('activity: a chat lists its own work; a guided draft goes back to its card 
 });
 
 test('pictures of a turn stand beside the reply without moving it when they load', async ({ page, request }) => {
-  await resetMock(request, false, true);
+  await resetMock(request, { pictures: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   await page.goto('/settings/appearance');
@@ -2482,4 +2482,36 @@ test('pictures of a turn stand beside the reply without moving it when they load
   await reply.getByRole('button', { name: /^Make another version of this picture/ }).click();
   await expect(reply.getByRole('tab', { name: 'Version 2 of 2' })).toHaveAttribute('aria-selected', 'true');
   expect(await reply.locator('.comark-content').innerText()).toBe(words);
+});
+
+test('a new profile chooses what it starts with, once, in every window', async ({ page, request }) => {
+  await resetMock(request, { fresh: true });
+  await login(page);
+  const question = page.locator('[data-starter]');
+  await expect(question).toBeVisible();
+
+  // Put off, it comes back with the next start.
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await page.reload();
+  await expect(question).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto('/library/universes');
+  await expect(other.locator('[data-starter]')).toBeVisible();
+
+  await question.getByRole('radio', { name: /^Choose/ }).click();
+  await question.locator('[data-templates-all="characters"]').click();
+  await question.locator('[data-templates-all="universes"]').click();
+  await expect(page.locator('[data-starter-submit]')).toBeDisabled();
+  await question.getByRole('checkbox', { name: 'Tavern' }).click();
+  await page.locator('[data-starter-submit]').click();
+  await expect(question).toHaveCount(0);
+  await expect(other.locator('[data-starter]')).toHaveCount(0);
+  const rows = other.locator('[data-library-row-label]');
+  await expect(rows.getByText('Tavern', { exact: true })).toBeVisible();
+  await expect(rows.getByText('Mystery', { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator('[data-chats-body]')).toBeVisible();
+  await expect(question).toHaveCount(0);
 });
