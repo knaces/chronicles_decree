@@ -18,7 +18,6 @@ import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
-import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -32,13 +31,12 @@ import ScrollBudgetFields from '@/components/settings/ScrollBudgetFields.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import ConnectionUsesFields from './ConnectionUsesFields.vue';
-import ModelListControls from './ModelListControls.vue';
+import ModelPicker from './ModelPicker.vue';
 import TestAction from './TestAction.vue';
 import PictureFields from './PictureFields.vue';
 import UpstreamFields from './UpstreamFields.vue';
 import { routerProtocol } from './upstream-helpers';
-import { modelCostText, modelFactsText, pickModels } from './model-list-helpers';
-import type { ModelSort } from './model-list-helpers';
+import { useModelList } from './use-model-list';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
@@ -297,7 +295,7 @@ function withListedContext(
 ): ConnectionDraftValue {
   const saved = savedModel(next);
   const { listed_context: before, ...rest } = next;
-  const model = next.api_id === prev.api_id ? listedModel(next.model) : undefined;
+  const model = next.api_id === prev.api_id ? modelList.find(next.model) : undefined;
   let listed = before;
   if (model) listed = model.listed_context ?? 0;
   else if (next.api_id !== prev.api_id || next.model !== prev.model) listed = saved ? undefined : 0;
@@ -309,7 +307,7 @@ function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));
 }
 function setApiId(next: unknown): void {
-  modelsWanted = true;
+  modelList.want();
   const id = asText(next);
   updateDraft((prev) => ({
     ...prev,
@@ -447,25 +445,34 @@ const replyLimit = computed(() => {
 function setModel(next: unknown): void {
   const model = asText(next);
   const previous = value.value?.model ?? '';
-  modelSearch.value = model;
   updateDraft((prev) => ({ ...prev, model }));
   if (model !== previous) fillFromList(model);
 }
 
 // --- Model discovery ---------------------------------------------------------
 
-const models = ref<ModelInfoDTO[]>([]);
-const modelsLoading = ref(false);
-const modelsStatus = ref('');
-const modelsError = ref('');
-// The service charges the models its subscription includes to it at the moment.
-const planPays = ref(false);
-// Typed since the list opened: opening shows every model again, so another one
-// can be picked.
-const modelSearch = ref('');
-const modelSort = ref<ModelSort>('name');
-const modelsIncluded = ref(false);
-let modelsRequest = 0;
+const modelList = useModelList({
+  apiId: () => value.value?.api_id ?? '',
+  type: () => value.value?.type ?? 'chat',
+  // The built-in ComfyUI workflows load whole checkpoints and the edit models the
+  // server builds one for.
+  usable: (models) =>
+    pictureProgram.value === 'comfyui' && !hasWorkflow.value
+      ? models.filter((model) => model.owned_by !== 'diffusion_model')
+      : models,
+  first: () =>
+    pictureProgram.value === 'comfyui' && hasWorkflow.value
+      ? [{ label: 'As in the workflow', value: WORKFLOW_MODEL, description: 'Keeps the models it names', cost: '' }]
+      : [],
+  onChanged: clearFilledBillingMode,
+  onLoaded: () => {
+    // Unsaved changes were made without this list. Opening it changes nothing.
+    if (draft.dirty.value) draft.update((prev) => withListedContext(prev, prev));
+    // An id typed before the list was there is a picked model too.
+    const model = value.value?.model ?? '';
+    if (creating.value && model && contextSizeFilled === null) fillFromList(model);
+  },
+});
 
 const hasWorkflow = computed(() => Boolean(value.value?.options.workflow));
 // What to know about avatars as references; empty where a face would not be kept
@@ -486,32 +493,7 @@ const referenceHelp = computed(() => {
       return '';
   }
 });
-// The built-in ComfyUI workflows load whole checkpoints and the edit models the
-// server builds one for.
-const usableModels = computed(() =>
-  pictureProgram.value === 'comfyui' && !hasWorkflow.value
-    ? models.value.filter((model) => model.owned_by !== 'diffusion_model')
-    : models.value,
-);
-const modelItems = computed(() => [
-  ...(pictureProgram.value === 'comfyui' && hasWorkflow.value
-    ? [{ label: 'As in the workflow', value: WORKFLOW_MODEL, description: 'Keeps the models it names', cost: '' }]
-    : []),
-  ...pickModels(usableModels.value, {
-    search: modelSearch.value,
-    sort: modelSort.value,
-    included: modelsIncluded.value,
-  }).map((model) => ({
-    label: model.id,
-    value: model.id,
-    description: modelFactsText(model),
-    cost: modelCostText(model),
-  })),
-]);
-function listedModel(id: string): ModelInfoDTO | undefined {
-  return models.value.find((model) => model.id === id.trim());
-}
-const chosenModel = computed(() => listedModel(value.value?.model ?? ''));
+const chosenModel = computed(() => modelList.find(value.value?.model ?? ''));
 // What the model takes and answers with, as the server will see it: from the
 // list once it is loaded, else from the draft, the saved record or the catalog.
 const modelLimits = computed(() => {
@@ -571,7 +553,7 @@ const contextIsMax = computed(
 );
 // The list can be read again, so an unknown maximum is final only after that.
 const modelMaxUnknown = computed(
-  () => !!value.value?.model.trim() && modelLimits.value.window === 0 && models.value.length > 0,
+  () => !!value.value?.model.trim() && modelLimits.value.window === 0 && modelList.models.length > 0,
 );
 const modelMaxUnavailable = computed(() => !value.value?.model.trim() || modelMaxUnknown.value);
 // Local models often report none; only the person who loaded one knows it.
@@ -607,84 +589,6 @@ const replyHelp = computed(() =>
     ? 'Nothing cuts a reply short; the model decides when it is done. It has no part in how the context is split.'
     : 'A reply stops at this size. It has no part in how the context is split.',
 );
-const modelsEmptyText = computed(() => {
-  if (!value.value?.api_id.trim()) return 'Choose an API to list its models.';
-  if (modelsLoading.value) return 'Loading models...';
-  return models.value.length > 0
-    ? 'No match; the typed id is used.'
-    : 'No list to pick from; type the model id.';
-});
-
-function resetModels(): void {
-  modelsRequest += 1;
-  models.value = [];
-  planPays.value = false;
-  modelsIncluded.value = false;
-  modelsLoading.value = false;
-  modelsStatus.value = '';
-  modelsError.value = '';
-}
-
-// Models are listed once the field is opened or an API is picked here. Some
-// services list each kind of model apart: a wanted list is then read again.
-let modelsWanted = false;
-watch(
-  () => {
-    const apiId = value.value?.api_id ?? '';
-    // A changed address is another service with another list.
-    const api = settings.apis.find(({ id }) => id === apiId);
-    return JSON.stringify([
-      apiId, value.value?.type, api?.protocol, api?.endpoint_mode, api?.base_url, api?.fixed_host, api?.fixed_port,
-    ]);
-  },
-  () => {
-    resetModels();
-    clearFilledBillingMode();
-    if (modelsWanted) void fetchModels();
-  },
-  { flush: 'sync' },
-);
-
-function onModelMenuOpen(open: boolean): void {
-  if (!open) {
-    modelSearch.value = '';
-    return;
-  }
-  const asked = modelsStatus.value !== '' || modelsError.value !== '';
-  if (!asked && models.value.length === 0) void fetchModels();
-}
-
-async function fetchModels(): Promise<void> {
-  const apiId = value.value?.api_id.trim() ?? '';
-  if (!apiId || modelsLoading.value) return;
-  modelsWanted = true;
-  resetModels();
-  const request = modelsRequest;
-  modelsLoading.value = true;
-  const result = await settings.listApiModels(apiId, value.value?.type ?? 'chat');
-  // The API or type changed while this was loading.
-  if (request !== modelsRequest) return;
-  modelsLoading.value = false;
-  if (!result.ok) {
-    modelsError.value = result.error?.message ?? 'Unable to fetch models.';
-    return;
-  }
-  models.value = result.value.models;
-  planPays.value = result.value.plan_pays === true;
-  // Unsaved changes were made without this list. Opening it changes nothing.
-  if (draft.dirty.value) draft.update((prev) => withListedContext(prev, prev));
-  // An id typed before the list was there is a picked model too.
-  const model = value.value?.model ?? '';
-  if (creating.value && model && contextSizeFilled === null) fillFromList(model);
-  const count = usableModels.value.length;
-  modelsStatus.value = [
-    count === 0
-      ? 'The API returned no models; type the model id.'
-      : `${count} ${count === 1 ? 'model' : 'models'} available.`,
-    ...result.value.warnings,
-  ].join(' ');
-}
-
 /**
  * Fills the context size of a newly picked model. Only the starting value of a
  * new connection and sizes filled here change; one set by hand or saved stays.
@@ -715,7 +619,7 @@ function fillContextSize(modelId: string, known: number): void {
 }
 
 function fillFromList(modelId: string): void {
-  const model = listedModel(modelId);
+  const model = modelList.find(modelId);
   if (!model) return;
   fillContextSize(model.id, model.context_window ?? 0);
   fillBillingMode(model);
@@ -726,7 +630,7 @@ function fillFromList(modelId: string): void {
  * where nothing was chosen, and takes it back for a model outside the plan.
  */
 function fillBillingMode(model: ModelInfoDTO): void {
-  const included = planPays.value && model.subscription_included === true;
+  const included = modelList.planPays && model.subscription_included === true;
   if (!included) return clearFilledBillingMode();
   if (!billingFilled.value && connectionScrollCacheValue(value.value?.scroll, 'billing_mode')) return;
   writeBillingMode('subscription');
@@ -740,7 +644,7 @@ function clearFilledBillingMode(): void {
 
 /** Model max: the size of the chosen model, now and for the next one picked here. */
 async function useModelContext(): Promise<void> {
-  if (modelLimits.value.window === 0 && models.value.length === 0) await fetchModels();
+  if (modelLimits.value.window === 0 && modelList.models.length === 0) await modelList.fetch();
   const { window } = modelLimits.value;
   if (window === 0) return;
   contextSizeTyped = false;
@@ -1255,66 +1159,12 @@ const deleteMessage = computed(() => {
             </FormField>
             <FormField label="Model" help="The model's id at the service. The list comes from the service; you can also type an id." name="model" required
               :error="fieldError('model') || undefined">
-              <div class="flex min-w-0 items-center gap-2">
-                <UInputMenu
-                  data-connection-model
-                  mode="autocomplete"
-                  :model-value="value.model"
-                  :items="modelItems"
-                  value-key="value"
-                  ignore-filter
-                  open-on-click
-                  :loading="modelsLoading"
-                  placeholder="Search or type a model id"
-                  class="min-w-0 flex-1"
-                  @update:open="onModelMenuOpen"
-                  @update:model-value="setModel"
-                >
-                  <template #empty>{{ modelsEmptyText }}</template>
-                  <template #item-description="{ item }">
-                    {{ item.description }}
-                    <span v-if="item.cost" data-model-cost class="block truncate" :title="item.cost">{{ item.cost }}</span>
-                  </template>
-                </UInputMenu>
-                <UButton
-                  data-connection-fetch-models
-                  type="button"
-                  :icon="icons.refreshCw"
-                  aria-label="Fetch models"
-                  title="Read the model list again"
-                  color="neutral"
-                  variant="outline"
-                  square
-                  class="touch-target touch-square shrink-0 justify-center"
-                  :loading="modelsLoading"
-                  :disabled="!value.api_id.trim()"
-                  @click="fetchModels"
-                />
-              </div>
-              <p v-if="chosenModel && modelCostText(chosenModel)" data-connection-model-cost class="m-0 mt-1 text-xs text-muted">
-                {{ modelCostText(chosenModel) }}
-              </p>
-              <ModelListControls
-                v-model:sort="modelSort"
-                v-model:included="modelsIncluded"
-                :models="models"
+              <ModelPicker
+                :model-value="value.model"
+                :list="modelList"
+                :can-fetch="value.api_id.trim() !== ''"
+                @update:model-value="setModel"
               />
-              <p
-                v-if="modelsStatus"
-                data-connection-models-status
-                class="mt-1 text-xs text-muted"
-                role="status"
-              >
-                {{ modelsStatus }}
-              </p>
-              <p
-                v-if="modelsError"
-                data-connection-models-error
-                class="mt-1 text-xs text-error"
-                role="alert"
-              >
-                {{ modelsError }}
-              </p>
               <template #error v-if="fieldError('model')">
                 <p
                   data-connection-field-error="model"
@@ -1430,7 +1280,7 @@ const deleteMessage = computed(() => {
                   :color="contextIsMax ? 'primary' : 'neutral'"
                   :variant="contextIsMax ? 'soft' : 'outline'"
                   class="touch-target touch-square justify-center px-1.5"
-                  :loading="modelsLoading"
+                  :loading="modelList.loading"
                   :disabled="modelMaxUnavailable"
                   @click="useModelContext"
                 />

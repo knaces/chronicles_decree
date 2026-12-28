@@ -20,14 +20,14 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import ApiAddressFields from './ApiAddressFields.vue';
 import ChatGptSignIn from './ChatGptSignIn.vue';
+import ProviderPicker from './ProviderPicker.vue';
 import TestAction from './TestAction.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   API_PROTOCOLS,
-  API_PROVIDERS,
-  apiAddressType,
   apiProtocolLabel,
   apiProvider,
   apiProviderAuth,
@@ -38,18 +38,16 @@ import {
   buildApiUpdateBody,
   emptyApiDraft,
   apiDraftFromEntity,
-  clientAddress,
-  clientAddressPort,
   hasOwnApiAddress,
   onPlan,
   providerFor,
   useConnectionsStore,
   useSettingsStore,
   validateApiDraft,
-  withClientAddressPort,
 } from '@/stores';
-import type { ApiAddressType, ApiDraftValue, ApiProviderGroup } from '@/stores';
+import type { ApiDraftValue } from '@/stores';
 import type { APIDTO } from '@/contracts/wire.generated';
+import { useApiAddress } from './use-api-address';
 import {
   adoptApiDraft,
   apiEchoFromApi,
@@ -158,19 +156,10 @@ const title = computed(() => {
 
 // --- Fields -----------------------------------------------------------------
 
-const fixedPortField = useConnectionNumberField({
-  value: () => value.value?.fixed_port ?? null,
-  set: (next) => {
-    if (!value.value) return;
-    draft.clearError();
-    draft.update((prev) => ({ ...prev, fixed_port: next }));
-  },
-});
-const clientPortField = useConnectionNumberField({
-  value: () => clientAddressPort(value.value?.base_url ?? ''),
-  set: (next) => {
-    updateDraft((prev) => ({ ...prev, base_url: withClientAddressPort(prev.base_url, next) }));
-  },
+const address = useApiAddress({
+  value: () => value.value,
+  update: updateDraft,
+  usualPort: () => provider.value?.port,
 });
 const maxConcurrencyField = useConnectionNumberField({
   value: () => value.value?.max_concurrency ?? null,
@@ -208,18 +197,14 @@ type Address = Pick<ApiDraftValue, 'endpoint_mode' | 'base_url'>;
 // is found from the protocol and address.
 const chosenProvider = ref('');
 const showAddress = ref(false);
-const typesClientUrl = ref(false);
 /** The address a hosted provider's own took the place of. */
 const putAside = ref<Address | null>(null);
-/** Addresses of the other address types, to come back to. */
-const kept = ref<{ client?: string; url?: string }>({});
 
 function forgetChoices(): void {
   chosenProvider.value = '';
   showAddress.value = false;
-  typesClientUrl.value = false;
   putAside.value = null;
-  kept.value = {};
+  address.forget();
 }
 watch([entityId, creating], forgetChoices);
 
@@ -233,27 +218,6 @@ const provider = computed(() => {
     ![current.name, current.base_url, current.secret_name].some((text) => text.trim());
   return untouched ? null : providerFor(current);
 });
-interface ProviderItem {
-  label: string;
-  id?: string;
-  type?: 'label';
-  search?: string;
-}
-const providerItems: ProviderItem[][] = (
-  [
-    ['hosted', 'Hosted'],
-    ['local', 'On your own computer'],
-    ['other', 'Other'],
-  ] as ReadonlyArray<[ApiProviderGroup, string]>
-).map(([group, label]) => [
-  { type: 'label' as const, label },
-  ...API_PROVIDERS.filter((each) => each.group === group).map(({ id, label: name, search }) => ({
-    id,
-    label: name,
-    search: search ?? '',
-  })),
-]);
-
 function setProvider(id: unknown): void {
   const next = apiProvider(asText(id));
   const before = value.value;
@@ -266,7 +230,7 @@ function setProvider(id: unknown): void {
       : null;
   chosenProvider.value = next.id;
   showAddress.value = false;
-  typesClientUrl.value = false;
+  address.restart();
   updateDraft((prev) => applyApiProvider(prev, next));
 }
 function useAddress(address: Address): void {
@@ -299,31 +263,6 @@ const putAsideText = computed(() => {
     : putAside.value.base_url;
 });
 
-const addressType = computed<ApiAddressType>(() => {
-  const type = value.value ? apiAddressType(value.value) : 'url';
-  return type === 'client' && typesClientUrl.value ? 'url' : type;
-});
-function setAddressType(next: unknown): void {
-  const from = addressType.value;
-  const to = asText(next) as ApiAddressType;
-  const current = value.value;
-  if (!current || from === to) return;
-  if (from !== 'fixed') kept.value[from] = current.base_url;
-  typesClientUrl.value = to === 'url';
-  const port = clientAddressPort(current.base_url) ?? current.fixed_port ?? provider.value?.port ?? null;
-  updateDraft((prev) => {
-    if (to === 'fixed') return { ...prev, endpoint_mode: 'fixed', fixed_port: prev.fixed_port ?? port };
-    const base_url =
-      to === 'client'
-        ? (kept.value.client ??
-          (apiAddressType({ ...prev, endpoint_mode: 'api' }) === 'client'
-            ? prev.base_url
-            : clientAddress(prev.protocol, port)))
-        : (kept.value.url ?? prev.base_url);
-    return { ...prev, endpoint_mode: 'api', base_url };
-  });
-}
-
 /** Sign-in method: only where it can differ from the usual one. */
 const showMethod = computed(() => provider.value?.group === 'other' || value.value?.auth_mode !== apiProviderAuth(provider.value));
 const showSecret = computed(() => !provider.value?.noKey || showMethod.value || Boolean(value.value?.secret_name.trim()));
@@ -331,14 +270,6 @@ const accessFields = computed(
   () => (showMethod.value ? (value.value?.auth_mode === 'header' ? 2 : 1) : 0) + 1,
 );
 
-function setBaseUrl(next: unknown): void {
-  // Typing my-computer does not take the field away.
-  typesClientUrl.value = true;
-  updateDraft((prev) => ({ ...prev, base_url: asText(next) }));
-}
-function setFixedHost(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, fixed_host: asText(next) }));
-}
 function setAuthMode(next: unknown): void {
   updateDraft((prev) => ({ ...prev, auth_mode: asText(next) }));
 }
@@ -371,11 +302,6 @@ const protocolItems = computed(() => {
   }
   return items;
 });
-const addressTypeItems: Array<{ label: string; value: ApiAddressType }> = [
-  { label: 'Full address', value: 'url' },
-  { label: 'Host and port', value: 'fixed' },
-  { label: "The computer I'm using", value: 'client' },
-];
 const authModeItems = [
   { label: 'Bearer', value: 'bearer' },
   { label: 'x-api-key', value: 'x-api-key' },
@@ -415,13 +341,7 @@ const coreFieldErrors = computed<Record<string, string>>(() => {
   return map;
 });
 const activeNumericErrors = computed<Record<string, string>>(() => {
-  const out: Record<string, string> = {};
-  if (fixedPortField.error.value && value.value?.endpoint_mode === 'fixed') {
-    out.fixed_port = fixedPortField.error.value;
-  }
-  if (clientPortField.error.value && addressType.value === 'client') {
-    out.base_url = clientPortField.error.value;
-  }
+  const out: Record<string, string> = { ...address.errors };
   if (maxConcurrencyField.error.value) out.max_concurrency = maxConcurrencyField.error.value;
   return out;
 });
@@ -577,17 +497,7 @@ const deleteMessage = computed(() => {
           >
             <FieldGroup title="Basics" :fields="!provider ? 1 : provider.group === 'other' ? 3 : 2" cell="line">
               <FormField label="Provider" help="Who runs the model. It sets the protocol and the address." name="provider" required>
-                <USelectMenu
-                  data-api-provider
-                  :items="providerItems"
-                  :model-value="provider?.id"
-                  value-key="id"
-                  :filter-fields="['label', 'search']"
-                  placeholder="Choose a provider"
-                  aria-label="Provider"
-                  class="w-full"
-                  @update:model-value="setProvider"
-                />
+                <ProviderPicker :model-value="provider?.id" @update:model-value="setProvider" />
               </FormField>
               <FormField v-if="provider" label="Name" help="Shown where you choose an API." name="name" required
                 :error="fieldError('name') || undefined">
@@ -666,118 +576,8 @@ const deleteMessage = computed(() => {
                 />
               </p>
             </FieldGroup>
-            <FieldGroup v-if="provider && addressOpen" title="Location" :fields="addressType === 'fixed' ? 3 : 2" cell="line">
-              <FormField
-                label="Address type"
-                group-label="Type"
-                name="endpoint_mode"
-                required
-                help="A full web address, a host and port on your network, or the computer you open this app on."
-                :error="fieldError('endpoint_mode') || undefined">
-                <USelect
-                  data-api-address-type
-                  :items="addressTypeItems"
-                  :model-value="addressType"
-                  aria-label="Address type"
-                  class="w-full max-w-64"
-                  @update:model-value="setAddressType"
-                />
-                <template #error v-if="fieldError('endpoint_mode')">
-                  <p
-                    data-api-field-error="endpoint_mode"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('endpoint_mode') }}
-                  </p>
-                </template>
-              </FormField>
-              <template v-if="addressType === 'fixed'">
-                <FormField label="Host" help="The computer the model runs on. 127.0.0.1 is the computer this server runs on." name="fixed_host" required
-                  :error="fieldError('fixed_host') || undefined">
-                  <UInput
-                    data-api-fixed-host
-                    :model-value="value.fixed_host"
-                    placeholder="For example 127.0.0.1"
-                    class="w-full max-w-64"
-                    @update:model-value="setFixedHost"
-                  />
-                  <template #error v-if="fieldError('fixed_host')">
-                    <p
-                      data-api-field-error="fixed_host"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('fixed_host') }}
-                    </p>
-                  </template>
-                </FormField>
-                <FormField label="Port" help="The port the program listens on, such as 5001 for KoboldCpp or 11434 for Ollama." name="fixed_port" required
-                  :error="fieldError('fixed_port') || undefined">
-                  <UInput
-                    data-api-fixed-port
-                    type="text"
-                    inputmode="numeric"
-                    :model-value="fixedPortField.text.value"
-                    placeholder="For example 5001"
-                    class="w-full max-w-40"
-                    @update:model-value="fixedPortField.onInput"
-                  />
-                  <template #error v-if="fieldError('fixed_port')">
-                    <p
-                      data-api-field-error="fixed_port"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('fixed_port') }}
-                    </p>
-                  </template>
-                </FormField>
-                </template>
-              <FormField
-                v-else-if="addressType === 'client'"
-                label="Port"
-                help="The port the program listens on."
-                note="The server fills in your computer's address. The program must accept network connections."
-                name="client_port"
-                required
-                :error="fieldError('base_url') || undefined">
-                <UInput
-                  data-api-client-port
-                  type="text"
-                  inputmode="numeric"
-                  :model-value="clientPortField.text.value"
-                  placeholder="For example 5001"
-                  class="w-full max-w-40"
-                  @update:model-value="clientPortField.onInput"
-                />
-                <template #error v-if="fieldError('base_url')">
-                  <p data-api-field-error="base_url" class="m-0 text-xs text-error" role="alert">
-                    {{ fieldError('base_url') }}
-                  </p>
-                </template>
-              </FormField>
-              <template v-else>
-                <FormField label="Address" help="The service's API address, usually ending in /v1. Models and chats are asked for below it." name="base_url" required
-                  :error="fieldError('base_url') || undefined">
-                  <UInput
-                    data-api-base-url
-                    :model-value="value.base_url"
-                    placeholder="https://api.example.com/v1"
-                    class="w-full"
-                    @update:model-value="setBaseUrl"
-                  />
-                  <template #error v-if="fieldError('base_url')">
-                    <p
-                      data-api-field-error="base_url"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('base_url') }}
-                    </p>
-                  </template>
-                </FormField>
-                </template>
+            <FieldGroup v-if="provider && addressOpen" title="Location" :fields="address.type === 'fixed' ? 3 : 2" cell="line">
+              <ApiAddressFields :address="address" :error="fieldError" />
               <UButton
                 v-if="hosted"
                 data-api-reset-address
