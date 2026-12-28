@@ -173,7 +173,10 @@ test('chats, activity, settings, server and connections', async ({ page }) => {
 test('the top bar beside its menu, in the narrowest window that shows it', async ({ page }) => {
   await openChat(page, 'c1');
   await page.setViewportSize({ width: 768, height: HEIGHT });
-  await page.goto('/server');
+  // By the app's own links: loading a page this soon can cut off the saving of which chat was last.
+  await page.locator('[data-close-chat]').click();
+  await page.locator('[data-app-nav-id="server"]').click();
+  await expect(page).toHaveURL(/\/server$/);
   await expect(page.locator('[data-return-to-chat]')).toBeVisible();
   const overlaps = await page.locator('[data-app-top-bar] a:visible, [data-app-top-bar] button:visible').evaluateAll((all) => {
     const boxes = all.map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
