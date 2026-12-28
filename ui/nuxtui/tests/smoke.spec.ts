@@ -617,7 +617,7 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-connection-editor-host]')).toBeVisible();
   const editor = page.locator('[data-connection-editor]');
   await expect(editor).toBeVisible();
-  await expandSections(editor);
+  await expandSections(page.locator('[data-connection-editor-host]'));
   await expect(page.locator('[data-connection-effective-concurrency]')).toBeVisible();
   await expect(page.locator('[data-connection-cache-identity]')).toBeVisible();
   await expect(page.locator('[data-connection-role-stars]')).toBeVisible();

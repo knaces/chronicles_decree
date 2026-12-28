@@ -1497,6 +1497,7 @@ const CHAT_OPTION_KEYS = new Set([
   'reasoning_effort',
   'thinking',
   'include_reasoning',
+  'pdf_input',
   'extra_params',
 ]);
 const IMAGE_OPTION_KEYS = new Set([
@@ -1610,6 +1611,10 @@ export function normalizeConnectionOptions(type, raw) {
         if (typeof raw[key] !== 'boolean') return { error: `${key} must be a boolean` };
         out[key] = raw[key];
       }
+    }
+    if (optionPresent(raw.pdf_input)) {
+      if (!['on', 'off'].includes(raw.pdf_input)) return { error: 'pdf_input must be on|off' };
+      out.pdf_input = raw.pdf_input;
     }
     if (optionPresent(raw.extra_params)) {
       if (!isPlainObject(raw.extra_params)) return { error: 'extra_params must be an object' };

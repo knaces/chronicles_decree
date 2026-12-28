@@ -27,8 +27,9 @@ const popOutText = computed(() =>
 <template>
   <div
     data-editor-bar
-    class="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 border-b border-default px-3 py-1"
+    class="@container/editor-bar min-w-0 shrink-0 border-b border-default px-3 py-1"
   >
+    <div class="flex min-w-0 flex-wrap items-center gap-x-3">
     <h2
       data-container-title
       class="m-0 min-w-0 max-w-full line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted sm:max-w-80"
@@ -70,6 +71,7 @@ const popOutText = computed(() =>
         class="touch-target"
         @click="close?.()"
       />
+    </div>
     </div>
   </div>
 </template>

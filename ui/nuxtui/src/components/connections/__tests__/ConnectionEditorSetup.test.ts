@@ -11,6 +11,7 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
 
 import ApiEditor from '../ApiEditor.vue';
+import GenerationNumber from '../GenerationNumber.vue';
 import ConnectionEditor from '../ConnectionEditor.vue';
 import {
   apiFixture,
@@ -356,10 +357,64 @@ describe('ConnectionEditor model discovery', () => {
     select()?.vm.$emit('update:modelValue', 'high');
     await settle();
     expect(draftValue().options).toMatchObject({ reasoning_effort: 'high' });
-    // A model the provider says nothing about has no picker.
+    // A model the provider says nothing about gets every level.
     modelMenu(app).vm.$emit('update:modelValue', 'plain');
     await settle();
-    expect(select()).toBeUndefined();
+    expect(offered()).toEqual(['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+  });
+
+  it('shows the settings the model takes, and keeps a set one it does not take', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      connectionFixture('conn1', {
+        model: 'saved',
+        options: { temperature: 0.8, top_a: 0.1 },
+        model_settings: ['temperature', 'top_p', 'min_p'],
+      }),
+    ]);
+    connHarness.apis.models.mockResolvedValue({
+      models: [{ id: 'plain' }, { id: 'thinker', settings: ['reasoning_effort'] }],
+      warnings: [],
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const shown = () =>
+      queryAll('[data-connection-generation] [data-connection-setting]').map((el) =>
+        el.getAttribute('data-connection-setting'),
+      );
+    const section = () => query('[data-connection-generation]').textContent ?? '';
+    expect(shown()).toEqual(['temperature', 'top_p', 'min_p', 'top_a']);
+    expect(section()).toContain('Kept, but not sent: saved does not take it.');
+    expect(section()).toContain('Only what this model takes is shown');
+
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    modelMenu(app).vm.$emit('update:modelValue', 'thinker');
+    await settle();
+    expect(shown()).toEqual(['temperature', 'top_a']);
+    expect(draftValue().options).toEqual({ temperature: 0.8, top_a: 0.1 });
+
+    // Nothing known: everything, in the order of the form.
+    modelMenu(app).vm.$emit('update:modelValue', 'plain');
+    await settle();
+    expect(shown()).toEqual([
+      'temperature', 'top_p', 'min_p', 'top_k', 'top_a',
+      'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'seed',
+    ]);
+    expect(section()).not.toContain('not sent:');
+  });
+
+  it('takes an emptied setting out of the options', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      connectionFixture('conn1', { options: { temperature: 0.8, top_p: 0.9 } }),
+    ]);
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const field = (key: string) =>
+      app.findAllComponents(GenerationNumber).find((each) => each.props('setting').key === key)!;
+    field('temperature').vm.$emit('update:modelValue', null);
+    field('min_p').vm.$emit('update:modelValue', 0.05);
+    await settle();
+    expect(draftValue().options).toEqual({ top_p: 0.9, min_p: 0.05 });
   });
 
   it('holds the size to what the provider lists, and sends that with the model', async () => {
@@ -542,7 +597,6 @@ describe('Connection setup shortcuts', () => {
     mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
     await settle();
     const text = document.body.textContent ?? '';
-    expect(text).toContain('repetition_penalty');
-    expect(text).toContain('Unknown keys are rejected on save');
+    expect(text).toContain('Accepted here: max_completion_tokens, reasoning, thinking, extra_params');
   });
 });

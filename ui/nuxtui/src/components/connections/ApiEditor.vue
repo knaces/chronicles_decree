@@ -9,8 +9,6 @@
 // or saving; ConfirmDialog delete with inline failure errors.
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import SectionGroup from '@/components/container/SectionGroup.vue';
-import SectionToggles from '@/components/container/SectionToggles.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import FormField from '@/components/container/FormField.vue';
@@ -18,10 +16,10 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import ApiAddressFields from './ApiAddressFields.vue';
 import ChatGptSignIn from './ChatGptSignIn.vue';
+import HeaderRows from './HeaderRows.vue';
 import ProviderPicker from './ProviderPicker.vue';
 import TestAction from './TestAction.vue';
 import { icons } from '@/design/icons';
@@ -281,11 +279,8 @@ function setSecretName(next: unknown): void {
   const secretName = raw === NO_SECRET ? '' : raw;
   updateDraft((prev) => ({ ...prev, secret_name: secretName }));
 }
-function setExtraHeaders(next: Record<string, unknown> | undefined): void {
-  updateDraft((prev) => ({
-    ...prev,
-    extra_headers: (next ?? {}) as Record<string, string>,
-  }));
+function setExtraHeaders(next: Record<string, string>): void {
+  updateDraft((prev) => ({ ...prev, extra_headers: next }));
 }
 function onExtraHeadersInvalid(errors: string[]): void {
   jsonValidation.setErrors('extra_headers', errors);
@@ -489,8 +484,6 @@ const deleteMessage = computed(() => {
         class="flex min-w-0 flex-col gap-3"
       >
         <form class="flex min-w-0 flex-col gap-3" novalidate @submit.prevent="handleSave">
-          <SectionGroup id="api">
-          <SectionToggles class="-mb-1 justify-end" />
           <FormSection
             title="Service"
             body-class="flex min-w-0 flex-wrap items-stretch gap-3"
@@ -700,13 +693,12 @@ const deleteMessage = computed(() => {
               </template>
             </FormField>
             <FormField
-              class="col-span-full" label="Extra headers (JSON)"
+              class="col-span-full" label="Extra headers"
               name="extra_headers"
-              help="JSON object mapping header names to string values."
+              help="HTTP headers sent with every request, for a service that asks for some of its own. Leave it empty otherwise."
               :error="fieldError('extra_headers') || undefined">
-              <ObjectJsonField
-                field-key="extra_headers"
-                aria-label="API extra headers JSON"
+              <HeaderRows
+                label="Extra headers"
                 :model-value="value.extra_headers"
                 @update:model-value="setExtraHeaders"
                 @update:invalid="onExtraHeadersInvalid"
@@ -722,7 +714,6 @@ const deleteMessage = computed(() => {
               </template>
             </FormField>
           </FormSection>
-          </SectionGroup>
         </form>
       </div>
     </template>

@@ -282,12 +282,12 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		listed := map[string]modelinfo.Listed{}
 		for _, model := range models {
 			row := modelinfo.Listed{
-				PDF: model.TakesPDF, References: model.ReferenceImages, Sizes: model.ImageSizes, Aspects: model.ImageAspects, MaxOutput: model.MaxOutputTokens, Efforts: model.ReasoningEfforts,
+				PDF: model.TakesPDF, References: model.ReferenceImages, Sizes: model.ImageSizes, Aspects: model.ImageAspects, MaxOutput: model.MaxOutputTokens, Efforts: model.ReasoningEfforts, Settings: model.Settings,
 				Input: model.InputCostPerMillion, Output: model.OutputCostPerMillion,
 				CacheRead: model.CachedInputCostPerMillion, CacheWrite: model.CacheWriteCostPerMillion,
 				CacheWrite1h: model.CacheWrite1hCostPerMillion,
 			}
-			if row.PDF != nil || row.References != nil || row.Sizes != nil || row.MaxOutput > 0 || len(row.Efforts) > 0 || row.Input > 0 {
+			if row.PDF != nil || row.References != nil || row.Sizes != nil || row.MaxOutput > 0 || len(row.Efforts) > 0 || len(row.Settings) > 0 || row.Input > 0 {
 				listed[model.ID] = row
 			}
 		}
@@ -295,6 +295,9 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 	}
 	for _, model := range models {
 		model.ListedContext = model.ContextWindow
+		if known := m.knownSettings(apiRow.Protocol, apiRow.BaseURL, model.ID); known != nil {
+			model.Settings = known
+		}
 		if m.models == nil {
 			result.Models = append(result.Models, model)
 			continue

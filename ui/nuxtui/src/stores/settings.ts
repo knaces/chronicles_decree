@@ -370,12 +370,18 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.models(id, type));
   }
 
-  /** What the server's model catalog says a model takes; 0 when not known. */
-  async function catalogContextWindow(protocol: string, model: string): Promise<number> {
+  /** What the server says of a model by its name alone; 0 and null are not known. */
+  async function catalogModel(
+    protocol: string,
+    model: string,
+  ): Promise<{ window: number; settings: string[] | null }> {
     const result = await runStoreMutation(() =>
       sync.providers.models.lookup({ provider: protocol, model }),
     );
-    return result.ok ? (result.value.entry?.context_window ?? 0) : 0;
+    return {
+      window: (result.ok && result.value.entry?.context_window) || 0,
+      settings: (result.ok && result.value.settings) || null,
+    };
   }
 
   /** Models the project tried for a job: 'reword' or 'summary'. */
@@ -601,7 +607,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setDefaultPersona,
     setDetailsDays,
     listApiModels,
-    catalogContextWindow,
+    catalogModel,
     listTriedModels,
     listApiProviders,
     listApiVoices,

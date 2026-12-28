@@ -918,6 +918,8 @@ type providerModel struct {
 	// OpenRouter and NanoGPT; raw, as the shape differs between providers.
 	Reasoning        json.RawMessage `json:"reasoning"`
 	ReasoningEfforts json.RawMessage `json:"reasoning_efforts"`
+	// SamplingParameters is NanoGPT's word on how complete its list is.
+	SamplingParameters json.RawMessage `json:"sampling_parameters"`
 	// OpenRouter and NanoGPT; raw, for one that gives no plain text here.
 	ExpirationDate json.RawMessage `json:"expiration_date"`
 	RetirementDate json.RawMessage `json:"retirement_date"`
@@ -1154,6 +1156,7 @@ func modelsFromProvider(rows []providerModel) []Model {
 			model.ImageAspects = row.SupportedParameters.aspects
 		}
 		model.ReasoningEfforts = row.efforts()
+		model.Settings = row.settings()
 		model.RetiresOn = plainDate(row.ExpirationDate)
 		if model.RetiresOn == "" {
 			model.RetiresOn = plainDate(row.RetirementDate)

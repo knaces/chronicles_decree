@@ -4521,6 +4521,7 @@ Type: `LookupResponse`
 |---|---|---|---|---|
 | `entry` | Entry | `*LookupEntryDTO` | no | nested shape: LookupEntryDTO |
 | `found` | Found | `bool` | yes | - |
+| `settings` | Settings | `[]string` | no | - |
 | `source` | Source | `string` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
@@ -6391,6 +6392,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `model` | Model | `string` | yes | - |
 | `model_context_window` | ModelContextWindow | `int` | no | - |
 | `model_max_output` | ModelMaxOutput | `int` | no | - |
+| `model_settings` | ModelSettings | `[]string` | no | - |
 | `name` | Name | `string` | yes | - |
 | `options` | Options | `map[string]any` | yes | - |
 | `party` | Party | `map[string]any` | yes | - |
@@ -6618,6 +6620,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `reasoning_efforts` | ReasoningEfforts | `[]string` | no | - |
 | `reference_images` | ReferenceImages | `*int` | no | - |
 | `retires_on` | RetiresOn | `string` | no | - |
+| `settings` | Settings | `[]string` | no | - |
 | `subscription_included` | SubscriptionIncluded | `*bool` | no | - |
 | `subscription_input_multiplier` | SubscriptionInputMultiplier | `float64` | no | - |
 | `supports_reasoning` | SupportsReasoning | `bool` | no | - |

@@ -178,9 +178,12 @@ type ConnectionDTO struct {
 	TakesPDF bool `json:"takes_pdf,omitempty"`
 	// ReasoningEfforts are the levels the provider's list says the model has.
 	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
-	CreatedAt        int64    `json:"created_at"`
-	UpdatedAt        int64    `json:"updated_at"`
-	Revision         int64    `json:"revision"`
+	// ModelSettings are the generation settings the model takes, by their option
+	// names; absent when not known.
+	ModelSettings []string `json:"model_settings,omitempty"`
+	CreatedAt     int64    `json:"created_at"`
+	UpdatedAt     int64    `json:"updated_at"`
+	Revision      int64    `json:"revision"`
 }
 
 // ConnectionInput is POST /connections. Raw JSON fields are validated by the
@@ -251,6 +254,7 @@ type ModelInfoDTO struct {
 	ReferenceImages             *int     `json:"reference_images,omitempty"`
 	RetiresOn                   string   `json:"retires_on,omitempty"`
 	ReasoningEfforts            []string `json:"reasoning_efforts,omitempty"`
+	Settings                    []string `json:"settings,omitempty"`
 	MetadataSource              string   `json:"metadata_source,omitempty"`
 }
 
@@ -338,9 +342,12 @@ type ModelCatalogResponse struct {
 type LookupResponse struct {
 	Found bool `json:"found"`
 	// Source is litellm, models.dev, a "+" join, or default (unknown model).
-	Source   string          `json:"source"`
-	Entry    *LookupEntryDTO `json:"entry,omitempty"`
-	Warnings []string        `json:"warnings"`
+	Source string          `json:"source"`
+	Entry  *LookupEntryDTO `json:"entry,omitempty"`
+	// Settings are the generation settings the protocol sends to the model;
+	// absent when only the provider knows.
+	Settings []string `json:"settings,omitempty"`
+	Warnings []string `json:"warnings"`
 }
 
 func apiDTOFrom(row provider.API) APIDTO {
@@ -447,6 +454,9 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row)
 			dto.ContextSize = c.Space.Providers.HeldContextSize(api.Protocol, row)
 			dto.ReasoningEfforts = c.Space.Providers.ListedEfforts(row.APIID, row.Model)
+			if row.Type == "chat" {
+				dto.ModelSettings = c.Space.Providers.ModelSettings(api, row.Model)
+			}
 			dto.TakesPDF = row.Type == "chat" && c.Space.Providers.TakesPDF(row.APIID, api.Protocol, row.Model, dto.Options)
 		}
 	}
@@ -510,6 +520,7 @@ func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
 		ReferenceImages:   m.ReferenceImages,
 		RetiresOn:         m.RetiresOn,
 		ReasoningEfforts:  m.ReasoningEfforts,
+		Settings:          m.Settings,
 		MetadataSource:    m.MetadataSource,
 	}
 }

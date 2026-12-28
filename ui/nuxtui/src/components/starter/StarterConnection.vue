@@ -155,7 +155,7 @@ async function saveAccess(): Promise<boolean> {
 async function saveConnection(): Promise<boolean> {
   const id = model.value.trim();
   const listed = list.find(id);
-  const window = listed ? (listed.context_window ?? 0) : await settings.catalogContextWindow(access.value.protocol, id);
+  const window = listed ? (listed.context_window ?? 0) : (await settings.catalogModel(access.value.protocol, id)).window;
   const before = connection.value;
   const name = freeName(
     id.split('/').pop() || id,

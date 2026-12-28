@@ -48,6 +48,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestChatGPTFrame
 - TestChatGPTModels
 - TestChatGPTStream
+- TestChatSettingsByProtocol
 - TestComfyCancel
 - TestComfyEditModels
 - TestComfyFailures
@@ -60,6 +61,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGenerateImageStatusErrorsAndUnsupported
 - TestInBandErrorsKeepProviderText
 - TestKoboldFramingAndStreaming
+- TestKoboldSendsEverySettingItClaims
 - TestLargeModelListPassesTheAPITest
 - TestListModelsAndHealth
 - TestLocalGenerationCallsWaitLonger
@@ -67,6 +69,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestMapRouting
 - TestModelListStatesEffortsAndCacheWritePrices
 - TestModelListStatesPDFVisionAndRetirement
+- TestModelListStatesSettings
 - TestNonStreamingAndHTTPErrors
 - TestOddModelEntriesDoNotCostTheOthers
 - TestOpenChatCancelCloseAndPostDeltaError
@@ -1343,6 +1346,7 @@ No test functions.
 - TestScrollConnectionSnapshotOverrideDecode
 - TestSessionHeadersOnlyForOpenCode
 - TestSettingsBudgetReachesOnlyAConnectionWithoutItsOwn
+- TestSettingsTheModelDoesNotTakeAreNotSent
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation

@@ -1,0 +1,40 @@
+package provider
+
+import (
+	"net/url"
+	"strings"
+
+	"chronicles-decree/server/internal/api"
+)
+
+// ModelSettings are the generation settings a model of an API takes: what the
+// protocol or a known address says goes first, then the API's own model list.
+// nil is not known.
+func (m *Manager) ModelSettings(apiRow API, model string) []string {
+	if known := m.knownSettings(apiRow.Protocol, apiRow.BaseURL, model); known != nil {
+		return known
+	}
+	if m.models == nil {
+		return nil
+	}
+	return m.models.Listed(apiRow.ID, model).Settings
+}
+
+// ProtocolSettings are those the protocol sends to a model by its name alone.
+func (m *Manager) ProtocolSettings(protocol, model string) []string {
+	p, ok := m.reg.Get(protocol)
+	if !ok {
+		return nil
+	}
+	return api.ChatSettings(p, model)
+}
+
+func (m *Manager) knownSettings(protocol, baseURL, model string) []string {
+	if known := m.ProtocolSettings(protocol, model); known != nil {
+		return known
+	}
+	if u, err := url.Parse(baseURL); err == nil && strings.EqualFold(u.Hostname(), "api.openai.com") {
+		return api.OpenAISettings()
+	}
+	return nil
+}

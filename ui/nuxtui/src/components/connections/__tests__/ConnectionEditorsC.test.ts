@@ -386,25 +386,21 @@ describe('ApiEditor', () => {
     await settle();
     expect(queryAll('[data-api-field-error="max_concurrency"]')).toHaveLength(0);
 
-    // Invalid JSON syntax blocks Save with inline + footer error.
-    const headers = '[data-object-json="extra_headers"]' as const;
-    setInput(headers, '{');
+    // A header that cannot be sent blocks Save with inline + footer error.
+    clickButton('[data-header-add]');
     await settle();
-    expect(query('[data-object-json-errors="extra_headers"]').textContent).toContain('Invalid JSON');
-    expect(query('[data-footer-error]').textContent).toContain('Fix the invalid JSON');
+    setInput('[data-header-name]', 'X Test');
+    await settle();
+    expect(query('[data-header-errors]').textContent).toContain('cannot be a header name');
+    expect(query('[data-footer-error]').textContent).toContain('Fix Extra headers');
     expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
     await app.find('[data-footer-save]').trigger('click');
     expect(connHarness.apis.update).not.toHaveBeenCalled();
 
-    // Non-string header values are rejected by the map validation.
-    setInput(headers, '{"X-Test": 1}');
+    setInput('[data-header-name]', 'X-Test');
+    setInput('[data-header-value]', '1');
     await settle();
-    expect(query('[data-api-field-error="extra_headers"]').textContent).toContain('string value');
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
-
-    setInput(headers, '{"X-Test":"1"}');
-    await settle();
-    expect(queryAll('[data-api-field-error="extra_headers"]')).toHaveLength(0);
+    expect(queryAll('[data-header-errors]')).toHaveLength(0);
 
     // Missing secret reference is surfaced inline (server-authoritative list).
     await chooseSelect(app, 'data-api-secret-name', 'Key');

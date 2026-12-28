@@ -286,6 +286,8 @@ type Model struct {
 	// ReasoningEfforts are the levels the provider says the model has, none
 	// first; empty is not said.
 	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
+	// Settings are the generation settings the model takes; empty is not said.
+	Settings []string `json:"settings,omitempty"`
 	// The provider's cache-write prices, for the cost estimate.
 	CacheWriteCostPerMillion   float64 `json:"-"`
 	CacheWrite1hCostPerMillion float64 `json:"-"`

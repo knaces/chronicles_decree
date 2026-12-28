@@ -21,6 +21,8 @@ withDefaults(
     error?: string;
     conflict?: string | FooterConflict | null;
     destructive?: FooterAction;
+    /** What the open sections are remembered under. */
+    group?: string;
   }>(),
   {
     tabs: () => [],
@@ -33,6 +35,7 @@ withDefaults(
     error: '',
     conflict: undefined,
     destructive: undefined,
+    group: 'page',
   },
 );
 
@@ -52,6 +55,7 @@ const emit = defineEmits<{
     :tabs="tabs"
     :active-tab="activeTab"
     :dirty="dirty"
+    :group="group"
     @update:active-tab="emit('update:activeTab', $event)"
   >
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>

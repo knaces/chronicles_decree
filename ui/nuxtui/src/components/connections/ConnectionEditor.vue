@@ -1,18 +1,15 @@
 <script setup lang="ts">
 // Connection editor (`connection.editor` entityKind='connection'): API binding,
-// type, model, response size, the context (size and how it is split), advanced
-// concurrency limit, tokenizer and prompt cache, chat/image/speech options
-// (speech ones as typed fields), party/provider-routing/extra-header JSON
-// objects, read-only
-// `cache_identity`, derived effective concurrency = min(API max, connection
+// type, model, response size, generation settings, the context (size and how it
+// is split), picture/speech/embedding settings, concurrency limit, tokenizer,
+// prompt cache and party prompts, headers and the raw JSON of what has no field
+// of its own, read-only `cache_identity`, derived effective concurrency = min(API max, connection
 // max), and read-only assigned role-default summary. Full-payload create/update,
 // footer Test action (secondary slot, disabled with visible reason while
 // creating/dirty/saving), and ConfirmDialog delete with inline failure errors.
 import { computed, ref, watch } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import SectionGroup from '@/components/container/SectionGroup.vue';
-import SectionToggles from '@/components/container/SectionToggles.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormField from '@/components/container/FormField.vue';
@@ -34,7 +31,11 @@ import ConnectionUsesFields from './ConnectionUsesFields.vue';
 import ModelPicker from './ModelPicker.vue';
 import TestAction from './TestAction.vue';
 import PictureFields from './PictureFields.vue';
+import { pictureFieldKeys } from './picture-options';
+import GenerationFields from './GenerationFields.vue';
+import HeaderRows from './HeaderRows.vue';
 import UpstreamFields from './UpstreamFields.vue';
+import { GENERATION_KEYS, takes } from './generation-settings';
 import { routerProtocol } from './upstream-helpers';
 import { useModelList } from './use-model-list';
 import { icons } from '@/design/icons';
@@ -102,7 +103,6 @@ const WORKFLOW_MODEL = 'workflow';
 
 type ConnectionJsonField =
   | 'options'
-  | 'party'
   | 'provider_config'
   | 'extra_headers';
 
@@ -262,7 +262,6 @@ const cacheHint = computed(() => {
 });
 const jsonValidation = useObjectJsonValidation<ConnectionJsonField>({
   options: 'Options',
-  party: 'Party',
   provider_config: 'Provider routing',
   extra_headers: 'Extra headers',
 });
@@ -380,19 +379,7 @@ function speechOption(key: 'voice' | 'response_format' | 'instructions'): string
   return asText(value.value?.options[key]);
 }
 
-function setOption(
-  key: | 'voice'
-    | 'response_format'
-    | 'speed'
-    | 'instructions'
-    | 'max_tokens'
-    | 'min_similarity'
-    | 'pdf_input'
-    | 'daily_max'
-    | 'send_avatars'
-    | 'reasoning_effort',
-  next: string | number | boolean | null,
-): void {
+function setOption(key: string, next: unknown): void {
   if (!value.value) return;
   updateDraft((prev) => {
     const { [key]: _previous, ...options } = prev.options;
@@ -421,22 +408,15 @@ const PDF_INPUT_ITEMS = [
   { label: 'Off', value: 'off' },
 ];
 const pdfInput = computed(() => asText(value.value?.options.pdf_input) || 'auto');
-// The reasoning levels the provider's list gives the chosen model; where it
-// says nothing there is no picker and the options JSON takes any level.
-const reasoningEffort = computed(() => asText(value.value?.options.reasoning_effort) || 'default');
-const effortItems = computed(() => {
-  const levels =
-    chosenModel.value?.reasoning_efforts ?? savedModel(value.value)?.reasoning_efforts ?? [];
-  if (levels.length === 0) return [];
-  const set = reasoningEffort.value;
-  return [
-    { label: 'Model default', value: 'default' },
-    ...levels.map((level) => ({ label: level, value: level })),
-    // A level set before stays visible, so it can be changed.
-    ...(set === 'default' || levels.includes(set)
-      ? []
-      : [{ label: `${set} (not one of this model's)`, value: set }]),
-  ];
+const reasoningEfforts = computed(
+  () => chosenModel.value?.reasoning_efforts ?? savedModel(value.value)?.reasoning_efforts ?? [],
+);
+// The settings the server sends to the model; null when nobody says.
+const modelSettings = computed<readonly string[] | null>(() => {
+  if (chosenModel.value) return chosenModel.value.settings ?? null;
+  const saved = savedModel(value.value);
+  if (saved) return saved.model_settings ?? null;
+  return catalog.value.key === catalogKey.value ? catalog.value.settings : null;
 });
 const replyLimit = computed(() => {
   const limit = value.value?.options.max_tokens;
@@ -511,7 +491,11 @@ function modelWindow(saved: ConnectionDTO | null): number {
   return catalog.value.key === catalogKey.value ? catalog.value.window : 0;
 }
 // A typed id that is on no loaded list: the server knows it from its catalog.
-const catalog = ref({ key: '', window: 0 });
+const catalog = ref<{ key: string; window: number; settings: string[] | null }>({
+  key: '',
+  window: 0,
+  settings: null,
+});
 const catalogKey = computed(() => {
   const draftValue = value.value;
   const model = draftValue?.model.trim() ?? '';
@@ -528,10 +512,10 @@ watch(
     const [protocol = '', model = ''] = key.split('\n');
     // Typing changes the id with every key.
     const timer = setTimeout(async () => {
-      const window = await settings.catalogContextWindow(protocol, model);
+      const known = await settings.catalogModel(protocol, model);
       if (key !== catalogKey.value) return;
-      catalog.value = { key, window };
-      if (creating.value) fillContextSize(model, window);
+      catalog.value = { key, ...known };
+      if (creating.value) fillContextSize(model, known.window);
     }, 250);
     onCleanup(() => clearTimeout(timer));
   },
@@ -724,16 +708,16 @@ function setKeepaliveMode(next: unknown): void {
 }
 
 function setJsonField(
-  field: 'options' | 'party' | 'provider_config',
+  field: 'provider_config',
   next: Record<string, unknown> | undefined,
 ): void {
   updateDraft((prev) => ({ ...prev, [field]: next ?? {} }));
 }
-function setExtraHeaders(next: Record<string, unknown> | undefined): void {
-  updateDraft((prev) => ({
-    ...prev,
-    extra_headers: (next ?? {}) as Record<string, string>,
-  }));
+function setExtraHeaders(next: Record<string, string>): void {
+  updateDraft((prev) => ({ ...prev, extra_headers: next }));
+}
+function setSpecialize(on: boolean): void {
+  updateDraft((prev) => ({ ...prev, party: on ? { specialize: true } : {} }));
 }
 function onJsonInvalid(field: ConnectionJsonField, errors: string[]): void {
   jsonValidation.setErrors(field, errors);
@@ -771,26 +755,72 @@ const typeItems = computed(() => {
 const isSpeech = computed(() => value.value?.type === 'tts');
 const isEmbedding = computed(() => value.value?.type === 'embedding');
 const noContext = computed(() => hasNoContext(value.value?.type) || pictureProgram.value !== null);
-const typeLabel = computed(
-  () => TYPE_ITEMS.find((item) => item.value === value.value?.type)?.label ?? 'Chat',
-);
-const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 
-// Mirrors the server's strict option structs (server/internal/provider/types.go).
-const CHAT_OPTION_KEYS =
-  'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, pdf_input, extra_params';
-const IMAGE_OPTION_KEYS =
-  'size, width, height, steps, cfg, negative_prompt, seed, n, daily_max, send_avatars, quality, style, response_format, sampler, scheduler, workflow, extra_params';
-const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
-const optionKeys = computed(() => {
-  if (isSpeech.value) return SPEECH_OPTION_KEYS;
-  if (isEmbedding.value) return 'min_similarity, extra_params';
-  return value.value?.type === 'image' ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS;
+// --- Options without a field of their own ------------------------------------
+
+// What each type accepts, as the server's strict option structs do
+// (server/internal/provider/types.go).
+const CHAT_OPTION_KEYS = [
+  ...GENERATION_KEYS, 'max_tokens', 'max_completion_tokens', 'reasoning', 'thinking', 'pdf_input', 'extra_params',
+];
+const IMAGE_OPTION_KEYS = [
+  'size', 'width', 'height', 'steps', 'cfg', 'negative_prompt', 'seed', 'n', 'daily_max', 'send_avatars',
+  'quality', 'style', 'response_format', 'sampler', 'scheduler', 'workflow', 'extra_params',
+];
+const optionKeys = computed<string[]>(() => {
+  if (isSpeech.value) return ['voice', 'response_format', 'speed', 'instructions', 'extra_params'];
+  if (isEmbedding.value) return ['min_similarity', 'extra_params'];
+  return isImage.value ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS;
 });
+const fieldKeys = computed<string[]>(() => {
+  if (isSpeech.value) return ['voice', 'response_format', 'speed', 'instructions'];
+  if (isEmbedding.value) return ['min_similarity'];
+  if (isImage.value) {
+    return ['daily_max', ...(referenceHelp.value ? ['send_avatars'] : []), ...pictureFieldKeys(pictureProgram.value)];
+  }
+  return [...GENERATION_KEYS, 'pdf_input', ...(planned.value ? [] : ['max_tokens'])];
+});
+const otherOptions = computed(() =>
+  Object.fromEntries(Object.entries(value.value?.options ?? {}).filter(([key]) => !fieldKeys.value.includes(key))),
+);
+function setOtherOptions(next: Record<string, unknown> | undefined): void {
+  updateDraft((prev) => ({
+    ...prev,
+    options: {
+      ...Object.fromEntries(Object.entries(prev.options).filter(([key]) => fieldKeys.value.includes(key))),
+      ...next,
+    },
+  }));
+}
+/** A setting is stored in one place: its field, where it has one. */
+function checkOtherOptions(next: Record<string, unknown>): string {
+  const twice = Object.keys(next).find((key) => fieldKeys.value.includes(key));
+  if (twice) return `${twice} has a field of its own above`;
+  const extra = next.extra_params;
+  if (value.value?.type !== 'chat' || typeof extra !== 'object' || extra === null) return '';
+  const inside = Object.keys(extra).find(
+    (key) => GENERATION_KEYS.includes(key) && takes(modelSettings.value, key),
+  );
+  return inside ? `${inside} in extra_params has a field of its own under Generation settings` : '';
+}
 const optionsHelp = computed(
   () =>
-    `Accepted keys: ${optionKeys.value}. Unknown keys are rejected on save; put provider-specific ones inside extra_params.`,
+    `What has no field above, as JSON. Accepted here: ${optionKeys.value
+      .filter((key) => !fieldKeys.value.includes(key))
+      .join(', ')}. Anything only your provider knows goes inside extra_params and is sent as it is.`,
 );
+const showsRouting = computed(
+  () => router.value !== null || Object.keys(value.value?.provider_config ?? {}).length > 0,
+);
+const extrasSummary = computed(() => {
+  const headers = Object.keys(value.value?.extra_headers ?? {}).length;
+  const options = Object.keys(otherOptions.value).length;
+  const parts = [
+    ...(headers ? [`${headers} ${headers === 1 ? 'header' : 'headers'}`] : []),
+    ...(options ? [`${options} other ${options === 1 ? 'option' : 'options'}`] : []),
+  ];
+  return parts.join(', ') || 'None set; for what the form has no field for';
+});
 
 const cacheIdentityText = computed(() => {
   if (creating.value) return 'Assigned after save';
@@ -1067,8 +1097,6 @@ const deleteMessage = computed(() => {
         class="flex min-w-0 flex-col gap-4"
       >
         <form class="flex min-w-0 flex-col gap-4" novalidate @submit.prevent="handleSave">
-          <SectionGroup id="connection">
-          <SectionToggles class="-mb-2 justify-end" />
           <FormSection
             title="Basics"
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
@@ -1209,21 +1237,6 @@ const deleteMessage = computed(() => {
               />
             </FormField>
             <FormField
-              v-if="value.type === 'chat' && effortItems.length"
-              label="Reasoning effort"
-              name="reasoning_effort"
-              help="How long the model thinks before it answers. The levels are the ones the provider lists for this model."
-            >
-              <USelect
-                data-connection-reasoning-effort
-                :items="effortItems"
-                :model-value="reasoningEffort"
-                aria-label="Reasoning effort"
-                class="w-full max-w-56"
-                @update:model-value="(next) => setOption('reasoning_effort', next === 'default' ? null : String(next))"
-              />
-            </FormField>
-            <FormField
               v-if="value.type === 'chat'"
               label="PDF files"
               name="pdf_input"
@@ -1239,6 +1252,16 @@ const deleteMessage = computed(() => {
               />
             </FormField>
           </FormSection>
+
+          <GenerationFields
+            v-if="value.type === 'chat'"
+            :options="value.options"
+            :known="modelSettings"
+            :efforts="reasoningEfforts"
+            :model="value.model"
+            :protocol="apiProtocol(value.api_id)"
+            @set="setOption"
+          />
 
           <FormSection
             v-if="!noContext"
@@ -1465,7 +1488,7 @@ const deleteMessage = computed(() => {
             title="Advanced"
             data-connection-advanced
             closed
-            summary="Parallel requests, tokenizer, caching, provider options, headers"
+            :summary="value.type === 'chat' ? 'Parallel requests, tokenizer, caching, party prompts' : 'Parallel requests'"
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3"
           >
             <FormField
@@ -1506,30 +1529,6 @@ const deleteMessage = computed(() => {
                 The lower of this limit and the one of the API.
               </p>
             </div>
-            <div class="flex min-w-0 flex-col gap-1">
-              <FormField
-                :label="optionsLabel"
-                name="options"
-                :help="optionsHelp"
-                :error="fieldError('options') || undefined">
-                <ObjectJsonField
-                  field-key="options"
-                  :aria-label="optionsLabel"
-                  :model-value="value.options"
-                  @update:model-value="(next) => setJsonField('options', next)"
-                  @update:invalid="(errors) => onJsonInvalid('options', errors)"
-                />
-                <template #error v-if="fieldError('options')">
-                  <p
-                    data-connection-field-error="options"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('options') }}
-                  </p>
-                </template>
-              </FormField>
-              </div>
 
             <FormField
               v-if="!noContext"
@@ -1621,32 +1620,67 @@ const deleteMessage = computed(() => {
               </ConfigField>
             </FieldGroup>
 
-            <div v-if="!noContext" class="flex min-w-0 flex-col gap-1">
-              <FormField
-                label="Party (JSON)"
-                name="party"
-                help="Extra options for party replies, as stored."
-                :error="fieldError('party') || undefined">
-                <ObjectJsonField
-                  field-key="party"
-                  aria-label="Party JSON"
-                  :model-value="value.party"
-                  @update:model-value="(next) => setJsonField('party', next)"
-                  @update:invalid="(errors) => onJsonInvalid('party', errors)"
-                />
-                <template #error v-if="fieldError('party')">
-                  <p
-                    data-connection-field-error="party"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('party') }}
-                  </p>
-                </template>
-              </FormField>
-              </div>
+            <FormField
+              v-if="value.type === 'chat'"
+              label="Party prompts"
+              name="party"
+              help="Party members and the universe's reactions normally read the same prompt as the chat, so the provider's cache pays for most of it. On, they get a short prompt of their own without the universe's instructions: less text for every reply, but nothing shared with the chat's cache."
+            >
+              <USwitch
+                data-connection-specialize
+                :model-value="value.party.specialize === true"
+                label="Short prompt of their own"
+                @update:model-value="setSpecialize"
+              />
+            </FormField>
+          </FormSection>
 
-            <div class="flex min-w-0 flex-col gap-1">
+          <FormSection
+            title="Extra options and headers"
+            data-connection-extras
+            closed
+            :summary="extrasSummary"
+            body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3"
+          >
+            <FormField
+              label="Extra headers"
+              name="extra_headers"
+              help="HTTP headers sent with every request, for a service that asks for some of its own. They win over those of the API."
+              :error="fieldError('extra_headers') || undefined"
+            >
+              <HeaderRows
+                label="Extra headers"
+                :model-value="value.extra_headers"
+                @update:model-value="setExtraHeaders"
+                @update:invalid="(errors) => onJsonInvalid('extra_headers', errors)"
+              />
+              <template #error v-if="fieldError('extra_headers')">
+                <p data-connection-field-error="extra_headers" class="m-0 text-xs text-error" role="alert">
+                  {{ fieldError('extra_headers') }}
+                </p>
+              </template>
+            </FormField>
+            <FormField
+              label="Other options (JSON)"
+              name="options"
+              :help="optionsHelp"
+              :error="fieldError('options') || undefined"
+            >
+              <ObjectJsonField
+                field-key="options"
+                aria-label="Other options JSON"
+                :model-value="otherOptions"
+                :check="checkOtherOptions"
+                @update:model-value="setOtherOptions"
+                @update:invalid="(errors) => onJsonInvalid('options', errors)"
+              />
+              <template #error v-if="fieldError('options')">
+                <p data-connection-field-error="options" class="m-0 text-xs text-error" role="alert">
+                  {{ fieldError('options') }}
+                </p>
+              </template>
+            </FormField>
+            <div v-if="showsRouting" class="flex min-w-0 flex-col gap-1">
               <FormField
                 label="Provider routing (JSON)"
                 name="provider_config"
@@ -1666,31 +1700,6 @@ const deleteMessage = computed(() => {
                     role="alert"
                   >
                     {{ fieldError('provider_config') }}
-                  </p>
-                </template>
-              </FormField>
-              </div>
-
-            <div class="flex min-w-0 flex-col gap-1">
-              <FormField
-                label="Extra headers (JSON)"
-                name="extra_headers"
-                help="JSON object mapping header names to string values."
-                :error="fieldError('extra_headers') || undefined">
-                <ObjectJsonField
-                  field-key="extra_headers"
-                  aria-label="Connection extra headers JSON"
-                  :model-value="value.extra_headers"
-                  @update:model-value="setExtraHeaders"
-                  @update:invalid="(errors) => onJsonInvalid('extra_headers', errors)"
-                />
-                <template #error v-if="fieldError('extra_headers')">
-                  <p
-                    data-connection-field-error="extra_headers"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('extra_headers') }}
                   </p>
                 </template>
               </FormField>
@@ -1750,7 +1759,6 @@ const deleteMessage = computed(() => {
               </p>
             </div>
           </FormSection>
-          </SectionGroup>
         </form>
       </div>
     </template>

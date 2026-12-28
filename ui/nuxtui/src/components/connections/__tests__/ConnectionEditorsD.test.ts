@@ -60,9 +60,9 @@ function initialConnection(overrides: Partial<ConnectionDTO> = {}): ConnectionDT
     tokenizer: '',
     context_size: 8192,
     max_concurrency: 2,
-    options: { temperature: 0.7, custom: { nested: 1, keep: 'yes' } },
+    options: { temperature: 0.7, extra_params: { nested: 1, keep: 'yes' } },
     scroll: { budget: { reserved: 100 } },
-    party: { max_window: 3 },
+    party: { specialize: true },
     provider_config: { allow: ['openai'], sticky: true },
     extra_headers: {},
     cache_identity: 'cache-xyz-123',
@@ -119,10 +119,14 @@ describe('ConnectionEditor', () => {
     await openConnectionAdvanced();
     expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('2');
 
-    // Options JSON label follows the connection type.
-    expect(document.body.textContent).toContain('Chat options (JSON)');
+    // Generation settings belong to chat connections; for another type the
+    // stored value shows among the other options.
+    const otherOptions = () => query<HTMLTextAreaElement>('[data-object-json="options"]').value;
+    expect(query('[data-connection-generation]')).toBeTruthy();
+    expect(otherOptions()).not.toContain('temperature');
     await chooseSelect(app, 'data-connection-type', 'image');
-    expect(document.body.textContent).toContain('Image options (JSON)');
+    expect(queryAll('[data-connection-generation]')).toHaveLength(0);
+    expect(otherOptions()).toContain('temperature');
     await chooseSelect(app, 'data-connection-type', 'chat');
 
     // Read-only derived displays: cache identity and assigned role labels (no pickers).
@@ -164,31 +168,32 @@ describe('ConnectionEditor', () => {
     expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('2');
 
     // Invalid JSON in any object field blocks Save with inline + footer errors.
-    setInput('[data-object-json="options"]', '{"temperature":');
+    setInput('[data-object-json="options"]', '{"extra_params":');
     await settle();
     expect(query('[data-object-json-errors="options"]').textContent).toContain('Invalid JSON');
-    expect(query('[data-footer-error]').textContent).toContain('Fix the invalid JSON');
+    expect(query('[data-footer-error]').textContent).toContain('Fix Options');
     expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
     await app.find('[data-footer-save]').trigger('click');
     expect(connHarness.connections.update).not.toHaveBeenCalled();
 
-    setInput(
-      '[data-object-json="options"]',
-      '{"temperature":0.5,"custom":{"nested":1,"keep":"yes","unknown":true}}',
-    );
+    // A setting with a field is not taken a second time.
+    setInput('[data-object-json="options"]', '{"temperature":0.5}');
+    await settle();
+    expect(query('[data-object-json-errors="options"]').textContent).toContain('field of its own');
+    setInput('[data-object-json="options"]', '{"extra_params":{"nested":1,"keep":"yes","unknown":true}}');
     await settle();
     expect(queryAll('[data-object-json-errors="options"]')).toHaveLength(0);
 
-    // Extra headers string-map validation blocks Save inline.
-    setInput('[data-object-json="extra_headers"]', '{"X-Test": 1}');
+    // A header without a name blocks Save inline.
+    clickButton('[data-header-add]');
     await settle();
-    expect(query('[data-connection-field-error="extra_headers"]').textContent).toContain(
-      'string value',
-    );
+    setInput('[data-header-value]', '1');
+    await settle();
+    expect(query('[data-header-errors]').textContent).toContain('needs a name');
     expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
-    setInput('[data-object-json="extra_headers"]', '{"X-Test":"1"}');
+    setInput('[data-header-name]', 'X-Test');
     await settle();
-    expect(queryAll('[data-connection-field-error="extra_headers"]')).toHaveLength(0);
+    expect(queryAll('[data-header-errors]')).toHaveLength(0);
 
     // Tokenizer regex hint/validation.
     setInput('[data-connection-tokenizer]', 'bad token!');
@@ -219,7 +224,7 @@ describe('ConnectionEditor', () => {
       type: 'image',
       tokenizer: 'cl100k_base',
       max_concurrency: 2,
-      options: { temperature: 0.5, custom: { nested: 1, keep: 'yes', unknown: true } },
+      options: { temperature: 0.7, extra_params: { nested: 1, keep: 'yes', unknown: true } },
       extra_headers: { 'X-Test': '1' },
       revision: 4,
     });
@@ -240,10 +245,10 @@ describe('ConnectionEditor', () => {
       tokenizer: 'cl100k_base',
       context_size: 8192,
       max_concurrency: 2,
-      options: { temperature: 0.5, custom: { nested: 1, keep: 'yes', unknown: true } },
+      options: { temperature: 0.7, extra_params: { nested: 1, keep: 'yes', unknown: true } },
       provider_config: { allow: ['openai'], sticky: true },
       scroll: { budget: { reserved: 100 } },
-      party: { max_window: 3 },
+      party: { specialize: true },
       extra_headers: { 'X-Test': '1' },
     });
     expect('cache_identity' in bodyArg).toBe(false);
@@ -251,8 +256,8 @@ describe('ConnectionEditor', () => {
     expect(query('[data-connection-editor]')).toBeTruthy();
     expect(useDraftsStore().get(draftKey('connection', 'conn1'))?.revision).toBe(4);
     expect(useDraftsStore().get<{ options: Record<string, unknown> }>(draftKey('connection', 'conn1'))?.value.options).toEqual({
-      temperature: 0.5,
-      custom: { nested: 1, keep: 'yes', unknown: true },
+      temperature: 0.7,
+      extra_params: { nested: 1, keep: 'yes', unknown: true },
     });
 
     // Connection test action: disabled while dirty with reason; calls testConnection when clean.

@@ -7673,6 +7673,13 @@
           "nested": []
         },
         {
+          "json": "model_settings",
+          "go": "ModelSettings",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "name",
           "go": "Name",
           "type": "string",
@@ -9732,6 +9739,13 @@
           "nested": []
         },
         {
+          "json": "settings",
+          "go": "Settings",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "source",
           "go": "Source",
           "type": "string",
@@ -10071,6 +10085,13 @@
           "json": "retires_on",
           "go": "RetiresOn",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "settings",
+          "go": "Settings",
+          "type": "[]string",
           "required": false,
           "nested": []
         },

@@ -20,6 +20,7 @@ type Listed struct {
 	Aspects   []string `json:"aspects,omitempty"`
 	MaxOutput int64    `json:"max_output,omitempty"`
 	Efforts   []string `json:"efforts,omitempty"`
+	Settings  []string `json:"settings,omitempty"`
 	// Prices in dollars per million tokens; 0 is not said.
 	Input        float64 `json:"input,omitempty"`
 	Output       float64 `json:"output,omitempty"`

@@ -1921,6 +1921,7 @@ export const ConnectionDTOSchema = z.looseObject({
   model: z.string(),
   model_context_window: z.number().int().optional(),
   model_max_output: z.number().int().optional(),
+  model_settings: z.array(z.string()).optional(),
   name: z.string(),
   options: z.record(z.string(), z.unknown()),
   party: z.record(z.string(), z.unknown()),
@@ -2567,6 +2568,7 @@ export type LookupEntryDTO = z.infer<typeof LookupEntryDTOSchema>;
 export const LookupResponseSchema = z.looseObject({
   entry: LookupEntryDTOSchema.nullable().optional(),
   found: z.boolean(),
+  settings: z.array(z.string()).optional(),
   source: z.string(),
   warnings: z.array(z.string()),
 });
@@ -2708,6 +2710,7 @@ export const ModelInfoDTOSchema = z.looseObject({
   reasoning_efforts: z.array(z.string()).optional(),
   reference_images: z.number().int().nullable().optional(),
   retires_on: z.string().optional(),
+  settings: z.array(z.string()).optional(),
   subscription_included: z.boolean().nullable().optional(),
   subscription_input_multiplier: z.number().optional(),
   supports_reasoning: z.boolean().optional(),

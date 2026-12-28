@@ -4,6 +4,7 @@ import { defineComponent, h, provide, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import EditorShell from '../EditorShell.vue';
+import FormSection from '../FormSection.vue';
 import { WINDOW_CHROME_KEY } from '../window-chrome';
 import { mountInApp } from './mount';
 
@@ -154,4 +155,20 @@ describe('EditorShell', () => {
     expect(titles()).toEqual([]);
   });
 
+});
+
+describe('Sections of an editor', () => {
+  it('open and close together from the bar, beside pop out', async () => {
+    const sections = () => ['One', 'Two'].map((title) => h(FormSection, { title }, () => title));
+    const wrapper = mountInApp(EditorShell, {
+      props: { title: 'Form', group: 'toggle-test' },
+      slots: { body: sections },
+    });
+    await wrapper.vm.$nextTick();
+    const open = () => wrapper.findAll('[data-form-section]').map((each) => each.attributes('data-open'));
+    await wrapper.find('[data-editor-bar] [data-sections-collapse]').trigger('click');
+    expect(open()).toEqual(['false', 'false']);
+    await wrapper.find('[data-editor-bar] [data-sections-expand]').trigger('click');
+    expect(open()).toEqual(['true', 'true']);
+  });
 });

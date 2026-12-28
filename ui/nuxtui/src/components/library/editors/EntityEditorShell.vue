@@ -117,6 +117,7 @@ const { onKeydown: onEditorKeydown } = useEditorHotkeys({
     <EditorShell
       data-editor-shell
       :data-editor-kind="kind"
+      :group="kind"
       :title="title"
       :tabs="tabs"
       :active-tab="activeTab"

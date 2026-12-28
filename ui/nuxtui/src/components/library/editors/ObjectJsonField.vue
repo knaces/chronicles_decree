@@ -14,12 +14,15 @@ const props = withDefaults(
     disabled?: boolean;
     ariaLabel?: string;
     fieldKey?: string;
+    /** What is wrong with a parsed object; empty when it may be stored. */
+    check?: (value: Record<string, unknown>) => string;
   }>(),
   {
     modelValue: undefined,
     disabled: false,
     ariaLabel: 'Config JSON',
     fieldKey: '',
+    check: () => '',
   },
 );
 
@@ -91,6 +94,11 @@ function onInput(raw: unknown): void {
   }
   if (!isPlainObject(parsed)) {
     setErrors(['Config must be a JSON object']);
+    return;
+  }
+  const problem = props.check(parsed);
+  if (problem) {
+    setErrors([problem]);
     return;
   }
   setErrors([]);

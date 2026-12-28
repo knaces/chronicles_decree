@@ -476,6 +476,9 @@ func (h *handlers) lookupModel(c *Call, _ NoRequest) (LookupResponse, error) {
 	}
 	entry, found := h.deps.ModelInfo.Lookup(providerName, model)
 	resp := LookupResponse{Found: found, Source: modelinfo.SourceDefault, Warnings: []string{}}
+	if c.Space != nil && c.Space.Providers != nil {
+		resp.Settings = c.Space.Providers.ProtocolSettings(providerName, model)
+	}
 	if found {
 		resp.Source = entry.Source
 		dto := lookupEntryDTOFrom(entry)

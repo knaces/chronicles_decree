@@ -50,6 +50,8 @@ func (p *koboldProtocol) MapTyped(typed map[string]any) map[string]any {
 			out["stop_sequence"] = value
 		case "repetition_penalty":
 			out["rep_pen"] = value
+		case "seed":
+			out["sampler_seed"] = value
 		}
 	}
 	return out

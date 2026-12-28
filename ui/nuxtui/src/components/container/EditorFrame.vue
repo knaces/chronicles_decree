@@ -1,15 +1,18 @@
 <script setup lang="ts">
 // Where an open record is drawn: in the app one bar with its name, tabs and
 // actions (EditorBar, h2) over the body and footer; in its own browser window
-// that window's page frame (h1, Dock and Close).
+// that window's page frame (h1, Dock and Close). The sections of the form form
+// one group, with Expand all and Collapse all at the end of the actions.
 import { inject } from 'vue';
 import ContainerBody from './ContainerBody.vue';
 import EditorBar from './EditorBar.vue';
+import SectionToggles from './SectionToggles.vue';
 import WindowChromeFrame from './WindowChromeFrame.vue';
+import { provideSectionGroup } from './sections';
 import { WINDOW_CHROME_KEY } from './window-chrome';
 import type { SurfaceTab } from './types';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title: string;
     tabs?: SurfaceTab[];
@@ -17,12 +20,15 @@ withDefaults(
     dirty?: boolean;
     /** The body scrolls its own panes. */
     split?: boolean;
+    /** What the open sections are remembered under. */
+    group?: string;
   }>(),
-  { tabs: () => [], activeTab: undefined, dirty: false, split: false },
+  { tabs: () => [], activeTab: undefined, dirty: false, split: false, group: 'page' },
 );
 const emit = defineEmits<{ 'update:activeTab': [id: string] }>();
 defineSlots<{ actions?: () => unknown; body?: () => unknown; footer?: () => unknown }>();
 
+provideSectionGroup(props.group);
 const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
 </script>
 
@@ -34,7 +40,7 @@ const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
     :active-tab="activeTab"
     @update:active-tab="emit('update:activeTab', $event)"
   >
-    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+    <template #actions><slot name="actions" /><SectionToggles /></template>
     <template #body><slot name="body" /></template>
     <template v-if="$slots.footer" #footer><slot name="footer" /></template>
   </WindowChromeFrame>
@@ -50,7 +56,7 @@ const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
       :dirty="dirty"
       @update:active-tab="emit('update:activeTab', $event)"
     >
-      <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+      <template #actions><slot name="actions" /><SectionToggles /></template>
     </EditorBar>
     <ContainerBody :split="split"><slot name="body" /></ContainerBody>
     <slot name="footer" />

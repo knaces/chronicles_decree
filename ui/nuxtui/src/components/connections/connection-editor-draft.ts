@@ -560,7 +560,7 @@ export function useObjectJsonValidation<Field extends string>(
   function footerMessage(): string {
     if (invalidFields.value.length === 0) return '';
     const names = invalidFields.value.map((field) => labels[field]).join(', ');
-    return `Fix the invalid JSON in ${names} before saving.`;
+    return `Fix ${names} before saving.`;
   }
 
   return { errors, setErrors, invalidFields, invalid, footerMessage };
