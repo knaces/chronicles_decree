@@ -139,6 +139,7 @@ describe('media sorting, variant groups, and aspect ratio', () => {
     expect(wrapIndex(2, 0)).toBe(0);
 
     expect(aspectRatio(makeImage({ id: 'a', width: 1024, height: 512 }))).toBe('1024 / 512');
+    expect(aspectRatio(makeImage({ id: 'a', width: 1024, height: 512, file_width: 800, file_height: 600 }))).toBe('800 / 600');
     expect(aspectRatio(makeImage({ id: 'a', width: 0, height: 512 }))).toBe('1 / 1');
     expect(aspectRatio(makeImage({ id: 'a', width: 512, height: -1 }))).toBe('1 / 1');
   });

@@ -1344,6 +1344,8 @@ export const ChatImageResponseSchema = z.looseObject({
   cfg: z.number(),
   created_at: z.number().int(),
   error: z.string(),
+  file_height: z.number().int().optional(),
+  file_width: z.number().int().optional(),
   focus: z.string(),
   height: z.number().int(),
   id: z.string(),

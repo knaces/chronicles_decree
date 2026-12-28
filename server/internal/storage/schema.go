@@ -1102,6 +1102,14 @@ FROM party_state_v11`,
 				`ALTER TABLE chat_image ADD COLUMN background INTEGER NOT NULL DEFAULT 0 CHECK (background IN (0, 1))`,
 			},
 		},
+		{
+			// v18: the size of the picture file, beside the size asked for.
+			version: 18,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN file_width INTEGER NOT NULL DEFAULT 0`,
+				`ALTER TABLE chat_image ADD COLUMN file_height INTEGER NOT NULL DEFAULT 0`,
+			},
+		},
 	},
 }
 

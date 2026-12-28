@@ -6256,6 +6256,20 @@
           "nested": []
         },
         {
+          "json": "file_height",
+          "go": "FileHeight",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "file_width",
+          "go": "FileWidth",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "focus",
           "go": "Focus",
           "type": "string",

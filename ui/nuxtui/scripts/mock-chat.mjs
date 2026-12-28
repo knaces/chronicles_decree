@@ -186,8 +186,15 @@ export function partyDto(chat) {
   };
 }
 
+/** The size in the header of a finished picture's PNG file. */
+function fileSize(img) {
+  if (img.status !== 'ready' || img._bytes?.toString('latin1', 1, 4) !== 'PNG') return {};
+  return { file_width: img._bytes.readUInt32BE(16), file_height: img._bytes.readUInt32BE(20) };
+}
+
 export function chatImageDto(img) {
   return {
+    ...fileSize(img),
     id: img.id,
     short_id: img.short_id ?? `picture-${img.id}`,
     tags: [...(img.tags ?? [])],

@@ -35,6 +35,8 @@ func chatImageFrom(img images.Image) ChatImageResponse {
 		Focus:        img.Focus,
 		Width:        img.Width,
 		Height:       img.Height,
+		FileWidth:    img.FileWidth,
+		FileHeight:   img.FileHeight,
 		Seed:         img.Seed,
 		Steps:        img.Steps,
 		Cfg:          img.Cfg,

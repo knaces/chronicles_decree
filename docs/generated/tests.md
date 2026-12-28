@@ -1155,6 +1155,7 @@ No test functions.
 - TestGalleryManagerCRUDAndNormalization
 - TestGalleryManagerEntityHookAndValidation
 - TestGalleryTxCompensationRollbackCommitFailureAndDelete
+- TestImageSize
 - TestImportReadsFileNames
 - TestMediaCleanupFailureRetriesSuccessfully
 - TestPathBuilders

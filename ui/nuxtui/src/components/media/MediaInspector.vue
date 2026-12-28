@@ -48,6 +48,7 @@ import {
   isImageActive,
   parseMoveNeighborValue,
   regenDraftFromImage,
+  pictureSize,
   statusLabel,
   variantGroupSize,
   type AnchorOption,
@@ -111,9 +112,10 @@ const image = computed<ImageRow | null>(
 const facts = computed(() => {
   const made = image.value;
   if (!made) return '';
+  const { width, height } = pictureSize(made);
   return [
     `Status: ${statusLabel(made.status)}`,
-    made.width && made.height ? `${made.width} x ${made.height} px` : '',
+    width && height ? `${width} x ${height} px` : '',
     [made.provider, made.model].filter(Boolean).join(' '),
     made.seed ? `Seed ${made.seed}` : '',
     made.steps ? `Steps ${made.steps}` : '',

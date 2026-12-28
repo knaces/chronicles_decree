@@ -83,15 +83,24 @@ export function wrapIndex(index: number, total: number): number {
   return ((value % total) + total) % total;
 }
 
+type PictureSize = Pick<ImageRow, 'width' | 'height' | 'file_width' | 'file_height'>;
+
+/** The size of the file that came back; until there is one, the size asked for. */
+export function pictureSize(image: PictureSize): { width: number; height: number } {
+  return image.file_width && image.file_height
+    ? { width: image.file_width, height: image.file_height }
+    : { width: image.width, height: image.height };
+}
+
 /** Width over height; 1 while the size is unknown. */
-export function pictureRatio(image: Pick<ImageRow, 'width' | 'height'>): number {
-  const ratio = Number(image.width) / Number(image.height);
+export function pictureRatio(image: PictureSize): number {
+  const { width, height } = pictureSize(image);
+  const ratio = Number(width) / Number(height);
   return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
 }
 
-export function aspectRatio(image: Pick<ImageRow, 'width' | 'height'>): string {
-  const width = image.width;
-  const height = image.height;
+export function aspectRatio(image: PictureSize): string {
+  const { width, height } = pictureSize(image);
   if (
     typeof width === 'number' &&
     Number.isFinite(width) &&

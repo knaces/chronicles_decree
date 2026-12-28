@@ -57,12 +57,16 @@ type Image struct {
 	Focus        string   `json:"focus"`
 	Width        int      `json:"width"`
 	Height       int      `json:"height"`
-	Seed         int64    `json:"seed"`
-	Steps        int      `json:"steps"`
-	Cfg          float64  `json:"cfg"`
-	Provider     string   `json:"provider"`
-	Model        string   `json:"model"`
-	StoragePath  string   `json:"-"`
+	// FileWidth and FileHeight are the size of the picture that came back, which
+	// need not be the one asked for (Width, Height); 0 while there is none.
+	FileWidth   int     `json:"file_width,omitempty"`
+	FileHeight  int     `json:"file_height,omitempty"`
+	Seed        int64   `json:"seed"`
+	Steps       int     `json:"steps"`
+	Cfg         float64 `json:"cfg"`
+	Provider    string  `json:"provider"`
+	Model       string  `json:"model"`
+	StoragePath string  `json:"-"`
 	// WithoutAvatars are the avatars the user took out of this picture; making
 	// it again leaves them out too.
 	WithoutAvatars []string `json:"-"`

@@ -3,6 +3,8 @@ package images
 import (
 	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -42,7 +44,11 @@ func TestRegenerateInPlace(t *testing.T) {
 	before, _ := env.mgr.Get(env.ctx, ch.ID, variant)
 	oldBytes := env.bytesOf(ch.ID, variant)
 
-	newBytes := append(append([]byte(nil), oldBytes...), 0)
+	var made bytes.Buffer
+	if err := png.Encode(&made, image.NewGray(image.Rect(0, 0, 30, 20))); err != nil {
+		t.Fatal(err)
+	}
+	newBytes := made.Bytes()
 	setResult := func(data []byte, err error) {
 		env.mu.Lock()
 		defer env.mu.Unlock()
@@ -77,6 +83,11 @@ func TestRegenerateInPlace(t *testing.T) {
 	if !bytes.Equal(env.bytesOf(ch.ID, variant), newBytes) {
 		t.Fatal("picture was not replaced")
 	}
+	// The file's own size is kept beside the size asked for, which the next
+	// version asks for again.
+	if after.FileWidth != 30 || after.FileHeight != 20 || after.Width != before.Width || after.Height != before.Height {
+		t.Fatalf("sizes = %d x %d, asked %d x %d", after.FileWidth, after.FileHeight, after.Width, after.Height)
+	}
 	if _, err := env.mediaStore.Read(env.ctx, before.StoragePath); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("old picture still stored: %v", err)
 	}
@@ -89,6 +100,10 @@ func TestRegenerateInPlace(t *testing.T) {
 	}, "ip-5")
 	if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(err.Error(), "invalid action payload") {
 		t.Fatalf("anchor override = %v, want validation", err)
+	}
+	next, _ := env.mgr.Get(env.ctx, ch.ID, run("image.regenerate", map[string]any{"image_id": variant}, "ip-5", "done"))
+	if next.FileWidth != 30 || next.FileHeight != 20 || next.Width != before.Width || next.Height != before.Height {
+		t.Fatalf("next version = %+v", next)
 	}
 }
 

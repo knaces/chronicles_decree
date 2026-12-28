@@ -2280,6 +2280,8 @@ Type: `ChatImageResponse`
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
+| `file_height` | FileHeight | `int` | no | - |
+| `file_width` | FileWidth | `int` | no | - |
 | `focus` | Focus | `string` | yes | - |
 | `height` | Height | `int` | yes | - |
 | `id` | ID | `string` | yes | - |
@@ -2328,6 +2330,8 @@ Type: `ChatImageResponse`
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
+| `file_height` | FileHeight | `int` | no | - |
+| `file_width` | FileWidth | `int` | no | - |
 | `focus` | Focus | `string` | yes | - |
 | `height` | Height | `int` | yes | - |
 | `id` | ID | `string` | yes | - |
@@ -2451,6 +2455,8 @@ Type: `ChatImageResponse`
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
+| `file_height` | FileHeight | `int` | no | - |
+| `file_width` | FileWidth | `int` | no | - |
 | `focus` | Focus | `string` | yes | - |
 | `height` | Height | `int` | yes | - |
 | `id` | ID | `string` | yes | - |
@@ -6229,6 +6235,8 @@ Nested struct shapes referenced by route request and response field tables.
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
+| `file_height` | FileHeight | `int` | no | - |
+| `file_width` | FileWidth | `int` | no | - |
 | `focus` | Focus | `string` | yes | - |
 | `height` | Height | `int` | yes | - |
 | `id` | ID | `string` | yes | - |

@@ -98,6 +98,7 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, into chat.Importe
 			img.VariantOf = ""
 		}
 		img.Status, img.Error, img.MIME, img.Revision = StatusReady, "", mime, 1
+		img.FileWidth, img.FileHeight = media.ImageSize(files[at].Data)
 		if img.StoragePath, err = media.ChatImageRelPath(into.ChatID, img.ID, ext); err != nil {
 			return err
 		}

@@ -121,6 +121,8 @@ const width = computed(() =>
     ? `min(100%, ${Math.ceil(Math.max(...pages.value.map((page) => page.width)))}px)`
     : pictureWidth(Math.max(...pictures.value.map(pictureRatio))),
 );
+/** A line of arrows and dots spaced for the finger, which can be wider than a small picture. */
+const dotsWidth = computed(() => `min(100%, max(${LEAST_PX}px, ${pages.value.length * 2 + 6.5}rem))`);
 /** The arrow after the last page makes a version of the picture seen alone; of several it could mean any. */
 const alone = computed(() => {
   const last = pages.value.at(-1)?.images ?? [];
@@ -280,9 +282,9 @@ function requestDelete(image: ImageRow, group: boolean): void {
     v-if="shown"
     ref="section"
     data-turn-images
-    class="turn-images relative flex min-w-40 max-w-full flex-col items-center gap-1 max-md:gap-3"
+    class="turn-images relative flex min-w-40 max-md:min-w-(--dots-width) max-w-full flex-col items-center gap-1 max-md:gap-3"
     :class="PLACE[props.side]"
-    :style="{ width }"
+    :style="{ width, '--dots-width': dotsWidth }"
   >
     <div class="absolute size-0 overflow-hidden" aria-hidden="true"><div ref="boxProbe" :style="most" /></div>
     <SwipePages

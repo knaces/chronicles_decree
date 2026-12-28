@@ -225,6 +225,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		row.Status = StatusQueued
 		row.StoragePath = ""
 		row.MIME = ""
+		row.FileWidth, row.FileHeight = 0, 0
 		row.Error = ""
 		row.CreatedAt = now
 		row.UpdatedAt = now
@@ -428,15 +429,16 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	replacedPath := row.StoragePath
 	row.StoragePath = rel
 	row.MIME = mime
+	row.FileWidth, row.FileHeight = media.ImageSize(generated.Data)
 	if inPlace {
 		return m.commitInPlace(settleCtx, job, chatID, row, replacedPath)
 	}
 
 	ready, readyMatched, readyErr := m.changeImage(settleCtx, chatID, row.ID, whileGenerating,
 		`status = 'ready', prompt = ?, negative = ?, focus = ?, width = ?, height = ?, seed = ?, steps = ?, cfg = ?,
-		 provider = ?, model = ?, storage_path = ?, mime = ?, error = ''`,
+		 provider = ?, model = ?, storage_path = ?, mime = ?, file_width = ?, file_height = ?, error = ''`,
 		row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed, row.Steps, row.Cfg,
-		row.Provider, row.Model, row.StoragePath, row.MIME)
+		row.Provider, row.Model, row.StoragePath, row.MIME, row.FileWidth, row.FileHeight)
 	if readyErr != nil {
 		_ = m.deps.Store.Delete(settleCtx, rel)
 		return nil, readyErr
@@ -467,10 +469,10 @@ func (m *Manager) commitInPlace(ctx context.Context, job *generation.JobHandle, 
 		ok, err := storage.ExecCAS(ctx, tx,
 			`UPDATE chat_image SET status = 'ready', origin = ?, reply_row_id = '', prompt = ?, negative = ?, focus = ?, width = ?,
 			 height = ?, seed = ?, steps = ?, cfg = ?, provider = ?, model = ?,
-			 storage_path = ?, mime = ?, error = '', updated_at = ?, revision = revision + 1
+			 storage_path = ?, mime = ?, file_width = ?, file_height = ?, error = '', updated_at = ?, revision = revision + 1
 			 WHERE id = ? AND storage_path = ? AND status NOT IN ('queued', 'generating')`,
 			row.Origin, row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed, row.Steps, row.Cfg,
-			row.Provider, row.Model, row.StoragePath, row.MIME, m.nowMs(), row.ID, replacedPath)
+			row.Provider, row.Model, row.StoragePath, row.MIME, row.FileWidth, row.FileHeight, m.nowMs(), row.ID, replacedPath)
 		if err != nil {
 			return err
 		}

@@ -309,12 +309,16 @@ type ChatImageResponse struct {
 	// Each version of a reply lists its own in meta.pictures.
 	ReplyRowID string `json:"reply_row_id,omitempty"`
 	// Background marks a picture made to stand behind the chat, not in it.
-	Background bool    `json:"background,omitempty"`
-	Prompt     string  `json:"prompt"`
-	Negative   string  `json:"negative"`
-	Focus      string  `json:"focus"`
-	Width      int     `json:"width"`
-	Height     int     `json:"height"`
+	Background bool   `json:"background,omitempty"`
+	Prompt     string `json:"prompt"`
+	Negative   string `json:"negative"`
+	Focus      string `json:"focus"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	// FileWidth and FileHeight are the size of the picture's file, which need not
+	// be the one asked for; absent while there is none.
+	FileWidth  int     `json:"file_width,omitempty"`
+	FileHeight int     `json:"file_height,omitempty"`
 	Seed       int64   `json:"seed"`
 	Steps      int     `json:"steps"`
 	Cfg        float64 `json:"cfg"`
