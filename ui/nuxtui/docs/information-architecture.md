@@ -92,7 +92,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `media.inspector` | chat image | overlay | overlay, window | image metadata/anchor/move/delete/regenerate |
 | `guided.dialog` | host-bound | overlay (fullscreen dialog) | overlay only | overlay-only self-dialog: stepper + request cards + merge |
 | `library.editor` | kind+id | page pane | page, window | record editor body inside Library container |
-| `lorebook.view` | kind+id | own window (in the app a dialog on top of what opened it) | window | read-only lorebook of the library or of a universe |
+| `lorebook.view` | kind+id | own window (in the app a dialog on top of what opened it) | window | lorebook of the library or of a universe to read; with a chat (`chat`), its switches per entry |
 | `character.view` | kind+id | own window (in the app a dialog on top of what opened it) | window | read-only character of a universe (`character` in the query is its key) |
 | `library.import` | library | overlay | overlay | bundle/archive/SillyTavern/templates flows |
 | `connection.editor` | kind+id | page pane | page pane, window | record editor body inside Connections container |

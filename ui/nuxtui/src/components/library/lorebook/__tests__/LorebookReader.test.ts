@@ -15,7 +15,7 @@ vi.mock('@/stores', () => {
   return {
     CHAT_CONNECTION_ROLE: 'chat.connection_id',
     useCollectionsStore: () => ({
-      universes: [{ id: 'u1', name: 'Harbor', data: { lorebook: entries } }],
+      universes: [{ id: 'u1', name: 'Harbor', data: { lorebook: entries }, lorebook_size: { entries: 3 } }],
       lorebooks: [{ id: 'b1', name: 'Town' }],
       errors: {},
       ensureLoaded: async () => undefined,
@@ -88,6 +88,11 @@ describe('LorebookReader', () => {
     const count = () => app.find('[data-lorebook-reader-chat]').text();
     expect(count()).toContain('2 of 3 on in this chat.');
     expect(row('old').text()).not.toContain('Triggers off');
+    // The size is what the chat has on: one of the two entries on has no trigger.
+    const size = () => app.find('[data-lorebook-size]');
+    expect(size().text()).toContain('2 entries, about 2 tokens');
+    expect(size().text()).toContain('Always active: 1 entry');
+    expect(size().attributes('title')).toContain('Whole lorebook: 3 entries, about 3 tokens');
     await row('old').find('[data-reading-switch]').trigger('click');
     await row('fog').find('[data-reading-switch]').trigger('click');
     expect(changes.at(-1)).toEqual({ 'card:old': true, 'card:fog': false });
@@ -96,6 +101,7 @@ describe('LorebookReader', () => {
     await app.find('input[type="search"]').setValue('gate');
     await app.find('[data-lorebook-reader-all="off"]').trigger('click');
     expect(changes.at(-1)).toEqual({ 'card:old': true, 'card:fog': false, 'card:curse': false });
+    expect(size().text()).toContain('1 entry, about 1 token');
     await app.find('input[type="search"]').setValue('');
     await app.find('[data-lorebook-reader-all="on"]').trigger('click');
     // Back to what the lorebook says is not kept.

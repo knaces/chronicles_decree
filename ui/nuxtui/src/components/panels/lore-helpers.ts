@@ -277,6 +277,8 @@ export function entryLabels(entry: LoreEntryText): string[] {
   ];
 }
 
+export const ALWAYS_ACTIVE_LABEL = 'Always active';
+
 /** Every label of an entry for someone who only reads, "Always active" included. */
 export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
   const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
@@ -291,7 +293,7 @@ export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant =
     ...(spec.transient ? ['At the end'] : []),
   ];
   if (!spec.enabled) return ['Triggers off', ...triggers, ...labels];
-  return [...(triggers.length > 0 ? triggers : ['Always active']), ...labels];
+  return [...(triggers.length > 0 ? triggers : [ALWAYS_ACTIVE_LABEL]), ...labels];
 }
 
 // --- Lorebook size ----------------------------------------------------------

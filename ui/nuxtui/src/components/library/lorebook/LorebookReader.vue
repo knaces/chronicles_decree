@@ -4,7 +4,7 @@
 // its text when opened. The same body serves a dialog and a window of its own.
 // With `switches` each entry can be on or off for one chat, by the server's
 // `toggles.lore_entries`; the lorebook itself never changes.
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -13,16 +13,24 @@ import ReadingRow from '@/components/library/ReadingRow.vue';
 import LorebookSize from '@/components/panels/LorebookSize.vue';
 import { withToggles } from '@/components/settings/chat-settings-helpers';
 import {
+  bookSizeLines,
   entryDescription,
   entryKeywords,
+  ALWAYS_ACTIVE_LABEL,
   entryReadingLabels,
   entrySpecFlags,
   filterBookEntries,
 } from '@/components/panels/lore-helpers';
-import type { EntryRecord, UniverseLoreEntry } from '@/contracts/wire.generated';
+import type { BookSize, EntryRecord, UniverseLoreEntry } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { entityDisplayName } from '@/shared/entities';
-import { CHAT_CONNECTION_ROLE, useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
+import {
+  CHAT_CONNECTION_ROLE,
+  useCollectionsStore,
+  useLibraryStore,
+  useSettingsStore,
+  useTokenCountsStore,
+} from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
 type ReadEntry = EntryRecord | UniverseLoreEntry;
@@ -59,9 +67,8 @@ const title = computed(() => {
   return ofUniverse.value ? `Lorebook of ${name}` : name;
 });
 const size = computed(() => universe.value?.lorebook_size ?? book.value?.size);
-const contextSize = computed(
-  () => settings.connectionById(settings.chatConnectionFor(CHAT_CONNECTION_ROLE))?.context_size,
-);
+const connection = computed(() => settings.connectionById(settings.chatConnectionFor(CHAT_CONNECTION_ROLE)));
+const contextSize = computed(() => connection.value?.context_size);
 
 const entries = computed<ReadEntry[]>(() => {
   const list: ReadEntry[] = ofUniverse.value
@@ -87,6 +94,52 @@ function set(list: readonly ReadEntry[], on: boolean): void {
   emit('update:switches', withToggles(props.switches, list.map(switchOf), on));
 }
 const onCount = computed(() => entries.value.filter(isOn).length);
+/** Tokens of each text, for the size of what a chat has on; the server sizes whole lorebooks. */
+const counts = useTokenCountsStore();
+const tokens = ref<ReadonlyMap<string, number>>(new Map());
+let counting = 0;
+watch(
+  [
+    () => (props.switches ? entries.value.map(entryDescription) : []),
+    () => [connection.value?.id, connection.value?.model, connection.value?.tokenizer].join('|'),
+  ],
+  async ([texts]) => {
+    const turn = ++counting;
+    try {
+      const counted = await Promise.all(
+        [...new Set(texts)].map(async (text): Promise<[string, number]> => [
+          text,
+          text.trim() ? (await counts.count(text, connection.value?.id ?? null)).count : 0,
+        ]),
+      );
+      if (turn === counting) tokens.value = new Map(counted);
+    } catch {
+      if (turn === counting) tokens.value = new Map();
+    }
+  },
+  { immediate: true },
+);
+function sizeOf(list: readonly ReadEntry[]): BookSize {
+  const sum = (part: readonly ReadEntry[]) =>
+    part.reduce((total, entry) => total + (tokens.value.get(entryDescription(entry)) ?? 0), 0);
+  const always = list.filter((entry) => labels(entry).includes(ALWAYS_ACTIVE_LABEL));
+  const ignoring = list.filter((entry) => entrySpecFlags(entry).ignoreBudget);
+  return {
+    entries: list.length,
+    tokens: sum(list),
+    always_entries: always.length,
+    always_tokens: sum(always),
+    ignore_budget_entries: ignoring.length,
+    ignore_budget_tokens: sum(ignoring),
+  };
+}
+/** For a chat, what it has on; the whole lorebook is in the tooltip. */
+const chatSize = computed(() =>
+  props.switches && entries.value.every((entry) => tokens.value.has(entryDescription(entry)))
+    ? { on: sizeOf(entries.value.filter(isOn)), whole: `Whole lorebook: ${bookSizeLines(sizeOf(entries.value)).total}` }
+    : undefined,
+);
+
 /** The switch says that an entry is off, so its labels say the rest. */
 function labels(entry: ReadEntry): string[] {
   if (!props.switches) return entryReadingLabels(entry);
@@ -151,7 +204,10 @@ function entryKey(item: unknown): string {
           :ui="{ base: 'touch-target' }"
           class="w-full max-w-md"
         />
-        <LorebookSize v-if="size && size.entries > 0" :size="size" :context-size="contextSize" />
+        <template v-if="size && size.entries > 0">
+          <LorebookSize v-if="!props.switches" :size="size" :context-size="contextSize" />
+          <LorebookSize v-else-if="chatSize" :size="chatSize.on" :context-size="contextSize" :title="chatSize.whole" />
+        </template>
         <div v-if="props.switches && entries.length > 0" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <p data-lorebook-reader-chat class="m-0 min-w-0 flex-1 basis-56 text-xs text-muted">
             <span class="font-medium text-default">{{ onCount }} of {{ entries.length }} on in this chat.</span>
