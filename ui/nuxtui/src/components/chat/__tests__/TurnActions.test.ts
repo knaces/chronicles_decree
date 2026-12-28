@@ -256,7 +256,7 @@ describe('TurnActions eligibility and labels', () => {
     await openTurnOverflow(child);
 
     const text = document.body.textContent ?? '';
-    expect(text).toContain('New version with a direction');
+    expect(text).toContain('New swipe with a direction');
     expect(text).toContain('Regenerate party replies (2)');
     expect(text).toContain('Regenerate everything after your message (3)');
     expect(text).toContain('Delete replies (3)');
@@ -297,15 +297,15 @@ describe('TurnActions eligibility and labels', () => {
     const { child } = mountActions(turn);
     await flushPromises();
 
-    await clickOverflowItem(child, 'New version with a direction');
+    await clickOverflowItem(child, 'New swipe with a direction');
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Write a new version (Turn 1)',
+      'Write another swipe (Turn 1)',
     );
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'keeps the current one as another version',
+      'keeps the current one as another swipe',
     );
 
     const confirm = document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]');
@@ -330,7 +330,7 @@ describe('TurnActions later-turn deletion', () => {
   async function openRegenerate(turn: TurnVM) {
     const { child } = mountActions(turn);
     await flushPromises();
-    await clickOverflowItem(child, turn.isTail ? 'New version with a direction' : 'Regenerate reply');
+    await clickOverflowItem(child, turn.isTail ? 'New swipe with a direction' : 'Regenerate reply');
     await flushPromises();
     await nextTick();
   }

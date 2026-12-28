@@ -90,7 +90,7 @@ const ratios = computed(() => props.images.map(pictureRatio));
 const width = computed(() => `min(100%, calc(${longest.value} * ${Math.min(1, Math.max(...ratios.value))}))`);
 const frame = computed(() => ({ aspectRatio: String(Math.min(...ratios.value)), maxHeight: longest.value }));
 const box = computed(() => ({ width: `min(100%, ${longest.value})`, height: longest.value }));
-/** Pictures of other proportions, and the arrows, keep to the outer edge. */
+/** Pictures of other proportions keep to the outer edge. The arrows do not: the reply's own is out there. */
 const edge = computed(() => (props.side === 'right' ? '@xl:justify-end' : ''));
 
 // --- Openers ------------------------------------------------------------------------------
@@ -299,7 +299,6 @@ function requestDelete(image: ImageRow, group: boolean): void {
       :total="pictures.length"
       label="Pictures of this turn"
       :show="show"
-      :class="edge"
     >
       <div class="w-full" :style="frame">
         <article

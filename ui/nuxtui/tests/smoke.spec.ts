@@ -1538,21 +1538,21 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   await expect.poll(async () => (await rows()).length).toBe(before.length + 4);
   await expect(note).toHaveCount(0);
 
-  // The arrow of one member's reply writes a new version into that message.
+  // The arrow of one member's reply writes another swipe into that message.
   const log = page.getByRole('log', { name: 'Chat history' });
   const settled = await rows();
   const target = settled.at(-2)!;
   const message = log.locator(`[data-row-id="${target.id}"]`);
   await message.scrollIntoViewIfNeeded();
   await holdStream(page.request, 2);
-  await message.getByRole('button', { name: 'Write a new version' }).click();
+  await message.getByRole('button', { name: /^Write another version/ }).click();
   const job = await waitForParkedJob(page.request, 'c1', 'regenerate');
-  await expect(message.locator('[data-continuing]')).toContainText('Writing a new version');
+  await expect(message.locator('[data-continuing]')).toContainText('Writing another swipe');
   await expect(liveStages(page)).toHaveCount(0);
   await releaseStream(page.request);
   await waitForJobState(page.request, job.id, 'done');
   await expect(message.locator('[data-continuing]')).toHaveCount(0);
-  await expect(message.getByRole('tab', { name: 'Reply 2 of 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(message.locator('[data-swipe-count]')).toContainText('2/2');
   const swiped = await rows();
   expect(swiped.map((row) => row.id)).toEqual(settled.map((row) => row.id));
   expect(swiped.filter((row, i) => row.text !== settled[i]!.text).map((row) => row.id)).toEqual([target.id]);

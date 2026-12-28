@@ -52,7 +52,7 @@ async function start(): Promise<void> {
   <DialogContainer
     mode="modal"
     open
-    title="Branch with another version"
+    title="Branch with another swipe"
     :closable="!busy"
     :dismissible="!busy"
     @update:open="emit('close')"
@@ -60,15 +60,14 @@ async function start(): Promise<void> {
     <template #body>
       <div data-branch-version class="flex min-w-0 flex-col gap-3 p-3">
         <p class="m-0 text-sm text-default">
-          A new chat starts here and goes on from the version below. This chat stays as it is.
+          A new chat starts here and goes on from the one below. This chat stays as it is.
         </p>
         <SwipePages
           controls="row"
           :index="index"
           :total="versions.length"
-          label="Versions"
-          noun="version"
-          :dot="greeting ? 'Greeting' : 'Reply'"
+          :label="greeting ? 'Greetings' : 'Swipes'"
+          :noun="greeting ? 'greeting' : 'swipe'"
           :show="(page) => { index = page; }"
           :busy="busy"
         >

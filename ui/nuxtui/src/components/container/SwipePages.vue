@@ -3,7 +3,7 @@
 // pictures. Nuxt UI's Carousel brings the gesture, the arrows and the dots. The
 // owner keeps the page that counts: a swipe, arrow or dot asks it through `show`,
 // and the carousel slides back when it says no. A swipe or dot only reaches pages
-// that exist; a new one is only made by the button that `more` puts after the last.
+// that exist; a new one is only made by the arrow after the last, with `more`.
 // Only the page shown and its neighbours are built, and in a text the page shown
 // alone gives the height. A mouse drags only with `mouse`; on text it selects.
 import { computed, ref, watch } from 'vue';
@@ -24,12 +24,16 @@ const props = defineProps<{
   noun: string;
   /** One page, for its dot: "Reply 3 of 7"; the noun without it. */
   dot?: string;
-  /** `row`: arrows and dots in a line below. `sides`: an arrow left and right. */
+  /**
+   * `row`: arrows and dots in a line below. `sides`: an arrow left and right; those
+   * of a text hang in the margin beside its last lines, with the count under the
+   * right one, so the text is as wide with them as without.
+   */
   controls?: 'row' | 'sides';
   /** The arrows go round at the ends. */
   wrap?: boolean;
-  /** Next on the last page asks for a new one. */
-  more?: boolean;
+  /** Next on the last page asks for a new one, and says so with these words. */
+  more?: string;
   /** No page can be picked now. */
   busy?: boolean;
   /** Not to be dragged now; the arrows still work. */
@@ -142,33 +146,19 @@ const prev = computed(() => ({
   disabled: blocked.value || (!props.wrap && shown.value <= 0),
   onClick: () => step(-1),
 }));
-const writeButton = computed(() => ({
-  ...ARROW,
-  color: 'primary' as const,
-  variant: 'soft' as const,
-  icon: icons.newVersion,
-  square: false,
-  label: `New ${props.noun}`,
-  'aria-label': `Write a new ${props.noun}`,
-  title: `Write a new ${props.noun}`,
-  'data-focus-field': 'variant-next',
-  disabled: blocked.value || !props.more,
-  onClick: writeNew,
-}));
-const writesNext = computed(() => props.more === true && atEnd.value);
-const next = computed(() =>
-  writesNext.value
-    ? writeButton.value
-    : {
-        ...ARROW,
-        icon: icons.chevronRight,
-        'aria-label': `Next ${props.noun}`,
-        title: `Next ${props.noun}`,
-        'data-focus-field': 'variant-next',
-        disabled: blocked.value || (!props.wrap && atEnd.value),
-        onClick: () => step(1),
-      },
-);
+const next = computed(() => {
+  const writes = atEnd.value && props.more;
+  const label = writes || `Next ${props.noun}`;
+  return {
+    ...ARROW,
+    icon: icons.chevronRight,
+    'aria-label': label,
+    title: label,
+    'data-focus-field': 'variant-next',
+    disabled: blocked.value || (!props.wrap && !writes && atEnd.value),
+    onClick: writes ? writeNew : () => step(1),
+  };
+});
 
 // The carousel's dots take no names, cannot be switched off and scroll without
 // asking, so their buttons are named here and their clicks are taken first.
@@ -177,10 +167,14 @@ function dots(): HTMLElement[] {
   return root ? [...root.querySelectorAll<HTMLElement>(':scope > [data-slot="controls"] [data-slot="dot"]')] : [];
 }
 
-function nameDots(): void {
+function pageName(index: number): string {
   const noun = props.dot ?? props.noun.charAt(0).toUpperCase() + props.noun.slice(1);
+  return `${noun} ${index + 1} of ${props.total}`;
+}
+
+function nameDots(): void {
   dots().forEach((dot, index) => {
-    const name = `${noun} ${index + 1} of ${props.total}`;
+    const name = pageName(index);
     dot.setAttribute('aria-label', name);
     dot.title = name;
     dot.setAttribute('aria-disabled', String(blocked.value));
@@ -227,14 +221,30 @@ function passKeys(event: KeyboardEvent): void {
 
 // The carousel's own box steps aside (`contents`), so that pages, arrows and dots
 // are laid out by the one around it.
-const PLACE = 'hit-target relative inset-auto sm:start-auto sm:end-auto translate-y-0 shrink-0 justify-center';
-const ARROW_PLACE = `${PLACE} size-7`;
-/** A button with words, as high as an arrow. */
-const WRITE_SIZE = 'h-7 w-auto px-2.5';
+const ARROW_PLACE = 'hit-target relative inset-auto sm:start-auto sm:end-auto translate-y-0 shrink-0 justify-center size-7';
+/** As narrow as the margin of the chat, and pressed from the text's side too. */
+const MARGIN = {
+  frame: 'grid grid-rows-[1fr_auto_auto] -mx-3 grid-cols-[0.75rem_minmax(0,1fr)_0.75rem] md:-mx-4 md:grid-cols-[1rem_minmax(0,1fr)_1rem]',
+  page: 'col-start-2 row-start-1 row-end-3 md:row-end-4',
+  arrow: 'relative inset-auto sm:start-auto sm:end-auto translate-y-0 row-start-2 h-6 w-full min-w-0 rounded-sm px-0',
+  prev: 'hit-target hit-target-start col-start-1 justify-start [&>span]:-translate-x-1 md:[&>span]:-translate-x-0.5',
+  next: 'hit-target hit-target-end col-start-3 justify-end',
+  count: 'row-start-3 text-[0.625rem] leading-4 tabular-nums whitespace-nowrap text-muted max-md:col-span-2 max-md:col-start-2 max-md:justify-self-end max-md:pr-1 md:col-start-3',
+};
 const LARGE = 'md:size-10 md:[&>svg]:size-6 md:[&>span]:size-6';
+const margin = computed(() => props.controls === 'sides' && !props.fill);
 const ui = computed(() => {
   const height = props.fill ? 'h-full' : '';
   const sides = props.controls === 'sides';
+  if (margin.value) {
+    return {
+      viewport: ['min-w-0', MARGIN.page],
+      controls: 'contents',
+      arrows: 'contents',
+      prev: [MARGIN.arrow, MARGIN.prev, !props.wrap && shown.value <= 0 && 'invisible'],
+      next: [MARGIN.arrow, MARGIN.next],
+    };
+  }
   const large = sides && props.fill && LARGE;
   return {
     viewport: ['min-w-0', height, sides ? 'order-2 flex-1' : 'basis-full'],
@@ -245,10 +255,10 @@ const ui = computed(() => {
     prev: [ARROW_PLACE, large, 'order-1'],
     dots: 'swipe-dots relative inset-auto order-2 min-w-0 justify-start px-1.5',
     dot: ['bg-transparent text-muted ring-1 ring-inset ring-current', blocked.value && 'cursor-default opacity-60'],
-    next: [writesNext.value ? [PLACE, WRITE_SIZE] : [ARROW_PLACE, large], 'order-3'],
+    next: [ARROW_PLACE, large, 'order-3'],
   };
 });
-const frame = computed(() => [
+const frame = computed(() => margin.value ? MARGIN.frame : [
   props.fill && 'h-full',
   props.controls === 'row' && 'flex flex-wrap items-center gap-x-1 gap-y-2 max-md:gap-x-3',
   props.controls === 'sides' && props.total > 1 && 'flex items-center gap-1',
@@ -258,10 +268,10 @@ const frame = computed(() => [
 <template>
   <div :data-swipe-pages="props.total > 1 ? 'many' : 'one'" class="min-w-0" :class="frame">
     <template v-if="props.total <= 1">
-      <div class="min-w-0" :class="[props.fill && 'h-full', props.controls === 'row' && 'basis-full']">
+      <div class="min-w-0" :class="margin ? MARGIN.page : [props.fill && 'h-full', props.controls === 'row' && 'basis-full']">
         <slot :index="props.index" :active="true" />
       </div>
-      <UButton v-if="props.controls === 'row'" v-bind="writeButton" :class="['hit-target rounded-full', WRITE_SIZE]" />
+      <UButton v-if="margin" v-bind="next" :class="[MARGIN.arrow, MARGIN.next]" />
     </template>
     <UCarousel
       v-else
@@ -292,6 +302,10 @@ const frame = computed(() => [
         <slot v-if="Math.abs(index - shown) <= 1" :index="index" :active="index === shown" />
       </div>
     </UCarousel>
+    <span v-if="margin" data-swipe-count :class="MARGIN.count">
+      <span class="sr-only">{{ pageName(shown) }}</span>
+      <span aria-hidden="true">{{ shown + 1 }}/{{ props.total }}</span>
+    </span>
     <slot name="extra" />
   </div>
 </template>

@@ -449,7 +449,7 @@ export function compareConfirmCounts(
 export interface MessagePages {
   index: number;
   texts: readonly string[];
-  noun: 'version' | 'greeting';
+  noun: 'swipe' | 'greeting';
   /** False when it could not be switched. */
   show: (index: number) => Promise<boolean>;
   busy: boolean;

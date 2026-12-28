@@ -40,25 +40,42 @@ describe('SwipePages', () => {
     expect(show).toHaveBeenLastCalledWith(0);
   });
 
-  it('puts another button after the last page for a new one, deaf to a double click', async () => {
-    const { wrapper, show } = setup({ index: 2, more: true });
+  it('writes a new one with the arrow after the last page, deaf to a double click', async () => {
+    const { wrapper, show } = setup({ index: 2, controls: 'sides', more: 'Write another' });
     expect(button(wrapper, 'Next version').exists()).toBe(false);
-    const write = button(wrapper, 'Write a new version');
+    const write = button(wrapper, 'Write another');
+    expect(write.attributes('title')).toBe('Write another');
     await write.trigger('click', { detail: 2 });
     expect(wrapper.emitted('more')).toBeUndefined();
     await write.trigger('click', { detail: 1 });
     expect(wrapper.emitted('more')).toHaveLength(1);
     expect(show).not.toHaveBeenCalled();
     await wrapper.setProps({ index: 1 });
-    expect(button(wrapper, 'Write a new version').exists()).toBe(false);
+    expect(button(wrapper, 'Write another').exists()).toBe(false);
+    await button(wrapper, 'Next version').trigger('click');
+    expect(show).toHaveBeenLastCalledWith(2);
   });
 
-  it('has only that button for a single page, and no controls without asking for them', async () => {
-    const { wrapper } = setup({ index: 0, total: 1, more: true });
-    expect(wrapper.findAll('button').map((entry) => entry.attributes('aria-label'))).toEqual(['Write a new version']);
-    expect(button(wrapper, 'Write a new version').text()).toBe('New version');
+  it('has only that arrow and the count for a single text, and no controls without asking for them', async () => {
+    const { wrapper } = setup({ index: 0, total: 1, controls: 'sides', more: 'Write another' });
+    expect(wrapper.findAll('button').map((entry) => entry.attributes('aria-label'))).toEqual(['Write another']);
+    expect(wrapper.get('[data-swipe-count]').text()).toBe('Version 1 of 11/1');
+    await wrapper.setProps({ more: undefined });
+    expect(button(wrapper, 'Next version').attributes('disabled')).toBeDefined();
     await wrapper.setProps({ controls: undefined });
     expect(wrapper.findAll('button')).toHaveLength(0);
+    expect(wrapper.find('[data-swipe-count]').exists()).toBe(false);
+  });
+
+  it('counts the pages of a text under the arrow, without dots; pictures have neither', async () => {
+    const { wrapper } = setup({ controls: 'sides' });
+    expect(wrapper.get('[data-swipe-count]').text()).toBe('Version 2 of 32/3');
+    expect(wrapper.find('[data-slot="dot"]').exists()).toBe(false);
+    expect(button(wrapper, 'Previous version').classes()).not.toContain('invisible');
+    await wrapper.setProps({ index: 0 });
+    expect(button(wrapper, 'Previous version').classes()).toContain('invisible');
+    await wrapper.setProps({ fill: true });
+    expect(wrapper.find('[data-swipe-count]').exists()).toBe(false);
   });
 
   it('switches every control off while busy, and none while only dragging is locked', async () => {

@@ -786,7 +786,7 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     const [, reply] = await waitForRows(page, world.chatId, 2);
     const row = page.locator(`[data-row-id="${reply.id}"]`);
     const pager = row.locator('[data-swipe-pages]');
-    const picked = pager.locator('[data-slot="dot"][data-state="active"]');
+    const picked = pager.locator('[data-swipe-count]');
     await expectCommittedRowText(page, reply.id, 'First part.');
 
     // A stopped continue keeps what was written as a swipe of its own.
@@ -794,10 +794,10 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     await expect.poll(async () => normalizeText(await row.innerText())).toContain('Stopped part');
     await clickStop(page);
     await expect(row.locator('[data-continuing]')).toHaveCount(0);
-    await expect(picked).toHaveAccessibleName('Reply 2 of 2');
+    await expect(picked).toContainText('2/2');
     await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
-    await pager.getByRole('button', { name: 'Previous version' }).click();
-    await expect(picked).toHaveAccessibleName('Reply 1 of 2');
+    await pager.getByRole('button', { name: 'Previous swipe' }).click();
+    await expect(picked).toContainText('1/2');
     await expectCommittedRowText(page, reply.id, 'First part.');
 
     // Continue from the original: it streams in place and the row is unchanged
@@ -813,18 +813,18 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     stub.releaseAll();
 
     await expect(row.locator('[data-continuing]')).toHaveCount(0);
-    await expect(picked).toHaveAccessibleName('Reply 3 of 3');
+    await expect(picked).toContainText('3/3');
     await expectCommittedRowText(page, reply.id, 'First part. Second part.');
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(picked).toHaveAccessibleName('Reply 3 of 3');
-    await pager.getByRole('button', { name: 'Previous version' }).click();
+    await expect(picked).toContainText('3/3');
+    await pager.getByRole('button', { name: 'Previous swipe' }).click();
     await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
-    await pager.getByRole('button', { name: 'Previous version' }).click();
+    await pager.getByRole('button', { name: 'Previous swipe' }).click();
     await expectCommittedRowText(page, reply.id, 'First part.');
     // The arrows wait until the choice is saved.
-    await expect(pager.getByRole('button', { name: 'Next version' })).toBeEnabled();
+    await expect(pager.getByRole('button', { name: 'Next swipe' })).toBeEnabled();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(picked).toHaveAccessibleName('Reply 1 of 3');
+    await expect(picked).toContainText('1/3');
     await expectCommittedRowText(page, reply.id, 'First part.');
   });
 });
@@ -848,7 +848,7 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     const shown = message.locator('[data-swipe-page="shown"]');
     const requests = () => stub.requests.length;
     reply(long);
-    await message.getByRole('button', { name: 'Write a new version' }).click();
+    await message.getByRole('button', { name: /^Write another version/ }).click();
     await expect(shown).toContainText('Paragraph 12');
     const tall = (await body.boundingBox())!.height;
 
@@ -880,7 +880,7 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     await expect(shown).toContainText(short);
     await expect.poll(async () => (await body.boundingBox())!.height).toBeLessThan(tall / 3);
     await page.screenshot({ path: testInfo.outputPath('short.png') });
-    await expect(message.getByRole('button', { name: 'Next version' })).toBeEnabled();
+    await expect(message.getByRole('button', { name: 'Next swipe' })).toBeEnabled();
     await page.reload();
     await expect(shown).toContainText(short);
 
@@ -893,14 +893,14 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     expect(await page.evaluate(() => String(getSelection()))).not.toBe('');
     await expect(shown).toContainText(short);
 
-    // Dots and arrows only move; what writes a new version is another button.
-    const dot = (name: string) => message.getByRole('tab', { name, exact: true });
-    await expect(message.getByRole('button', { name: 'Write a new version' })).toHaveCount(0);
-    await dot('Reply 2 of 2').click();
+    // An arrow only moves; the one after the last swipe writes another.
+    const count = message.locator('[data-swipe-count]');
+    await expect(message.getByRole('button', { name: /^Write another version/ })).toHaveCount(0);
+    await message.getByRole('button', { name: 'Next swipe' }).click();
     await expect(shown).toContainText('Paragraph 12');
-    await expect(dot('Reply 2 of 2')).toHaveAttribute('aria-selected', 'true');
-    await expect(message.getByRole('button', { name: 'Next version' })).toHaveCount(0);
-    await message.getByRole('button', { name: 'Previous version' }).click();
+    await expect(count).toContainText('2/2');
+    await expect(message.getByRole('button', { name: 'Next swipe' })).toHaveCount(0);
+    await message.getByRole('button', { name: 'Previous swipe' }).click();
     await expect(shown).toContainText(short);
     expect(requests()).toBe(written);
 
@@ -915,7 +915,7 @@ test('versions of a reply and greetings are swiped by touch, and a swipe never w
     await expect(shown).toContainText('First opening.');
     await swipe(-320);
     await expect(shown).toContainText('Second opening.');
-    await expect(page.getByRole('tab', { name: 'Greeting 2 of 2' })).toHaveAttribute('aria-selected', 'true');
+    await expect(count).toContainText('2/2');
     // The page turns a moment before the choice is stored; the arrows wait until it is saved.
     await expect(message.getByRole('button', { name: 'Previous greeting' })).toBeEnabled();
     await page.reload();

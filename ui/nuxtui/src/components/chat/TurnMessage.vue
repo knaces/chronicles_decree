@@ -4,7 +4,7 @@
 // bubble; user rows sit on a muted surface): a portrait renders only when the
 // host supplies one; header owns selection/speaker/badges/timestamp and row
 // actions (Edit direct, the rest in overflow); content owns the single markdown
-// owner, inline edit, the version pager, and inline errors. The host passes
+// owner, inline edit, the swipe arrows, and inline errors. The host passes
 // `variantInfo` where versions can be switched (last turn). Inline edit/move/delete confirm/copy
 // feedback live in the chatRowUi Pinia store keyed (chatId,rowId) so virtual
 // unmounts keep drafts, errors, and dialog state; confirm dialogs are hosted
@@ -292,7 +292,7 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
           disabled: deleteDisabled.value,
           description: busy.value
             ? 'Unavailable during generation'
-            : 'Keeps this text as another version',
+            : 'Keeps this text as another swipe',
           onSelect: () => void writeVersion(),
         },
       ]
@@ -339,6 +339,20 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
           onSelect: () => openDelete('deleteAfter'),
         },
       ]),
+  ...(pages.value && (props.variantInfo?.total ?? 0) > 1
+    ? [
+        {
+          label: 'Delete this swipe',
+          icon: icons.trash,
+          color: 'error' as const,
+          disabled: deleteDisabled.value || variantBusy.value,
+          description: deleteDisabled.value
+            ? deleteDisabledReason.value
+            : 'The other swipes of this reply stay',
+          onSelect: () => void removeVariant(),
+        },
+      ]
+    : []),
   {
     label: 'Delete message',
     icon: icons.trash,
@@ -492,7 +506,7 @@ async function branchFromRow(): Promise<void> {
 // --- Variant controls -----------------------------------------------------
 
 const variantBusy = ref(false);
-// At the last version of the newest reply, "next" writes a new one. With other
+// At the last swipe of the newest reply, "next" writes a new one. With other
 // replies after it, those are written again too, so the turn asks first.
 const canSwipe = computed(() => chat.canSwipeVariant?.(props.row.id) === true);
 const asksFirst = computed(() => {
@@ -517,7 +531,7 @@ async function showVariant(index: number): Promise<boolean> {
   const ok = await chat.selectVariant(rowId, index);
   if (guard.disposed) return ok;
   variantBusy.value = false;
-  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch version');
+  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch to this swipe');
   return ok;
 }
 
@@ -533,7 +547,7 @@ const pages = computed<MessagePages | null>(() => {
       info.total > 1
         ? props.row.variants.map((text, index) => (index === info.index ? props.row.text : text))
         : [props.row.text],
-    noun: 'version',
+    noun: 'swipe',
     show: showVariant,
     busy: variantBusy.value,
   };
@@ -549,7 +563,7 @@ async function writeVersion(): Promise<void> {
   if (guard.disposed) return;
   variantBusy.value = false;
   if (!res.ok) {
-    rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not write a new version');
+    rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not write another swipe');
   }
 }
 
@@ -563,7 +577,7 @@ async function removeVariant(): Promise<void> {
   const ok = await chat.removeVariant(rowId, info.index);
   if (guard.disposed) return;
   variantBusy.value = false;
-  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not delete this version');
+  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not delete this swipe');
 }
 
 onBeforeUnmount(() => {
@@ -738,8 +752,8 @@ onBeforeUnmount(() => {
           :default-open="false"
         />
         <div
-          class="flex min-w-0 gap-3"
-          :class="hidden ? 'border-l-2 border-dashed border-warning pl-3 opacity-70' : ''"
+          class="flex min-w-0 gap-3 md:gap-4"
+          :class="hidden ? 'border-l-2 border-dashed border-warning pl-3 opacity-70 md:pl-4' : ''"
           :data-hidden-from-prompt="hidden ? 'true' : undefined"
         >
           <ExpressionPortrait
@@ -751,15 +765,14 @@ onBeforeUnmount(() => {
           />
           <SwipePages
             class="flex-1"
-            :controls="pages ? 'row' : undefined"
+            :controls="pages ? 'sides' : undefined"
             :index="pages?.index ?? 0"
             :total="pages?.texts.length ?? 1"
-            :label="`Versions of the message from ${speaker}`"
-            :noun="pages?.noun ?? 'version'"
-            :dot="pages?.noun === 'greeting' ? 'Greeting' : 'Reply'"
+            :label="pages?.noun === 'greeting' ? 'Greetings' : `Swipes of the message from ${speaker}`"
+            :noun="pages?.noun ?? 'swipe'"
             :show="(index) => pages?.show(index)"
             :busy="pages?.busy"
-            :more="canSwipe || asksFirst"
+            :more="canSwipe || asksFirst ? 'Write another version of this reply; the old one is kept' : undefined"
             @more="askForNew"
           >
             <template #default="{ index }">
@@ -779,26 +792,10 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </template>
-            <template #extra>
-              <UButton
-                v-if="pages && props.variantInfo && props.variantInfo.total > 1"
-                :icon="icons.trash"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                square
-                class="hit-target size-7 justify-center"
-                aria-label="Delete this version"
-                title="Delete this version"
-                data-focus-field="variant-remove"
-                :disabled="variantBusy"
-                @click="removeVariant"
-              />
-            </template>
           </SwipePages>
         </div>
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
-          {{ rewriting ? 'Writing a new version' : 'Continuing' }} &middot; not saved yet
+          {{ rewriting ? 'Writing another swipe' : 'Continuing' }} &middot; not saved yet
         </span>
 
         <div

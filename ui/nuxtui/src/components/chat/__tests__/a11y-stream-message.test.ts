@@ -876,18 +876,33 @@ describe('TurnMessage variant swipe', () => {
     h_mocks.chat.swipeVariant = vi.fn(async () => ({ ok: false, reason: 'Server busy' }));
     const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
     await flushPromises();
-    await child.find('button[aria-label="Write a new version"]').trigger('click');
+    await child.find('button[aria-label^="Write another version of this reply"]').trigger('click');
     await flushPromises();
     expect(h_mocks.chat.swipeVariant).toHaveBeenCalledWith('row-swipe');
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(child.text()).toContain('Server busy');
   });
 
+  it('deletes the swipe shown from the message menu', async () => {
+    h_mocks.chat.removeVariant = vi.fn(async () => true);
+    const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
+    await flushPromises();
+    await child.find('button[aria-label="More message actions"]').trigger('click');
+    await flushPromises();
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) =>
+      entry.textContent?.includes('Delete this swipe'),
+    );
+    item!.click();
+    await flushPromises();
+    expect(h_mocks.chat.removeVariant).toHaveBeenCalledWith('row-swipe', 1);
+    delete h_mocks.chat.removeVariant;
+  });
+
   it('keeps Next disabled at the last variant when a swipe is not allowed', async () => {
     h_mocks.chat.canSwipeVariant = () => false;
     const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
     await flushPromises();
-    const next = child.find('button[aria-label="Next version"]');
+    const next = child.find('button[aria-label="Next swipe"]');
     expect(next.attributes('disabled')).toBeDefined();
   });
 });
@@ -912,7 +927,7 @@ describe('live replies of a turn with party rows', () => {
     await flushPromises();
     const row = child.find('[data-row-id="p"]');
     await vi.waitFor(() => expect(row.text()).toContain('New words'));
-    expect(row.text()).toContain('Writing a new version');
+    expect(row.text()).toContain('Writing another swipe');
     expect(row.text()).not.toContain('Old words');
     expect(child.findAll('article')).toHaveLength(3);
   });

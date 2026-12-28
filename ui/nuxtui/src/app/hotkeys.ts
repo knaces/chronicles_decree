@@ -62,8 +62,8 @@ export const SHORTCUTS: readonly ShortcutEntry[] = Object.freeze([
   { id: 'chat.prevTurn', keys: 'Alt+ArrowUp', label: 'Previous turn', scope: 'chat' },
   { id: 'chat.nextTurn', keys: 'Alt+ArrowDown', label: 'Next turn', scope: 'chat' },
   { id: 'chat.latestTurn', keys: 'Alt+End', label: 'Jump to latest turn', scope: 'chat' },
-  { id: 'chat.prevVariant', keys: 'Alt+ArrowLeft', label: 'Previous version of the last reply', scope: 'chat' },
-  { id: 'chat.nextVariant', keys: 'Alt+ArrowRight', label: 'Next version of the last reply', scope: 'chat' },
+  { id: 'chat.prevVariant', keys: 'Alt+ArrowLeft', label: 'Previous swipe of the last reply', scope: 'chat' },
+  { id: 'chat.nextVariant', keys: 'Alt+ArrowRight', label: 'Next swipe of the last reply', scope: 'chat' },
   // Ctrl on every system: Alt+Space is the window menu of Windows, Cmd+Space the search of macOS.
   { id: 'chat.partyPause', keys: 'Ctrl+Space', label: 'Pause or go on (free-form party)', scope: 'chat', allowRepeat: true },
 

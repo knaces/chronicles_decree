@@ -269,7 +269,7 @@ const regenItems = computed<DropdownMenuItem[]>(() => {
   const items: DropdownMenuItem[] = [];
   if (structuralPrimary.value) {
     items.push({
-      label: props.turn.isTail ? 'New version with a direction' : 'Regenerate reply',
+      label: props.turn.isTail ? 'New swipe with a direction' : 'Regenerate reply',
       icon: icons.rotateCcw,
       onSelect: () => openConfirm('regen_primary'),
     });
@@ -316,8 +316,8 @@ const versionItems = computed<DropdownMenuItem[]>(() => {
   return rows.map((row) => ({
     label:
       rows.length > 1 && row.author
-        ? `Branch from here with another version of ${row.author}`
-        : 'Branch from here with another version',
+        ? `Branch from here with another swipe of ${row.author}`
+        : 'Branch from here with another swipe',
     icon: icons.branch,
     disabled: busy.value,
     onSelect: () => {
@@ -415,7 +415,7 @@ function openConfirm(kind: ConfirmKind): void {
 function confirmTitle(kind: ConfirmKind, label: string): string {
   switch (kind) {
     case 'regen_primary':
-      return `Write a new version (${label})`;
+      return `Write another swipe (${label})`;
     case 'regen_party':
       return `Regenerate party replies (${label})`;
     case 'regen_turn':
@@ -467,12 +467,12 @@ function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
       : '';
   switch (kind) {
     case 'regen_primary':
-      return `Writes the reply again and keeps the current one as another version.${party > 0 ? ` ${countLabel('party', party)} after it will be deleted.` : ''}${askedText}${laterText}`;
+      return `Writes the reply again and keeps the current one as another swipe.${party > 0 ? ` ${countLabel('party', party)} after it will be deleted.` : ''}${askedText}${laterText}`;
     case 'regen_party':
-      return `Writes ${countLabel('party', party)} again and keeps the current text as another version.${askedText}${laterText}`;
+      return `Writes ${countLabel('party', party)} again and keeps the current text as another swipe.${askedText}${laterText}`;
     case 'regen_turn':
       if (rows === 0) return `Writes a reply to your message.${askedText}${laterText}`;
-      return `Writes everything after your message again: ${countLabel('rows', rows)}. Whoever answers again keeps the current text as another version.${askedText}${laterText}`;
+      return `Writes everything after your message again: ${countLabel('rows', rows)}. Whoever answers again keeps the current text as another swipe.${askedText}${laterText}`;
     case 'delete_response':
       return `Delete the replies of this turn: ${parts(rows, images)}. This cannot be undone.`;
     case 'delete_turn':

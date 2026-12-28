@@ -266,6 +266,18 @@ textarea.ring-inset:focus-visible {
   transform: translate(-50%, -50%);
 }
 
+/* At the edge of a pane it grows inwards only, or the pane could scroll sideways. */
+.hit-target-start::before {
+  left: 0;
+  transform: translateY(-50%);
+}
+
+.hit-target-end::before {
+  right: 0;
+  left: auto;
+  transform: translateY(-50%);
+}
+
 @media (max-width: 767px), (pointer: coarse) {
   .touch-target {
     min-height: 2.75rem;

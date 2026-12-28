@@ -46,7 +46,7 @@ function onKey(event: KeyboardEvent): void {
         :tabindex="side === 'right' ? 0 : -1"
         :data-reading-width-handle="side"
         class="group pointer-events-auto absolute inset-y-0 w-3 cursor-col-resize touch-none focus-visible:outline-none"
-        :class="side === 'left' ? '-left-4' : '-right-4'"
+        :class="side === 'left' ? '-left-7' : '-right-7'"
         @pointerdown="onDown"
         @pointermove="dragging && resizeTo($event.clientX)"
         @pointerup="dragging = false"
