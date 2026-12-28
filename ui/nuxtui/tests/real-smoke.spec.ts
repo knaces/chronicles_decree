@@ -2109,13 +2109,28 @@ test('an administrator invites, watches, signs out, deactivates and deletes an a
       await other.locator('input[name="password"]').fill(SMOKE_PASSWORD);
       await other.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);
       await other.locator('button[type="submit"]').click();
-      // The new account chooses for itself what it starts with.
-      await other.locator('[data-starter-persona]').waitFor();
-      await other.locator('[data-starter-skip]').click();
-      await other.locator('[data-starter-connection]').waitFor();
-      await other.locator('[data-starter-skip]').click();
+      // The new account is guided: who it plays, a connection that works, what it starts with.
+      const forward = other.locator('[data-starter-submit]');
+      await other.locator('[data-starter-persona-name]').fill('Mara');
+      await other.getByRole('textbox', { name: 'Description' }).fill('A lighthouse keeper.');
+      await forward.click();
+      await other.locator('[data-api-provider]').click();
+      await other.getByRole('option', { name: 'Other (OpenAI-compatible)' }).click();
+      await other.locator('[data-starter-key]').fill('sk-prov');
+      await other.locator('[data-api-base-url]').fill(`${stub.url}/v1`);
+      await forward.click();
+      await expect(forward).toHaveText('Save and test');
+      await other.locator('input[data-connection-model], [data-connection-model] input').click();
+      await other.getByRole('option').first().click();
+      await forward.click();
+      await expect(other.locator('[data-starter-library]')).toBeVisible();
+      const config = await apiOk<{ values: { party: { user_character_id: string }; chat: { connection_id: string } } }>(
+        other, 'GET', '/profile/config',
+      );
+      expect(config.values.party.user_character_id).not.toBe('');
+      expect(config.values.chat.connection_id).not.toBe('');
       await other.locator('[data-starter]').getByRole('radio', { name: /^Nothing/ }).click();
-      await other.locator('[data-starter-submit]').click();
+      await forward.click();
       await expect(home).toBeVisible();
 
       // A reply under way shows as work of that account, without a word of it.
