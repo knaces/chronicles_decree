@@ -131,10 +131,17 @@ const shown = (wrapper: Wrapper): DOMWrapper<Element> => {
 };
 const shownId = (wrapper: Wrapper) => shown(wrapper).attributes('data-image-id');
 
-/** Picks a picture from the row of small ones. */
-async function pick(wrapper: Wrapper, rootId: string): Promise<DOMWrapper<Element>> {
-  await wrapper.get(`[data-turn-picture="${rootId}"]`).trigger('click');
-  await flush();
+/** Turns to a picture with its arrows. */
+async function pick(wrapper: Wrapper, id: string): Promise<DOMWrapper<Element>> {
+  for (const name of ['Previous picture', 'Next picture']) {
+    for (let step = 0; step < 10 && shownId(wrapper) !== id; step += 1) {
+      const arrow = wrapper.find<HTMLButtonElement>(`button[aria-label="${name}"]`);
+      if (!arrow.exists() || arrow.element.disabled) break;
+      await arrow.trigger('click');
+      await flush();
+    }
+  }
+  expect(shownId(wrapper)).toBe(id);
   return shown(wrapper);
 }
 
@@ -142,13 +149,13 @@ describe('TurnImages pictures of a turn', () => {
   it('shows a single picture whole, in a box known before it loads', async () => {
     const wrapper = await mountImages([makeImage({ id: 'i-one', width: 1200, height: 800 })]);
     expect(wrapper.findAll('article')).toHaveLength(1);
-    expect(wrapper.find('[data-turn-picture]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Next picture"]').exists()).toBe(false);
     expect(wrapper.find<HTMLElement>('[data-image-tile]').element.style.aspectRatio).toBe('1200 / 800');
     expect(wrapper.find('article').attributes('aria-label')).toBe('Image Ready: Prompt i-one');
     expect(wrapper.findAll('input, textarea')).toHaveLength(0);
   });
 
-  it('swipes the versions of one picture and picks another picture below', async () => {
+  it('has all pictures in one row, the versions of one next to each other', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-root', position: 1 }),
       makeImage({ id: 'i-other', position: 2 }),
@@ -157,15 +164,15 @@ describe('TurnImages pictures of a turn', () => {
     ]);
     // The newest version that came out shows first.
     expect(shown(wrapper).attributes('aria-label')).toBe('Image Ready: Prompt i-var, version 2 of 3');
-    expect(wrapper.findAll('[data-turn-picture]')).toHaveLength(2);
-    await wrapper.get('button[aria-label="Previous version"]').trigger('click');
+    await wrapper.get('button[aria-label="Previous picture"]').trigger('click');
     await flush();
     expect(shownId(wrapper)).toBe('i-root');
+    // Only the arrow after the last of all makes a new one, of the picture shown.
+    const more = () => wrapper.find('button[aria-label^="Make another version"]');
+    expect(more().exists()).toBe(false);
     await pick(wrapper, 'i-other');
-    expect(shownId(wrapper)).toBe('i-other');
-    // Back at the first picture, the version last looked at.
-    await pick(wrapper, 'i-root');
-    expect(shownId(wrapper)).toBe('i-root');
+    await more().trigger('click', { detail: 1 });
+    expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-other');
   });
 
   it('makes another version with the arrow after the last one, and only once', async () => {
@@ -290,7 +297,7 @@ describe('TurnImages actions', () => {
     await confirm();
     expect(mocks.chat.deleteImage).toHaveBeenCalledWith('i-var', 1);
 
-    await wrapper.get('button[aria-label="Previous version"]').trigger('click');
+    await wrapper.get('button[aria-label="Previous picture"]').trigger('click');
     await flush();
     await press(wrapper, 'Delete picture');
     expect(document.body.textContent).not.toContain('Delete this version');

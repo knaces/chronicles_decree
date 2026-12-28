@@ -2462,7 +2462,7 @@ test('pictures of a turn stand beside the reply without moving it when they load
   }));
   const frame = (await picture.boundingBox())!;
   expect(text).toBeGreaterThan(frame.x + frame.width);
-  await reply.getByRole('button', { name: 'Picture 2 of 3' }).click();
+  await reply.getByRole('button', { name: 'Next picture' }).click();
   await expect(picture).toHaveAttribute('data-image-tile', 'pic-wide');
   await picture.getByRole('button', { name: /^Open in lightbox/ }).click();
   await expect(page.locator('[data-media-lightbox]')).toBeVisible();
@@ -2478,9 +2478,9 @@ test('pictures of a turn stand beside the reply without moving it when they load
 
   // The arrow after the last version makes another, and the reply keeps its text.
   const words = await reply.locator('.comark-content').innerText();
-  await reply.getByRole('button', { name: 'Picture 1 of 3' }).click();
+  await reply.getByRole('tab', { name: 'Picture 4 of 4' }).click();
   await reply.getByRole('button', { name: /^Make another version of this picture/ }).click();
-  await expect(reply.getByRole('tab', { name: 'Version 2 of 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(reply.getByRole('tab', { name: 'Picture 5 of 5' })).toHaveAttribute('aria-selected', 'true');
   expect(await reply.locator('.comark-content').innerText()).toBe(words);
 });
 

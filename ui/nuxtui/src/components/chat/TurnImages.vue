@@ -1,14 +1,12 @@
 <script setup lang="ts">
 // The pictures of a turn, a section of its own beside or under the text: one shows
-// whole, in the box set in Settings > Appearance, with its versions a swipe apart
-// and its actions under it. A turn with several different pictures has a small copy
-// of each below to pick from. The room for a picture is known before it is loaded,
-// so the text around it stays where it is. A click opens the viewer. Images anchor
-// to turns, never rows or prompts. No internal scroll.
+// whole, in the box set in Settings > Appearance, with its actions above it and all
+// the others a swipe apart, the versions of a picture next to each other. Its height
+// is known before it is loaded, so the text around it stays where it is. A click opens the viewer. Images anchor to turns, never rows or
+// prompts. No internal scroll.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UIcon from '@nuxt/ui/components/Icon.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -22,6 +20,7 @@ import {
   isImageActive,
   pictureRatio,
   statusLabel,
+  variantGroup,
   variantGroupSize,
 } from '@/components/media/media-helpers';
 import { icons } from '@/design/icons';
@@ -46,7 +45,6 @@ const chat = useChatStore();
 const media = useMediaStore();
 const uiState = useUiStateStore();
 
-const THUMB = { width: '6rem', height: '3rem' };
 const ACTIVE_HINT =
   'Image is still generating - regenerate and delete are disabled until it finishes.';
 
@@ -56,32 +54,26 @@ const actionErrorText = ref('');
 // --- Which picture shows ------------------------------------------------------------------
 
 const groups = computed(() => groupVariantImages(props.images));
-const pickedRoot = ref('');
-/** The version last looked at, per picture. */
-const pickedVersion = ref<Record<string, string>>({});
-const group = computed(
-  () => groups.value.find(({ rootId }) => rootId === pickedRoot.value) ?? groups.value[0],
-);
-const versions = computed(() => group.value?.images ?? []);
-/** The newest version, unless another was picked; one that failed only when there is no other. */
+const pictures = computed(() => groups.value.flatMap((group) => group.images));
+const pickedId = ref('');
+/** Starts at the newest version of the first picture; one that failed only when there is no other. */
 const shownIndex = computed(() => {
-  const all = versions.value;
-  const picked = all.findIndex(({ id }) => id === pickedVersion.value[group.value?.rootId ?? '']);
+  const picked = pictures.value.findIndex(({ id }) => id === pickedId.value);
   if (picked >= 0) return picked;
-  const good = all.map((image) => image.status === 'ready' || isImageActive(image)).lastIndexOf(true);
-  return good >= 0 ? good : Math.max(0, all.length - 1);
+  const first = groups.value[0]?.images ?? [];
+  const good = first.map((image) => image.status === 'ready' || isImageActive(image)).lastIndexOf(true);
+  return good >= 0 ? good : Math.max(0, first.length - 1);
 });
-const shown = computed(() => versions.value[shownIndex.value]);
+const shown = computed(() => pictures.value[shownIndex.value]);
 
 function pick(image: ImageRow | undefined): void {
-  if (!image) return;
-  pickedRoot.value = groupRootId(image);
-  pickedVersion.value[pickedRoot.value] = image.id;
+  if (image) pickedId.value = image.id;
 }
 
-function versionLabel(image: ImageRow, index: number): string {
+function pictureLabel(image: ImageRow): string {
+  const { index, count } = variantGroup(props.images, image.id);
   const name = `Image ${statusLabel(image.status)}: ${image.prompt || image.id}`;
-  return versions.value.length > 1 ? `${name}, version ${index + 1} of ${versions.value.length}` : name;
+  return count > 1 ? `${name}, version ${index + 1} of ${count}` : name;
 }
 
 // A picture that was just asked for comes into view while it is made.
@@ -90,24 +82,14 @@ watch(
   (_, before) => pick(props.images.find((image) => !before.includes(image.id) && isImageActive(image))),
 );
 
-/** What stands for a picture in the row to pick from. */
-const newestReady = (images: readonly ImageRow[]): ImageRow | undefined =>
-  images.filter(({ status }) => status === 'ready').at(-1);
-
 // --- Size ---------------------------------------------------------------------------------
 
 const most = computed(() => pictureBox(uiState.prefs.appearance));
 const box = computed(() => ({ width: `min(100%, ${most.value.width})`, height: most.value.height }));
-/** Beside the text the section is as wide for every picture, or picking one would lay the text out again. */
-const width = computed(() => {
-  const widest = Math.max(...(props.side === 'under' ? versions.value : props.images).map(pictureRatio));
-  return `min(100%, ${most.value.width}, calc(${most.value.height} * ${widest}))`;
-});
-/** As tall as the tallest version, so that swiping moves nothing below. */
-const frame = computed(() => ({
-  aspectRatio: String(Math.min(...versions.value.map(pictureRatio))),
-  maxHeight: most.value.height,
-}));
+const width = computed(
+  () =>
+    `min(100%, ${most.value.width}, calc(${most.value.height} * ${Math.max(...pictures.value.map(pictureRatio))}))`,
+);
 
 // --- Openers ------------------------------------------------------------------------------
 
@@ -257,41 +239,13 @@ function requestDelete(image: ImageRow, group: boolean): void {
 
 <template>
   <div
-    v-if="group && shown"
+    v-if="shown"
     data-turn-images
-    class="turn-images flex min-w-40 max-w-full flex-col items-center gap-1 max-md:gap-4"
+    class="turn-images flex min-w-40 max-w-full flex-col items-center gap-1 max-md:gap-3"
     :class="PLACE[props.side]"
     :style="{ width }"
   >
-    <SwipePages
-      :key="group.rootId"
-      v-slot="{ index }"
-      class="w-full justify-center"
-      controls="row"
-      :more="busy ? undefined : 'Make another version of this picture; the old one is kept'"
-      @more="regenerate(shown)"
-      noun="version"
-      mouse
-      :index="shownIndex"
-      :total="versions.length"
-      label="Versions of this picture"
-      :show="(index) => pick(versions[index])"
-    >
-      <div class="w-full" :style="frame">
-        <article
-          v-for="image in versions.slice(index, index + 1)"
-          :key="image.id"
-          class="flex w-full min-w-0 justify-center"
-          :data-image-id="image.id"
-          :data-turn-image-group="group.rootId"
-          :aria-label="versionLabel(image, index)"
-        >
-          <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox" />
-        </article>
-      </div>
-    </SwipePages>
-
-    <div data-turn-image-actions role="group" aria-label="Picture actions" class="flex items-center gap-1 max-md:gap-4">
+    <div data-turn-image-actions role="group" aria-label="Picture actions" class="flex items-center gap-1 self-end max-md:gap-4">
       <UButton v-bind="{ ...ACTION, ...says('Regenerate picture') }" :icon="icons.rotateCcw" @click="regenerate(shown)" />
       <UButton
         v-bind="{ ...ACTION, ...says('Regenerate with changes') }"
@@ -305,37 +259,36 @@ function requestDelete(image: ImageRow, group: boolean): void {
         title="Picture details"
         @click="openInspector(shown)"
       />
-      <UDropdownMenu v-if="versions.length > 1" :items="deleteItems" :disabled="busy">
+      <UDropdownMenu v-if="variantGroupSize(props.images, shown.id) > 1" :items="deleteItems" :disabled="busy">
         <UButton v-bind="{ ...ACTION, ...says('Delete picture') }" :icon="icons.trash" />
       </UDropdownMenu>
       <UButton v-else v-bind="{ ...ACTION, ...says('Delete picture') }" :icon="icons.trash" @click="requestDelete(shown, false)" />
     </div>
 
-    <ul v-if="groups.length > 1" class="flex flex-wrap justify-center gap-2 p-1" aria-label="Pictures of this turn">
-      <li v-for="({ rootId, images }, at) in groups" :key="rootId">
-        <button
-          type="button"
-          class="hit-target flex h-12 min-w-6 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          :class="rootId === group.rootId ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'"
-          :aria-label="`Picture ${at + 1} of ${groups.length}`"
-          :title="`Picture ${at + 1} of ${groups.length}`"
-          :aria-pressed="rootId === group.rootId"
-          :data-turn-picture="rootId"
-          @click="pickedRoot = rootId"
-        >
-          <ImageTile
-            v-if="newestReady(images)"
-            :image="newestReady(images)!"
-            :chat-id="chat.activeChatId"
-            :box="THUMB"
-            class="pointer-events-none"
-          />
-          <span v-else class="flex size-12 items-center justify-center rounded-md border border-default bg-muted">
-            <UIcon :name="images.some(isImageActive) ? icons.image : icons.warning" class="size-5 text-muted" />
-          </span>
-        </button>
-      </li>
-    </ul>
+    <SwipePages
+      v-slot="{ index }"
+      class="w-full justify-center"
+      controls="row"
+      :more="busy ? undefined : 'Make another version of this picture; the old one is kept'"
+      @more="regenerate(shown)"
+      noun="picture"
+      mouse
+      :index="shownIndex"
+      :total="pictures.length"
+      label="Pictures of this turn"
+      :show="(index) => pick(pictures[index])"
+    >
+      <article
+        v-for="image in pictures.slice(index, index + 1)"
+        :key="image.id"
+        class="flex w-full min-w-0 justify-center"
+        :data-image-id="image.id"
+        :data-turn-image-group="groupRootId(image)"
+        :aria-label="pictureLabel(image)"
+      >
+        <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox" />
+      </article>
+    </SwipePages>
 
     <UAlert
       v-if="actionErrorText"
