@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Expand all / Collapse all for the sections of the surrounding group. One
-// section has its own header for that. In a narrow editor bar only the icons show.
+// section has its own header for that. In a narrow bar or window only the icons show.
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { icons } from '@/design/icons';
 import { injectSectionGroup } from './sections';
 
-const LABEL = '@max-3xl/editor-bar:sr-only';
+const LABEL = 'max-sm:sr-only @max-3xl/editor-bar:sr-only';
 const group = injectSectionGroup();
 const shown = computed(() => (group?.sections.size ?? 0) > 1);
 </script>
