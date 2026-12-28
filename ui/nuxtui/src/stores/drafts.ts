@@ -194,6 +194,12 @@ export const useDraftsStore = defineStore('drafts', () => {
     return edit;
   }
 
+  /** Edits of this record, or of its pictures, wait for their editor to open. */
+  function hasKeptEdits(id: string): boolean {
+    const edits = id ? readKeptEdits(session.account?.id) : null;
+    return Object.keys(edits?.drafts ?? {}).some((key) => key.split(':').includes(id));
+  }
+
   const pendingGuard = ref<PendingGuardState | null>(null);
   let guardResolve: ((proceed: boolean) => void) | null = null;
   let guardPromise: Promise<boolean> | null = null;
@@ -628,6 +634,7 @@ export const useDraftsStore = defineStore('drafts', () => {
   return {
     kept,
     keepForReload,
+    hasKeptEdits,
     // state
     drafts,
     pendingGuard,

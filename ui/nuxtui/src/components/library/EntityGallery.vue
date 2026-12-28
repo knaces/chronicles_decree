@@ -30,6 +30,7 @@ import PictureMade from '@/components/media/PictureMade.vue';
 import { pictureProgress } from '@/components/media/media-helpers';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import DragGrip from '@/components/container/DragGrip.vue';
+import InTurn from '@/components/container/InTurn.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
@@ -77,6 +78,9 @@ const props = withDefaults(
   }>(),
   { entityLabel: '', entity: null },
 );
+
+/** More than one screen of them; the rest is built once these show. */
+const FIRST_PICTURES = 8;
 
 const library = useLibraryStore();
 const jobsStore = useJobsStore();
@@ -811,260 +815,261 @@ function dismissError(): void {
         @clear="selected = []"
       />
 
-      <UCard
-        as="article"
-        v-for="(asset, index) in assets"
-        :key="asset.id"
-        :data-gallery-asset="asset.id"
-        :data-gallery-asset-id="asset.id"
-        v-bind="order.item(asset.id)"
-        class="min-w-0"
-        :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:flex-row' }"
-      >
-        <div
-          v-if="thumbFailed(asset.id)"
-          :data-gallery-asset-thumb-fallback="asset.id"
-          role="img"
-          :aria-label="thumbFallbackLabel(asset)"
-          class="flex size-28 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-default bg-elevated p-2 text-center text-xs text-muted"
+      <InTurn v-for="(asset, index) in assets" :key="asset.id" :now="index < FIRST_PICTURES">
+        <UCard
+          as="article"
+          :data-gallery-asset="asset.id"
+          :data-gallery-asset-id="asset.id"
+          v-bind="order.item(asset.id)"
+          class="min-w-0"
+          :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:flex-row' }"
         >
-          <UIcon :name="icons.alertCircle" class="size-5 shrink-0" aria-hidden="true" />
-          <span>Image unavailable</span>
-          <UButton
-            :data-gallery-asset-thumb-retry="asset.id"
-            label="Retry"
-            :aria-label="`Retry picture ${index + 1}`"
-            size="xs"
-            color="neutral"
-            variant="outline"
-            @click="retryThumb(asset.id)"
-           class="touch-target touch-square"/>
-        </div>
-        <button
-          v-else
-          type="button"
-          :data-gallery-asset-open="asset.id"
-          :aria-label="`View picture ${index + 1} at full size`"
-          title="View at full size"
-          class="size-28 shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-default p-0 focus-visible:outline-2 focus-visible:outline-primary"
-          @click="viewedId = asset.id"
-        >
-          <img
-            :key="thumbKey(asset.id)"
-            :data-gallery-asset-thumb="asset.id"
-            :src="library.entityMediaBytesUrl(mediaKind, entityId, asset.id)"
-            :alt="galleryAssetLabel(asset)"
-            loading="lazy"
-            class="size-full object-cover object-top"
-            @error="onThumbError(asset.id)"
-          />
-        </button>
-        <div class="flex min-w-0 flex-1 flex-col gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <DragGrip :order="order" :id="asset.id" :label="`picture ${index + 1}`" :disabled="bulkBusy" />
-            <UCheckbox
-              :data-gallery-asset-select="asset.id"
-              :model-value="selected.includes(asset.id)"
-              label="Select"
-              :aria-label="`Select picture ${index + 1}`"
-              @update:model-value="toggleSelected(asset.id)"
-            />
-            <UBadge :label="asset.mime.replace('image/', '').toUpperCase()" color="neutral" variant="subtle" size="sm" />
-            <span
-              data-gallery-asset-size
-              :data-gallery-asset-revision="asset.revision"
-              class="text-xs text-muted"
-            >
-              {{ formatGalleryBytes(asset.size_bytes) }}
-            </span>
-          </div>
           <div
-            v-if="asset.tags.length > 0"
-            data-gallery-asset-tags-display
-            class="flex flex-wrap gap-1"
+            v-if="thumbFailed(asset.id)"
+            :data-gallery-asset-thumb-fallback="asset.id"
+            role="img"
+            :aria-label="thumbFallbackLabel(asset)"
+            class="flex size-28 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-default bg-elevated p-2 text-center text-xs text-muted"
           >
-            <UBadge
-              v-for="tag in asset.tags"
-              :key="tag"
-              :label="tag"
-              color="neutral"
-              variant="outline"
-              size="sm"
-            />
+            <UIcon :name="icons.alertCircle" class="size-5 shrink-0" aria-hidden="true" />
+            <span>Image unavailable</span>
             <UButton
-              :data-gallery-asset-copy-tags="asset.id"
-              :icon="copied === `tags:${asset.id}` ? icons.check : icons.copy"
-              :aria-label="copied === `tags:${asset.id}` ? 'Tags copied' : 'Copy the tags'"
-              :title="copied === `tags:${asset.id}` ? 'Tags copied' : 'Copy the tags'"
+              :data-gallery-asset-thumb-retry="asset.id"
+              label="Retry"
+              :aria-label="`Retry picture ${index + 1}`"
               size="xs"
               color="neutral"
-              variant="ghost"
-              square
-              class="hit-target"
-              @click="copyText(`tags:${asset.id}`, asset.tags.join(', '))"
+              variant="outline"
+              @click="retryThumb(asset.id)"
+             class="touch-target touch-square"/>
+          </div>
+          <button
+            v-else
+            type="button"
+            :data-gallery-asset-open="asset.id"
+            :aria-label="`View picture ${index + 1} at full size`"
+            title="View at full size"
+            class="size-28 shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-default p-0 focus-visible:outline-2 focus-visible:outline-primary"
+            @click="viewedId = asset.id"
+          >
+            <img
+              :key="thumbKey(asset.id)"
+              :data-gallery-asset-thumb="asset.id"
+              :src="library.entityMediaBytesUrl(mediaKind, entityId, asset.id)"
+              :alt="galleryAssetLabel(asset)"
+              loading="lazy"
+              class="size-full object-cover object-top"
+              @error="onThumbError(asset.id)"
             />
-          </div>
-          <div class="flex min-w-0 flex-wrap items-start gap-2">
-            <FormField label="Id" help="Names this one picture in commands and stored values. It stays the same when the card is exported." class="min-w-0 max-w-48 flex-1 basis-40">
-              <PictureIdInput
-                :data-gallery-asset-short-id="asset.id"
-                :model-value="assetValue(asset).shortId"
-                :saved="asset.short_id"
-                :error="draftIdError(asset)"
-                :aria-label="`Id of picture ${index + 1}`"
-                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-                @update:model-value="setAssetShortId(asset, $event)"
+          </button>
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <DragGrip :order="order" :id="asset.id" :label="`picture ${index + 1}`" :disabled="bulkBusy" />
+              <UCheckbox
+                :data-gallery-asset-select="asset.id"
+                :model-value="selected.includes(asset.id)"
+                label="Select"
+                :aria-label="`Select picture ${index + 1}`"
+                @update:model-value="toggleSelected(asset.id)"
               />
-            </FormField>
-            <FormField label="Tags" help="Words to find the picture by. A card's rules can look for several at once." class="min-w-0 max-w-sm flex-1 basis-56">
-              <TagListInput
-                :data-gallery-asset-tags="asset.id"
-                :model-value="assetValue(asset).tags"
-                :aria-label="`Tags for picture ${index + 1}`"
-                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-                @update:model-value="setAssetTags(asset, $event)"
-              />
-              <p
-                v-if="draftTagError(asset)"
-                :data-gallery-asset-field-error="`tags:${asset.id}`"
-                class="text-xs text-error"
-                role="alert"
+              <UBadge :label="asset.mime.replace('image/', '').toUpperCase()" color="neutral" variant="subtle" size="sm" />
+              <span
+                data-gallery-asset-size
+                :data-gallery-asset-revision="asset.revision"
+                class="text-xs text-muted"
               >
-                {{ draftTagError(asset) }}
-              </p>
-            </FormField>
-            <FormField label="Expression" help="The feeling this picture shows. Replies with that feeling use it." class="min-w-0 max-w-48 flex-1 basis-40">
-              <UInput
-                :data-gallery-asset-expression="asset.id"
-                :model-value="expressionTag(assetValue(asset).tags)"
-                placeholder="Such as joy"
-                :aria-label="`Expression shown by picture ${index + 1}`"
-                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-                class="w-full"
-                @change="setAssetExpression(asset, $event)"
-              />
-            </FormField>
-            <FormField label="Note" help="For yourself. Never sent to the AI." class="min-w-0 max-w-sm flex-1 basis-56">
-              <UTextarea
-                :data-gallery-asset-note="asset.id"
-                :model-value="assetValue(asset).note"
-                :rows="2"
-                :aria-label="`Note for picture ${index + 1}`"
-                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-                class="w-full"
-                @update:model-value="setAssetNote(asset, $event)"
-              />
-              <p
-                v-if="draftNoteError(asset)"
-                :data-gallery-asset-field-error="`note:${asset.id}`"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ draftNoteError(asset) }}
-              </p>
-            </FormField>
-          </div>
-          <PictureMade v-if="asset.made" :made="asset.made" />
-          <p
-            v-if="assetStale(asset)"
-            :data-gallery-asset-stale="asset.id"
-            class="text-xs text-warning"
-            role="status"
-          >
-            This picture changed elsewhere since you opened it. Saving checks for conflicts first.
-          </p>
-          <UAlert
-            v-if="assetConflict(asset)"
-            :data-gallery-asset-conflict="asset.id"
-            data-gallery-asset-conflict-action="update"
-            color="warning"
-            variant="subtle"
-            :title="assetConflict(asset)?.message"
-            role="alert"
-          >
-            <template #actions>
-              <UButton
-                :data-gallery-asset-conflict-reload="asset.id"
-                label="Reload"
-                size="xs"
+                {{ formatGalleryBytes(asset.size_bytes) }}
+              </span>
+            </div>
+            <div
+              v-if="asset.tags.length > 0"
+              data-gallery-asset-tags-display
+              class="flex flex-wrap gap-1"
+            >
+              <UBadge
+                v-for="tag in asset.tags"
+                :key="tag"
+                :label="tag"
                 color="neutral"
                 variant="outline"
-                :loading="assetReloadingId === asset.id"
-                :disabled="assetSaving(asset) || assetReloadingId !== null"
-                @click="reloadAsset(asset)"
-               class="touch-target touch-square"/>
+                size="sm"
+              />
               <UButton
-                :data-gallery-asset-conflict-overwrite="asset.id"
-                label="Overwrite"
+                :data-gallery-asset-copy-tags="asset.id"
+                :icon="copied === `tags:${asset.id}` ? icons.check : icons.copy"
+                :aria-label="copied === `tags:${asset.id}` ? 'Tags copied' : 'Copy the tags'"
+                :title="copied === `tags:${asset.id}` ? 'Tags copied' : 'Copy the tags'"
                 size="xs"
-                color="warning"
-                variant="outline"
-                :loading="assetSaving(asset)"
-                :disabled="assetSaving(asset) || activeAssetId !== null || deleting"
-                @click="overwriteAsset(asset)"
-               class="touch-target touch-square"/>
-            </template>
-          </UAlert>
-          <UAlert
-            v-if="assetError(asset)"
-            :data-gallery-asset-error="asset.id"
-            color="error"
-            variant="subtle"
-            :title="assetError(asset)"
-            role="alert"
-          >
-            <template #actions>
+                color="neutral"
+                variant="ghost"
+                square
+                class="hit-target"
+                @click="copyText(`tags:${asset.id}`, asset.tags.join(', '))"
+              />
+            </div>
+            <div class="flex min-w-0 flex-wrap items-start gap-2">
+              <FormField label="Id" help="Names this one picture in commands and stored values. It stays the same when the card is exported." class="min-w-0 max-w-48 flex-1 basis-40">
+                <PictureIdInput
+                  :data-gallery-asset-short-id="asset.id"
+                  :model-value="assetValue(asset).shortId"
+                  :saved="asset.short_id"
+                  :error="draftIdError(asset)"
+                  :aria-label="`Id of picture ${index + 1}`"
+                  :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                  @update:model-value="setAssetShortId(asset, $event)"
+                />
+              </FormField>
+              <FormField label="Tags" help="Words to find the picture by. A card's rules can look for several at once." class="min-w-0 max-w-sm flex-1 basis-56">
+                <TagListInput
+                  :data-gallery-asset-tags="asset.id"
+                  :model-value="assetValue(asset).tags"
+                  :aria-label="`Tags for picture ${index + 1}`"
+                  :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                  @update:model-value="setAssetTags(asset, $event)"
+                />
+                <p
+                  v-if="draftTagError(asset)"
+                  :data-gallery-asset-field-error="`tags:${asset.id}`"
+                  class="text-xs text-error"
+                  role="alert"
+                >
+                  {{ draftTagError(asset) }}
+                </p>
+              </FormField>
+              <FormField label="Expression" help="The feeling this picture shows. Replies with that feeling use it." class="min-w-0 max-w-48 flex-1 basis-40">
+                <UInput
+                  :data-gallery-asset-expression="asset.id"
+                  :model-value="expressionTag(assetValue(asset).tags)"
+                  placeholder="Such as joy"
+                  :aria-label="`Expression shown by picture ${index + 1}`"
+                  :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                  class="w-full"
+                  @change="setAssetExpression(asset, $event)"
+                />
+              </FormField>
+              <FormField label="Note" help="For yourself. Never sent to the AI." class="min-w-0 max-w-sm flex-1 basis-56">
+                <UTextarea
+                  :data-gallery-asset-note="asset.id"
+                  :model-value="assetValue(asset).note"
+                  :rows="2"
+                  :aria-label="`Note for picture ${index + 1}`"
+                  :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                  class="w-full"
+                  @update:model-value="setAssetNote(asset, $event)"
+                />
+                <p
+                  v-if="draftNoteError(asset)"
+                  :data-gallery-asset-field-error="`note:${asset.id}`"
+                  class="text-xs text-error"
+                  role="alert"
+                >
+                  {{ draftNoteError(asset) }}
+                </p>
+              </FormField>
+            </div>
+            <PictureMade v-if="asset.made" :made="asset.made" />
+            <p
+              v-if="assetStale(asset)"
+              :data-gallery-asset-stale="asset.id"
+              class="text-xs text-warning"
+              role="status"
+            >
+              This picture changed elsewhere since you opened it. Saving checks for conflicts first.
+            </p>
+            <UAlert
+              v-if="assetConflict(asset)"
+              :data-gallery-asset-conflict="asset.id"
+              data-gallery-asset-conflict-action="update"
+              color="warning"
+              variant="subtle"
+              :title="assetConflict(asset)?.message"
+              role="alert"
+            >
+              <template #actions>
+                <UButton
+                  :data-gallery-asset-conflict-reload="asset.id"
+                  label="Reload"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  :loading="assetReloadingId === asset.id"
+                  :disabled="assetSaving(asset) || assetReloadingId !== null"
+                  @click="reloadAsset(asset)"
+                 class="touch-target touch-square"/>
+                <UButton
+                  :data-gallery-asset-conflict-overwrite="asset.id"
+                  label="Overwrite"
+                  size="xs"
+                  color="warning"
+                  variant="outline"
+                  :loading="assetSaving(asset)"
+                  :disabled="assetSaving(asset) || activeAssetId !== null || deleting"
+                  @click="overwriteAsset(asset)"
+                 class="touch-target touch-square"/>
+              </template>
+            </UAlert>
+            <UAlert
+              v-if="assetError(asset)"
+              :data-gallery-asset-error="asset.id"
+              color="error"
+              variant="subtle"
+              :title="assetError(asset)"
+              role="alert"
+            >
+              <template #actions>
+                <UButton
+                  :data-gallery-asset-retry="asset.id"
+                  label="Retry"
+                  size="xs"
+                  color="error"
+                  variant="outline"
+                  :loading="assetSaving(asset)"
+                  :disabled="!assetCanSave(asset)"
+                  @click="saveAsset(asset)"
+                 class="touch-target touch-square"/>
+              </template>
+            </UAlert>
+            <div class="flex flex-wrap items-center justify-end gap-2">
               <UButton
-                :data-gallery-asset-retry="asset.id"
-                label="Retry"
-                size="xs"
-                color="error"
-                variant="outline"
-                :loading="assetSaving(asset)"
+                :data-gallery-asset-save="asset.id"
+                label="Save"
+                size="sm"
+                :loading="assetBusy(asset)"
                 :disabled="!assetCanSave(asset)"
                 @click="saveAsset(asset)"
                class="touch-target touch-square"/>
-            </template>
-          </UAlert>
-          <div class="flex flex-wrap items-center justify-end gap-2">
-            <UButton
-              :data-gallery-asset-save="asset.id"
-              label="Save"
-              size="sm"
-              :loading="assetBusy(asset)"
-              :disabled="!assetCanSave(asset)"
-              @click="saveAsset(asset)"
-             class="touch-target touch-square"/>
-            <UButton
-              v-if="index > 0"
-              :data-gallery-asset-avatar="asset.id"
-              label="Use as avatar"
-              title="Moves it to the first place: the first picture stands for them in chats and lists"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              :disabled="bulkBusy"
-              class="touch-target"
-              @click="moveAsset(asset.id, assets[0]?.id ?? null)"
-            />
-            <UBadge v-else data-gallery-asset-is-avatar label="Avatar" color="primary" variant="subtle" />
-            <PublicLinkButton
-              :kind="entityKind"
-              :owner-id="entityId"
-              :media-id="asset.id"
-            />
-            <UButton
-              :data-gallery-asset-delete="asset.id"
-              label="Delete"
-              size="sm"
-              color="error"
-              variant="outline"
-              :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-              @click="requestDeleteAsset(asset)"
-             class="touch-target touch-square"/>
+              <UButton
+                v-if="index > 0"
+                :data-gallery-asset-avatar="asset.id"
+                label="Use as avatar"
+                title="Moves it to the first place: the first picture stands for them in chats and lists"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                :disabled="bulkBusy"
+                class="touch-target"
+                @click="moveAsset(asset.id, assets[0]?.id ?? null)"
+              />
+              <UBadge v-else data-gallery-asset-is-avatar label="Avatar" color="primary" variant="subtle" />
+              <PublicLinkButton
+                :kind="entityKind"
+                :owner-id="entityId"
+                :media-id="asset.id"
+              />
+              <UButton
+                :data-gallery-asset-delete="asset.id"
+                label="Delete"
+                size="sm"
+                color="error"
+                variant="outline"
+                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                @click="requestDeleteAsset(asset)"
+               class="touch-target touch-square"/>
+            </div>
           </div>
-        </div>
-      </UCard>
+        </UCard>
+        <template #placeholder><USkeleton class="h-40 w-full shrink-0" /></template>
+      </InTurn>
     </div>
 
     <CardPictureDialog ref="pictureDialog" :entity-kind="entityKind" :entity-id="entityId" :card="card" />

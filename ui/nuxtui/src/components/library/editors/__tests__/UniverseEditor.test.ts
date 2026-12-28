@@ -300,7 +300,37 @@ describe('UniverseEditor', () => {
     mountEditor(UniverseEditor, context('u-tab'));
     await settle();
     expect(query('[data-universe-tab="gallery"]').style.display).not.toBe('none');
+    // Tabs nobody opened yet cost nothing.
+    expect(queryAll('[data-universe-tab]')).toHaveLength(1);
+  });
+
+  it('builds a tab when it is first opened and keeps it with what was typed', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture({ id: 'u-lazy' })]);
+    const { app } = mountEditor(UniverseEditor, context('u-lazy'));
+    await settle();
+    expect(queryAll('[data-universe-tab]').map((tab) => tab.dataset.universeTab)).toEqual(['overview']);
+    expect(harness.media.list).not.toHaveBeenCalled();
+
+    const name = query<HTMLInputElement>('[data-universe-name]');
+    setInput('[data-universe-name]', 'Half typed');
+    await clickTab('Gallery');
+    expect(harness.media.list).toHaveBeenCalledTimes(1);
     expect(query('[data-universe-tab="overview"]').style.display).toBe('none');
+    await clickTab('Overview');
+    expect(query('[data-universe-name]')).toBe(name);
+    expect(name.value).toBe('Half typed');
+    app.unmount();
+  });
+
+  it('names an invalid closed tab in the footer without building it', async () => {
+    const source = cardFixture({ id: 'u-rules' });
+    source.data!.regex = { response: [{ name: 'Broken', pattern: '(', replacement: '', targets: ['response'] }] };
+    harness.library.universes.list.mockResolvedValueOnce([source]);
+    const { app } = mountEditor(UniverseEditor, context('u-rules'));
+    await settle();
+    expect(queryAll('[data-universe-tab="regex"]')).toHaveLength(0);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    app.unmount();
   });
 
   it('marks instruction sets with both flags off as not sent', async () => {
@@ -340,6 +370,7 @@ describe('UniverseEditor', () => {
     expect(document.body.querySelector('[data-universe-json-errors]')).toBeNull();
     expect(draftOf()?.value.name).toBe('Json Name');
     expect(draftOf()?.value.data.unknown_future).toEqual({ a: 1 });
+    await clickTab('Overview');
     expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Json Name');
     expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
 
@@ -409,6 +440,7 @@ describe('UniverseEditor', () => {
     );
     const { app } = mountEditor(UniverseEditor, context());
     await settle();
+    await clickTab('Overview');
     const nameInput = query<HTMLInputElement>('[data-universe-name]');
     setInput('[data-universe-name]', 'Hot Name');
     await settle();
@@ -463,6 +495,7 @@ describe('UniverseEditor', () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());
     await settle();
+    await clickTab('Overview');
 
     setInput('[data-universe-name]', 'Local Name');
     await settle();
@@ -554,6 +587,7 @@ describe('UniverseEditor', () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());
     await settle();
+    await clickTab('Overview');
 
     setInput('[data-universe-name]', 'Taken');
     await settle();
@@ -735,6 +769,7 @@ describe('UniverseEditor', () => {
     clickButton('[data-editor-missing-retry]');
     await settle();
     expect(query('[data-universe-editor]')).not.toBeNull();
+    await clickTab('Overview');
 
     // Dirty cancel opens the shared leave guard; Stay keeps the edit.
     setInput('[data-universe-name]', 'Dirty Name');

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Character editor (`library.editor` entityKind='character'): Overview, Sheet,
 // Instructions, Regex, Stored data, Gallery, Advanced. One draft value `{name, persona, created_by,
-// created_date, version, tags, data}` spans all tabs (v-show keeps state).
+// created_date, version, tags, data}` spans all tabs (built when first opened, then v-show keeps state).
 // The fields are CharacterIdentityFields and CharacterSheetFields, shared with
 // the characters of a universe; the footer Save persists the full
 // CharacterUpdateRequestStrict.
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -105,7 +105,7 @@ const {
   removes: 'This deletes its sheet blocks, extra entries, and gallery media.',
   saveDisabled: (): boolean => saveDisabled.value,
 });
-const { activeTab, onTab } = useEditorTab('character', entityId, TAB_IDS);
+const { activeTab, onTab, built } = useEditorTab('character', entityId, TAB_IDS);
 const json = useCharacterDraftJson(draft);
 
 const title = computed(() => `Character: ${entityLabel.value || 'character'}`);
@@ -149,9 +149,6 @@ function asText(next: unknown): string {
 
 const regexIssues = computed(() => validateRegexDraft(cardRuleSet(value.value?.data.regex)));
 const regexInvalid = computed(() => regexValidationErrors(regexIssues.value).length > 0);
-/** Its previews ask the server, so it waits until the tab is opened. */
-const storageSeen = ref(false);
-watch(activeTab, (tab) => { if (tab === 'storage') storageSeen.value = true; }, { immediate: true });
 
 function updateData(change: (prev: SheetData) => SheetData): void {
   updateDraft((prev) => ({ ...prev, data: change(prev.data) }));
@@ -213,6 +210,7 @@ function onJsonInput(next: unknown): void {
         <!-- Overview -->
         <UCard
           as="section"
+          v-if="built('overview')"
           v-show="activeTab === 'overview'"
           data-character-tab="overview"
           class="flex min-w-0 flex-col gap-3"
@@ -245,6 +243,7 @@ function onJsonInput(next: unknown): void {
 
         <!-- Sheet -->
         <section
+          v-if="built('sheet')"
           v-show="activeTab === 'sheet'"
           data-character-tab="sheet"
           class="flex min-w-0 flex-col gap-4"
@@ -252,7 +251,7 @@ function onJsonInput(next: unknown): void {
           <CharacterSheetFields :value="value" @update="updateDraft" />
         </section>
 
-        <UCard v-show="activeTab === 'instructions'" as="section" data-character-tab="instructions">
+        <UCard v-if="built('instructions')" v-show="activeTab === 'instructions'" as="section" data-character-tab="instructions">
           <InstructionSetsSection
             :data="value.data"
             :saving="draft.saving.value"
@@ -262,6 +261,7 @@ function onJsonInput(next: unknown): void {
         </UCard>
 
         <CardRegexSection
+          v-if="built('regex')"
           v-show="activeTab === 'regex'"
           data-character-tab="regex"
           character
@@ -272,7 +272,7 @@ function onJsonInput(next: unknown): void {
         />
 
         <CardStorageSection
-          v-if="storageSeen"
+          v-if="built('storage')"
           v-show="activeTab === 'storage'"
           data-character-tab="storage"
           :extensions="value.data.extensions"
@@ -284,6 +284,7 @@ function onJsonInput(next: unknown): void {
 
         <!-- Gallery -->
         <section
+          v-if="built('gallery')"
           v-show="activeTab === 'gallery'"
           data-character-tab="gallery"
           class="flex min-w-0 flex-col gap-3"
@@ -300,6 +301,7 @@ function onJsonInput(next: unknown): void {
         <!-- Advanced -->
         <UCard
           as="section"
+          v-if="built('advanced')"
           v-show="activeTab === 'advanced'"
           data-character-tab="advanced"
           class="flex min-w-0 flex-col gap-3"

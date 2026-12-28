@@ -4,7 +4,7 @@
 // or what they report), a mark when something differs from the default, and it
 // opens by itself on an error or when the browser's page search finds text in
 // it. Short everyday sections start open; pass `closed` for advanced or rarely
-// changed ones and for big list items. `form` lays the body out as a grid, so
+// changed ones and for big list items. With `later` a closed one is built after the page shows (InTurn). `form` lays the body out as a grid, so
 // as many settings sit on one row as fit. `fields` (the group's field count)
 // sizes the card in a wrapping row of cards; without it the card takes the full
 // width and only the height of its content, in a row as in a column. Attributes
@@ -15,6 +15,7 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { icons } from '@/design/icons';
+import InTurn from './InTurn.vue';
 import { useSection } from './sections';
 
 const props = withDefaults(
@@ -29,6 +30,8 @@ const props = withDefaults(
     /** What the mark of a closed changed section says. */
     changedLabel?: string;
     row?: boolean;
+    /** One of a long list: build the fields of a closed one after the page shows. */
+    later?: boolean;
     form?: boolean;
     fields?: number;
     bodyClass?: string;
@@ -122,7 +125,10 @@ const body = computed(() => {
     <UCollapsible :open="open" :unmount-on-hide="false" @update:open="section.setOpen">
       <template #content>
         <div :id="contentId" :class="props.row ? 'p-3' : 'p-3 sm:p-4'">
-          <div :class="body"><slot /></div>
+          <div :class="body">
+            <InTurn v-if="props.later" :now="open"><slot /></InTurn>
+            <slot v-else />
+          </div>
         </div>
       </template>
     </UCollapsible>

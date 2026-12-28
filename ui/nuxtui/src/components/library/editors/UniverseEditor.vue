@@ -2,7 +2,7 @@
 // Universe editor (`library.editor` entityKind='universe'): EditorShell tabs
 // Overview, Instructions, Scenarios, Characters, Lorebook, Regex, Stored data, Gallery,
 // Advanced. One draft value `{name, created_by, created_date, version, tags, data}` spans all
-// tabs (mounted via v-show so state survives switches); Save sends the full
+// tabs (each built when first opened, then kept via v-show so state survives switches); Save sends the full
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
 // display name (server canonicalizes `<datecode>_<display>`; created_date is
 // the date-picker input and the server stays date-code authority).
@@ -159,7 +159,7 @@ const {
   removes: 'This deletes its scenarios, characters, embedded lorebook entries, and gallery media.',
   saveDisabled: (): boolean => saveDisabled.value,
 });
-const { activeTab, onTab } = useEditorTab('universe', entityId, TAB_IDS);
+const { activeTab, onTab, built } = useEditorTab('universe', entityId, TAB_IDS);
 const json = useUniverseDraftJson(draft);
 
 const title = computed(() => `Universe: ${entityLabel.value || 'universe'}`);
@@ -335,18 +335,6 @@ function setGreeting(index: number, greetingIndex: number, next: unknown): void 
 }
 
 // --- Characters -------------------------------------------------------------
-
-/** The forms are big, so they are built when the tab is first opened. */
-const charactersSeen = ref(false);
-const storageSeen = ref(false);
-watch(
-  activeTab,
-  (tab) => {
-    if (tab === 'characters') charactersSeen.value = true;
-    if (tab === 'storage') storageSeen.value = true;
-  },
-  { immediate: true },
-);
 
 const characters = computed<Character[]>(() => value.value?.data.characters ?? []);
 const savedCharacterKeys = computed(
@@ -525,6 +513,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
         <!-- Overview -->
         <UCard
           as="section"
+          v-if="built('overview')"
           v-show="activeTab === 'overview'"
           data-universe-tab="overview"
           class="flex min-w-0 flex-col gap-3"
@@ -645,6 +634,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
         <!-- Instructions -->
         <UCard
           as="section"
+          v-if="built('instructions')"
           v-show="activeTab === 'instructions'"
           data-universe-tab="instructions"
           class="flex min-w-0 flex-col gap-5"
@@ -655,6 +645,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
 
         <!-- Scenarios -->
         <section
+          v-if="built('scenarios')"
           v-show="activeTab === 'scenarios'"
           data-universe-tab="scenarios"
           class="flex min-w-0 flex-col gap-3"
@@ -789,6 +780,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
 
         <!-- Characters -->
         <section
+          v-if="built('characters')"
           v-show="activeTab === 'characters'"
           data-universe-tab="characters"
           class="flex min-w-0 flex-col gap-3"
@@ -805,7 +797,6 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             />
           </WithHelp>
           <NestedList
-            v-if="charactersSeen"
             name="universe-character"
             title="Characters"
             noun="character"
@@ -837,6 +828,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
 
         <!-- Lorebook -->
         <section
+          v-if="built('lorebook')"
           v-show="activeTab === 'lorebook'"
           data-universe-tab="lorebook"
           class="flex min-w-0 flex-col gap-3"
@@ -868,6 +860,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
 
         <!-- Regex rules -->
         <CardRegexSection
+          v-if="built('regex')"
           v-show="activeTab === 'regex'"
           data-universe-tab="regex"
           :regex="value.data.regex"
@@ -878,7 +871,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
 
         <!-- Stored data -->
         <CardStorageSection
-          v-if="storageSeen"
+          v-if="built('storage')"
           v-show="activeTab === 'storage'"
           data-universe-tab="storage"
           :extensions="value.data.extensions"
@@ -890,6 +883,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
 
         <!-- Gallery -->
         <section
+          v-if="built('gallery')"
           v-show="activeTab === 'gallery'"
           data-universe-tab="gallery"
           class="flex min-w-0 flex-col gap-3"
@@ -906,6 +900,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
         <!-- Advanced -->
         <UCard
           as="section"
+          v-if="built('advanced')"
           v-show="activeTab === 'advanced'"
           data-universe-tab="advanced"
           class="flex min-w-0 flex-col gap-3"

@@ -1,8 +1,11 @@
 // Selected editor tab per entity, kept outside the component so reopening an
-// entity returns to the tab it was left on.
+// entity returns to the tab it was left on. A tab is built when it is first
+// opened and stays built, so opening a big card costs only the tab on show and
+// a tab once opened keeps its state.
 
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import type { Ref } from 'vue';
+import { useDraftsStore } from '@/stores';
 
 const selected = reactive(new Map<string, string>());
 
@@ -10,7 +13,7 @@ export function useEditorTab<T extends string>(
   kind: string,
   entityId: Ref<string | null | undefined>,
   ids: readonly T[],
-): { activeTab: Ref<T>; onTab: (id: string) => void } {
+): { activeTab: Ref<T>; onTab: (id: string) => void; built: (id: T) => boolean } {
   const key = (): string => `${kind}:${entityId.value ?? ''}`;
   const activeTab = computed<T>({
     get: () => ids.find((id) => id === selected.get(key())) ?? ids[0]!,
@@ -20,5 +23,10 @@ export function useEditorTab<T extends string>(
     const next = ids.find((known) => known === id);
     if (next !== undefined) activeTab.value = next;
   }
-  return { activeTab, onTab };
+
+  // Edits kept over a reload are taken up by the tab they were made in, so all
+  // tabs are built then: the card shows as unsaved without opening that tab.
+  const tabs = reactive(new Set<string>(useDraftsStore().hasKeptEdits(entityId.value ?? '') ? ids : []));
+  watch(activeTab, (id) => tabs.add(id), { immediate: true, flush: 'sync' });
+  return { activeTab, onTab, built: (id) => tabs.has(id) };
 }

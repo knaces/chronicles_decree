@@ -683,6 +683,11 @@ describe('unsaved edits across the reload after a session ended', () => {
     expect(sessionStorage.getItem('nuxtui:kept-edits')).not.toContain('secret');
 
     const after = await load('acc:1');
+    // An editor asks before it opens anything, to build the tab the edits are in.
+    const id = before.drafts[open(before, 'universe')]!.id;
+    expect(after.hasKeptEdits(id)).toBe(true);
+    expect(after.hasKeptEdits(`${id}x`)).toBe(false);
+    expect(after.hasKeptEdits('')).toBe(false);
     const same = open(after, 'universe');
     expect(after.get<Value>(same)).toMatchObject({ value: value('typed'), stale: false });
     expect(after.isDirty(same)).toBe(true);

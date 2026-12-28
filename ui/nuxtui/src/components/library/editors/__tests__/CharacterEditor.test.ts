@@ -105,6 +105,7 @@ describe('CharacterEditor', () => {
     harness.library.characters.list.mockResolvedValueOnce([sheetFixture()]);
     const { app } = mountEditor(CharacterEditor, context());
     await settle();
+    await clickTab('Overview');
 
     expect(query('[data-character-editor]').getAttribute('data-character-id')).toBe('ch1');
     expect(query<HTMLInputElement>('[data-character-name]').value).toBe('Mara Vell');
@@ -255,6 +256,7 @@ describe('CharacterEditor', () => {
     expect((draftOf()?.value.data as unknown as Record<string, unknown>).future_key).toEqual({
       keep: true,
     });
+    await clickTab('Overview');
     expect(query<HTMLInputElement>('[data-character-name]').value).toBe('Json Hero');
 
     // Export actions live only in the Library header overflow; Advanced has none.
@@ -313,6 +315,7 @@ describe('CharacterEditor', () => {
     harness.library.characters.list.mockResolvedValueOnce([sheetFixture()]);
     const { app } = mountEditor(CharacterEditor, context());
     await settle();
+    await clickTab('Overview');
 
     setInput('[data-character-name]', 'Local Hero');
     await settle();

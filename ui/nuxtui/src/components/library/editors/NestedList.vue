@@ -141,6 +141,7 @@ function remove(index: number): void {
         :key="ids[index]"
         :ref="(row) => { rows[index] = row as never; }"
         row
+        later
         class="scroll-mt-3"
         v-bind="{ ...hook('row', itemKey(index)), ...order.item(String(ids[index])) }"
         :closed="props.items.length > 1 && ids[index] !== opened"
