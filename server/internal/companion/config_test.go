@@ -187,7 +187,7 @@ func TestConfigFromValuesStrict(t *testing.T) {
 }
 
 func TestResolveScriptSeam(t *testing.T) {
-	exe := filepath.Join("C:", "app", "chronicles-server.exe")
+	exe := filepath.Join("C:", "app", "chronicles-decree.exe")
 	dataDir := filepath.Join("C:", "data")
 	cwd := filepath.Join("C:", "repo", "server")
 	exeCandidate := filepath.Join(filepath.Dir(exe), "companion", "package.json")

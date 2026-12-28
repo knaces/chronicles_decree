@@ -11,7 +11,7 @@
 | `scripts/` | Root orchestration/release scripts: build all projects, cross-project verify/docsgen/version/changelog, assemble `dist/` | [../scripts/AGENTS.md](../scripts/AGENTS.md) |
 | `packaging/` | Installer, container, release assets | [../packaging/AGENTS.md](../packaging/AGENTS.md) |
 | `docs/` | Cross-cutting architecture, principles, glossary, verification, plans | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `dist/` | Completed release packages (gitignored): `dist/<os>-<arch>/` bundles and `chronicles-<version>-<os>-<arch>` archives | - |
+| `dist/` | Completed release packages (gitignored): `dist/<os>-<arch>/` bundles and `chronicles-decree-<version>-<os>-<arch>` archives | - |
 
 ## Ownership rules
 

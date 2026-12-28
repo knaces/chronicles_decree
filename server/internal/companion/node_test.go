@@ -81,18 +81,18 @@ func TestResolveNode(t *testing.T) {
 }
 
 func TestSetupCommandNeedsNoScript(t *testing.T) {
-	exe := filepath.Join("C:", "apps", "chronicles.exe")
+	exe := filepath.Join("C:", "apps", "chronicles-decree.exe")
 	if got := setupCommand(exe, "", "", "windows"); got != exe+" -companion-setup" {
 		t.Fatalf("command = %q", got)
 	}
-	spaced := filepath.Join("C:", "Program Files", "chronicles.exe")
+	spaced := filepath.Join("C:", "Program Files", "chronicles-decree.exe")
 	if got := setupCommand(spaced, "", "", "windows"); got != `& "`+spaced+`" -companion-setup` {
 		t.Fatalf("spaced command = %q", got)
 	}
 	if got := setupCommand(exe, "", "D:/my node/node.exe", "windows"); got != exe+` -companion-setup -companion-node "D:/my node/node.exe"` {
 		t.Fatalf("configured node command = %q", got)
 	}
-	if got := setupCommand(filepath.Join(os.TempDir(), "go-build1", "chronicles.exe"), "", "", "windows"); !strings.HasPrefix(got, "go run") {
+	if got := setupCommand(filepath.Join(os.TempDir(), "go-build1", "chronicles-decree.exe"), "", "", "windows"); !strings.HasPrefix(got, "go run") {
 		t.Fatalf("go run command = %q", got)
 	}
 }

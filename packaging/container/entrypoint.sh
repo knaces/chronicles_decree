@@ -3,7 +3,7 @@
 # directory, then exec the server. Passed flags override CHRONICLES_* env.
 set -eu
 
-bin="${CHRONICLES_BIN:-/opt/chronicles/chronicles}"
+bin="${CHRONICLES_BIN:-/opt/chronicles/chronicles-decree}"
 version_file="${CHRONICLES_VERSION_FILE:-/opt/chronicles/VERSION}"
 data_dir="${CHRONICLES_DATA:-/var/lib/chronicles}"
 

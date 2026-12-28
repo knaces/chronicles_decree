@@ -88,7 +88,7 @@ type options struct {
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "chronicles:", err)
+		fmt.Fprintln(os.Stderr, "chronicles-decree:", err)
 		os.Exit(1)
 	}
 }
@@ -607,7 +607,7 @@ func resolvePort(flagName string, visited map[string]bool, flagVal, envName stri
 
 // parseOptions resolves flags over env over built-in defaults.
 func parseOptions(args []string) (options, error) {
-	fs := flag.NewFlagSet("chronicles", flag.ContinueOnError)
+	fs := flag.NewFlagSet("chronicles-decree", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 
 	dataFlag := fs.String("data", "", "data directory")

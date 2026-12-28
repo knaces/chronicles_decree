@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Wraps dist/<os>-<arch>/ release bundles into archives under dist/:
-#   linux-*   -> dist/chronicles-<version>-<target>.tar.gz
-#   windows-* -> dist/chronicles-<version>-<target>.zip
-# Each archive contains one top-level folder chronicles-<version>-<target>/.
+#   linux-*   -> dist/chronicles-decree-<version>-<target>.tar.gz
+#   windows-* -> dist/chronicles-decree-<version>-<target>.zip
+# Each archive contains one top-level folder chronicles-decree-<version>-<target>/.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,8 +55,8 @@ trap 'rm -rf "$stage_dir"' EXIT
 
 for target in "${targets[@]}"; do
   case "$target" in
-    linux-*) exe="chronicles" ;;
-    windows-*) exe="chronicles.exe" ;;
+    linux-*) exe="chronicles-decree" ;;
+    windows-*) exe="chronicles-decree.exe" ;;
     *) fail "unsupported target '$target' (expected linux-<arch> or windows-<arch>)" ;;
   esac
   bundle="$dist_dir/$target"
@@ -71,7 +71,7 @@ for target in "${targets[@]}"; do
   [ -z "$version_extra" ] || fail "VERSION must be a single line: $bundle/VERSION"
   case "$version" in *[[:space:]/\\]*) fail "VERSION contains unsupported characters: $version" ;; esac
 
-  folder="chronicles-$version-$target"
+  folder="chronicles-decree-$version-$target"
   staged="$stage_dir/$folder"
   rm -rf "$staged"
   cp -a "$bundle" "$staged"

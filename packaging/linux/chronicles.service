@@ -12,7 +12,7 @@ Environment=CHRONICLES_DATA=@DATA_DIR@
 Environment=CHRONICLES_DEFAULTS=@INSTALL_DIR@/defaults
 Environment=CHRONICLES_THEMES=@INSTALL_DIR@/themes
 EnvironmentFile=-@ENV_FILE@
-ExecStart=@INSTALL_DIR@/chronicles
+ExecStart=@INSTALL_DIR@/chronicles-decree
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=15

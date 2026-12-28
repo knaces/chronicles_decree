@@ -1,7 +1,7 @@
 # Wraps dist/<os>-<arch>/ release bundles into archives under dist/:
-#   linux-*   -> dist/chronicles-<version>-<target>.tar.gz
-#   windows-* -> dist/chronicles-<version>-<target>.zip
-# Each archive contains one top-level folder chronicles-<version>-<target>/.
+#   linux-*   -> dist/chronicles-decree-<version>-<target>.tar.gz
+#   windows-* -> dist/chronicles-decree-<version>-<target>.zip
+# Each archive contains one top-level folder chronicles-decree-<version>-<target>/.
 [CmdletBinding()]
 param(
   [string[]]$Target,
@@ -120,10 +120,10 @@ try {
   foreach ($t in $targets) {
     $linuxTarget = $true
     if ($t -like 'linux-*') {
-      $exe = 'chronicles'
+      $exe = 'chronicles-decree'
     } elseif ($t -like 'windows-*') {
       $linuxTarget = $false
-      $exe = 'chronicles.exe'
+      $exe = 'chronicles-decree.exe'
     } else {
       Fail "unsupported target '$t' (expected linux-<arch> or windows-<arch>)"
     }
@@ -153,7 +153,7 @@ try {
       Fail "VERSION contains unsupported characters: $version"
     }
 
-    $folder = "chronicles-$version-$t"
+    $folder = "chronicles-decree-$version-$t"
     $staged = Join-Path $stageDir $folder
     Copy-Item -LiteralPath $bundle -Destination $staged -Recurse -Force
 

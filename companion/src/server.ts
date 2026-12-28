@@ -134,7 +134,7 @@ export function buildServer(
         service: 'chronicles-compressor',
         protocol: 'http',
         endpoints: ['/health', '/compress', '/embed'],
-        hint: 'loopback compression sidecar; the web UI is served by chronicles-server',
+        hint: 'loopback compression sidecar; the web UI is served by chronicles-decree',
       });
     }
     if (req.method === 'GET' && path === '/health') {

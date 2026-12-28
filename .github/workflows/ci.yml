@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           for path in \
-            dist/linux-amd64/chronicles \
+            dist/linux-amd64/chronicles-decree \
             dist/linux-amd64/VERSION \
             dist/linux-amd64/LICENSE \
             dist/linux-amd64/THIRD_PARTY_NOTICES.txt \
@@ -94,7 +94,7 @@ jobs:
             test -e "$path" || { echo "missing bundle path: $path" >&2; exit 1; }
           done
           version="$(head -n 1 dist/linux-amd64/VERSION)"
-          actual="$(dist/linux-amd64/chronicles -version)"
+          actual="$(dist/linux-amd64/chronicles-decree -version)"
           if [ "$actual" != "$version" ]; then
             echo "binary -version '$actual' does not match VERSION '$version'" >&2
             exit 1
@@ -111,7 +111,7 @@ jobs:
           set -euo pipefail
           bash packaging/archive.sh --target linux-amd64
           version="$(head -n 1 dist/linux-amd64/VERSION)"
-          test -f "dist/chronicles-$version-linux-amd64.tar.gz"
+          test -f "dist/chronicles-decree-$version-linux-amd64.tar.gz"
       - name: Start the container through the compose file (health, first account, backup, restore)
         working-directory: packaging/container
         env:
@@ -122,7 +122,7 @@ jobs:
           export CHRONICLES_VERSION
           trap 'docker compose logs --tail 100; docker compose down -v' EXIT
           docker compose up -d --build --wait --wait-timeout 180
-          test "$(docker compose exec -T chronicles /opt/chronicles/chronicles -version)" = "$CHRONICLES_VERSION"
+          test "$(docker compose exec -T chronicles /opt/chronicles/chronicles-decree -version)" = "$CHRONICLES_VERSION"
           curl -fsS "$BASE/auth/status" | jq -e '.setup_code_required == true'
           code="$(docker compose logs --no-log-prefix chronicles | sed -n 's/.*setup_code=\([A-Z2-7]*\).*/\1/p' | tail -n 1)"
           jq -n --arg code "$code" '{username: "admin", password: "correct horse", setup_code: $code}' \
@@ -168,12 +168,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           ./packaging/archive.ps1 -Target windows-amd64
           $version = (Get-Content dist/windows-amd64/VERSION -TotalCount 1).Trim()
-          $name = "chronicles-$version-windows-amd64"
+          $name = "chronicles-decree-$version-windows-amd64"
           Expand-Archive "dist/$name.zip" -DestinationPath dist/unzipped
           $root = "dist/unzipped/$name"
-          foreach ($path in 'chronicles.exe', 'VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'defaults', 'themes/nuxtui/index.html', 'companion/package.json', 'companion/package-lock.json', 'companion/dist/compressor_server.mjs') {
+          foreach ($path in 'chronicles-decree.exe', 'VERSION', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'defaults', 'themes/nuxtui/index.html', 'companion/package.json', 'companion/package-lock.json', 'companion/dist/compressor_server.mjs') {
             if (-not (Test-Path "$root/$path")) { throw "missing zip path: $path" }
           }
           if (Test-Path "$root/defaults/AGENTS.md") { throw 'zip defaults must not ship AGENTS.md' }
-          $actual = & "$root/chronicles.exe" -version
+          $actual = & "$root/chronicles-decree.exe" -version
           if ($actual -ne $version) { throw "binary -version '$actual' does not match VERSION '$version'" }

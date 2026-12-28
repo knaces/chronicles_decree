@@ -84,7 +84,7 @@ case "$unit_dir" in /*) ;; *) fail "--unit-dir must be an absolute path: $unit_d
 bundle_dir="$(cd "$bundle_dir" && pwd)"
 [ -f "$script_dir/$unit_name" ] || fail "missing systemd unit template: $script_dir/$unit_name"
 
-exe="chronicles"
+exe="chronicles-decree"
 for rel in "$exe" VERSION LICENSE THIRD_PARTY_NOTICES.txt defaults themes/nuxtui companion/dist/compressor_server.mjs companion/package.json companion/package-lock.json; do
   [ -e "$bundle_dir/$rel" ] || fail "missing bundle input: $bundle_dir/$rel"
 done
@@ -122,7 +122,7 @@ fi
 
 if [ "$mode" = "dry-run" ]; then
   echo "dry-run: chronicles $version (bundle $bundle_dir)"
-  echo "  1. install runtime files to $install_dir (chronicles, VERSION, LICENSE, THIRD_PARTY_NOTICES.txt, defaults/, themes/, companion/)"
+  echo "  1. install runtime files to $install_dir ($exe, VERSION, LICENSE, THIRD_PARTY_NOTICES.txt, defaults/, themes/, companion/)"
   echo "  2. create system group '$service_group' and user '$service_user' (nologin, home $data_dir) when missing"
   echo "  3. create private data directory $data_dir (owner $service_user:$service_group, mode 0700)"
   echo "  4. install systemd unit $unit_dir/$unit_name (EnvironmentFile=-$env_file)"
@@ -143,8 +143,8 @@ fi
 
 echo "==> installing chronicles $version into $install_dir"
 install -d -m 0755 "$install_dir"
-install -m 0755 "$bundle_dir/$exe" "$install_dir/chronicles.new"
-mv -f "$install_dir/chronicles.new" "$install_dir/chronicles"
+install -m 0755 "$bundle_dir/$exe" "$install_dir/$exe.new"
+mv -f "$install_dir/$exe.new" "$install_dir/$exe"
 install -m 0644 "$bundle_dir/VERSION" "$install_dir/VERSION"
 install -m 0644 "$bundle_dir/LICENSE" "$install_dir/LICENSE"
 install -m 0644 "$bundle_dir/THIRD_PARTY_NOTICES.txt" "$install_dir/THIRD_PARTY_NOTICES.txt"
@@ -188,4 +188,4 @@ echo "  service:  systemctl status $unit_name"
 echo "  logs:     journalctl -u $unit_name -f"
 echo "  data:     $data_dir"
 echo "  env file: $env_file (optional; overrides unit Environment=, CLI flags override env)"
-echo "  optional companion (needs Node.js 20+): sudo $install_dir/chronicles -companion-setup -data $data_dir && sudo chown -R $service_user:$service_group $data_dir"
+echo "  optional companion (needs Node.js 20+): sudo $install_dir/$exe -companion-setup -data $data_dir && sudo chown -R $service_user:$service_group $data_dir"

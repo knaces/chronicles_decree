@@ -7,7 +7,7 @@ Most single-user installs do not need it: the browser engine (Settings > Compres
 It needs [Node.js](https://nodejs.org) 20 or newer. Set it up once: run `install_companion.cmd` (Windows) or `./install_companion.sh` in the bundle, or use the server binary:
 
 ```bash
-chronicles -companion-setup
+chronicles-decree -companion-setup
 ```
 
 - Setup: [docs/setup.md](docs/setup.md)

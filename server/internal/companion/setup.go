@@ -98,7 +98,7 @@ The companion is optional: the browser compression engine (Settings > Compressio
 // setupCommand is the command that sets the sidecar up: this server binary, so
 // no script has to be allowed to run.
 func setupCommand(exe, dataDir, node, goos string) string {
-	command := `chronicles -companion-setup`
+	command := `chronicles-decree -companion-setup`
 	switch {
 	case exe == "" || strings.Contains(exe, "go-build"):
 		// `go run` builds into a go-build folder under the temporary folder.

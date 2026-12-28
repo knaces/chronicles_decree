@@ -12,10 +12,10 @@
 
 | Command | Use |
 |---|---|
-| `install_companion.cmd` (Windows) / `./install_companion.sh` in a bundle | Runs `chronicles -companion-setup`; arguments such as `-data` are passed on |
-| `chronicles -companion-setup` | Install packages, build in a checkout, download and check the default model |
-| `chronicles -companion-setup-check` | Report whether the sidecar can be launched |
-| `chronicles -companion-force -companion-setup` | Reinstall the packages |
+| `install_companion.cmd` (Windows) / `./install_companion.sh` in a bundle | Runs `chronicles-decree -companion-setup`; arguments such as `-data` are passed on |
+| `chronicles-decree -companion-setup` | Install packages, build in a checkout, download and check the default model |
+| `chronicles-decree -companion-setup-check` | Report whether the sidecar can be launched |
+| `chronicles-decree -companion-force -companion-setup` | Reinstall the packages |
 
 - Setup can take several minutes. It says so up front and prints the elapsed time every 15 seconds during a long step.
 - Pass the same `-data` the server uses, so the model lands in its data folder. From a checkout: `go run ./cmd/chronicles -companion-setup` in `server/`.

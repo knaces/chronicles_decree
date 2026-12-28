@@ -166,9 +166,9 @@ foreach ($currentTarget in $targets) {
     $goarch = $parts[1]
     $targetBuild = Join-Path $ServerBuildRoot $currentTarget
     $targetDist = Join-Path $DistRoot $currentTarget
-    $exeName = 'chronicles'
+    $exeName = 'chronicles-decree'
     if ($goos -eq 'windows') {
-        $exeName = 'chronicles.exe'
+        $exeName = 'chronicles-decree.exe'
     }
     $binary = Join-Path $targetBuild $exeName
 
@@ -189,7 +189,7 @@ foreach ($currentTarget in $targets) {
         $env:CGO_ENABLED = '0'
         $env:GOOS = $goos
         $env:GOARCH = $goarch
-        Write-Host "==> build chronicles ($Version, $currentTarget)"
+        Write-Host "==> build chronicles-decree ($Version, $currentTarget)"
         & $goCmd.Source build -ldflags "-X main.version=$Version" -o $binary ./cmd/chronicles
         $buildExit = $LASTEXITCODE
         if ($buildExit -ne 0) {

@@ -149,14 +149,14 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   GOARCH_TARGET="${CURRENT_TARGET#*-}"
   TARGET_BUILD="$SERVER_BUILD_ROOT/$CURRENT_TARGET"
   TARGET_DIST="$DIST_ROOT/$CURRENT_TARGET"
-  EXE="chronicles"
-  if [ "$GOOS_TARGET" = "windows" ]; then EXE="chronicles.exe"; fi
+  EXE="chronicles-decree"
+  if [ "$GOOS_TARGET" = "windows" ]; then EXE="chronicles-decree.exe"; fi
   BIN="$TARGET_BUILD/$EXE"
 
   rm -rf "$TARGET_BUILD" "$TARGET_DIST"
   mkdir -p "$TARGET_BUILD" "$TARGET_DIST"
 
-  echo "==> build chronicles ($VERSION, $CURRENT_TARGET)"
+  echo "==> build chronicles-decree ($VERSION, $CURRENT_TARGET)"
   ( cd "$SERVER_DIR" && CGO_ENABLED=0 GOOS="$GOOS_TARGET" GOARCH="$GOARCH_TARGET" \
     go build -ldflags "-X main.version=$VERSION" -o "$BIN" ./cmd/chronicles )
 

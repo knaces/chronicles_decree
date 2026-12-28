@@ -46,7 +46,7 @@ const baseEnv =
     ? withPath({ ...process.env }, 'C:\\Program Files\\Go\\bin')
     : { ...process.env };
 
-const binaryName = process.platform === 'win32' ? 'chronicles.exe' : 'chronicles';
+const binaryName = process.platform === 'win32' ? 'chronicles-decree.exe' : 'chronicles-decree';
 const binaryPath = join(runDir, binaryName);
 console.log(`[smoke:real] run directory: ${runDir}`);
 runStep('go build', 'go', ['build', '-o', binaryPath, './cmd/chronicles'], {

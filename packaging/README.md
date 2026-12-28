@@ -4,10 +4,11 @@ Installer, container, and release archive assets. Consumes the release bundle as
 
 ## Inputs and outputs
 
-Input: `dist/<os>-<arch>/` containing `chronicles` (`chronicles.exe` on Windows), `VERSION` (single line), `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `defaults/`, `themes/nuxtui/`, `companion/`, plus platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux).
+Input: `dist/<os>-<arch>/` containing `chronicles-decree` (`chronicles-decree.exe` on Windows), `VERSION` (single line), `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `defaults/`, `themes/nuxtui/`, `companion/`, plus platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux).
 
 Outputs:
-- `dist/chronicles-<version>-<os>-<arch>.tar.gz` for `linux-*` bundles, `.zip` for `windows-*` bundles.
+- `dist/chronicles-decree-<version>-<os>-<arch>.tar.gz` for `linux-*` bundles, `.zip` for `windows-*` bundles.
+- The program is `chronicles-decree`. Folders, the service, its user, the container, and `CHRONICLES_*` variables use the short name `chronicles`.
 - Installed Linux service: files in `/opt/chronicles`, private data in `/var/lib/chronicles`, unit at `/etc/systemd/system/chronicles.service`.
 - Container image built from `packaging/container/Dockerfile`.
 
@@ -27,13 +28,13 @@ Outputs:
 1. Build bundles: root `scripts/build.ps1` (Windows) or `scripts/build.sh` (Linux/macOS) into `dist/<target>/`.
 2. Create archives: `packaging/archive.ps1` or `packaging/archive.sh`.
 
-Archive flags: `--dist DIR` / `-Dist DIR` (default `<repo>/dist`), `--target <os>-<arch>` / `-Target` (repeatable; default every `linux-*`/`windows-*` directory under `dist/`). Each archive has one top-level folder `chronicles-<version>-<target>/`; `VERSION` is preserved unchanged and missing bundle inputs fail early. Linux tarballs carry explicit modes: the server binary, `install.sh`, and `companion/setup.sh` are `0755` on Linux hosts and when `archive.ps1` runs on Windows (native .NET tar writer, no external `tar` needed); `archive.sh` needs `zip` for `windows-*` targets.
+Archive flags: `--dist DIR` / `-Dist DIR` (default `<repo>/dist`), `--target <os>-<arch>` / `-Target` (repeatable; default every `linux-*`/`windows-*` directory under `dist/`). Each archive has one top-level folder `chronicles-decree-<version>-<target>/`; `VERSION` is preserved unchanged and missing bundle inputs fail early. Linux tarballs carry explicit modes: the server binary, `install.sh`, and `companion/setup.sh` are `0755` on Linux hosts and when `archive.ps1` runs on Windows (native .NET tar writer, no external `tar` needed); `archive.sh` needs `zip` for `windows-*` targets.
 
-VERSION check: every asset requires `VERSION` to be a single non-empty line; `install.sh` and the container entrypoint fail when binary `-version` differs from `VERSION`; `archive.ps1`/`archive.sh` verify the archived entry `chronicles-<version>-<target>/VERSION` exists.
+VERSION check: every asset requires `VERSION` to be a single non-empty line; `install.sh` and the container entrypoint fail when binary `-version` differs from `VERSION`; `archive.ps1`/`archive.sh` verify the archived entry `chronicles-decree-<version>-<target>/VERSION` exists.
 
 ## Linux install (systemd)
 
-Extract `chronicles-<version>-linux-amd64.tar.gz` and run from the extracted folder:
+Extract `chronicles-decree-<version>-linux-amd64.tar.gz` and run from the extracted folder:
 
 ```
 sudo ./install.sh
@@ -56,7 +57,7 @@ Manage the service: `systemctl status chronicles`, `journalctl -u chronicles -f`
 
 A portable bundle has `install_companion.cmd` (Windows) or `install_companion.sh`; the systemd install below uses the installed binary instead.
 
-Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles -companion-setup -data /var/lib/chronicles` once (installs `/opt/chronicles/companion/node_modules` and downloads the model), then `sudo chown -R chronicles:chronicles /var/lib/chronicles`; the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
+Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles-decree -companion-setup -data /var/lib/chronicles` once (installs `/opt/chronicles/companion/node_modules` and downloads the model), then `sudo chown -R chronicles:chronicles /var/lib/chronicles`; the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
 
 ## Container
 
