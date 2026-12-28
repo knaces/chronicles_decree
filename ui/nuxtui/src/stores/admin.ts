@@ -4,6 +4,8 @@ import { sync } from '@/sync';
 import type { EmptyResponse } from '../contracts/common';
 import type {
   Account,
+  AccountStats,
+  AdminLoadResponse,
   AdminAuditEvent,
   AdminOpsAcceptedResponse,
   Backup,
@@ -19,10 +21,12 @@ import type {
   PendingRestore,
   RestoreStagedResponse,
   RotateSigningKeyResponse,
+  SignOutAccountResponse,
   SyscontrolStatus,
   SystemConfigPatchRequestStrict,
   SystemConfigPatchResponse,
   UpdateAccountRequestStrict,
+  UsageTotals,
 } from '../contracts/wire.generated';
 import { toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
@@ -378,6 +382,55 @@ export const useAdminStore = defineStore('admin', () => {
     return runStoreMutation(() => sync.admin.accounts.invite(id));
   }
 
+  /** Sign an account out on every device; the caller's own session stays. */
+  async function signOutAccount(id: string): Promise<StoreResult<SignOutAccountResponse>> {
+    const result = await runStoreMutation(() => sync.admin.accounts.signOut(id));
+    if (result.ok) await Promise.all([loadAccountStats(), loadLoad()]);
+    return result;
+  }
+
+  // --- What accounts hold and use ---------------------------------------------
+  const accountStats = ref<Record<string, AccountStats>>({});
+  const accountUsage = ref<Record<string, UsageTotals>>({});
+  const accountStatsError = ref<UiError | null>(null);
+
+  async function loadAccountStats(): Promise<void> {
+    accountStatsError.value = null;
+    try {
+      const res = await sync.admin.accounts.stats();
+      accountStats.value = Object.fromEntries(res.accounts.map((entry) => [entry.account_id, entry]));
+    } catch (err) {
+      accountStatsError.value = toUiError(err);
+    }
+  }
+
+  /** Reads every call an account has on record, so one account after the other. */
+  async function loadAccountUsage(): Promise<void> {
+    for (const { account_id: id } of Object.values(accountStats.value)) {
+      try {
+        accountUsage.value[id] = (await sync.admin.accounts.usage(id)).totals;
+      } catch (err) {
+        accountStatsError.value = toUiError(err);
+      }
+    }
+  }
+
+  /** The last two readings: processor use is what changed between them. */
+  const load = ref<AdminLoadResponse | null>(null);
+  const previousLoad = ref<AdminLoadResponse | null>(null);
+  const loadError = ref<UiError | null>(null);
+
+  async function loadLoad(): Promise<void> {
+    try {
+      const next = await sync.admin.load();
+      previousLoad.value = load.value;
+      load.value = next;
+      loadError.value = null;
+    } catch (err) {
+      loadError.value = toUiError(err);
+    }
+  }
+
   // --- Audit -----------------------------------------------------------------
 
   /** Load audit events newest-first with optional account/limit filters. */
@@ -440,6 +493,12 @@ export const useAdminStore = defineStore('admin', () => {
     accountsLoaded,
     accountsLoading,
     accountsError,
+    accountStats,
+    accountUsage,
+    accountStatsError,
+    load,
+    previousLoad,
+    loadError,
     auditEvents,
     auditLoaded,
     auditLoading,
@@ -450,6 +509,10 @@ export const useAdminStore = defineStore('admin', () => {
     loadBackups,
     loadPendingRestore,
     loadAccounts,
+    loadAccountStats,
+    loadAccountUsage,
+    loadLoad,
+    signOutAccount,
     loadBackup,
     loadAudit,
     // mutations / controls

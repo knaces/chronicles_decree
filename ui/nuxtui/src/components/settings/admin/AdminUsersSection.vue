@@ -4,9 +4,11 @@
 // known to have a password, locally required only when known passwordless,
 // sent only when non-empty), edit with self role/active/delete guards,
 // one-time invitation reveal, password reset, sole-account clear password
-// confirmation (derived auth + audit refresh), and delete confirmations.
+// confirmation (derived auth + audit refresh), signing one account out, and
+// delete confirmations. A row shows what the account holds and uses in counts
+// and sizes only, and offers the actions that can apply to it.
 // Server guard conflicts surface inline in the owning dialog/confirm.
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -50,7 +52,6 @@ import {
   clearPasswordFeedback,
   createAccountFeedback,
   deleteAccountBlockedReason,
-  deleteAccountConfirmMessage,
   invitationIssuedFeedback,
   inviteConfirmMessage,
   inviteDisabledReason,
@@ -63,7 +64,18 @@ import {
   type CreateAccountForm,
   type EditAccountForm,
   type InvitationReveal,
+  formatBytes,
+  isLocalAddress,
 } from './admin-core';
+import {
+  deleteAccountConfirmMessage,
+  lastActiveLabel,
+  signOutConfirmMessage,
+  signOutFeedback,
+  usageLabel,
+  workLabel,
+} from './admin-users-core';
+import AdminServerLoad from './AdminServerLoad.vue';
 
 const admin = useAdminStore();
 const session = useSessionStore();
@@ -104,14 +116,90 @@ function clearReason(account: Account): string | null {
   return clearPasswordBlockedReason(account, accounts.value);
 }
 
+function isSelf(account: Account): boolean {
+  return isSelfAccount(account, currentAccountId.value);
+}
+
+async function loadFigures(): Promise<void> {
+  await admin.loadAccountStats();
+  await admin.loadAccountUsage();
+}
+
 function refreshAccounts(): void {
   actionError.value = null;
   void admin.loadAccounts(true);
+  void loadFigures();
 }
 
 onMounted(() => {
   void admin.loadAccounts();
+  void loadFigures();
 });
+// Somebody signed in or left, or finished some work: devices, times and sizes moved.
+watch(
+  () => (admin.load?.accounts ?? []).map((entry) => [entry.account_id, entry.online, entry.running].join()).join(';'),
+  (_, before) => {
+    if (before) void admin.loadAccountStats();
+  },
+);
+
+// --- What each account holds and uses ----------------------------------------
+
+const loadOf = computed(() => new Map((admin.load?.accounts ?? []).map((entry) => [entry.account_id, entry])));
+
+function figuresOf(account: Account): { key: string; label: string; value: string }[] {
+  const stats = admin.accountStats[account.id];
+  if (!stats) return [];
+  const load = loadOf.value.get(account.id);
+  const usage = admin.accountUsage[account.id];
+  const work = workLabel(load);
+  return [
+    {
+      key: 'active',
+      label: 'Last active',
+      value: lastActiveLabel(stats.last_active_at, load?.online === true, admin.load?.at ?? Date.now()),
+    },
+    { key: 'chats', label: 'Chats', value: stats.chats.toLocaleString('en-US') },
+    { key: 'storage', label: 'Storage', value: formatBytes(stats.bytes) },
+    { key: 'usage', label: 'Model use', value: usage ? usageLabel(usage) : '...' },
+    ...(work ? [{ key: 'work', label: 'Now', value: work }] : []),
+  ];
+}
+
+// --- Signing one account out --------------------------------------------------
+
+const signOutTarget = ref<Account | null>(null);
+const signingOut = ref(false);
+const signOutError = ref<string | null>(null);
+
+/** The acting admin's own session stays, so one device of theirs is no target. */
+function canSignOut(account: Account): boolean {
+  return (admin.accountStats[account.id]?.devices ?? 0) > (isSelf(account) ? 1 : 0);
+}
+
+function openSignOut(account: Account): void {
+  clearFeedback();
+  signOutError.value = null;
+  signOutTarget.value = account;
+}
+
+async function confirmSignOut(): Promise<void> {
+  const target = signOutTarget.value;
+  if (!target || signingOut.value) return;
+  signingOut.value = true;
+  signOutError.value = null;
+  try {
+    const result = await admin.signOutAccount(target.id);
+    if (!result.ok) {
+      signOutError.value = result.error.message;
+      return;
+    }
+    signOutTarget.value = null;
+    actionFeedback.value = signOutFeedback(target.username, result.value.revoked);
+  } finally {
+    signingOut.value = false;
+  }
+}
 
 // --- One-time invitation reveal ---------------------------------------------
 
@@ -250,7 +338,8 @@ async function submitCreate(): Promise<void> {
     resetCreateForm();
     clearCreateErrors();
     actionError.value = null;
-    actionFeedback.value = createAccountFeedback(created.value.username, wasInvite);
+    if (!wasInvite) actionFeedback.value = createAccountFeedback(created.value.username, false);
+    void loadFigures();
     if (actorPasswordSupplied) {
       await Promise.all([session.refreshStatus(), accountStore.loadAccount(true)]);
     }
@@ -362,6 +451,7 @@ async function submitEdit(): Promise<void> {
     editTarget.value = null;
     actionError.value = null;
     actionFeedback.value = accountUpdatedFeedback(updated.value.username);
+    void admin.loadAccountStats();
   } finally {
     editBusy.value = false;
   }
@@ -429,6 +519,7 @@ async function submitReset(): Promise<void> {
     resetPassword.value = '';
     actionError.value = null;
     actionFeedback.value = resetPasswordFeedback(updated.value.username);
+    void admin.loadAccountStats();
   } finally {
     resetBusy.value = false;
   }
@@ -540,7 +631,7 @@ const deleteTarget = ref<Account | null>(null);
 const deletingId = ref<string | null>(null);
 const deleteError = ref<string | null>(null);
 const deleteMessage = computed(() =>
-  deleteTarget.value ? deleteAccountConfirmMessage(deleteTarget.value) : '',
+  deleteTarget.value ? deleteAccountConfirmMessage(deleteTarget.value, admin.accountStats[deleteTarget.value.id]) : '',
 );
 
 function openDeleteConfirm(account: Account): void {
@@ -586,6 +677,7 @@ async function confirmDelete(): Promise<void> {
 
 <template>
   <section data-admin-section="users" class="flex min-w-0 flex-col gap-3">
+    <AdminServerLoad />
     <UAlert
       v-if="actionError"
       data-user-feedback-error
@@ -627,12 +719,18 @@ async function confirmDelete(): Promise<void> {
           />
         </div>
       </div>
-      <p class="text-sm text-muted">
-        Active accounts sign in with their password; invited accounts stay inactive until they
-        accept the invitation and set one. If your admin account has no password, adding a user
-        requires setting your admin password first. Clearing a password is available only while
-        one account remains and then auto-signs in with sign out hidden.
+      <p class="m-0 text-sm text-muted">
+        Everyone has a library, chats and keys of their own. You see how much an account holds and uses, never what
+        is in it. Model use counts the calls of chats that still exist. Your own account can only be deleted or
+        deactivated by another administrator.
       </p>
+      <UAlert
+        v-if="admin.accountStatsError"
+        data-user-stats-error
+        color="warning"
+        variant="subtle"
+        :title="`Not all figures could be read: ${admin.accountStatsError.message}`"
+      />
 
       <UAlert
         v-if="admin.accountsError"
@@ -688,7 +786,7 @@ async function confirmDelete(): Promise<void> {
           class="flex min-w-0 flex-col gap-2 rounded-md border border-default bg-elevated p-2"
         >
           <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <div class="flex min-w-0 grow basis-56 flex-col gap-1">
               <div class="flex min-w-0 flex-wrap items-center gap-1">
                 <strong class="break-words text-sm text-highlighted">
                   {{ account.username }}
@@ -711,7 +809,7 @@ async function confirmDelete(): Promise<void> {
                 />
               </div>
               <span data-user-meta class="break-words text-xs text-muted">
-                <template v-if="account.display_name">{{ account.display_name }} - </template>
+                <template v-if="account.display_name">{{ account.display_name }}, </template>
                 created {{ timestampLabel(account.created_at) }}
               </span>
             </div>
@@ -723,18 +821,29 @@ async function confirmDelete(): Promise<void> {
                 label="Edit"
                 size="xs"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 :disabled="editBusy"
                 @click="openEdit(account)"
+              />
+              <UButton
+                v-if="canSignOut(account)"
+                class="touch-target touch-square"
+                data-user-sign-out
+                type="button"
+                :label="isSelf(account) ? 'Sign out other devices' : 'Sign out'"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                @click="openSignOut(account)"
               />
               <UButton
                 class="touch-target touch-square"
                 data-user-reset-action
                 type="button"
-                label="Reset password"
+                :label="account.has_password ? 'Reset password' : 'Set password'"
                 size="xs"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 :disabled="resetBusy"
                 :title="
                   account.active ? undefined : 'Set a password, then activate the account with Edit'
@@ -742,39 +851,41 @@ async function confirmDelete(): Promise<void> {
                 @click="openReset(account)"
               />
               <UButton
+                v-if="clearReason(account) === null"
                 class="touch-target touch-square"
                 data-user-clear-action
                 type="button"
                 label="Clear password"
                 size="xs"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 :loading="clearingId === account.id"
-                :disabled="clearingId !== null || clearReason(account) !== null"
-                :title="clearReason(account) ?? undefined"
+                :disabled="clearingId !== null"
                 @click="openClearConfirm(account)"
               />
               <UButton
+                v-if="!account.active && !account.has_password"
                 class="touch-target touch-square"
                 data-user-invite
                 type="button"
-                label="Issue invite"
+                label="New invitation link"
                 size="xs"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 :loading="invitingId === account.id"
                 :disabled="invitingId !== null || !inviteAvailable(account)"
                 :title="inviteReason(account) ?? undefined"
                 @click="openInviteConfirm(account)"
               />
               <UButton
+                v-if="!isSelf(account)"
                 class="touch-target touch-square"
                 data-user-delete
                 type="button"
                 label="Delete"
                 size="xs"
                 color="error"
-                variant="ghost"
+                variant="outline"
                 :loading="deletingId === account.id"
                 :disabled="deletingId !== null || deleteReason(account) !== null"
                 :title="deleteReason(account) ?? undefined"
@@ -782,32 +893,26 @@ async function confirmDelete(): Promise<void> {
               />
             </div>
           </div>
-          <div
-            v-if="inviteReason(account) || deleteReason(account) || clearReason(account)"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1"
+          <dl v-if="figuresOf(account).length > 0" data-user-figures class="m-0 flex flex-wrap gap-x-5 gap-y-1">
+            <div
+              v-for="figure in figuresOf(account)"
+              :key="figure.key"
+              :data-user-figure="figure.key"
+              class="flex items-baseline gap-1.5 text-sm"
+            >
+              <dt class="text-muted">{{ figure.label }}</dt>
+              <dd class="m-0 tabular-nums" :class="figure.key === 'work' ? 'text-info' : 'text-default'">
+                {{ figure.value }}
+              </dd>
+            </div>
+          </dl>
+          <span
+            v-if="!account.active && !account.has_password && inviteReason(account)"
+            data-user-invite-reason
+            class="text-xs text-muted"
           >
-            <span
-              v-if="inviteReason(account)"
-              data-user-invite-reason
-              class="text-xs text-muted"
-            >
-              {{ inviteReason(account) }}
-            </span>
-            <span
-              v-if="deleteReason(account)"
-              data-user-delete-reason
-              class="text-xs text-muted"
-            >
-              {{ deleteReason(account) }}
-            </span>
-            <span
-              v-if="clearReason(account)"
-              data-user-clear-reason
-              class="text-xs text-muted"
-            >
-              {{ clearReason(account) }}
-            </span>
-          </div>
+            {{ inviteReason(account) }}
+          </span>
         </li>
       </ul>
     </div>
@@ -853,7 +958,7 @@ async function confirmDelete(): Promise<void> {
           </WithHelp>
           <UCheckbox
             data-user-create-invite
-            label="Create as pending invitation (inactive until the invitation is accepted; no password yet)"
+            label="Invite with a link: the person chooses their own password"
             :model-value="createForm.invite"
             :disabled="createBusy"
             @update:model-value="onCreateInvite"
@@ -963,7 +1068,7 @@ async function confirmDelete(): Promise<void> {
               @update:model-value="(value) => onEditText('display_name', value)"
             />
           </FormField>
-          <FormField label="Note" help="For administrators. The account does not see it." name="edit-note">
+          <FormField label="Note" help="The account and every administrator can read and change it." name="edit-note">
             <UTextarea
               data-user-edit-note
               :model-value="editForm.note"
@@ -1129,6 +1234,10 @@ async function confirmDelete(): Promise<void> {
               readonly
               class="w-full"
             />
+            <p v-if="isLocalAddress(reveal.url)" data-invite-local class="m-0 text-xs text-warning">
+              This address only works on this computer. Replace its beginning with the address the other person uses to
+              reach the server.
+            </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <UButton
@@ -1203,6 +1312,17 @@ async function confirmDelete(): Promise<void> {
       @update:open="onClearOpen"
       @confirm="confirmClear"
       @cancel="cancelClear"
+    />
+
+    <ConfirmDialog
+      :open="signOutTarget !== null"
+      :title="signOutTarget && !isSelf(signOutTarget) ? `Sign out ${signOutTarget.username}` : 'Sign out other devices'"
+      :message="signOutTarget ? signOutConfirmMessage(signOutTarget.username, isSelf(signOutTarget)) : ''"
+      confirm-label="Sign out"
+      :busy="signingOut"
+      :error="signOutError"
+      @update:open="(open) => open || (signOutTarget = null)"
+      @confirm="confirmSignOut"
     />
   </section>
 </template>

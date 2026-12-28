@@ -120,6 +120,14 @@ export const AccountSchema = z.looseObject({
 });
 export type Account = z.infer<typeof AccountSchema>;
 
+export const AccountLoadSchema = z.looseObject({
+  account_id: z.string(),
+  online: z.boolean(),
+  running: z.number().int(),
+  waiting: z.number().int(),
+});
+export type AccountLoad = z.infer<typeof AccountLoadSchema>;
+
 export const AccountResponseSchema = z.looseObject({
   account: AccountSchema,
 });
@@ -149,6 +157,51 @@ export const AccountSessionsResponseSchema = z.looseObject({
   sessions: z.array(SessionInfoSchema),
 });
 export type AccountSessionsResponse = z.infer<typeof AccountSessionsResponseSchema>;
+
+export const AccountStatsSchema = z.looseObject({
+  account_id: z.string(),
+  bytes: z.number().int(),
+  chats: z.number().int(),
+  devices: z.number().int(),
+  last_active_at: z.number().int(),
+});
+export type AccountStats = z.infer<typeof AccountStatsSchema>;
+
+export const AccountStatsResponseSchema = z.looseObject({
+  accounts: z.array(AccountStatsSchema),
+});
+export type AccountStatsResponse = z.infer<typeof AccountStatsResponseSchema>;
+
+export const UsageTotalsSchema = z.looseObject({
+  audio_seconds: z.number(),
+  cache_prompt_tokens: z.number().int(),
+  cache_read_tokens: z.number().int(),
+  cache_write_tokens: z.number().int(),
+  calls: z.number().int(),
+  canceled: z.number().int(),
+  completion_tokens: z.number().int(),
+  cost_calls: z.number().int(),
+  cost_usd: z.number(),
+  duration_ms: z.number().int(),
+  errors: z.number().int(),
+  est_completion_tokens: z.number().int(),
+  est_cost_usd: z.number(),
+  est_prompt_tokens: z.number().int(),
+  first_token_calls: z.number().int(),
+  first_token_ms: z.number().int(),
+  images: z.number().int(),
+  input_chars: z.number().int(),
+  priced_calls: z.number().int(),
+  prompt_tokens: z.number().int(),
+  reasoning_tokens: z.number().int(),
+  reported_calls: z.number().int(),
+});
+export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
+
+export const AccountUsageResponseSchema = z.looseObject({
+  totals: UsageTotalsSchema,
+});
+export type AccountUsageResponse = z.infer<typeof AccountUsageResponseSchema>;
 
 export const AccountsResponseSchema = z.looseObject({
   accounts: z.array(AccountSchema),
@@ -204,6 +257,21 @@ export const AdminAuditResponseSchema = z.looseObject({
   events: z.array(AdminAuditEventSchema),
 });
 export type AdminAuditResponse = z.infer<typeof AdminAuditResponseSchema>;
+
+export const ServerLoadSchema = z.looseObject({
+  cpu_ms: z.number().int(),
+  cpus: z.number().int(),
+  disk_free_bytes: z.number().int(),
+  memory_bytes: z.number().int(),
+});
+export type ServerLoad = z.infer<typeof ServerLoadSchema>;
+
+export const AdminLoadResponseSchema = z.looseObject({
+  accounts: z.array(AccountLoadSchema),
+  at: z.number().int(),
+  server: ServerLoadSchema,
+});
+export type AdminLoadResponse = z.infer<typeof AdminLoadResponseSchema>;
 
 export const AdminOpsAcceptedResponseSchema = z.looseObject({
   accepted: z.boolean(),
@@ -3533,6 +3601,11 @@ export const SharedFilesResponseSchema = z.looseObject({
 });
 export type SharedFilesResponse = z.infer<typeof SharedFilesResponseSchema>;
 
+export const SignOutAccountResponseSchema = z.looseObject({
+  revoked: z.number().int(),
+});
+export type SignOutAccountResponse = z.infer<typeof SignOutAccountResponseSchema>;
+
 export const SillyTavernExistingSchema = z.looseObject({
   action: z.string(),
   id: z.string(),
@@ -3961,32 +4034,6 @@ export const UsageCallSchema = z.looseObject({
   status: z.string(),
 });
 export type UsageCall = z.infer<typeof UsageCallSchema>;
-
-export const UsageTotalsSchema = z.looseObject({
-  audio_seconds: z.number(),
-  cache_prompt_tokens: z.number().int(),
-  cache_read_tokens: z.number().int(),
-  cache_write_tokens: z.number().int(),
-  calls: z.number().int(),
-  canceled: z.number().int(),
-  completion_tokens: z.number().int(),
-  cost_calls: z.number().int(),
-  cost_usd: z.number(),
-  duration_ms: z.number().int(),
-  errors: z.number().int(),
-  est_completion_tokens: z.number().int(),
-  est_cost_usd: z.number(),
-  est_prompt_tokens: z.number().int(),
-  first_token_calls: z.number().int(),
-  first_token_ms: z.number().int(),
-  images: z.number().int(),
-  input_chars: z.number().int(),
-  priced_calls: z.number().int(),
-  prompt_tokens: z.number().int(),
-  reasoning_tokens: z.number().int(),
-  reported_calls: z.number().int(),
-});
-export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
 
 export const UsageChatTotalsSchema = z.looseObject({
   chat_id: z.string(),

@@ -2063,3 +2063,155 @@ test('pop-out windows open where they were left, on another screen once the brow
     await browser.close();
   }
 });
+
+test('an administrator invites, watches, signs out, deactivates and deletes an account', async ({ page, browser }) => {
+  // PICTURES=<folder> keeps a picture of each step.
+  const picture = async (of: Page, name: string): Promise<void> => {
+    if (!process.env.PICTURES) return;
+    await of.waitForTimeout(500);
+    await of.screenshot({ path: join(process.env.PICTURES, `${name}.png`) });
+  };
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const other = await (await browser.newContext()).newPage();
+    try {
+      const openUsers = async (): Promise<void> => {
+        await page.goto(`${origin}/settings/admin`);
+        await page.locator('[data-admin-section-tab="users"]').click();
+        await expect(page.locator('[data-user-row]').first()).toBeVisible();
+      };
+      const row = page.locator('[data-user-row][data-username="mara"]');
+      const dialog = page.getByRole('dialog');
+      const confirm = dialog.locator('[data-confirm-dialog-confirm]');
+      const signIn = async (password: string): Promise<void> => {
+        await other.goto(`${origin}/login`);
+        await other.locator('input[name="username"]').fill('mara');
+        await other.locator('input[name="password"]').fill(password);
+        await other.getByRole('button', { name: 'Log in', exact: true }).click();
+      };
+      const home = other.getByRole('heading', { name: 'Chats', exact: true });
+
+      // Invite, and accept in another browser.
+      await openUsers();
+      await page.locator('[data-user-create]').click();
+      await dialog.locator('[data-user-create-username]').fill('mara');
+      await dialog.locator('[data-user-create-invite]').click();
+      await picture(page, 'create');
+      await dialog.locator('[data-user-create-submit]').click();
+      const link = page.locator('[data-invite-url]');
+      await expect(link).toHaveValue(new RegExp(`^${origin}/invite/`));
+      await expect(page.locator('[data-invite-local]')).toBeVisible();
+      await picture(page, 'invite');
+      const invitation = await link.inputValue();
+      await page.locator('[data-invite-close]').click();
+      await expect(row.locator('[data-user-state="pending-invite"]')).toBeVisible();
+      await other.goto(invitation);
+      await other.locator('input[name="password"]').fill(SMOKE_PASSWORD);
+      await other.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);
+      await other.locator('button[type="submit"]').click();
+      await expect(home).toBeVisible();
+
+      // A reply under way shows as work of that account, without a word of it.
+      const world = await seedStubWorld(other, stub);
+      stub.enqueue({
+        steps: [{ kind: 'text', text: 'Dark.' }, { kind: 'usage', prompt_tokens: 1200, completion_tokens: 300 }, { kind: 'done' }],
+      });
+      stub.enqueue({ steps: [{ kind: 'text', text: 'The lamp' }, { kind: 'hold' }] });
+      await gotoChat(other, origin, world.chatId);
+      await sendChatMessage(other, 'I look around.');
+      await waitForRows(other, world.chatId, 2);
+      await sendChatMessage(other, 'Light it.');
+      await openUsers();
+      await expect(row.locator('[data-user-figure="work"]')).toContainText('1 running');
+      await expect(row.locator('[data-user-figure="active"]')).toContainText('Online now');
+      await expect(row.locator('[data-user-figure="chats"]')).toContainText('1');
+      await expect(row.locator('[data-user-figure="usage"]')).toContainText('1.5K tokens');
+      await expect(page.locator('[data-load-figure="processor"]')).toContainText('%');
+      await expect(page.locator('[data-admin-section="users"]')).not.toContainText('Smoke');
+      await picture(page, 'users');
+
+      // Signed out: the open window goes to the sign-in page by itself.
+      await row.locator('[data-user-sign-out]').click();
+      await picture(page, 'sign-out');
+      await confirm.click();
+      await expect(other).toHaveURL(/\/login/);
+      await signIn(SMOKE_PASSWORD);
+      await expect(home).toBeVisible();
+
+      // A new password ends the sessions too, and the old one no longer works.
+      await row.locator('[data-user-reset-action]').click();
+      await dialog.locator('[data-user-reset-password]').fill(SMOKE_NEW_PASSWORD);
+      await dialog.locator('[data-user-reset-submit]').click();
+      await expect(dialog).toHaveCount(0);
+      await expect(other).toHaveURL(/\/login/);
+      await signIn(SMOKE_NEW_PASSWORD);
+      await expect(home).toBeVisible();
+
+      // Deactivated: signed out, nothing running, and no way in.
+      await row.locator('[data-user-edit-action]').click();
+      await picture(page, 'edit');
+      await dialog.locator('[data-user-edit-active]').click();
+      await dialog.locator('[data-user-edit-submit]').click();
+      await expect(row.locator('[data-user-state="inactive"]')).toBeVisible();
+      await expect(row.locator('[data-user-figure="work"]')).toHaveCount(0);
+      await expect(other).toHaveURL(/\/login/);
+      await signIn(SMOKE_NEW_PASSWORD);
+      await expect(other.getByRole('alert').first()).toBeVisible();
+
+      // Active again, with a window open, and deleted with everything.
+      await row.locator('[data-user-edit-action]').click();
+      await dialog.locator('[data-user-edit-active]').click();
+      await dialog.locator('[data-user-edit-submit]').click();
+      await expect(row.locator('[data-user-state="active"]')).toBeVisible();
+      await signIn(SMOKE_NEW_PASSWORD);
+      await expect(home).toBeVisible();
+      await expect(row.locator('[data-user-sign-out]')).toBeVisible();
+      await row.locator('[data-user-delete]').click();
+      await expect(dialog).toContainText('1 chat');
+      await picture(page, 'delete');
+      await confirm.click();
+      await expect(row).toHaveCount(0);
+      await expect(other).toHaveURL(/\/login/);
+      await page.locator('[data-admin-section-tab="audit"]').click();
+      await expect(page.locator('[data-admin-active-section="audit"]')).toContainText('account_deleted');
+      await picture(page, 'audit');
+    } finally {
+      await other.context().close();
+    }
+  });
+});
+
+test('the status button counts a running and a failed guided add until Activity was opened', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const profile = await apiOk<{ revision: number }>(page, 'GET', '/profile/config');
+    await apiOk(page, 'PATCH', '/profile/config', {
+      body: { expected_revision: profile.revision, patch: { 'guided.connection_id': world.connectionId } },
+    });
+    const ask = async (brief: string): Promise<void> => {
+      await page.goto(`${origin}/library/universes/${world.universeId}`);
+      await page.getByRole('tab', { name: 'Lorebook', exact: true }).last().click();
+      await page.locator('section[data-universe-tab="lorebook"] [data-guided-add]').click();
+      await page.locator('[data-guided-brief]').fill(brief);
+      await page.locator('[data-guided-generate]').click();
+    };
+    const failed = page.locator('[data-status-failed]');
+    const running = page.locator('[data-status-running]');
+
+    stub.enqueue({ steps: [{ kind: 'http', status: 400, body: { error: { message: 'no' } } }] });
+    await ask('a harbor');
+    await expect(page.locator('[data-guided-request-state="error"]')).toBeVisible();
+    stub.enqueue({ steps: [{ kind: 'text', text: '{' }, { kind: 'hold' }] });
+    await ask('a market');
+    await expect(page.locator('[data-guided-request-state="running"]')).toBeVisible();
+
+    await page.goto(`${origin}/`);
+    await expect(running).toContainText('1');
+    await expect(failed).toContainText('1');
+    if (process.env.PICTURES) await page.screenshot({ path: join(process.env.PICTURES, 'landing.png') });
+    await page.goto(`${origin}/activity`);
+    await expect(failed).toHaveCount(0);
+    await expect(running).toContainText('1');
+  });
+});

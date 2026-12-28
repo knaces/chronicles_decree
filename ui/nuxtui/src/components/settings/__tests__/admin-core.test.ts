@@ -26,7 +26,6 @@ import {
   clearPasswordFeedback,
   createAccountFeedback,
   deleteAccountBlockedReason,
-  deleteAccountConfirmMessage,
   deleteBackupConfirmMessage,
   describeRestoreStatus,
   formatAuditDetail,
@@ -359,7 +358,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
       password: 'newpass123',
     });
     expect(resetPasswordFeedback('bob')).toBe(
-      'Password reset for bob; all sessions for that account were revoked.',
+      'Password reset for bob. Every device was signed out.',
     );
   });
 
@@ -423,13 +422,10 @@ describe('admin-core create/edit/reset/delete rules', () => {
     expect(
       deleteAccountBlockedReason(account('acc-5', 'bob'), 'acc-1', [account('acc-5', 'bob')]),
     ).toBeNull();
-    expect(deleteAccountConfirmMessage({ id: 'acc-2', username: 'bob' })).toBe(
-      'Delete account "bob" (acc-2)? Its sessions and pending invitations are removed; this cannot be undone. You cannot delete your own account or the last active administrator.',
-    );
     expect(accountDeletedFeedback('bob')).toBe('Account bob deleted.');
     expect(accountUpdatedFeedback('bob')).toBe('Account bob updated.');
     expect(createAccountFeedback('bob', true)).toBe(
-      'Account bob created as pending invitation (inactive until it sets a password).',
+      'Account bob created. It can be used once the invitation is accepted.',
     );
     expect(createAccountFeedback('bob', false)).toBe('Account bob created with a password.');
     expect(invitationIssuedFeedback('bob')).toBe('Invitation issued for bob.');

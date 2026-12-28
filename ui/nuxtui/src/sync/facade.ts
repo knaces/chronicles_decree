@@ -6,6 +6,10 @@ import type { EmptyResponse, JsonObject, JsonValue } from '../contracts/common';
 import type {
   AcceptInvitationRequestStrict,
   Account,
+  AccountStatsResponse,
+  AccountUsageResponse,
+  AdminLoadResponse,
+  SignOutAccountResponse,
   AccountSessionsResponse,
   AdminAuditEvent,
   AdminOpsAcceptedResponse,
@@ -1502,7 +1506,11 @@ const adminApi = {
       rpc('admin.accounts.delete', { id, body }),
     invite: (id: string): Promise<InvitationResponse> =>
       rpc('admin.accounts.invite', { id }),
+    signOut: (id: string): Promise<SignOutAccountResponse> => rpc('admin.accounts.signOut', { id }),
+    stats: (): Promise<AccountStatsResponse> => rpc('admin.accounts.stats'),
+    usage: (id: string): Promise<AccountUsageResponse> => rpc('admin.accounts.usage', { id }),
   },
+  load: (): Promise<AdminLoadResponse> => rpc('admin.load'),
   audit: {
     list: async (
       query?: Record<string, QueryValue | QueryValue[]>,

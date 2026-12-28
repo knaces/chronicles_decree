@@ -67,37 +67,65 @@ describe('AdminUsersSection listing, tags, and disabled reasons', () => {
     expect(wrapper.find('[data-admin-section="users"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-user-row]')).toHaveLength(3);
 
-    const self = row(wrapper, 'acc-admin');
-    expect(self.find('[data-user-role]').text()).toBe('admin');
-    expect(self.find('[data-user-state="active"]').text()).toBe('active');
-    expect((self.find('[data-user-delete]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(self.find('[data-user-delete-reason]').text()).toBe(
-      'cannot delete your own account; another admin must delete it',
-    );
-    expect(self.find('[data-user-invite-reason]').text()).toBe('Account already has a password');
+    // A row offers what can apply to its account.
+    const actions = (id: string) =>
+      ['delete', 'invite', 'clear-action', 'reset-action'].filter((name) =>
+        row(wrapper, id).find(`[data-user-${name}]`).exists(),
+      );
+    expect(row(wrapper, 'acc-admin').find('[data-user-role]').text()).toBe('admin');
+    expect(actions('acc-admin')).toEqual(['reset-action']);
 
     const pending = row(wrapper, 'acc-bob');
     expect(pending.find('[data-user-role]').text()).toBe('user');
     expect(pending.find('[data-user-state="pending-invite"]').text()).toBe('invitation pending');
+    expect(actions('acc-bob')).toEqual(['delete', 'invite', 'reset-action']);
     expect((pending.find('[data-user-invite]').element as HTMLButtonElement).disabled).toBe(false);
     expect(pending.find('[data-user-invite-reason]').exists()).toBe(false);
-    expect((pending.find('[data-user-delete]').element as HTMLButtonElement).disabled).toBe(false);
-    expect(pending.find('[data-user-delete-reason]').exists()).toBe(false);
 
-    const active = row(wrapper, 'acc-carol');
-    expect(active.find('[data-user-state="active"]').text()).toBe('active');
-    expect((active.find('[data-user-invite]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(active.find('[data-user-invite-reason]').text()).toBe('Account already has a password');
-    expect((active.find('[data-user-delete]').element as HTMLButtonElement).disabled).toBe(false);
-    // Multi-account rows cannot clear a password (server sole-account guard).
-    expect((self.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(self.find('[data-user-clear-reason]').text()).toBe(
-      'Remove all other users before clearing the password',
-    );
-    expect((active.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(active.find('[data-user-clear-reason]').text()).toBe(
-      'Remove all other users before clearing the password',
-    );
+    expect(row(wrapper, 'acc-carol').find('[data-user-state="active"]').text()).toBe('active');
+    expect(actions('acc-carol')).toEqual(['delete', 'reset-action']);
+  });
+
+  it('shows what accounts hold and use, and signs one out', async () => {
+    adminHarness.accounts.list.mockResolvedValue([ACTOR, CAROL_ACTIVE]);
+    setActor(ACTOR);
+    adminHarness.accounts.stats.mockResolvedValue({
+      accounts: [
+        { account_id: 'acc-admin', last_active_at: 1, devices: 1, chats: 0, bytes: 0 },
+        { account_id: 'acc-carol', last_active_at: 1759992800000, devices: 2, chats: 12, bytes: 2097152 },
+      ],
+    });
+    adminHarness.accounts.usage.mockResolvedValue({ totals: { calls: 0 } });
+    adminHarness.load.mockResolvedValue({
+      at: 1760000000000,
+      server: { cpu_ms: 0, cpus: 4, memory_bytes: 1048576, disk_free_bytes: 0 },
+      accounts: [{ account_id: 'acc-admin', online: true, running: 1, waiting: 2 }],
+    });
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    const figure = (id: string, key: string) => row(wrapper, id).find(`[data-user-figure="${key}"] dd`);
+    expect(figure('acc-carol', 'active').text()).toBe('2 hours ago');
+    expect(figure('acc-carol', 'chats').text()).toBe('12');
+    expect(figure('acc-carol', 'storage').text()).toBe('2.00 MiB');
+    expect(figure('acc-carol', 'work').exists()).toBe(false);
+    expect(figure('acc-admin', 'active').text()).toBe('Online now');
+    expect(figure('acc-admin', 'work').text()).toBe('1 running, 2 waiting');
+    expect(wrapper.find('[data-load-figure="work"] dd').text()).toBe('1 running, 2 waiting');
+
+    // The admin has no other device to sign out.
+    expect(row(wrapper, 'acc-admin').find('[data-user-sign-out]').exists()).toBe(false);
+    await row(wrapper, 'acc-carol').find('[data-user-sign-out]').trigger('click');
+    await settle();
+    bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
+    await settle();
+    expect(adminHarness.accounts.signOut).toHaveBeenCalledWith('acc-carol');
+    expect(toastText()).toContain('carol was signed out on 2 devices.');
+
+    await row(wrapper, 'acc-carol').find('[data-user-delete]').trigger('click');
+    await settle();
+    const text = bodyQuery('[role="dialog"]').textContent ?? '';
+    for (const part of ['12 chats', 'library', 'pictures', 'API keys', '2.00 MiB', 'cannot be undone', 'turn off Active']) {
+      expect(text).toContain(part);
+    }
   });
 
   it('blocks invites and shows the actor-password hint for an unknown actor state', async () => {
@@ -112,14 +140,12 @@ describe('AdminUsersSection listing, tags, and disabled reasons', () => {
     );
   });
 
-  it('disables clear password for a sole passwordless account', async () => {
+  it('offers no clear password for a sole passwordless account', async () => {
     adminHarness.accounts.list.mockResolvedValue([ACTOR_PASSWORDLESS]);
     setActor(ACTOR_PASSWORDLESS);
 
     const { wrapper } = await mountAdminSection(AdminUsersSection);
-    const sole = row(wrapper, 'acc-admin');
-    expect((sole.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(sole.find('[data-user-clear-reason]').text()).toBe('Account has no password');
+    expect(row(wrapper, 'acc-admin').find('[data-user-clear-action]').exists()).toBe(false);
   });
 
   it('shows actor-password invite blocking reason when the acting admin is passwordless', async () => {
@@ -131,10 +157,6 @@ describe('AdminUsersSection listing, tags, and disabled reasons', () => {
     expect((pending.find('[data-user-invite]').element as HTMLButtonElement).disabled).toBe(true);
     expect(pending.find('[data-user-invite-reason]').text()).toBe(
       'Set your admin password before issuing invitations',
-    );
-    const self = row(wrapper, 'acc-admin');
-    expect(self.find('[data-user-invite-reason]').text()).toBe(
-      'Account must be inactive until invitation acceptance',
     );
   });
 
@@ -521,7 +543,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
       password: 'newpass123',
     });
     expect(toastText()).toContain(
-      'Password reset for carol; all sessions for that account were revoked.',
+      'Password reset for carol. Every device was signed out.',
     );
     expect(dialog(wrapper, 2).props('open')).toBe(false);
   });
@@ -563,8 +585,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     expect(adminHarness.accountGet).toHaveBeenCalledTimes(1);
     expect(adminHarness.auditList).toHaveBeenCalledTimes(1);
     const updated = row(wrapper, 'acc-admin');
-    expect((updated.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(updated.find('[data-user-clear-reason]').text()).toBe('Account has no password');
+    expect(updated.find('[data-user-clear-action]').exists()).toBe(false);
   });
 
   it('surfaces server clear-password guard conflicts inline and keeps the confirm open', async () => {
@@ -635,14 +656,12 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     adminHarness.accounts.delete.mockResolvedValueOnce({});
 
     const { wrapper } = await mountAdminSection(AdminUsersSection);
-    expect((row(wrapper, 'acc-admin').find('[data-user-delete]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(row(wrapper, 'acc-admin').find('[data-user-delete]').exists()).toBe(false);
     await row(wrapper, 'acc-carol').find('[data-user-delete]').trigger('click');
     await settle();
     adminHarness.accounts.list.mockResolvedValueOnce([ACTOR]);
     expect(bodyQuery('[role="dialog"]').textContent).toContain('Delete account');
-    expect(bodyQuery('[role="dialog"]').textContent).toContain(
-      'Delete account "carol" (acc-carol)? Its sessions and pending invitations are removed; this cannot be undone. You cannot delete your own account or the last active administrator.',
-    );
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('Everything of carol is deleted for good');
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
     expect(adminHarness.accounts.delete).toHaveBeenCalledWith('acc-carol', {

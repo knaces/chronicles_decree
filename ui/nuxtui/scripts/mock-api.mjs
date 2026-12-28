@@ -2176,9 +2176,46 @@ handlers['admin.accounts.delete'] = (ctx) => {
   state.accounts = state.accounts.filter((a) => a.id !== target.id);
   state.sessions = state.sessions.filter((s) => s.account_id !== target.id);
   state.invitations = state.invitations.filter((inv) => inv.account_id !== target.id);
-  addAudit(target.id, 'account_deleted', { actor_id: actor.id });
+  addAudit(target.id, 'account_deleted', { actor_id: actor.id, username: target.username });
   return empty();
 };
+
+handlers['admin.accounts.signOut'] = (ctx) => {
+  const target = state.accounts.find((a) => a.id === ctx.params.id);
+  if (!target) throw notFound('account not found');
+  const live = state.sessions.filter(
+    (s) => s.account_id === target.id && s.revoked_at === 0 && s.id !== ctx.auth.session?.id,
+  );
+  live.forEach(revokeSessionFamily);
+  addAudit(target.id, 'sessions_revoked', {
+    actor_id: ctx.auth.account.id, count: live.length, reason: 'admin_sign_out',
+  });
+  return ok({ revoked: live.length });
+};
+
+handlers['admin.accounts.stats'] = (ctx) =>
+  ok({
+    accounts: state.accounts.map((a) => {
+      const live = state.sessions.filter((s) => s.account_id === a.id && s.revoked_at === 0);
+      const own = a.id === ctx.auth.account.id;
+      return {
+        account_id: a.id,
+        last_active_at: Math.max(0, ...live.map((s) => s.created_at)),
+        devices: live.length,
+        chats: own ? state.chats.length : 0,
+        bytes: own ? 52_428_800 : 0,
+      };
+    }),
+  });
+
+handlers['admin.accounts.usage'] = () => ok({ totals: emptyUsageTotals() });
+
+handlers['admin.load'] = (ctx) =>
+  ok({
+    at: Date.now(),
+    server: { cpu_ms: Math.round(process.uptime() * 100), cpus: 8, memory_bytes: 180_000_000, disk_free_bytes: 200_000_000_000 },
+    accounts: [{ account_id: ctx.auth.account.id, online: true, running: 0, waiting: 0 }],
+  });
 
 handlers['admin.accounts.invitations.create'] = (ctx) => {
   const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;

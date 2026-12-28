@@ -1942,6 +1942,12 @@ const rpcMethodHandlers = {
           body: {},
         });
       },
+      'admin.accounts.signOut': async (p, ctx) =>
+        requestRoute('admin.accounts.signOut', { params: { id: reqString(p, 'id') }, body: {} }),
+      'admin.accounts.stats': async (p, ctx) => requestRoute('admin.accounts.stats'),
+      'admin.accounts.usage': async (p, ctx) =>
+        requestRoute('admin.accounts.usage', { params: { id: reqString(p, 'id') } }),
+      'admin.load': async (p, ctx) => requestRoute('admin.load'),
       'admin.audit.list': async (p, ctx) => {
         const res = await requestRoute<AdminAuditResponse>('admin.audit.list', {
           query: optRecord(p, 'query') as RequestOptions['query'],

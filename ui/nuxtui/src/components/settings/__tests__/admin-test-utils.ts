@@ -74,7 +74,11 @@ export const adminHarness = {
     update: vi.fn(),
     delete: vi.fn(),
     invite: vi.fn(),
+    signOut: vi.fn(),
+    stats: vi.fn(),
+    usage: vi.fn(),
   },
+  load: vi.fn(),
   auditList: vi.fn(),
 };
 
@@ -169,6 +173,7 @@ export function resetAdminHarness(): void {
     ...Object.values(adminHarness.backups),
     ...Object.values(adminHarness.accounts),
     adminHarness.auditList,
+    adminHarness.load,
   ];
   for (const fn of all) fn.mockReset();
 
@@ -205,6 +210,13 @@ export function resetAdminHarness(): void {
   adminHarness.accounts.list.mockResolvedValue([]);
   adminHarness.accounts.delete.mockResolvedValue({});
   adminHarness.accounts.invite.mockResolvedValue({ expires_at: 1760001000000, token: 'tok-1' });
+  adminHarness.accounts.stats.mockResolvedValue({ accounts: [] });
+  adminHarness.accounts.signOut.mockResolvedValue({ revoked: 2 });
+  adminHarness.load.mockResolvedValue({
+    at: 1760000000000,
+    server: { cpu_ms: 0, cpus: 4, memory_bytes: 1048576, disk_free_bytes: 0 },
+    accounts: [],
+  });
   adminHarness.auditList.mockResolvedValue([]);
 }
 
@@ -250,7 +262,11 @@ export function createAdminSyncModule() {
           update: adminHarness.accounts.update,
           delete: adminHarness.accounts.delete,
           invite: adminHarness.accounts.invite,
+          signOut: adminHarness.accounts.signOut,
+          stats: adminHarness.accounts.stats,
+          usage: adminHarness.accounts.usage,
         },
+        load: adminHarness.load,
         audit: { list: adminHarness.auditList },
       },
     },

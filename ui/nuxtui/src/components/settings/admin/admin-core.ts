@@ -134,9 +134,9 @@ export const EDIT_SELF_HINT =
 export const EDIT_PENDING_INVITE_HINT =
   'Pending invitation accounts need a password before they can be activated; use Reset password or have them accept the invitation.';
 export const EDIT_GUARD_HINT =
-  'At least one active administrator must always exist; only another active admin can promote, demote, deactivate, or delete an account. The server rejects violating edits.';
+  'One active administrator always has to remain.';
 export const INVITATION_COPY_ONCE_WARNING =
-  'Copy this invitation link now. It is shown only once and cannot be retrieved later; issue a new invite to generate a new link.';
+  'Copy this invitation link now. It is shown only once and cannot be retrieved later; use New invitation link to make a new link.';
 
 export function actorPasswordHelp(
   actorNeedsPassword: boolean,
@@ -156,12 +156,18 @@ export function normalizeInviteBase(base: string | null | undefined): string {
   return normalized;
 }
 
-/** Build the one-time invitation URL under the served base path. */
+/** The whole one-time invitation address, as this window reaches the server. */
 export function buildInviteUrl(
   token: string,
   base: string = import.meta.env.BASE_URL,
+  origin: string = globalThis.location?.origin ?? '',
 ): string {
-  return `${normalizeInviteBase(base)}invite/${encodeURIComponent(token)}`;
+  return `${origin}${normalizeInviteBase(base)}invite/${encodeURIComponent(token)}`;
+}
+
+/** True for an address that only works on the computer it is opened on. */
+export function isLocalAddress(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])[:/]/.test(url);
 }
 
 export interface InvitationReveal {
@@ -247,7 +253,7 @@ export function invitationIssuedFeedback(username: string): string {
 
 export function createAccountFeedback(username: string, invite: boolean): string {
   return invite
-    ? `Account ${username} created as pending invitation (inactive until it sets a password).`
+    ? `Account ${username} created. It can be used once the invitation is accepted.`
     : `Account ${username} created with a password.`;
 }
 
@@ -371,7 +377,7 @@ export function buildResetPasswordBody(
 }
 
 export function resetPasswordFeedback(username: string): string {
-  return `Password reset for ${username}; all sessions for that account were revoked.`;
+  return `Password reset for ${username}. Every device was signed out.`;
 }
 
 // --- Clear password guards + payload ----------------------------------------
@@ -450,10 +456,6 @@ export function canDeleteAccount(
   accounts: readonly Pick<Account, 'id' | 'active' | 'is_admin'>[] = [],
 ): boolean {
   return deleteAccountBlockedReason(account, actorId, accounts) === null;
-}
-
-export function deleteAccountConfirmMessage(account: Pick<Account, 'id' | 'username'>): string {
-  return `Delete account "${account.username}" (${account.id})? Its sessions and pending invitations are removed; this cannot be undone. You cannot delete your own account or the last active administrator.`;
 }
 
 export function accountDeletedFeedback(username: string): string {
