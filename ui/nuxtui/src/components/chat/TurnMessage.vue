@@ -764,7 +764,7 @@ onBeforeUnmount(() => {
             :items="feelingItems"
           />
           <SwipePages
-            class="flex-1"
+            class="flex-1 self-start"
             :controls="pages ? 'sides' : undefined"
             :index="pages?.index ?? 0"
             :total="pages?.texts.length ?? 1"
