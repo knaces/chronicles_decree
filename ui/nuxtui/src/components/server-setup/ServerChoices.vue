@@ -70,7 +70,7 @@ function set(part: Partial<ServerAnswers>): void {
     </div>
     <p v-if="props.setup.data_dir" data-server-data class="m-0 break-words text-xs text-muted">
       Chats, pictures and backups are kept in {{ props.setup.data_dir }}. For another folder, start the server with the
-      option -data before you go on.
+      option -data; what is already here does not move along.
     </p>
   </div>
 </template>

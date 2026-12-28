@@ -89,7 +89,7 @@ async function copy(): Promise<void> {
         <p v-else class="m-0 text-muted">If the address does not open, allow its port in the server's firewall.</p>
         <p class="m-0 text-muted">
           This connection is not encrypted, so use it only in a network you trust. An encrypted address, which also works
-          away from home, is set up later under Server, Other devices.
+          away from home, can be set up under Server, Other devices.
         </p>
       </div>
     </template>

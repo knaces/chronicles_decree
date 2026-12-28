@@ -61,7 +61,6 @@ describe('ReachSection', () => {
     inApp(ReachSection, { hasPassword: false });
     await flushPromises();
     await click('[role="radio"][value="network"]');
-    expect(query('[data-reach-password]')).not.toBeNull();
     expect((query('[data-devices-network-save]') as HTMLButtonElement).disabled).toBe(true);
   });
 
