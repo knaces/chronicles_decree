@@ -53,4 +53,16 @@ describe('useAppearance', () => {
     expect(appearance.value.appSize).toBe(14);
     expect(saveError.value).toBe('No room.');
   });
+
+  it('resets one section and leaves the other values alone', async () => {
+    mocks.ui.prefs.appearance = { ...DEFAULT_APPEARANCE, chatSize: 20, chatAvatars: !DEFAULT_APPEARANCE.chatAvatars };
+    const { changed, reset } = use();
+    expect(changed(['chatAvatars'])).toBe(true);
+    expect(changed(['backgrounds'])).toBe(false);
+    await reset(['chatAvatars', 'backgrounds']);
+    expect(mocks.ui.patchValue).toHaveBeenCalledWith('ui.prefs', 'appearance', 'ui', {
+      chatAvatars: DEFAULT_APPEARANCE.chatAvatars,
+      backgrounds: DEFAULT_APPEARANCE.backgrounds,
+    });
+  });
 });

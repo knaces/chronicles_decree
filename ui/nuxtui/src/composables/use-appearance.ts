@@ -51,15 +51,21 @@ export function useAppearance() {
     },
   );
 
-  const anyChanged = computed(() =>
-    (Object.keys(DEFAULT_APPEARANCE) as Key[]).some(
-      (key) => appearance.value[key] !== DEFAULT_APPEARANCE[key],
-    ),
-  );
+  const changed = (keys: readonly Key[]): boolean =>
+    keys.some((key) => appearance.value[key] !== DEFAULT_APPEARANCE[key]);
 
-  const resetAll = (): Promise<void> => run(uiState.setPref('appearance', {}), 'appearance');
+  const reset = (keys: readonly Key[]): Promise<void> =>
+    run(
+      uiState.patchValue(
+        'ui.prefs',
+        'appearance',
+        'ui',
+        Object.fromEntries(keys.map((key) => [key, DEFAULT_APPEARANCE[key]])),
+      ),
+      'appearance',
+    );
   const setCustomCss = (css: string): Promise<void> =>
     run(uiState.setPref('customCss', css), 'customCss');
 
-  return { appearance, set, anyChanged, resetAll, setCustomCss, saveError };
+  return { appearance, set, changed, reset, setCustomCss, saveError };
 }

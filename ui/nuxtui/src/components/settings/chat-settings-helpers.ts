@@ -290,7 +290,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'bool',
     label: 'Make backgrounds of new places',
-    hint: "When the card names a place that has no picture yet. Uses both connections above, and the limit counts them. They show with Settings > Appearance > Pictures behind the messages.",
+    hint: "When the card names a place that has no picture yet. Uses both connections above, and the limit counts them. They show with Settings > Appearance > Pictures > Pictures behind the messages.",
   },
   {
     key: 'image.max_tokens',

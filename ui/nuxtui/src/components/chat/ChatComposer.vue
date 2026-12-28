@@ -1013,7 +1013,7 @@ async function handleSlashSubmission(
       }
       clearIfUnchanged(originalDraft);
       if ((canonical === 'background' || canonical === 'scene') && !uiState.prefs.appearance.backgrounds) {
-        announce(`${described.text}. Pictures behind the messages are off: turn them on in Settings > Appearance.`);
+        announce(`${described.text}. Pictures behind the messages are off: turn them on in Settings > Appearance > Pictures.`);
       } else if (res.kind !== 'row_change') {
         // A changed row shows the change itself.
         announce(truncateInfo(described.text));

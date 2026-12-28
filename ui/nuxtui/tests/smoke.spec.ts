@@ -2435,6 +2435,7 @@ test('pictures of a turn stand beside the reply without moving it when they load
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   await page.goto('/settings/appearance');
+  await page.locator('[data-appearance-pictures] [data-section-toggle]').click();
   await page.locator('[data-picture-side]').getByRole('button', { name: 'Left' }).or(page.locator('[data-picture-side]').getByRole('radio', { name: 'Left' })).click();
 
   let load = (): void => undefined;
