@@ -809,77 +809,64 @@ export function connectionSummary(
   return parts.join(' - ') || 'Connection';
 }
 
-// --- Cache grouping (view-only, server cache_identity only) -----------------
+// --- Prompt cache groups -----------------------------------------------------
+
+/**
+ * Chat connections with the same key go on with each other's prompt as it was
+ * sent, so moving a chat between them keeps the provider's prompt cache. That
+ * takes more than the server's `cache_identity`: another context size, context
+ * split or tokenizer builds the prompt anew (server/docs/prompting-cache.md).
+ * Empty when there is nothing to compare: no identity, or not a chat connection.
+ */
+export function promptCacheKey(connection: ConnectionDTO, chatContextSize?: number | null): string {
+  const identity = trimmed(connection.cache_identity);
+  if (identity.length === 0 || trimmed(connection.type).toLowerCase() !== 'chat') return '';
+  const budget = isRecord(connection.scroll?.budget) ? connection.scroll.budget : {};
+  return JSON.stringify([
+    identity,
+    chatContextSize ?? connection.context_size,
+    trimmed(connection.tokenizer),
+    // A Simple split uses nothing but its preset.
+    budget.mode === 'advanced' ? budget : (budget.preset ?? ''),
+  ]);
+}
 
 export interface CacheGroup {
-  identity: string;
-  connections: ConnectionDTO[];
+  key: string;
   label: string;
+  connections: ConnectionDTO[];
 }
 
-export interface CacheGroupingResult {
-  groups: CacheGroup[];
-  count: number;
-  grouped: boolean;
-  error: string | null;
-}
-
-export interface CacheGroupingOptions {
-  error?: string | null;
+function connectionCount(count: number): string {
+  return `${count} connection${count === 1 ? '' : 's'}`;
 }
 
 /**
- * Group connections by server-exposed `cache_identity`. Any missing identity
- * or injected error returns one ungrouped fallback with an inline error and
- * count 0; the grouping is display-only and never writes data.
+ * The caches that several connections share, in the order of their first
+ * connection, then the connections that share theirs with none.
  */
-export function groupConnectionsByCache(
-  connections: readonly ConnectionDTO[],
-  options: CacheGroupingOptions = {},
-): CacheGroupingResult {
-  const fallback = (error: string): CacheGroupingResult => ({
-    groups: [
-      {
-        identity: '',
-        connections: [...connections],
-        label: 'All connections (ungrouped)',
-      },
-    ],
-    count: 0,
-    grouped: false,
-    error,
-  });
-  if (options.error) return fallback(options.error);
-  if (connections.length === 0) {
-    return { groups: [], count: 0, grouped: true, error: null };
-  }
-  const missing = connections.filter((connection) => trimmed(connection.cache_identity).length === 0);
-  if (missing.length > 0) {
-    return fallback(
-      `Cache grouping unavailable: ${missing.length} connection${missing.length === 1 ? '' : 's'} missing cache identity. Refresh connections to retry.`,
-    );
-  }
-  const byIdentity = new Map<string, ConnectionDTO[]>();
-  const order: string[] = [];
+export function groupConnectionsByCache(connections: readonly ConnectionDTO[]): {
+  shared: CacheGroup[];
+  alone: CacheGroup;
+} {
+  const byKey = new Map<string, ConnectionDTO[]>();
   for (const connection of connections) {
-    const identity = trimmed(connection.cache_identity);
-    const list = byIdentity.get(identity);
-    if (list) {
-      list.push(connection);
-    } else {
-      byIdentity.set(identity, [connection]);
-      order.push(identity);
-    }
+    const key = promptCacheKey(connection);
+    if (key) byKey.set(key, [...(byKey.get(key) ?? []), connection]);
   }
-  const groups: CacheGroup[] = order.map((identity, index) => {
-    const rows = byIdentity.get(identity) ?? [];
-    return {
-      identity,
+  const shared = [...byKey]
+    .filter(([, rows]) => rows.length > 1)
+    .map(([key, rows], index) => ({
+      key,
+      label: `Shared prompt cache ${index + 1} (${connectionCount(rows.length)})`,
       connections: rows,
-      label: `Cache ${index + 1} (${rows.length} connection${rows.length === 1 ? '' : 's'})`,
-    };
-  });
-  return { groups, count: groups.length, grouped: true, error: null };
+    }));
+  const grouped = new Set(shared.flatMap((group) => group.connections));
+  const rest = connections.filter((connection) => !grouped.has(connection));
+  return {
+    shared,
+    alone: { key: '', label: `No shared prompt cache (${connectionCount(rest.length)})`, connections: rest },
+  };
 }
 
 // --- Filtering / search (case-insensitive; sentinel/all handled by UI) ------

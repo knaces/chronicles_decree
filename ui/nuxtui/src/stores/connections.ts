@@ -6,10 +6,9 @@ import {
 import type { ConnectionEntityKind } from './connections-core';
 import { draftKey } from './drafts';
 
-// Connections view-state store: selection, per-pane search/filter tokens, and
-// the view-only cache grouping toggle. Provider data stays in the settings
-// store; these values live here so tab switches/popouts keep the same view
-// state (app viewKey).
+// Connections view-state store: selection and per-pane search/filter tokens.
+// Provider data stays in the settings store; these values live here so tab
+// switches/popouts keep the same view state (app viewKey).
 
 export interface ConnectionFiltersState {
   search: string;
@@ -48,7 +47,6 @@ function initialFilters(): ConnectionsFilters {
 export const useConnectionsStore = defineStore('connections', () => {
   const selection = ref<ConnectionSelection | null>(null);
   const filters = ref<ConnectionsFilters>(initialFilters());
-  const cacheGrouping = ref(false);
   const detours = ref<Detour[]>([]);
   /** Values waiting for the editor of one draft to take them. */
   const prefill = ref<{ key: string; patch: Record<string, string> } | null>(null);
@@ -154,26 +152,16 @@ export const useConnectionsStore = defineStore('connections', () => {
     };
   }
 
-  function setCacheGrouping(enabled: boolean): void {
-    cacheGrouping.value = enabled;
-  }
-
-  function toggleCacheGrouping(): void {
-    cacheGrouping.value = !cacheGrouping.value;
-  }
-
   function reset(): void {
     dropDetours();
     selection.value = null;
     filters.value = initialFilters();
-    cacheGrouping.value = false;
   }
 
   return {
     // state
     selection,
     filters,
-    cacheGrouping,
     // actions
     select,
     selectCreated,
@@ -185,8 +173,6 @@ export const useConnectionsStore = defineStore('connections', () => {
     isSelected,
     setSearch,
     setFilter,
-    setCacheGrouping,
-    toggleCacheGrouping,
     reset,
   };
 });

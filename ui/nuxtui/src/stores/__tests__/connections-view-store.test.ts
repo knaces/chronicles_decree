@@ -8,7 +8,7 @@ beforeEach(() => {
 });
 
 describe('connections view-state store', () => {
-  it('starts with no selection, empty per-kind filters, and cache grouping off', () => {
+  it('starts with no selection and empty per-kind filters', () => {
     const store = useConnectionsStore();
     expect(store.selection).toBeNull();
     expect(store.filters).toEqual({
@@ -16,7 +16,6 @@ describe('connections view-state store', () => {
       api: { search: '', filter: '' },
       connection: { search: '', filter: '' },
     });
-    expect(store.cacheGrouping).toBe(false);
   });
 
   it('selects existing records, synthetic create drafts, and created ids', () => {
@@ -54,7 +53,7 @@ describe('connections view-state store', () => {
     expect(store.isSelected('api', 'created-api')).toBe(false);
   });
 
-  it('keeps per-kind search/filter state isolated and toggles cache grouping', () => {
+  it('keeps per-kind search/filter state isolated', () => {
     const store = useConnectionsStore();
     store.setSearch('api', 'openai');
     store.setFilter('api', 'openai');
@@ -65,23 +64,15 @@ describe('connections view-state store', () => {
       api: { search: 'openai', filter: 'openai' },
       connection: { search: '', filter: 'chat' },
     });
-    store.toggleCacheGrouping();
-    expect(store.cacheGrouping).toBe(true);
-    store.toggleCacheGrouping();
-    expect(store.cacheGrouping).toBe(false);
-    store.setCacheGrouping(true);
-    expect(store.cacheGrouping).toBe(true);
   });
 
-  it('reset clears selection, filters, and cache grouping', () => {
+  it('reset clears selection and filters', () => {
     const store = useConnectionsStore();
     store.select('connection', 'conn1');
     store.setSearch('connection', 'x');
     store.setFilter('secret', 'work');
-    store.setCacheGrouping(true);
     store.reset();
     expect(store.selection).toBeNull();
-    expect(store.cacheGrouping).toBe(false);
     expect(store.filters).toEqual({
       secret: { search: '', filter: '' },
       api: { search: '', filter: '' },

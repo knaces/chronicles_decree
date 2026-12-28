@@ -7,6 +7,7 @@ import {
   connectionSummary,
   connectionOptionLabel,
   groupConnectionsByCache,
+  promptCacheKey,
   filterSecrets,
   filterApis,
   filterConnections,
@@ -580,45 +581,35 @@ describe('display helpers', () => {
 });
 
 describe('cache grouping (view-only)', () => {
-  it('groups connections by server cache_identity preserving first-seen order', () => {
+  it('groups chat connections that share a prompt cache and lists the others last', () => {
     const connections = [
-      connection({ id: 'c1', cache_identity: 'cache-a' }),
-      connection({ id: 'c2', cache_identity: 'cache-b' }),
-      connection({ id: 'c3', cache_identity: 'cache-a' }),
+      connection({ id: 'alone', cache_identity: 'cache-b' }),
+      connection({ id: 'c1', cache_identity: 'cache-a', options: { temperature: 0.7 } }),
+      connection({ id: 'none', cache_identity: undefined }),
+      connection({ id: 'c3', cache_identity: 'cache-a', options: { temperature: 1.2 } }),
+      connection({ id: 'image', type: 'image', cache_identity: 'cache-a' }),
     ];
-    const result = groupConnectionsByCache(connections);
-    expect(result.grouped).toBe(true);
-    expect(result.count).toBe(2);
-    expect(result.error).toBeNull();
-    expect(result.groups.map((group) => group.identity)).toEqual(['cache-a', 'cache-b']);
-    expect(result.groups[0]?.connections.map((c) => c.id)).toEqual(['c1', 'c3']);
-    expect(result.groups[0]?.label).toContain('2 connections');
-    expect(result.groups[1]?.connections.map((c) => c.id)).toEqual(['c2']);
+    const { shared, alone } = groupConnectionsByCache(connections);
+    expect(shared.map((group) => group.connections.map((c) => c.id))).toEqual([['c1', 'c3']]);
+    expect(shared[0]?.label).toBe('Shared prompt cache 1 (2 connections)');
+    expect(alone.connections.map((c) => c.id)).toEqual(['alone', 'none', 'image']);
+    expect(alone.label).toBe('No shared prompt cache (3 connections)');
+    expect(groupConnectionsByCache([]).shared).toEqual([]);
   });
 
-  it('returns an ungrouped fallback with inline error on missing/empty identity or error', () => {
-    const connections = [
-      connection({ id: 'c1', cache_identity: 'cache-a' }),
-      connection({ id: 'c2', cache_identity: '   ' }),
-    ];
-    const missing = groupConnectionsByCache(connections);
-    expect(missing).toMatchObject({ count: 0, grouped: false });
-    expect(missing.error).toContain('1 connection missing cache identity');
-    expect(missing.groups).toHaveLength(1);
-    expect(missing.groups[0]?.identity).toBe('');
-    expect(missing.groups[0]?.connections.map((c) => c.id)).toEqual(['c1', 'c2']);
-
-    const injected = groupConnectionsByCache([connection()], { error: 'list offline' });
-    expect(injected).toMatchObject({ count: 0, grouped: false, error: 'list offline' });
-    expect(injected.groups[0]?.connections).toHaveLength(1);
-
-    const empty = groupConnectionsByCache([]);
-    expect(empty).toEqual({ groups: [], count: 0, grouped: true, error: null });
-
-    const omitted = groupConnectionsByCache([connection({ cache_identity: undefined })]);
-    expect(omitted.grouped).toBe(false);
-    expect(omitted.count).toBe(0);
-    expect(omitted.error).toContain('missing cache identity');
+  it('keeps apart what builds the prompt anew: size, split and tokenizer', () => {
+    const base = connection({ cache_identity: 'cache-a', context_size: 32000, scroll: {} });
+    const key = promptCacheKey(base);
+    expect(promptCacheKey({ ...base, options: { temperature: 2, max_tokens: 300 } })).toBe(key);
+    expect(promptCacheKey({ ...base, context_size: 64000 })).not.toBe(key);
+    expect(promptCacheKey({ ...base, tokenizer: 'other' })).not.toBe(key);
+    expect(promptCacheKey({ ...base, scroll: { budget: { mode: 'simple', preset: 'traditional' } } })).not.toBe(key);
+    // The chat's own size goes before both; a Simple split ignores saved Advanced values.
+    expect(promptCacheKey({ ...base, context_size: 64000 }, 16000)).toBe(promptCacheKey(base, 16000));
+    const simple = { mode: 'simple', preset: 'balanced' };
+    expect(promptCacheKey({ ...base, scroll: { budget: { ...simple, recent_rounds: 9 } } })).toBe(
+      promptCacheKey({ ...base, scroll: { budget: simple } }),
+    );
   });
 });
 

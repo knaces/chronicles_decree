@@ -554,7 +554,47 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await expect(entry).toBeFocused();
 });
 
-// Connections container tabs, cache grouping toggle, seeded connection editor
+// One model with several settings: arranged on the Connections page, switched
+// below the message box.
+test('the quick connection list follows the order, the eye and the cache groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const copyId = async (name: string): Promise<string> => {
+    const res = await page.request.post('/connections/conn1/duplicate', { data: { name } });
+    expect(res.ok()).toBe(true);
+    return ((await res.json()) as { connection: { id: string } }).connection.id;
+  };
+  const calm = await copyId('Calm');
+  const wild = await copyId('Wild');
+
+  await page.goto('/connections');
+  await expect(page.locator('[data-connections-cache-group]').first()).toHaveText(/Shared prompt cache 1/);
+  const rows = page.locator('[data-connections-row="connection"]');
+  const wildItem = page.locator(`[data-drag-item$="|${wild}"]`);
+  await wildItem.locator('[data-drag-grip]').press('ArrowUp');
+  await expect.poll(() => rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-connections-row-id'))))
+    .toEqual(expect.arrayContaining([wild, calm]));
+  await expect(rows.nth(1)).toHaveAttribute('data-connections-row-id', wild);
+  await page.locator(`[data-connections-quick-list="${calm}"]`).click();
+  await expect(page.locator(`[data-connections-quick-list="${calm}"]`)).toHaveAttribute('aria-pressed', 'false');
+
+  await openChat(page, 'c1');
+  const picker = page.getByRole('button', { name: 'Chat connection quick switch' });
+  await picker.click();
+  const list = page.getByRole('listbox');
+  await expect(list.getByText('Keeps the prompt cache', { exact: true })).toBeVisible();
+  await expect(list.getByRole('option', { name: /Wild/ })).toBeVisible();
+  await expect(list.getByRole('option', { name: /Calm/ })).toHaveCount(0);
+  await list.getByRole('option', { name: /Wild/ }).click();
+  await expect(picker).toContainText('Wild');
+
+  // The chat's settings still offer the one left out.
+  const settings = await openChatSettings(page);
+  await settings.getByRole('button', { name: 'Chat connection' }).click();
+  await expect(page.getByRole('option', { name: /Calm/ })).toBeVisible();
+});
+
+// Connections container tabs, seeded connection editor
 // (effective concurrency/cache identity/role stars), then Defaults save +
 // Global Queue/Images forms render.
 test('connections container editor + defaults/queue/images', async ({ page }) => {
@@ -566,13 +606,6 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-view="connections"]')).toBeVisible();
   const workspace = page.locator('[data-connections-workspace]');
   await expect(workspace).toBeVisible();
-
-  // View-only Cache (X) grouping toggle lists group headers; count is non-zero.
-  const cacheToggle = page.locator('[data-connections-cache-toggle]');
-  await expect(cacheToggle).toBeVisible();
-  await expect(page.locator('[data-connections-cache-count]')).not.toHaveText('0');
-  await cacheToggle.getByRole('switch').click();
-  await expect(page.locator('[data-connections-cache-group]').first()).toBeVisible();
 
   // Selecting the seeded connection opens the detail editor with read-only
   // derived displays.

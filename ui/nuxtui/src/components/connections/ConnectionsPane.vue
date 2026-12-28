@@ -1,10 +1,8 @@
 <script setup lang="ts">
 // Connections list pane: name/model/type/API/cache metadata, own search +
-// type filter, create action, and the view-only `Cache (X)` grouping toggle.
-// Enabled grouping renders flattened group header rows followed by connection
-// rows from `groupConnectionsByCache(filtered)`; missing identities or grouping
-// errors show an inline alert and ungrouped fallback. Toggling only updates the
-// connections view-state store and never calls a settings/sync mutation.
+// type filter, create action. Also the place that arranges the list below the
+// message box (`useConnectionList`): the order by drag grip, which chat
+// connections it shows, and whether both lists group by prompt cache.
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -13,8 +11,12 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import { shortTemperature } from '@/components/chat/connection-helpers';
+import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { useConnectionList } from '@/composables/connection-list';
 import { useListLoadState } from '@/composables/list-load-state';
+import { useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
 import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
 import {
@@ -39,9 +41,8 @@ const FILTER_ALL = '__all__';
 
 const search = computed(() => connections.filters.connection.search);
 const filter = computed(() => connections.filters.connection.filter);
-const cacheGrouping = computed(() => connections.cacheGrouping);
-
-const allConnections = computed(() => settings.connections);
+const { ordered: allConnections, cacheGroups: cacheGrouping, inQuickList, setInQuickList, setCacheGroups, place } =
+  useConnectionList();
 const selected = computed(
   () =>
     allConnections.value.find((connection) =>
@@ -92,12 +93,11 @@ const filtered = computed<ConnectionDTO[]>(() =>
 const shown = computed(() => filtered.value.length);
 
 const grouping = computed(() => groupConnectionsByCache(filtered.value));
-const cacheCount = computed(() => grouping.value.count);
+const cacheCount = computed(() => grouping.value.shared.length);
 
 interface ConnectionGroupRow {
   type: 'group';
   key: string;
-  identity: string;
   label: string;
 }
 
@@ -114,24 +114,26 @@ function recordRow(connection: ConnectionDTO): ConnectionRecordRow {
 }
 
 const displayRows = computed<ConnectionPaneRow[]>(() => {
-  if (!cacheGrouping.value) return filtered.value.map(recordRow);
-  const result = grouping.value;
-  if (!result.grouped) {
-    const fallback = result.groups[0]?.connections ?? [];
-    return fallback.map(recordRow);
-  }
-  const rows: ConnectionPaneRow[] = [];
-  for (const group of result.groups) {
-    rows.push({
-      type: 'group',
-      key: `group:${group.identity}`,
-      identity: group.identity,
-      label: group.label,
-    });
-    for (const connection of group.connections) rows.push(recordRow(connection));
-  }
-  return rows;
+  const { shared, alone } = grouping.value;
+  if (!cacheGrouping.value || shared.length === 0) return filtered.value.map(recordRow);
+  return [...shared, alone].flatMap((group) =>
+    group.connections.length === 0
+      ? []
+      : [
+          { type: 'group' as const, key: `group:${group.key}`, label: group.label },
+          ...group.connections.map(recordRow),
+        ],
+  );
 });
+/** Dragging means something only while every connection is in the list. */
+const orderShown = computed(() => shown.value === total.value);
+const shownIds = computed(() =>
+  displayRows.value.flatMap((row) => (row.type === 'row' ? [row.connection.id] : [])),
+);
+const order = useDragOrder(
+  () => shownIds.value,
+  (id, beforeId) => place(shownIds.value, id, beforeId),
+);
 const rowsForPane = computed<readonly ConnectionPaneRow[] | undefined>(() =>
   displayRows.value.length > 0 ? displayRows.value : undefined,
 );
@@ -156,8 +158,6 @@ const scrollResetKey = computed(
   () => `${search.value}:${filter.value}:${cacheGrouping.value ? 'grouped' : 'flat'}`,
 );
 
-const cacheError = computed(() => (cacheGrouping.value ? grouping.value.error : null));
-
 function asRow(item: unknown): ConnectionPaneRow {
   return item as ConnectionPaneRow;
 }
@@ -168,11 +168,6 @@ function rowKey(item: unknown): string {
 
 function rowType(item: unknown): 'group' | 'row' {
   return asRow(item).type;
-}
-
-function rowIdentity(item: unknown): string {
-  const row = asRow(item);
-  return row.type === 'group' ? row.identity : '';
 }
 
 function groupLabel(item: unknown): string {
@@ -241,8 +236,14 @@ function onFilter(value: unknown): void {
   connections.setFilter('connection', String(value));
 }
 
+function quickListTitle(item: unknown): string {
+  return inQuickList(rowId(item))
+    ? 'Shown in the list below the message box. Press to leave it out'
+    : 'Left out of the list below the message box. Press to show it';
+}
+
 function onCacheToggle(value: unknown): void {
-  connections.setCacheGrouping(value === true);
+  void setCacheGroups(value === true);
 }
 
 function retry(): void {
@@ -330,14 +331,6 @@ function retry(): void {
           :title="duplicateError"
           role="alert"
         />
-        <UAlert
-          v-if="cacheError"
-          data-connections-cache-error
-          color="warning"
-          variant="subtle"
-          :title="cacheError"
-          role="alert"
-        />
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <UInput
             data-connections-search="connection"
@@ -361,11 +354,11 @@ function retry(): void {
           <div
             data-connections-cache-toggle
             class="flex shrink-0 items-center gap-1.5"
-            title="Lists connections that share one prompt cache together"
+            title="Keeps chat connections that share a prompt cache together, here and in the list below the message box. Switching a chat between them keeps the cache"
           >
             <USwitch
               :model-value="cacheGrouping"
-              aria-label="Separate by Cache Group"
+              aria-label="Group by cache"
               class="touch-target shrink-0"
               @update:model-value="onCacheToggle"
             />
@@ -410,31 +403,54 @@ function retry(): void {
       <div
         v-if="rowType(item) === 'group'"
         data-connections-cache-group
-        :data-connections-cache-identity="rowIdentity(item)"
-        class="flex min-w-0 items-center justify-between gap-2 px-2 py-1 text-xs font-semibold text-muted"
+        class="flex h-full min-w-0 items-end px-2 py-1 text-xs font-semibold text-muted"
       >
         <span class="min-w-0 line-clamp-2 wrap-anywhere">{{ groupLabel(item) }}</span>
       </div>
-      <UButton
+      <div
         v-else
-        data-connections-row="connection"
-        data-connections-row-kind="connection"
-        :data-connections-row-id="rowId(item)"
-        :data-connections-selected="rowSelected(item) ? 'true' : 'false'"
-        :aria-selected="rowSelected(item) ? 'true' : 'false'"
-        :aria-label="rowAccessible(item)"
-        :color="rowSelected(item) ? 'primary' : 'neutral'"
-        :variant="rowSelected(item) ? 'soft' : 'ghost'"
-        block
-        size="sm"
-        class="h-full touch-target min-w-0 flex-1 justify-start text-left"
-        @click="emit('select', rowId(item))"
+        class="flex h-full min-w-0 items-center gap-1"
+        v-bind="orderShown ? order.item(rowId(item)) : {}"
       >
-        <span class="flex min-w-0 flex-col items-start gap-0.5">
-          <span class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">{{ rowLabel(item) }}</span>
-          <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
-        </span>
-      </UButton>
+        <DragGrip v-if="orderShown" :id="rowId(item)" :order="order" :label="rowLabel(item)" />
+        <UButton
+          data-connections-row="connection"
+          data-connections-row-kind="connection"
+          :data-connections-row-id="rowId(item)"
+          :data-connections-selected="rowSelected(item) ? 'true' : 'false'"
+          :aria-selected="rowSelected(item) ? 'true' : 'false'"
+          :aria-label="rowAccessible(item)"
+          :color="rowSelected(item) ? 'primary' : 'neutral'"
+          :variant="rowSelected(item) ? 'soft' : 'ghost'"
+          block
+          size="sm"
+          class="h-full touch-target min-w-0 flex-1 justify-start text-left"
+          @click="emit('select', rowId(item))"
+        >
+          <span class="flex min-w-0 flex-col items-start gap-0.5">
+            <span class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">
+              {{ rowLabel(item) }}
+              <span v-if="shortTemperature(connectionOf(item))" class="ms-1" title="Temperature">{{ shortTemperature(connectionOf(item)) }}</span>
+            </span>
+            <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
+          </span>
+        </UButton>
+        <UButton
+          v-if="connectionOf(item).type === 'chat'"
+          :data-connections-quick-list="rowId(item)"
+          :icon="inQuickList(rowId(item)) ? icons.eye : icons.eyeOff"
+          :title="quickListTitle(item)"
+          :aria-label="`Show ${rowLabel(item)} in the list below the message box`"
+          :aria-pressed="inQuickList(rowId(item)) ? 'true' : 'false'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="touch-target touch-square justify-center"
+          :class="inQuickList(rowId(item)) ? 'text-toned' : 'text-dimmed'"
+          @click="setInQuickList(rowId(item), !inQuickList(rowId(item)))"
+        />
+      </div>
     </template>
   </ListPane>
 </template>

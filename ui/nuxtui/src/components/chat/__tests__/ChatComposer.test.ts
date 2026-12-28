@@ -85,6 +85,7 @@ vi.mock('@/stores', async () => {
     loaded: true,
     loading: false,
     error: null,
+    apis: [],
     connections: [connection()],
     chatConnections: [connection()],
     connectionById: vi.fn((id: string) =>
@@ -108,7 +109,14 @@ vi.mock('@/stores', async () => {
   });
 
   const uiState: any = reactiveImpl({
-    prefs: { confirmStop: true, quickReplySend: 'send', appearance: { backgrounds: false } },
+    prefs: {
+      confirmStop: true,
+      quickReplySend: 'send',
+      appearance: { backgrounds: false },
+      connectionOrder: [],
+      quickListHidden: [],
+      connectionCacheGroups: true,
+    },
     setPref: vi.fn(),
   });
 
@@ -129,6 +137,8 @@ vi.mock('@/stores', async () => {
   });
   mocks.draft = draft;
   return {
+    apiDisplayName: () => '',
+    chatSettingValue: () => undefined,
     useChatStore: () => chat,
     useLibraryStore: () => ({ pictureAvatars: vi.fn(async () => []) }),
     useAvatarsStore: () => ({ urlFor: () => '' }),

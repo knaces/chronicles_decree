@@ -36,6 +36,9 @@ describe('UI-state defaults', () => {
       tourSeen: false,
       galleryTagSets: [],
       galleryLargeTurns: 0,
+      connectionOrder: [],
+      quickListHidden: [],
+      connectionCacheGroups: true,
     });
     expect(PREF_KEYS).toContain('tourSeen');
     expect(PREF_KEYS as readonly string[]).not.toContain('lastConnectionId');

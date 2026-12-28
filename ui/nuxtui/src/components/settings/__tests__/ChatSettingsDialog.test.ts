@@ -60,6 +60,7 @@ vi.mock('@/stores', async () => {
     loaded: true,
     loading: false,
     error: null as any,
+    apis: [] as any[],
     connections: [] as any[],
     chatConnections: [] as any[],
     roleDefault: '',
@@ -124,6 +125,11 @@ vi.mock('@/stores', async () => {
   return {
     CHAT_CONNECTION_ROLE: 'chat.connection_id',
     useChatsStore: () => mocks.chats,
+    apiDisplayName: () => '',
+    chatSettingValue: () => undefined,
+    useUiStateStore: () => ({
+      prefs: { connectionOrder: [], quickListHidden: [], connectionCacheGroups: true },
+    }),
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,

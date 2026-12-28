@@ -68,6 +68,12 @@ export interface PrefsState {
   galleryTagSets: TagSet[];
   /** The Gallery panel shows the newest turns with pictures large, so many; 0 shows all small. */
   galleryLargeTurns: number;
+  /** Connection ids in the user's order; ones it lacks follow the one made before them. */
+  connectionOrder: string[];
+  /** Chat connections left out of the list below the message box. */
+  quickListHidden: string[];
+  /** Lists of connections keep those that share a prompt cache together. */
+  connectionCacheGroups: boolean;
 }
 
 export const PREF_KEYS = [
@@ -87,6 +93,9 @@ export const PREF_KEYS = [
   'tourSeen',
   'galleryTagSets',
   'galleryLargeTurns',
+  'connectionOrder',
+  'quickListHidden',
+  'connectionCacheGroups',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -107,6 +116,9 @@ export const DEFAULT_PREFS: PrefsState = {
   tourSeen: false,
   galleryTagSets: [],
   galleryLargeTurns: 0,
+  connectionOrder: [],
+  quickListHidden: [],
+  connectionCacheGroups: true,
 };
 
 /** Tombstone close/dock intent persisted on a closed window record. */
@@ -178,6 +190,10 @@ function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
 /** Merge persisted ui.prefs rows (keyed by pref key) over defaults. */
 export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): PrefsState {
   const out: PrefsState = {
@@ -198,6 +214,9 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     tourSeen: DEFAULT_PREFS.tourSeen,
     galleryTagSets: [],
     galleryLargeTurns: DEFAULT_PREFS.galleryLargeTurns,
+    connectionOrder: stringList(rowValues.connectionOrder),
+    quickListHidden: stringList(rowValues.quickListHidden),
+    connectionCacheGroups: DEFAULT_PREFS.connectionCacheGroups,
   };
   const tagSets = rowValues.galleryTagSets;
   if (Array.isArray(tagSets)) {
@@ -226,8 +245,9 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     out.lastChatId = rowValues.lastChatId;
   }
   if (typeof rowValues.lastPersonaId === 'string') out.lastPersonaId = rowValues.lastPersonaId;
-  if (Array.isArray(rowValues.pinnedChatIds)) {
-    out.pinnedChatIds = rowValues.pinnedChatIds.filter((id): id is string => typeof id === 'string');
+  out.pinnedChatIds = stringList(rowValues.pinnedChatIds);
+  if (typeof rowValues.connectionCacheGroups === 'boolean') {
+    out.connectionCacheGroups = rowValues.connectionCacheGroups;
   }
   if (typeof rowValues.failuresSeenAt === 'number') out.failuresSeenAt = rowValues.failuresSeenAt;
   const filters = rowValues.historyFilters;

@@ -15,7 +15,8 @@ import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import type { UiStateDoc } from '@/sync';
 import type {
   APIDTO,
   ConnectionDTO,
@@ -89,6 +90,15 @@ export const connHarness = {
 
 export const mirror = createMirrorMock();
 
+const uiRows = new BehaviorSubject<UiStateDoc[]>([]);
+/** The synced preferences: `set` is called with each key and value written. */
+export const uiPrefs = {
+  set: vi.fn((key: string, value: unknown) => {
+    const doc = { namespace: 'ui.prefs', key, scope: 'ui', value } as unknown as UiStateDoc;
+    uiRows.next([...uiRows.value.filter((row) => row.key !== key), doc]);
+  }),
+};
+
 let authMock = { stepUp: vi.fn(async () => ({ step_up: true })) };
 
 export function createConnectionSyncModule() {
@@ -97,6 +107,10 @@ export function createConnectionSyncModule() {
     sync: {
       status$: of(status),
       auth: authMock,
+      observeUiState: () => uiRows,
+      observeUiStateHydrated: () => of(true),
+      observeOutbox: () => of([]),
+      writeUiStateValue: async (address: { key: string }, value: unknown) => uiPrefs.set(address.key, value),
       observeRecords: mirror.observeRecords,
       observeRecord: mirror.observeRecord,
       providers: { ...mirror.providers(connHarness), models: { lookup: connHarness.modelLookup }, chatgpt: connHarness.chatgpt },
@@ -134,6 +148,8 @@ export function resetConnectionHarness(): void {
   connHarness.modelLookup.mockReset();
   connHarness.modelLookup.mockResolvedValue({ found: false, source: 'default', warnings: [] });
   mirror.reset();
+  uiRows.next([]);
+  uiPrefs.set.mockClear();
   authMock = { stepUp: vi.fn(async () => ({ step_up: true })) };
   connHarness.connections.list.mockResolvedValue([]);
   connHarness.connections.uses.mockResolvedValue({ defaults: [], chats: [] });

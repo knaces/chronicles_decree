@@ -45,6 +45,7 @@ import {
   secretFixture,
   settle,
   setInput,
+  uiPrefs,
 } from './connection-test-utils';
 import { useConnectionsStore, useDraftsStore, useSettingsStore } from '@/stores';
 
@@ -155,10 +156,11 @@ describe('ConnectionsTab panes and selection', () => {
     expect(apiRows[1]!.text()).toContain('127.0.0.1:5001 - KoboldCPP');
 
     const connectionRows = app.findAll('[data-connections-row="connection"]');
+    // Grouped by shared cache from the start.
     expect(connectionRows.map((row) => row.attributes('data-connections-row-id'))).toEqual([
       'c1',
-      'c2',
       'c3',
+      'c2',
     ]);
     expect(connectionRows[0]!.text()).toContain('Story Chat');
     expect(connectionRows[0]!.text()).toContain('gpt-4o');
@@ -394,72 +396,43 @@ describe('ConnectionsTab panes and selection', () => {
     });
   });
 
-  it('groups connections by cache identity view-only, falls back on missing identity, and never mutates data', async () => {
+  it('groups by shared cache, orders by the grip and takes connections off the quick list', async () => {
     const { app } = mountInApp(ConnectionsTab, { props: { narrow: false } });
     await settle();
-    expect(app.find('[data-connections-cache-count]').text()).toBe('2');
-    expect(app.find('[data-connections-cache-toggle]').text()).toContain('Group by cache (2)');
-    expect(app.findAll('[data-connections-cache-group]')).toHaveLength(0);
-
-    connHarness.connections.create.mockClear();
-    connHarness.connections.update.mockClear();
-    connHarness.connections.delete.mockClear();
-    connHarness.connections.test.mockClear();
-    connHarness.apis.create.mockClear();
-    connHarness.secrets.put.mockClear();
-    connHarness.connections.list.mockClear();
-
-    await emitSwitch(app, true);
-    expect(useConnectionsStore().cacheGrouping).toBe(true);
-    const groups = app.findAll('[data-connections-cache-group]');
-    expect(groups).toHaveLength(2);
-    expect(groups[0]!.text()).toContain('Cache 1');
-    expect(groups[0]!.text()).toContain('2 connections');
-    expect(groups[1]!.text()).toContain('Cache 2');
-    expect(groups[1]!.text()).toContain('1 connection');
-    const orderedRows = app.findAll('[data-connections-row="connection"]');
-    expect(orderedRows.map((row) => row.attributes('data-connections-row-id'))).toEqual([
-      'c1',
-      'c3',
-      'c2',
+    const ids = () =>
+      app.findAll('[data-connections-row="connection"]').map((row) => row.attributes('data-connections-row-id'));
+    // On from the start: c1 and c3 share a cache, the image connection does not count.
+    expect(app.find('[data-connections-cache-toggle]').text()).toContain('Group by cache (1)');
+    expect(app.findAll('[data-connections-cache-group]').map((group) => group.text())).toEqual([
+      'Shared prompt cache 1 (2 connections)',
+      'No shared prompt cache (1 connection)',
     ]);
-    expect(app.find('[data-connections-cache-error]').exists()).toBe(false);
+    expect(ids()).toEqual(['c1', 'c3', 'c2']);
 
     await emitSwitch(app, false);
-    expect(useConnectionsStore().cacheGrouping).toBe(false);
+    expect(uiPrefs.set).toHaveBeenLastCalledWith('connectionCacheGroups', false);
     expect(app.findAll('[data-connections-cache-group]')).toHaveLength(0);
-    expect(app.findAll('[data-connections-row="connection"]').map((row) => row.attributes('data-connections-row-id'))).toEqual([
-      'c1',
-      'c2',
-      'c3',
-    ]);
+    expect(ids()).toEqual(['c1', 'c2', 'c3']);
 
-    // Missing cache identity: grouping shows inline alert, count 0, and ungrouped fallback rows.
-    connHarness.connections.list.mockResolvedValueOnce([
-      ...connections,
-      connectionFixture('c4', { name: 'No Identity', cache_identity: undefined }),
-    ]);
-    const refreshed = mountInApp(ConnectionsTab, { props: { narrow: false } });
+    await app.find('[data-drag-item$="|c3"] [data-drag-grip]').trigger('keydown', { key: 'ArrowUp' });
     await settle();
-    connHarness.connections.list.mockClear();
-    await emitSwitch(refreshed.app, true);
-    expect(refreshed.app.find('[data-connections-cache-count]').text()).toBe('0');
-    const cacheError = refreshed.app.find('[data-connections-cache-error]');
-    expect(cacheError.exists()).toBe(true);
-    expect(cacheError.text()).toContain('missing cache identity');
-    expect(refreshed.app.findAll('[data-connections-cache-group]')).toHaveLength(0);
-    expect(
-      refreshed.app.findAll('[data-connections-row="connection"]').map((r) => r.attributes('data-connections-row-id')),
-    ).toEqual(['c1', 'c2', 'c3', 'c4']);
+    expect(uiPrefs.set).toHaveBeenLastCalledWith('connectionOrder', ['c1', 'c3', 'c2']);
+    expect(ids()).toEqual(['c1', 'c3', 'c2']);
 
-    // Toggling/grouping never invokes provider data mutations or refetches.
-    expect(connHarness.connections.create).not.toHaveBeenCalled();
+    // Only chat connections stand in that list.
+    expect(app.find('[data-connections-quick-list="c2"]').exists()).toBe(false);
+    const eye = () => app.find('[data-connections-quick-list="c3"]');
+    expect(eye().attributes('aria-pressed')).toBe('true');
+    await eye().trigger('click');
+    await settle();
+    expect(uiPrefs.set).toHaveBeenLastCalledWith('quickListHidden', ['c3']);
+    expect(eye().attributes('aria-pressed')).toBe('false');
+
+    // A filtered list has no grips.
+    setInput('[data-connections-search="connection"]', 'story');
+    await settle();
+    expect(app.find('[data-connections-pane="connections"] [data-drag-grip]').exists()).toBe(false);
     expect(connHarness.connections.update).not.toHaveBeenCalled();
-    expect(connHarness.connections.delete).not.toHaveBeenCalled();
-    expect(connHarness.connections.test).not.toHaveBeenCalled();
-    expect(connHarness.apis.create).not.toHaveBeenCalled();
-    expect(connHarness.secrets.put).not.toHaveBeenCalled();
-    expect(connHarness.connections.list).not.toHaveBeenCalled();
   });
 
   it('renders narrow list/detail flow keeping the list mounted with preserved filter/scroll state', async () => {
