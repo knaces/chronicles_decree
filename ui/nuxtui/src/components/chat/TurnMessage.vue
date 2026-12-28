@@ -763,36 +763,33 @@ onBeforeUnmount(() => {
             :speaker="speaker"
             :items="feelingItems"
           />
-          <SwipePages
-            class="flex-1 self-start"
-            :controls="pages ? 'sides' : undefined"
-            :index="pages?.index ?? 0"
-            :total="pages?.texts.length ?? 1"
-            :label="pages?.noun === 'greeting' ? 'Greetings' : `Swipes of the message from ${speaker}`"
-            :noun="pages?.noun ?? 'swipe'"
-            :show="(index) => pages?.show(index)"
-            :busy="pages?.busy"
-            :more="canSwipe || asksFirst ? 'Write another version of this reply; the old one is kept' : undefined"
-            @more="askForNew"
-          >
-            <template #default="{ index }">
-              <!-- A picture beside the text goes under it where that leaves too little room. -->
-              <div :class="$slots.picture ? '@container' : ''">
-                <div
-                  :class="$slots.picture ? 'flex flex-col gap-3 @xl:flow-root' : ''"
-                  :data-beside-picture="$slots.picture ? '' : undefined"
-                >
-                  <slot name="picture" />
+          <!-- Text and pictures, each with controls of its own; pictures go under where they leave too little room. -->
+          <div class="min-w-0 flex-1" :class="$slots.picture ? '@container' : ''">
+            <div :class="$slots.picture ? 'flex flex-col gap-4 @xl:flex-row @xl:gap-7' : ''">
+              <SwipePages
+                :class="$slots.picture ? '@xl:flex-1 @xl:self-start' : ''"
+                :controls="pages ? 'sides' : undefined"
+                :index="pages?.index ?? 0"
+                :total="pages?.texts.length ?? 1"
+                :label="pages?.noun === 'greeting' ? 'Greetings' : `Swipes of the message from ${speaker}`"
+                :noun="pages?.noun ?? 'swipe'"
+                :show="(index) => pages?.show(index)"
+                :busy="pages?.busy"
+                :more="canSwipe || asksFirst ? 'Write another version of this reply; the old one is kept' : undefined"
+                @more="askForNew"
+              >
+                <template #default="{ index }">
                   <ChatProse
                     :text="pages?.texts[index] ?? bodyText"
                     :target="displayTarget"
                     :member-id="isUserRow ? '' : (props.row.member_id ?? '')"
                     :streaming="props.continuation !== null"
                   />
-                </div>
-              </div>
-            </template>
-          </SwipePages>
+                </template>
+              </SwipePages>
+              <slot name="picture" />
+            </div>
+          </div>
         </div>
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
           {{ rewriting ? 'Writing another swipe' : 'Continuing' }} &middot; not saved yet

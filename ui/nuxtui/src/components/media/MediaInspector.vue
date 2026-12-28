@@ -107,6 +107,22 @@ const image = computed<ImageRow | null>(
   () => images.value.find((entry) => entry.id === imageId.value) ?? null,
 );
 
+/** How the picture was made; what is unknown is left out. */
+const facts = computed(() => {
+  const made = image.value;
+  if (!made) return '';
+  return [
+    `Status: ${statusLabel(made.status)}`,
+    made.width && made.height ? `${made.width} x ${made.height} px` : '',
+    [made.provider, made.model].filter(Boolean).join(' '),
+    made.seed ? `Seed ${made.seed}` : '',
+    made.steps ? `Steps ${made.steps}` : '',
+    made.cfg ? `CFG ${made.cfg}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+});
+
 // --- Delete confirmation (single image vs variant group) --------------------------------
 
 const deletion = useConfirmDelete<DeleteMode>({
@@ -642,7 +658,7 @@ onBeforeUnmount(() => {
 
         <template v-else>
           <p class="text-meta text-muted">
-            Status: {{ statusLabel(image.status) }}
+            {{ facts }}
           </p>
 
           <div class="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 @2xl:grid-cols-2">
@@ -768,6 +784,8 @@ onBeforeUnmount(() => {
               <FormField label="Prompt" name="regen-prompt">
                 <UTextarea
                   data-inspector-regenerate-prompt
+                  :autofocus="storeTarget?.part === 'regenerate'"
+                  :autofocus-delay="100"
                   :model-value="regenDraft.prompt"
                   :rows="2"
                   :disabled="mutationsDisabled"

@@ -86,23 +86,27 @@ async function flush(): Promise<void> {
   await flushPromises();
 }
 
-async function openMenu(article: DOMWrapper<Element>): Promise<HTMLElement[]> {
-  const trigger = article.find<HTMLButtonElement>('button[aria-label="Image actions"]');
-  expect(trigger.exists()).toBe(true);
-  await trigger.trigger('click');
+type Wrapper = ReturnType<typeof mountInApp>;
+const action = (wrapper: Wrapper, name: string) =>
+  wrapper.find<HTMLButtonElement>(`[data-turn-image-actions] button[aria-label="${name}"]`);
+
+async function press(wrapper: Wrapper, name: string): Promise<void> {
+  await action(wrapper, name).trigger('click');
   await flush();
-  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
 }
 
-function menuItem(items: HTMLElement[], label: string): HTMLElement {
+function menuItem(label: string): HTMLElement {
+  const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   const found = items.find((item) => (item.textContent ?? '').trim() === label);
   expect(found, `menu item ${label}`).toBeDefined();
   return found as HTMLElement;
 }
 
-function menuItemDisabled(item: HTMLElement): boolean {
-  return item.getAttribute('aria-disabled') === 'true' || item.hasAttribute('data-disabled');
+async function confirm(): Promise<void> {
+  document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+  await flush();
 }
+const dialog = () => document.body.querySelector('[role="dialog"]');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -121,38 +125,62 @@ beforeEach(() => {
   });
 });
 
-/** Turns to the next picture until this one shows. */
-async function turnTo(wrapper: ReturnType<typeof mountInApp>, id: string): Promise<DOMWrapper<Element>> {
-  const shown = () => wrapper.find('[data-swipe-page="shown"] article');
-  for (let step = 0; step < 10 && shown().attributes('data-image-id') !== id; step += 1) {
-    await wrapper.find('button[aria-label="Next picture"]').trigger('click');
-    await flush();
-  }
-  expect(shown().attributes('data-image-id')).toBe(id);
-  return shown();
+const shown = (wrapper: Wrapper): DOMWrapper<Element> => {
+  const page = wrapper.find('[data-swipe-page="shown"] article');
+  return page.exists() ? page : wrapper.find('article');
+};
+const shownId = (wrapper: Wrapper) => shown(wrapper).attributes('data-image-id');
+
+/** Picks a picture from the row of small ones. */
+async function pick(wrapper: Wrapper, rootId: string): Promise<DOMWrapper<Element>> {
+  await wrapper.get(`[data-turn-picture="${rootId}"]`).trigger('click');
+  await flush();
+  return shown(wrapper);
 }
 
 describe('TurnImages pictures of a turn', () => {
-  it('shows a single picture whole, without arrows, in a box known before it loads', async () => {
+  it('shows a single picture whole, in a box known before it loads', async () => {
     const wrapper = await mountImages([makeImage({ id: 'i-one', width: 1200, height: 800 })]);
     expect(wrapper.findAll('article')).toHaveLength(1);
-    expect(wrapper.find('button[aria-label="Next picture"]').exists()).toBe(false);
+    expect(wrapper.find('[data-turn-picture]').exists()).toBe(false);
     expect(wrapper.find<HTMLElement>('[data-image-tile]').element.style.aspectRatio).toBe('1200 / 800');
     expect(wrapper.find('article').attributes('aria-label')).toBe('Image Ready: Prompt i-one');
     expect(wrapper.findAll('input, textarea')).toHaveLength(0);
   });
 
-  it('puts the versions of a picture next to each other and gives all pages one height', async () => {
+  it('swipes the versions of one picture and picks another picture below', async () => {
     const wrapper = await mountImages([
-      makeImage({ id: 'i-other', position: 2, width: 1600, height: 800 }),
-      makeImage({ id: 'i-root', position: 1, width: 800, height: 1000 }),
-      makeImage({ id: 'i-var', position: 3, width: 800, height: 1000, variant_of: 'i-root' }),
+      makeImage({ id: 'i-root', position: 1 }),
+      makeImage({ id: 'i-other', position: 2 }),
+      makeImage({ id: 'i-var', position: 3, variant_of: 'i-root' }),
+      makeImage({ id: 'i-bad', position: 4, variant_of: 'i-root', status: 'error' }),
     ]);
-    const heights = wrapper.findAll<HTMLElement>('article').map(({ element }) => element.parentElement!.style.aspectRatio);
-    expect(new Set(heights)).toEqual(new Set(['0.8 / 1']));
-    expect((await turnTo(wrapper, 'i-var')).attributes('aria-label')).toBe('Image Ready: Prompt i-var, version 2 of 2');
-    await turnTo(wrapper, 'i-other');
-    await turnTo(wrapper, 'i-root');
+    // The newest version that came out shows first.
+    expect(shown(wrapper).attributes('aria-label')).toBe('Image Ready: Prompt i-var, version 2 of 3');
+    expect(wrapper.findAll('[data-turn-picture]')).toHaveLength(2);
+    await wrapper.get('button[aria-label="Previous version"]').trigger('click');
+    await flush();
+    expect(shownId(wrapper)).toBe('i-root');
+    await pick(wrapper, 'i-other');
+    expect(shownId(wrapper)).toBe('i-other');
+    // Back at the first picture, the version last looked at.
+    await pick(wrapper, 'i-root');
+    expect(shownId(wrapper)).toBe('i-root');
+  });
+
+  it('makes another version with the arrow after the last one, and only once', async () => {
+    let answer = (_: unknown): void => undefined;
+    mocks.chat.regenerateImage = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const wrapper = await mountImages([makeImage({ id: 'i-one' })]);
+    const arrow = () => wrapper.find('button[aria-label^="Make another version of this picture"]');
+    await arrow().trigger('click', { detail: 1 });
+    expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-one');
+    expect(arrow().exists()).toBe(false);
+    expect(action(wrapper, 'Regenerate picture').element.disabled).toBe(true);
+    answer({ ok: false, reason: 'Provider busy' });
+    await flush();
+    expect(arrow().exists()).toBe(true);
+    expect(wrapper.get('[data-turn-images-action-error]').text()).toContain('Provider busy');
   });
 
   it('turns to a picture that is started, not to an older one that arrives', async () => {
@@ -162,11 +190,11 @@ describe('TurnImages pictures of a turn', () => {
     const show = async (next: ImageRow[]) => {
       props.images = next;
       await flush();
-      return wrapper.find('[data-swipe-page="shown"] article').attributes('data-image-id');
+      return shownId(wrapper);
     };
-    await turnTo(wrapper, 'i-b');
+    await pick(wrapper, 'i-b');
     expect(await show([makeImage({ id: 'i-0', position: 0 }), ...images])).toBe('i-b');
-    expect(await show([...images, makeImage({ id: 'i-new', position: 3, status: 'queued' })])).toBe('i-new');
+    expect(await show([...images, makeImage({ id: 'i-new', position: 3, status: 'queued', variant_of: 'i-a' })])).toBe('i-new');
   });
 
   it('opens the lightbox when an interactive ready tile is clicked', async () => {
@@ -203,7 +231,7 @@ describe('TurnImages statuses and missing retry', () => {
       makeImage({ id: 'i-error', position: 4, status: 'error', error: 'Provider failed' }),
       makeImage({ id: 'i-cancel', position: 5, status: 'cancelled' }),
     ]);
-    const ready = wrapper.find('article[data-image-id="i-ready"]');
+    const ready = await pick(wrapper, 'i-ready');
     expect(ready.find<HTMLImageElement>('img').attributes('src')).toBe(
       '/chats/c1/images/i-ready/bytes',
     );
@@ -218,176 +246,89 @@ describe('TurnImages statuses and missing retry', () => {
       '/chats/c1/images/i-ready/bytes?retry=1',
     );
 
-    const queued = await turnTo(wrapper, 'i-queued');
+    const queued = await pick(wrapper, 'i-queued');
     expect(queued.text()).toContain('Queued');
     expect(queued.find('[role="status"]').exists()).toBe(true);
-    const generating = await turnTo(wrapper, 'i-gen');
+    const generating = await pick(wrapper, 'i-gen');
     expect(generating.text()).toContain('Generating');
 
-    const errored = await turnTo(wrapper, 'i-error');
+    const errored = await pick(wrapper, 'i-error');
     expect(errored.find('[role="alert"]').text()).toContain('Provider failed');
 
-    expect((await turnTo(wrapper, 'i-cancel')).text()).toContain(
+    expect((await pick(wrapper, 'i-cancel')).text()).toContain(
       'Image was cancelled.',
     );
   });
 });
 
-describe('TurnImages action menu', () => {
-  it('regenerates with the image id, opens the inspector, and deletes single images after confirm', async () => {
-    const wrapper = await mountImages([
-      makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
-    ]);
-    const article = () => wrapper.find('article[data-image-id="i-ready"]');
-
-    let items = await openMenu(article());
-    menuItem(items, 'Regenerate').click();
-    await flush();
+describe('TurnImages actions', () => {
+  it('regenerates, opens the prompt to change it, shows details and deletes after a question', async () => {
+    const wrapper = await mountImages([makeImage({ id: 'i-ready' })]);
+    await press(wrapper, 'Regenerate picture');
     expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-ready');
     expect(wrapper.find('[data-turn-images-action-error]').exists()).toBe(false);
-
-    items = await openMenu(article());
-    menuItem(items, 'Edit generation').click();
-    await flush();
-    expect(mocks.media.openInspector).toHaveBeenCalledWith('c1', 'i-ready');
-
-    items = await openMenu(article());
-    menuItem(items, 'Delete').click();
-    await flush();
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Delete image i-ready? This cannot be undone.',
-    );
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
-    await flush();
+    await press(wrapper, 'Regenerate with changes');
+    expect(mocks.media.openInspector).toHaveBeenLastCalledWith('c1', 'i-ready', 'regenerate');
+    await press(wrapper, 'Picture details');
+    expect(mocks.media.openInspector).toHaveBeenLastCalledWith('c1', 'i-ready', undefined);
+    await press(wrapper, 'Delete picture');
+    expect(dialog()?.textContent).toContain('Delete image i-ready? This cannot be undone.');
+    await confirm();
     expect(mocks.chat.deleteImage).toHaveBeenCalledWith('i-ready', 1);
     expect(mocks.chat.deleteImageGroup).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[data-confirm-dialog-confirm]')).toBeNull();
+    expect(dialog()).toBeNull();
   });
 
-  it('replaces a picture in place only after the loss is confirmed', async () => {
-    const wrapper = await mountImages([
-      makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
-    ]);
-    const items = await openMenu(wrapper.find('article[data-image-id="i-ready"]'));
-    menuItem(items, 'Replace picture').click();
-    await flush();
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'The old picture is lost',
-    );
-    expect(mocks.chat.regenerateImage).not.toHaveBeenCalled();
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
-    await flush();
-    expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-ready', {}, true);
-  });
-
-  it('confirms variant group delete with a live count and calls deleteImageGroup', async () => {
-    const wrapper = await mountImages([
-      makeImage({ id: 'i-root', position: 1, prompt: 'Root prompt' }),
-      makeImage({ id: 'i-var', position: 2, prompt: 'Variant prompt', variant_of: 'i-root' }),
-    ]);
-    const items = await openMenu(wrapper.find('article[data-image-id="i-root"]'));
-    expect(items.map((item) => item.textContent?.trim())).not.toContain('Delete this version');
-    menuItem(items, 'Delete all versions').click();
-    await flush();
-    const dialogText = document.body.querySelector('[role="dialog"]')?.textContent ?? '';
-    expect(dialogText).toContain(
-      'Delete 2 images in variant group i-root? This cannot be undone.',
-    );
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
-    await flush();
-    expect(mocks.chat.deleteImageGroup).toHaveBeenCalledWith('i-root', 1);
-    expect(mocks.chat.deleteImage).not.toHaveBeenCalled();
-  });
-
-  it('deletes one version of a picture and keeps the others', async () => {
+  it('deletes one version or all of them; the first goes only with all', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-root', position: 1 }),
       makeImage({ id: 'i-var', position: 2, variant_of: 'i-root' }),
     ]);
-    menuItem(await openMenu(await turnTo(wrapper, 'i-var')), 'Delete this version').click();
+    await press(wrapper, 'Delete picture');
+    menuItem('Delete this version').click();
     await flush();
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
-    await flush();
+    await confirm();
     expect(mocks.chat.deleteImage).toHaveBeenCalledWith('i-var', 1);
-    expect(mocks.chat.deleteImageGroup).not.toHaveBeenCalled();
-  });
 
-  it('keeps the timeline delete confirm open with an inline error on failure', async () => {
-    const wrapper = await mountImages([
-      makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
-      makeImage({ id: 'i-root', position: 2, prompt: 'Root prompt' }),
-      makeImage({ id: 'i-var', position: 3, prompt: 'Variant prompt', variant_of: 'i-root' }),
-    ]);
-    const readyMenu = await openMenu(wrapper.find('article[data-image-id="i-ready"]'));
-    menuItem(readyMenu, 'Delete').click();
+    await wrapper.get('button[aria-label="Previous version"]').trigger('click');
     await flush();
-    mocks.chat.deleteImage.mockResolvedValueOnce(false);
-    mocks.chat.imageError = { message: 'image delete blocked' };
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+    await press(wrapper, 'Delete picture');
+    expect(document.body.textContent).not.toContain('Delete this version');
+    menuItem('Delete all versions').click();
     await flush();
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(
-      document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent,
-    ).toContain('image delete blocked');
-    expect(mocks.chat.deleteImage).toHaveBeenCalledWith('i-ready', 1);
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-cancel]')!.click();
-    await flush();
-    expect(document.body.querySelector('[data-confirm-dialog-confirm]')).toBeNull();
-
-    mocks.chat.imageError = null;
-    const rootMenu = await openMenu(await turnTo(wrapper, 'i-root'));
-    menuItem(rootMenu, 'Delete all versions').click();
-    await flush();
+    expect(dialog()?.textContent).toContain('Delete 2 images in variant group i-root? This cannot be undone.');
     mocks.chat.deleteImageGroup.mockResolvedValueOnce(null);
     mocks.chat.imageError = { message: 'group delete blocked' };
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
-    await flush();
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(
-      document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent,
-    ).toContain('group delete blocked');
-    expect(mocks.chat.deleteImageGroup).toHaveBeenCalledWith('i-root', 1);
-    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-cancel]')!.click();
-    await flush();
-    expect(document.body.querySelector('[data-confirm-dialog-confirm]')).toBeNull();
+    await confirm();
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('group delete blocked');
+    await confirm();
+    expect(mocks.chat.deleteImageGroup).toHaveBeenLastCalledWith('i-root', 1);
   });
 
-  it('disables regenerate and delete for active rows with a hint while allowing Edit generation', async () => {
+  it('keeps the question open with the reason when a delete fails', async () => {
+    const wrapper = await mountImages([makeImage({ id: 'i-ready' })]);
+    await press(wrapper, 'Delete picture');
+    mocks.chat.deleteImage.mockResolvedValueOnce(false);
+    mocks.chat.imageError = { message: 'image delete blocked' };
+    await confirm();
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('image delete blocked');
+    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-cancel]')!.click();
+    await flush();
+    expect(dialog()).toBeNull();
+  });
+
+  it('lets a picture being made only show its details, and one that failed be made again', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-queued', position: 1, status: 'queued' }),
-      makeImage({ id: 'i-gen', position: 2, status: 'generating' }),
-      makeImage({ id: 'i-error', position: 3, status: 'error', error: 'Provider failed' }),
-      makeImage({ id: 'i-ready', position: 4 }),
+      makeImage({ id: 'i-error', position: 2, status: 'error', error: 'Provider failed' }),
     ]);
-    for (const id of ['i-queued', 'i-gen']) {
-      const article = await turnTo(wrapper, id);
-      expect(article.find('button[aria-label="Image actions"]').attributes('title')).toContain('still generating');
-
-      const items = await openMenu(article);
-      expect(menuItemDisabled(menuItem(items, 'Regenerate'))).toBe(true);
-      expect(menuItemDisabled(menuItem(items, 'Delete'))).toBe(true);
-      expect(menuItemDisabled(menuItem(items, 'Edit generation'))).toBe(false);
-      menuItem(items, 'Edit generation').click();
-      await flush();
-      expect(mocks.media.openInspector).toHaveBeenLastCalledWith('c1', id);
+    for (const name of ['Regenerate picture', 'Regenerate with changes', 'Delete picture']) {
+      expect(action(wrapper, name).element.disabled).toBe(true);
+      expect(action(wrapper, name).attributes('title')).toContain('still generating');
     }
-    expect(mocks.chat.regenerateImage).not.toHaveBeenCalled();
-    expect(mocks.chat.deleteImage).not.toHaveBeenCalled();
-
-    // Error rows allow all actions (mutations are not blocked while not active).
-    const errorItems = await openMenu(await turnTo(wrapper, 'i-error'));
-    expect(menuItemDisabled(menuItem(errorItems, 'Regenerate'))).toBe(false);
-    expect(menuItemDisabled(menuItem(errorItems, 'Delete'))).toBe(false);
-    menuItem(errorItems, 'Regenerate').click();
-    await flush();
+    expect(action(wrapper, 'Picture details').element.disabled).toBe(false);
+    await pick(wrapper, 'i-error');
+    await press(wrapper, 'Regenerate picture');
     expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-error');
-
-    // Ready rows regenerate immediately.
-    const readyItems = await openMenu(await turnTo(wrapper, 'i-ready'));
-    const readyRegenerate = menuItem(readyItems, 'Regenerate');
-    expect(menuItemDisabled(readyRegenerate)).toBe(false);
-    readyRegenerate.click();
-    await flush();
-    expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-ready');
   });
 });

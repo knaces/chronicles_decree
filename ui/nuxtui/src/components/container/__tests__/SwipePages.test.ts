@@ -56,6 +56,15 @@ describe('SwipePages', () => {
     expect(show).toHaveBeenLastCalledWith(2);
   });
 
+  it('has a dot and that arrow in a row under a single page', async () => {
+    const { wrapper } = setup({ index: 0, total: 1, more: 'Make another' });
+    expect(wrapper.findAll('button').map((entry) => entry.attributes('aria-label'))).toEqual(['Make another']);
+    await button(wrapper, 'Make another').trigger('click', { detail: 1 });
+    expect(wrapper.emitted('more')).toHaveLength(1);
+    await wrapper.setProps({ more: undefined });
+    expect(wrapper.findAll('button')).toHaveLength(0);
+  });
+
   it('has only that arrow and the count for a single text, and no controls without asking for them', async () => {
     const { wrapper } = setup({ index: 0, total: 1, controls: 'sides', more: 'Write another' });
     expect(wrapper.findAll('button').map((entry) => entry.attributes('aria-label'))).toEqual(['Write another']);

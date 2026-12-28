@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// The pictures of a turn: one at a time, whole and in its own proportions, in a
-// box of the size set in Settings > Appearance; several are a swipe apart, with
-// the versions of a picture next to each other. The box is as tall as the tallest
-// of them and known before a picture is loaded, so the text around it stays where
-// it is. A click opens the viewer; the menu on the picture regenerates, edits and
-// deletes. Images anchor to turns, never rows or prompts. No internal scroll.
+// The pictures of a turn, a section of its own beside or under the text: one shows
+// whole, in the box set in Settings > Appearance, with its versions a swipe apart
+// and its actions under it. A turn with several different pictures has a small copy
+// of each below to pick from. The room for a picture is known before it is loaded,
+// so the text around it stays where it is. A click opens the viewer. Images anchor
+// to turns, never rows or prompts. No internal scroll.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -24,6 +25,7 @@ import {
   variantGroupSize,
 } from '@/components/media/media-helpers';
 import { icons } from '@/design/icons';
+import { pictureBox } from '@/shared/appearance';
 import type { PictureSide } from '@/shared/appearance';
 import { useChatStore, useMediaStore, useUiStateStore } from '@/stores';
 import type { ImageRow } from '@/stores';
@@ -32,17 +34,19 @@ const props = withDefaults(defineProps<{ images: ImageRow[]; side?: PictureSide 
   side: 'under',
 });
 
-/** Beside text that is wide enough, and above its box, which reaches under a float; otherwise after it (TurnMessage.vue). */
+/** Beside text that is wide enough, where they stay in view along a long one; otherwise after it (TurnMessage.vue). */
+const BESIDE = '@xl:sticky @xl:top-2 @xl:max-w-[45%] @xl:shrink-0 @xl:self-start';
 const PLACE: Record<PictureSide, string> = {
   under: '',
-  left: 'relative z-1 order-last @xl:float-left @xl:mr-4 @xl:mb-2 @xl:max-w-[45%]',
-  right: 'relative z-1 order-last @xl:float-right @xl:ml-4 @xl:mb-2 @xl:max-w-[45%]',
+  left: `@xl:order-first ${BESIDE}`,
+  right: BESIDE,
 };
 
 const chat = useChatStore();
 const media = useMediaStore();
 const uiState = useUiStateStore();
 
+const THUMB = { width: '6rem', height: '3rem' };
 const ACTIVE_HINT =
   'Image is still generating - regenerate and delete are disabled until it finishes.';
 
@@ -51,47 +55,59 @@ const actionErrorText = ref('');
 
 // --- Which picture shows ------------------------------------------------------------------
 
-const pictures = computed(() =>
-  groupVariantImages(props.images).flatMap((group) =>
-    group.images.map((image, index) => ({
-      image,
-      label: [
-        `Image ${statusLabel(image.status)}: ${image.prompt || image.id}`,
-        group.images.length > 1 ? `version ${index + 1} of ${group.images.length}` : '',
-      ]
-        .filter(Boolean)
-        .join(', '),
-    })),
-  ),
+const groups = computed(() => groupVariantImages(props.images));
+const pickedRoot = ref('');
+/** The version last looked at, per picture. */
+const pickedVersion = ref<Record<string, string>>({});
+const group = computed(
+  () => groups.value.find(({ rootId }) => rootId === pickedRoot.value) ?? groups.value[0],
 );
-const shownId = ref('');
-const shownIndex = computed(() =>
-  Math.max(0, pictures.value.findIndex(({ image }) => image.id === shownId.value)),
-);
+const versions = computed(() => group.value?.images ?? []);
+/** The newest version, unless another was picked; one that failed only when there is no other. */
+const shownIndex = computed(() => {
+  const all = versions.value;
+  const picked = all.findIndex(({ id }) => id === pickedVersion.value[group.value?.rootId ?? '']);
+  if (picked >= 0) return picked;
+  const good = all.map((image) => image.status === 'ready' || isImageActive(image)).lastIndexOf(true);
+  return good >= 0 ? good : Math.max(0, all.length - 1);
+});
+const shown = computed(() => versions.value[shownIndex.value]);
 
-function show(index: number): void {
-  shownId.value = pictures.value[index]?.image.id ?? '';
+function pick(image: ImageRow | undefined): void {
+  if (!image) return;
+  pickedRoot.value = groupRootId(image);
+  pickedVersion.value[pickedRoot.value] = image.id;
+}
+
+function versionLabel(image: ImageRow, index: number): string {
+  const name = `Image ${statusLabel(image.status)}: ${image.prompt || image.id}`;
+  return versions.value.length > 1 ? `${name}, version ${index + 1} of ${versions.value.length}` : name;
 }
 
 // A picture that was just asked for comes into view while it is made.
 watch(
   () => props.images.map((image) => image.id),
-  (_, before) => {
-    const started = props.images.find((image) => !before.includes(image.id) && isImageActive(image));
-    if (started) shownId.value = started.id;
-  },
+  (_, before) => pick(props.images.find((image) => !before.includes(image.id) && isImageActive(image))),
 );
+
+/** What stands for a picture in the row to pick from. */
+const newestReady = (images: readonly ImageRow[]): ImageRow | undefined =>
+  images.filter(({ status }) => status === 'ready').at(-1);
 
 // --- Size ---------------------------------------------------------------------------------
 
-/** Neither side of a picture goes over this. */
-const longest = computed(() => `min(${uiState.prefs.appearance.pictureSize}rem, 70svh)`);
-const ratios = computed(() => props.images.map(pictureRatio));
-const width = computed(() => `min(100%, calc(${longest.value} * ${Math.min(1, Math.max(...ratios.value))}))`);
-const frame = computed(() => ({ aspectRatio: String(Math.min(...ratios.value)), maxHeight: longest.value }));
-const box = computed(() => ({ width: `min(100%, ${longest.value})`, height: longest.value }));
-/** Pictures of other proportions keep to the outer edge. The arrows do not: the reply's own is out there. */
-const edge = computed(() => (props.side === 'right' ? '@xl:justify-end' : ''));
+const most = computed(() => pictureBox(uiState.prefs.appearance));
+const box = computed(() => ({ width: `min(100%, ${most.value.width})`, height: most.value.height }));
+/** Beside the text the section is as wide for every picture, or picking one would lay the text out again. */
+const width = computed(() => {
+  const widest = Math.max(...(props.side === 'under' ? versions.value : props.images).map(pictureRatio));
+  return `min(100%, ${most.value.width}, calc(${most.value.height} * ${widest}))`;
+});
+/** As tall as the tallest version, so that swiping moves nothing below. */
+const frame = computed(() => ({
+  aspectRatio: String(Math.min(...versions.value.map(pictureRatio))),
+  maxHeight: most.value.height,
+}));
 
 // --- Openers ------------------------------------------------------------------------------
 
@@ -101,21 +117,25 @@ function openLightbox(image: ImageRow): void {
   media.openLightbox(chatId, image.id);
 }
 
-function openInspector(image: ImageRow): void {
+function openInspector(image: ImageRow, part?: 'regenerate'): void {
   const chatId = chat.activeChatId;
   if (!chatId) {
     actionErrorText.value = 'Open a chat to edit image generation';
     return;
   }
-  media.openInspector(chatId, image.id);
+  media.openInspector(chatId, image.id, part);
 }
 
 // --- Actions ------------------------------------------------------------------------------
 
+const asking = ref(false);
+
 async function regenerate(image: ImageRow): Promise<void> {
-  if (isImageActive(image)) return;
+  if (busy.value) return;
   actionErrorText.value = '';
+  asking.value = true;
   const res = await chat.regenerateImage(image.id);
+  asking.value = false;
   if (res.ok) {
     toasts.done('Image regenerate queued');
     return;
@@ -124,76 +144,30 @@ async function regenerate(image: ImageRow): Promise<void> {
 }
 
 /** The first version holds the others together, so it goes only with all of them. */
-function deleteItems(image: ImageRow): DropdownMenuItem[] {
+const deleteItems = computed<DropdownMenuItem[]>(() => {
+  const image = shown.value;
+  if (!image) return [];
   const item = (label: string, group: boolean): DropdownMenuItem => ({
     label,
     icon: icons.trash,
-    disabled: isImageActive(image),
     onSelect: () => requestDelete(image, group),
   });
-  if (variantGroupSize(props.images, image.id) <= 1) return [item('Delete', false)];
   return [
     ...(groupRootId(image) === image.id ? [] : [item('Delete this version', false)]),
     item('Delete all versions', true),
   ];
-}
-
-function actionItems(image: ImageRow): DropdownMenuItem[] {
-  const active = isImageActive(image);
-  return [
-    {
-      label: 'Regenerate',
-      icon: icons.rotateCcw,
-      disabled: active,
-      onSelect: () => {
-        void regenerate(image);
-      },
-    },
-    {
-      label: 'Replace picture',
-      icon: icons.rotateCcw,
-      disabled: active,
-      onSelect: () => {
-        replacement.request(image.id);
-      },
-    },
-    {
-      label: 'Edit generation',
-      icon: icons.pencil,
-      onSelect: () => openInspector(image),
-    },
-    ...deleteItems(image),
-  ];
-}
-
-// --- Replace in place (the old picture is not kept) ---------------------------
-
-const replacement = useConfirmDelete<string>({
-  fallbackMessage: 'Regenerate failed',
-  precondition: (imageId) => {
-    const live = findImage(imageId);
-    if (!live) return `Image ${imageId} is no longer available.`;
-    return isImageActive(live) ? ACTIVE_HINT : '';
-  },
-  run: async (imageId) => {
-    const res = await chat.regenerateImage(imageId, {}, true);
-    return res.ok ? true : { ok: false, error: res.error, reason: res.reason };
-  },
-  onSuccess: () => {
-    actionErrorText.value = '';
-    toasts.done('Image replacement queued');
-  },
 });
-const {
-  open: replaceOpen,
-  busy: replaceBusy,
-  error: replaceError,
-  confirmDisabled: replaceDisabled,
-  disabledReason: replaceDisabledReason,
-  cancel: closeReplace,
-  onOpen: onReplaceOpen,
-  confirm: confirmReplace,
-} = replacement;
+
+const ACTION = {
+  size: 'xs',
+  color: 'neutral',
+  variant: 'ghost',
+  square: true,
+  class: 'hit-target size-7 justify-center text-muted',
+} as const;
+const busy = computed(() => asking.value || !shown.value || isImageActive(shown.value));
+/** What an action's button says, or why it waits. */
+const says = (label: string) => ({ 'aria-label': label, title: busy.value ? ACTIVE_HINT : label, disabled: busy.value });
 
 // --- Delete confirm (single vs variant group) ---------------------------------------------
 
@@ -283,53 +257,85 @@ function requestDelete(image: ImageRow, group: boolean): void {
 
 <template>
   <div
-    v-if="props.images.length > 0"
+    v-if="group && shown"
     data-turn-images
-    class="turn-images flex min-w-28 flex-col gap-2"
+    class="turn-images flex min-w-40 max-w-full flex-col items-center gap-1 max-md:gap-4"
     :class="PLACE[props.side]"
     :style="{ width }"
   >
     <SwipePages
+      :key="group.rootId"
       v-slot="{ index }"
-      :controls="pictures.length > 1 ? 'row' : undefined"
-      noun="picture"
-      wrap
+      class="w-full justify-center"
+      controls="row"
+      :more="busy ? undefined : 'Make another version of this picture; the old one is kept'"
+      @more="regenerate(shown)"
+      noun="version"
       mouse
       :index="shownIndex"
-      :total="pictures.length"
-      label="Pictures of this turn"
-      :show="show"
+      :total="versions.length"
+      label="Versions of this picture"
+      :show="(index) => pick(versions[index])"
     >
       <div class="w-full" :style="frame">
         <article
-          v-for="{ image, label } in pictures.slice(index, index + 1)"
+          v-for="image in versions.slice(index, index + 1)"
           :key="image.id"
-          class="flex w-full min-w-0"
-          :class="edge"
+          class="flex w-full min-w-0 justify-center"
           :data-image-id="image.id"
-          :data-turn-image-group="groupRootId(image)"
-          :aria-label="label"
+          :data-turn-image-group="group.rootId"
+          :aria-label="versionLabel(image, index)"
         >
-          <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox">
-            <div class="absolute top-2 right-2 opacity-80 focus-within:opacity-100 hover:opacity-100">
-              <UDropdownMenu :items="actionItems(image)">
-                <UButton
-                  data-turn-image-actions
-                  :icon="icons.ellipsis"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  square
-                  aria-label="Image actions"
-                  :title="isImageActive(image) ? ACTIVE_HINT : 'Image actions'"
-                  class="hit-target size-7 justify-center"
-                />
-              </UDropdownMenu>
-            </div>
-          </ImageTile>
+          <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox" />
         </article>
       </div>
     </SwipePages>
+
+    <div data-turn-image-actions role="group" aria-label="Picture actions" class="flex items-center gap-1 max-md:gap-4">
+      <UButton v-bind="{ ...ACTION, ...says('Regenerate picture') }" :icon="icons.rotateCcw" @click="regenerate(shown)" />
+      <UButton
+        v-bind="{ ...ACTION, ...says('Regenerate with changes') }"
+        :icon="icons.pencil"
+        @click="openInspector(shown, 'regenerate')"
+      />
+      <UButton
+        v-bind="ACTION"
+        :icon="icons.info"
+        aria-label="Picture details"
+        title="Picture details"
+        @click="openInspector(shown)"
+      />
+      <UDropdownMenu v-if="versions.length > 1" :items="deleteItems" :disabled="busy">
+        <UButton v-bind="{ ...ACTION, ...says('Delete picture') }" :icon="icons.trash" />
+      </UDropdownMenu>
+      <UButton v-else v-bind="{ ...ACTION, ...says('Delete picture') }" :icon="icons.trash" @click="requestDelete(shown, false)" />
+    </div>
+
+    <ul v-if="groups.length > 1" class="flex flex-wrap justify-center gap-2 p-1" aria-label="Pictures of this turn">
+      <li v-for="({ rootId, images }, at) in groups" :key="rootId">
+        <button
+          type="button"
+          class="hit-target flex h-12 min-w-6 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          :class="rootId === group.rootId ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'"
+          :aria-label="`Picture ${at + 1} of ${groups.length}`"
+          :title="`Picture ${at + 1} of ${groups.length}`"
+          :aria-pressed="rootId === group.rootId"
+          :data-turn-picture="rootId"
+          @click="pickedRoot = rootId"
+        >
+          <ImageTile
+            v-if="newestReady(images)"
+            :image="newestReady(images)!"
+            :chat-id="chat.activeChatId"
+            :box="THUMB"
+            class="pointer-events-none"
+          />
+          <span v-else class="flex size-12 items-center justify-center rounded-md border border-default bg-muted">
+            <UIcon :name="images.some(isImageActive) ? icons.image : icons.warning" class="size-5 text-muted" />
+          </span>
+        </button>
+      </li>
+    </ul>
 
     <UAlert
       v-if="actionErrorText"
@@ -338,6 +344,7 @@ function requestDelete(image: ImageRow, group: boolean): void {
       variant="subtle"
       :title="actionErrorText"
       role="alert"
+      class="w-full"
     />
   </div>
 
@@ -355,21 +362,5 @@ function requestDelete(image: ImageRow, group: boolean): void {
     @update:open="onConfirmOpen"
     @confirm="confirmDelete"
     @cancel="closeConfirm"
-  />
-
-  <ConfirmDialog
-    v-if="props.images.length > 0"
-    :open="replaceOpen"
-    title="Replace picture"
-    message="A new picture takes this one's place. The old picture is lost once the new one is ready."
-    confirm-label="Replace"
-    destructive
-    :busy="replaceBusy"
-    :error="replaceError"
-    :confirm-disabled="replaceDisabled"
-    :confirm-disabled-reason="replaceDisabledReason"
-    @update:open="onReplaceOpen"
-    @confirm="confirmReplace"
-    @cancel="closeReplace"
   />
 </template>

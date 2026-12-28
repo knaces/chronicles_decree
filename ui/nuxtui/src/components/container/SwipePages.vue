@@ -201,14 +201,7 @@ function scrollsSideways(target: EventTarget | null, root: Element): boolean {
 function mayDrag(embla: CarouselApi, event: MouseEvent | TouchEvent): boolean {
   if (props.locked || blocked.value) return false;
   if (event.type === 'mousedown' ? !props.mouse : (event as TouchEvent).touches.length > 1) return false;
-  if (onInnerPages(event.target, embla.rootNode())) return false;
   return !scrollsSideways(event.target, embla.rootNode());
-}
-
-/** Pages inside a page, such as the pictures of a reply, turn alone. */
-function onInnerPages(target: EventTarget | null, root: Element): boolean {
-  const inner = (target as Element | null)?.closest('[data-swipe-pages="many"]');
-  return !!inner && inner !== root && root.contains(inner);
 }
 
 /** The carousel would flip pages on these without asking; the rest of the app still gets them. */
@@ -266,12 +259,17 @@ const frame = computed(() => margin.value ? MARGIN.frame : [
 </script>
 
 <template>
-  <div :data-swipe-pages="props.total > 1 ? 'many' : 'one'" class="min-w-0" :class="frame">
+  <div data-swipe-pages class="min-w-0" :class="frame">
     <template v-if="props.total <= 1">
       <div class="min-w-0" :class="margin ? MARGIN.page : [props.fill && 'h-full', props.controls === 'row' && 'basis-full']">
         <slot :index="props.index" :active="true" />
       </div>
       <UButton v-if="margin" v-bind="next" :class="[MARGIN.arrow, MARGIN.next]" />
+      <div v-else-if="props.controls === 'row' && props.more" class="flex items-center gap-1 max-md:gap-3">
+        <span class="size-7" />
+        <span class="mx-1.5 size-3 rounded-full bg-inverted" aria-hidden="true" />
+        <UButton v-bind="next" :class="ARROW_PLACE" />
+      </div>
     </template>
     <UCarousel
       v-else

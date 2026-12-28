@@ -28,6 +28,7 @@ import {
   LINE_HEIGHTS,
   PARAGRAPH_GAPS,
   PICTURE_SIDES,
+  PICTURE_SIDE_LENGTH,
   PICTURE_SIZES,
   TEXT_COLORS,
 } from '@/shared/appearance';
@@ -186,8 +187,8 @@ function removeCss(): void {
             </FormField>
           </FieldGroup>
 
-          <FieldGroup title="Pictures in a turn" :fields="2" cell="line">
-            <FormField label="Place" name="picture-side" help="Left or right puts them beside the reply and the text flows around them. Where the messages are narrow, as on a phone, they go under it. Several pictures are a swipe apart.">
+          <FieldGroup title="Pictures in a turn" :fields="appearance.pictureSize === 0 ? 4 : 2" cell="line">
+            <FormField label="Place" name="picture-side" help="Left or right puts them beside the reply, where they stay in view while you scroll through a long one. Where the messages are narrow, as on a phone, they go under it.">
               <UToggleGroup
                 :items="items(PICTURE_SIDES)"
                 :model-value="appearance.pictureSide"
@@ -200,7 +201,7 @@ function removeCss(): void {
                 @update:model-value="chooseSide"
               />
             </FormField>
-            <FormField label="Size" name="picture-size" help="The most a picture takes; it keeps its proportions. A click shows it in full.">
+            <FormField label="Size" name="picture-size" help="The most a picture takes. It keeps its proportions, is never wider than the messages, and beside a reply takes less than half of the width. A click shows it in full.">
               <UToggleGroup
                 :items="items(PICTURE_SIZES)"
                 :model-value="appearance.pictureSize"
@@ -213,6 +214,28 @@ function removeCss(): void {
                 @update:model-value="(value: unknown) => choose('pictureSize', value)"
               />
             </FormField>
+            <template v-if="appearance.pictureSize === 0">
+              <FormField label="Greatest width" name="picture-width">
+                <SizeField
+                  label="Greatest width of pictures"
+                  :step="20"
+                  :range="PICTURE_SIDE_LENGTH"
+                  :fallback="DEFAULT_APPEARANCE.pictureWidth"
+                  :model-value="appearance.pictureWidth"
+                  @update:model-value="(value) => set('pictureWidth', value)"
+                />
+              </FormField>
+              <FormField label="Greatest height" name="picture-height">
+                <SizeField
+                  label="Greatest height of pictures"
+                  :step="20"
+                  :range="PICTURE_SIDE_LENGTH"
+                  :fallback="DEFAULT_APPEARANCE.pictureHeight"
+                  :model-value="appearance.pictureHeight"
+                  @update:model-value="(value) => set('pictureHeight', value)"
+                />
+              </FormField>
+            </template>
           </FieldGroup>
 
           <FieldGroup title="Backgrounds" :fields="appearance.backgrounds ? 3 : 1" cell="line">

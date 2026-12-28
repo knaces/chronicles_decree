@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_APPEARANCE, appearanceStyles, parseAppearance } from '../appearance';
+import { DEFAULT_APPEARANCE, appearanceStyles, parseAppearance, pictureBox } from '../appearance';
 
 describe('appearance', () => {
   it('leaves the shipped tokens alone at the defaults, except the text colors', () => {
@@ -23,6 +23,12 @@ describe('appearance', () => {
       appSize: 11,
     });
     expect(parseAppearance(null)).toEqual(DEFAULT_APPEARANCE);
+  });
+
+  it('fits pictures into a named size or a box of the user\'s own', () => {
+    expect(pictureBox(DEFAULT_APPEARANCE).height).toBe('min(24rem, 70svh)');
+    const own = parseAppearance({ pictureSize: 0, pictureWidth: 900, pictureHeight: 20 });
+    expect(pictureBox(own)).toEqual({ width: '900px', height: '160px' });
   });
 
   it('names an installed font without letting it end the value', () => {

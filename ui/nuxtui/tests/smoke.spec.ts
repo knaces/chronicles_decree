@@ -392,8 +392,8 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(page.locator('[data-media-lightbox]')).toHaveCount(0);
 
   // Action menu -> inspector: edit metadata, Save (CAS), clean state, close.
-  await log.locator('[data-turn-image-actions]').first().click();
-  await page.getByRole('menuitem', { name: 'Edit generation', exact: true }).click();
+  await log.getByRole('button', { name: 'Regenerate with changes' }).first().click();
+  await expect(page.locator('[data-inspector-regenerate-prompt] textarea, textarea[data-inspector-regenerate-prompt]')).toBeFocused();
   await expect(page.locator('[data-media-inspector]')).toBeVisible();
   const prompt = page.locator('[data-inspector-prompt]');
   await expect(prompt).toBeVisible();
@@ -2445,7 +2445,7 @@ test('pictures of a turn stand beside the reply without moving it when they load
   });
   await openChat(page, 'c1');
   const reply = page.locator('[data-row-id="r6"]');
-  const picture = reply.locator('[data-swipe-page="shown"] [data-image-tile]');
+  const picture = reply.locator('[data-turn-images] article:not([inert] *) [data-image-tile]');
   await expect(picture).toBeVisible();
   const box = async () => (await reply.boundingBox())!;
   await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(150);
@@ -2462,8 +2462,24 @@ test('pictures of a turn stand beside the reply without moving it when they load
   }));
   const frame = (await picture.boundingBox())!;
   expect(text).toBeGreaterThan(frame.x + frame.width);
-  await reply.getByRole('button', { name: 'Next picture' }).click();
+  await reply.getByRole('button', { name: 'Picture 2 of 3' }).click();
   await expect(picture).toHaveAttribute('data-image-tile', 'pic-wide');
   await picture.getByRole('button', { name: /^Open in lightbox/ }).click();
   await expect(page.locator('[data-media-lightbox]')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // With the picture on the right, the arrow of the text stands between the two.
+  await page.evaluate(async () => {
+    const stores = await import('/src/stores/index.ts' as string);
+    await stores.useUiStateStore().patchValue('ui.prefs', 'appearance', 'ui', { pictureSide: 'right' });
+  });
+  const arrow = reply.getByRole('button', { name: /^Write another version/ });
+  await expect.poll(async () => (await arrow.boundingBox())!.x + 16 < (await picture.boundingBox())!.x).toBe(true);
+
+  // The arrow after the last version makes another, and the reply keeps its text.
+  const words = await reply.locator('.comark-content').innerText();
+  await reply.getByRole('button', { name: 'Picture 1 of 3' }).click();
+  await reply.getByRole('button', { name: /^Make another version of this picture/ }).click();
+  await expect(reply.getByRole('tab', { name: 'Version 2 of 2' })).toHaveAttribute('aria-selected', 'true');
+  expect(await reply.locator('.comark-content').innerText()).toBe(words);
 });

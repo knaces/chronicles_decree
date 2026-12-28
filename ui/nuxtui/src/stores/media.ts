@@ -7,6 +7,8 @@ import { ref } from 'vue';
 export interface MediaDialogTarget {
   chatId: string;
   imageId: string;
+  /** The part of the inspector to start in; its top without one. */
+  part?: 'regenerate';
 }
 
 export const useMediaStore = defineStore('media', () => {
@@ -24,9 +26,9 @@ export const useMediaStore = defineStore('media', () => {
     lightbox.value = null;
   }
 
-  function openInspector(chatId: string, imageId: string): void {
+  function openInspector(chatId: string, imageId: string, part?: MediaDialogTarget['part']): void {
     if (!chatId || !imageId) return;
-    inspector.value = { chatId, imageId };
+    inspector.value = { chatId, imageId, part };
   }
 
   function closeInspector(): void {

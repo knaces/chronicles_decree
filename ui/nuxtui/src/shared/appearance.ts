@@ -77,7 +77,10 @@ export const PICTURE_SIZES = [
   { value: 12, label: 'Small' },
   { value: 24, label: 'Medium' },
   { value: 40, label: 'Large' },
+  { value: 0, label: 'My own' },
 ] as const;
+/** Each side of the user's own box, in pixels; the controls need the least. */
+export const PICTURE_SIDE_LENGTH: SizeRange = { min: 160, max: 4000 };
 
 export interface Appearance {
   chatSize: number;
@@ -97,6 +100,9 @@ export interface Appearance {
   chatAvatars: boolean;
   pictureSide: PictureSide;
   pictureSize: number;
+  /** The box while `pictureSize` is 0. */
+  pictureWidth: number;
+  pictureHeight: number;
   /** Pictures that a story puts behind the messages are shown. */
   backgrounds: boolean;
   /** Percent, for a background that names none; and the most any gets. */
@@ -120,6 +126,8 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
   chatAvatars: true,
   pictureSide: 'under',
   pictureSize: 24,
+  pictureWidth: 480,
+  pictureHeight: 480,
   backgrounds: false,
   backgroundOpacity: 40,
   backgroundMax: 100,
@@ -161,12 +169,23 @@ export function parseAppearance(value: unknown): Appearance {
     chatAvatars: typeof raw.chatAvatars === 'boolean' ? raw.chatAvatars : base.chatAvatars,
     pictureSide: oneOf<PictureSide>(PICTURE_SIDES, raw.pictureSide, base.pictureSide),
     pictureSize: oneOf<number>(PICTURE_SIZES, raw.pictureSize, base.pictureSize),
+    pictureWidth: sizeIn(raw.pictureWidth, PICTURE_SIDE_LENGTH, base.pictureWidth),
+    pictureHeight: sizeIn(raw.pictureHeight, PICTURE_SIDE_LENGTH, base.pictureHeight),
     backgrounds: typeof raw.backgrounds === 'boolean' ? raw.backgrounds : base.backgrounds,
     backgroundOpacity: sizeIn(raw.backgroundOpacity, BACKGROUND_OPACITY, base.backgroundOpacity),
     backgroundMax: sizeIn(raw.backgroundMax, BACKGROUND_OPACITY, base.backgroundMax),
     density: oneOf<number>(DENSITIES, raw.density, base.density),
     corners: oneOf<number>(CORNERS, raw.corners, base.corners),
   };
+}
+
+/** The most a picture in a turn takes, as CSS lengths. */
+export function pictureBox(
+  look: Pick<Appearance, 'pictureSize' | 'pictureWidth' | 'pictureHeight'>,
+): { width: string; height: string } {
+  if (look.pictureSize === 0) return { width: `${look.pictureWidth}px`, height: `${look.pictureHeight}px` };
+  const longest = `min(${look.pictureSize}rem, 70svh)`;
+  return { width: longest, height: longest };
 }
 
 const SERIF = 'ui-serif, Georgia, Cambria, "Times New Roman", serif';
