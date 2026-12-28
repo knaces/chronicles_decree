@@ -270,55 +270,23 @@ func TestAutoRebuildTurnsTable(t *testing.T) {
 }
 
 func TestResolveMCWAndRebuildTurns(t *testing.T) {
-	zero := 0
-	neg := -10
-	positive := 12345
-	if _, err := ResolveMCW(ChatSettings{MaxTokens: &zero}, ConnectionSnapshot{ContextSize: 8192}); err == nil || !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("chat zero MCW error = %v", err)
-	}
-	if _, err := ResolveMCW(ChatSettings{MaxTokens: &neg}, ConnectionSnapshot{ContextSize: 8192}); err == nil || !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("chat negative MCW error = %v", err)
-	}
-	if _, err := ResolveMCW(ChatSettings{}, ConnectionSnapshot{ContextSize: 0}); err == nil || !apperr.Is(err, apperr.CodeNotConfigured) {
+	if _, err := ResolveMCW(ConnectionSnapshot{ContextSize: 0}); err == nil || !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("connection zero MCW error = %v", err)
 	}
-	got, err := ResolveMCW(ChatSettings{MaxTokens: &positive}, ConnectionSnapshot{ContextSize: 8192})
-	if err != nil || got != 12345 {
-		t.Fatalf("chat override MCW = %d err=%v", got, err)
-	}
-	got, err = ResolveMCW(ChatSettings{}, ConnectionSnapshot{ContextSize: 8192})
+	got, err := ResolveMCW(ConnectionSnapshot{ContextSize: 8192})
 	if err != nil || got != 8192 {
 		t.Fatalf("connection MCW = %d err=%v", got, err)
 	}
 	// The model's limit holds the context size down, and only then.
 	limited := ConnectionSnapshot{ContextSize: 200000, InputLimit: 195904}
-	if got, err := ResolveMCW(ChatSettings{}, limited); err != nil || got != 195904 {
+	if got, err := ResolveMCW(limited); err != nil || got != 195904 {
 		t.Fatalf("MCW at the model limit = %d err=%v", got, err)
 	}
-	if got, err := ResolveMCW(ChatSettings{MaxTokens: &positive}, limited); err != nil || got != positive {
-		t.Fatalf("MCW under the model limit = %d err=%v", got, err)
-	}
-	// A chat may go above its connection, not above the model.
-	small, above, over := ConnectionSnapshot{ContextSize: 8192, InputLimit: 195904}, 100000, 500000
-	if got, err := ResolveMCW(ChatSettings{MaxTokens: &above}, small); err != nil || got != above {
-		t.Fatalf("chat above its connection = %d err=%v", got, err)
-	}
-	if got, err := ResolveMCW(ChatSettings{MaxTokens: &over}, small); err != nil || got != 195904 {
-		t.Fatalf("chat above the model = %d err=%v", got, err)
-	}
 
-	if r := ResolveRebuildTurns(ChatSettings{}, ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != 9 {
+	if r := ResolveRebuildTurns(ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != 9 {
 		t.Fatalf("connection RBT = %d, want 9", r)
 	}
-	if r := ResolveRebuildTurns(ChatSettings{}, ScrollBudgetConfig{RebuildTurns: 0}, 32768); r != AutoRebuildTurns(32768) {
+	if r := ResolveRebuildTurns(ScrollBudgetConfig{RebuildTurns: 0}, 32768); r != AutoRebuildTurns(32768) {
 		t.Fatalf("auto RBT = %d", r)
-	}
-	auto := 0
-	if r := ResolveRebuildTurns(ChatSettings{RebuildTurns: &auto}, ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != AutoRebuildTurns(32768) {
-		t.Fatalf("chat explicit 0 RBT = %d, want auto", r)
-	}
-	three := 3
-	if r := ResolveRebuildTurns(ChatSettings{RebuildTurns: &three}, ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != 3 {
-		t.Fatalf("chat explicit RBT = %d, want 3", r)
 	}
 }

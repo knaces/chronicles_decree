@@ -67,7 +67,7 @@ function openPage(path: string): void {
 }
 
 function openPages(): void {
-  openPage(lastPagePath(chatId.value));
+  openPage(lastPagePath());
 }
 
 const toolsButton = ref<{ $el?: unknown } | null>(null);
@@ -338,7 +338,7 @@ onBeforeUnmount(() => {
         data-chat-tools-menu
       />
     </UDropdownMenu>
-    <UTooltip v-else text="Chat settings, library, connections, settings and debug">
+    <UTooltip v-else text="Library, connections, settings and debug">
       <UButton
         :icon="icons.settings"
         :label="CHAT_PAGES_TITLE"

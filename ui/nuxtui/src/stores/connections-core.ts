@@ -818,13 +818,13 @@ export function connectionSummary(
  * split or tokenizer builds the prompt anew (server/docs/prompting-cache.md).
  * Empty when there is nothing to compare: no identity, or not a chat connection.
  */
-export function promptCacheKey(connection: ConnectionDTO, chatContextSize?: number | null): string {
+export function promptCacheKey(connection: ConnectionDTO): string {
   const identity = trimmed(connection.cache_identity);
   if (identity.length === 0 || trimmed(connection.type).toLowerCase() !== 'chat') return '';
   const budget = isRecord(connection.scroll?.budget) ? connection.scroll.budget : {};
   return JSON.stringify([
     identity,
-    chatContextSize ?? connection.context_size,
+    connection.context_size,
     trimmed(connection.tokenizer),
     // A Simple split uses nothing but its preset.
     budget.mode === 'advanced' ? budget : (budget.preset ?? ''),

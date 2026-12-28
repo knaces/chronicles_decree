@@ -18,7 +18,7 @@ func (e *ScrollEngine) sharePrefix(entry *entryState, res pullContext, conn Conn
 	}
 	rows := res.snap.Rows
 	budget := connectionBudgetConfig(conn)
-	rbt := ResolveRebuildTurns(res.snap.Settings, budget, res.mcw)
+	rbt := ResolveRebuildTurns(budget, res.mcw)
 	groups := len(GroupRows(rows, res.grouping))
 	current := func(s *entryState) bool {
 		return s.built && !s.dirty && s.leadsRows(rows) && s.sameSizes(res.mcw, budget, encodingOf(conn)) && (rbt <= 0 || groups-s.groupsAtRebuild < rbt)

@@ -212,13 +212,18 @@ test('the pages of the dialog over a chat', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: HEIGHT });
   await openChat(page, 'c1');
   await openChatSettings(page);
+  await lookAtTabs(page, 'the settings of the chat', found, '[data-chat-page-pane]');
+  await page.setViewportSize({ width: 1440, height: HEIGHT });
+  await page.goto('/chat/c1');
+  await page.locator('[data-chat-tool="pages"]').click();
+  await expect(page.locator('[data-chat-page]').first()).toBeVisible();
   const ids = await page.locator('[data-chat-page]').evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.chatPage!));
   expect(ids.length).toBeGreaterThan(1);
   for (const id of ids) {
     // From the chat again: a draft left on the page before would ask first.
     await page.setViewportSize({ width: 1440, height: HEIGHT });
     await page.goto('/chat/c1');
-    await openChatSettings(page);
+    await page.locator('[data-chat-tool="pages"]').click();
     await page.locator(`[data-chat-page="${id}"]`).click();
     await expect(page.locator(`[data-chat-page="${id}"][aria-current="page"]`)).toBeVisible();
     await lookAtTabs(page, `${id} over the chat`, found, '[data-chat-page-pane]');
@@ -311,7 +316,7 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
 const NOT_OPENED: Record<string, string> = {
   OverlaySurfaceDialog: 'the frame of surfaces',
   NewChatDialog: 'surface chats.new',
-  ChatSettingsDialog: 'a page over the chat, and window chat.settings',
+  ChatSettingsDialog: 'a dialog over the chat, and window chat.settings',
   LibraryImportDialog: 'surface library.import',
   ShortcutsDialog: 'surface app.shortcuts',
   RestoreWindowsDialog: 'surface app.restore-windows',

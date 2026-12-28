@@ -642,9 +642,6 @@ func (s snapshotSource) Snapshot(_ context.Context, _ string) (scroll.Snapshot, 
 }
 
 func capTextgenSnapshot(snap scroll.Snapshot, settings ImageSettings) (scroll.Snapshot, error) {
-	// The prompt is built for the writer's own context size; the chat's
-	// override belongs to the chat's prompt.
-	snap.Settings.MaxTokens = nil
 	if settings.MaxTurns > 0 && len(snap.Rows) > 0 {
 		grouping, err := scroll.ResolveGrouping(
 			scroll.Window{Profile: scroll.ProfileImageTextgen},

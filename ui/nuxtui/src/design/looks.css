@@ -69,11 +69,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }
 
@@ -146,11 +141,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: oklch(79% 0.125 52);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }
 
@@ -177,8 +167,6 @@
   --ui-info: var(--ui-color-info-800);
   --ui-warning: var(--ui-color-warning-900);
   --ui-error: var(--ui-color-error-800);
-  --part-lore: oklch(55% 0.16 150);
-  --part-summary: oklch(56% 0.1 205);
 }
 .dark[data-look='peach'] {
   --ui-bg: oklch(24% 0.018 48);
@@ -202,11 +190,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: oklch(84% 0.105 85);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
 }
 [data-look='peach'] [data-app-top-bar] {
   --ui-bg: oklch(33% 0.055 38);
@@ -230,11 +213,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }
 
@@ -299,11 +277,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }
 
@@ -368,11 +341,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }
 
@@ -437,11 +405,6 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }
 
@@ -506,10 +469,5 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
-  --part-instructions: oklch(94% 0.01 60);
-  --part-lore: oklch(74% 0.19 150);
-  --part-older: oklch(70% 0.21 338);
-  --part-turns: oklch(66% 0.18 256);
-  --part-summary: oklch(82% 0.12 200);
   color: var(--ui-text);
 }

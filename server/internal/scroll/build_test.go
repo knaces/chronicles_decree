@@ -17,14 +17,13 @@ func TestPromptBuildReasons(t *testing.T) {
 	ctx := context.Background()
 	gate := alwaysOnLore("1", "Gate", "gate text")
 	gate.Ref = "chat:gate"
-	five := 5
 	src := &memSource{snap: Snapshot{
 		Rows:     []Row{{ID: "a", Position: 1, Role: "user", Text: "hello"}},
 		ChatLore: []lore.Entry{gate},
-		Settings: ChatSettings{RebuildTurns: &five},
 	}}
 	conn := testConn(1500)
 	conn.InputLimit = 9000
+	conn.Scroll.Budget = ScrollBudgetConfig{Mode: "advanced", RebuildTurns: 5}
 	win := Window{ChatID: "why", Profile: ProfileScene, ScopeID: "main"}
 	pull := func(step string, want BuildReason) {
 		t.Helper()

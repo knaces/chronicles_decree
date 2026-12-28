@@ -100,7 +100,7 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 		t.Fatalf("GetSettings: %v", err)
 	}
 	if _, err := sp.Chat.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{
-		"context.settings.max_tokens": 9000,
+		"regex.disabled": []string{"r1"},
 	}, nil); err != nil {
 		t.Fatalf("PatchSettings: %v", err)
 	}

@@ -111,20 +111,11 @@ func NormalizedBudgetPreset(preset string) string {
 	return "balanced"
 }
 
-// ResolveMCW resolves the prompt's token limit: the context size (the chat
-// max_tokens when explicitly set, else the connection's), held under what the
-// model takes. The reply has no other part in it. Missing/invalid values are
+// ResolveMCW resolves the prompt's token limit: the context size of the
+// connection, held under what the model takes. The reply has no other part in it. Missing/invalid values are
 // typed errors naming MCW; there is no hidden fallback.
-func ResolveMCW(settings ChatSettings, conn ConnectionSnapshot) (int, error) {
+func ResolveMCW(conn ConnectionSnapshot) (int, error) {
 	size := conn.ContextSize
-	if settings.MaxTokens != nil {
-		size = *settings.MaxTokens
-		if size <= 0 {
-			return 0, apperr.Validation(
-				fmt.Sprintf("context window (MCW) must be positive: chat max_tokens is %d", size),
-				"mcw")
-		}
-	}
 	if size <= 0 {
 		return 0, apperr.NotConfigured(
 			fmt.Sprintf("context window (MCW) is not configured: connection context size is %d", size))
@@ -506,15 +497,9 @@ func AutoRebuildTurns(mcw int) int {
 	return rb
 }
 
-// ResolveRebuildTurns resolves RBT: chat setting (explicit 0 = auto) ->
-// connection scroll budget -> AutoRebuildTurns(MCW).
-func ResolveRebuildTurns(settings ChatSettings, cfg ScrollBudgetConfig, mcw int) int {
-	if settings.RebuildTurns != nil {
-		if *settings.RebuildTurns > 0 {
-			return *settings.RebuildTurns
-		}
-		return AutoRebuildTurns(mcw)
-	}
+// ResolveRebuildTurns resolves RBT: connection scroll budget (0 = auto) ->
+// AutoRebuildTurns(MCW).
+func ResolveRebuildTurns(cfg ScrollBudgetConfig, mcw int) int {
 	resolved := resolveBudgetConfig(cfg)
 	if resolved.RebuildTurns > 0 {
 		return resolved.RebuildTurns

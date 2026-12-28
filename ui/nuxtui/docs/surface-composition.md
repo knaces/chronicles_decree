@@ -79,7 +79,7 @@
 | Active chat text generation Stop/Stop&Send + status | current/live TurnCard + composer | Main Bar status pill (read-only); Activity row Open/status |
 | Background/other-owner job controls | Activity surface | owning local surface shows in-place artifact placeholder only; terminal toast |
 | Connection picker of the chat | Composer bottom row | the same picker in Chat settings General and the Connection panel; new-chat owns creation selection |
-| Chat settings | `chat.settings`, the This chat page of the dialog over the chat (General/History/Images/Speech/Regex) | no duplicate fields elsewhere; Party stays `chat.party` |
+| Chat settings | `chat.settings`, a dialog of its own over the chat (General/Prompts/History/Images/Speech/Regex) | no duplicate fields elsewhere, except the prompt switches of `chat.prompts`; Party stays `chat.party` |
 | Party roster/settings | `chat.party` panel | timeline renders party stages; no Party tab in Chat settings |
 | Chat lorebooks | `chat.lore` panel | library lorebooks stay in the library |
 | Chat images gallery | `chat.media` panel | timeline anchored images; lightbox/inspector dialogs |

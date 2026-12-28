@@ -32,7 +32,7 @@ it('reloads the chat rows after a setting that rewrites the greeting', async () 
   vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ settings: makeSettings() })));
   const update = (patch: Record<string, unknown>) =>
     call('chats.settings.update', { chatId: 'c1', body: { expected_revision: 1, patch } }, ctx);
-  await update({ 'context.settings.max_tokens': 9000 });
+  await update({ 'history.main_turns': 9 });
   expect(openChat).not.toHaveBeenCalled();
   await update({ greeting_index: 1 });
   expect(openChat).toHaveBeenCalledExactlyOnceWith('c1');

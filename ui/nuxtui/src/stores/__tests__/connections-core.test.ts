@@ -604,8 +604,7 @@ describe('cache grouping (view-only)', () => {
     expect(promptCacheKey({ ...base, context_size: 64000 })).not.toBe(key);
     expect(promptCacheKey({ ...base, tokenizer: 'other' })).not.toBe(key);
     expect(promptCacheKey({ ...base, scroll: { budget: { mode: 'simple', preset: 'traditional' } } })).not.toBe(key);
-    // The chat's own size goes before both; a Simple split ignores saved Advanced values.
-    expect(promptCacheKey({ ...base, context_size: 64000 }, 16000)).toBe(promptCacheKey(base, 16000));
+    // A Simple split ignores saved Advanced values.
     const simple = { mode: 'simple', preset: 'balanced' };
     expect(promptCacheKey({ ...base, scroll: { budget: { ...simple, recent_rounds: 9 } } })).toBe(
       promptCacheKey({ ...base, scroll: { budget: simple } }),

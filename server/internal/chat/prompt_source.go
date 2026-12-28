@@ -384,16 +384,6 @@ func mapPromptChatSettings(values map[string]any) scroll.ChatSettings {
 	if IsPartyChat(values) {
 		out.Grouping = scroll.GroupingMessages
 	}
-	if v, ok := values[SettingMaxTokens]; ok {
-		if n, ok := vals.IntValue(v); ok {
-			out.MaxTokens = &n
-		}
-	}
-	if v, ok := values[SettingRebuildTurns]; ok {
-		if n, ok := vals.IntValue(v); ok {
-			out.RebuildTurns = &n
-		}
-	}
 	if v, ok := values[SettingTogglesInstructions]; ok {
 		if m, ok := settingBoolMap(v); ok {
 			out.InstructionToggles = m

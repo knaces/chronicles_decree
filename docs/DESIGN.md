@@ -96,7 +96,7 @@ Rule, then reason. The linked page owns how it works.
 
 **Chat window**
 - What the side panels offer has no second button in the top bar: a chat starts with useful tabs open, and the user's changes are kept. The start is a shipped default, then the user's own, then what the chat last had ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
-- Pages of the app open in one centered dialog over a chat, not beside it, because beside it they compete with the right panel. Chat settings is one of these pages. Search in a chat is a side panel like the others, so it can have a window of its own ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
+- Pages of the app open in one centered dialog over a chat, not beside it, because beside it they compete with the right panel. Chat settings has a dialog of its own, titled with the chat: Library and Settings belong to the profile, and a chat changes only itself. A chat overrides nothing its connection holds, such as the context size: a second connection does that, and switching between them is one click. Search in a chat is a side panel like the others, so it can have a window of its own ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
 
 **Connection and setup**
 - Everything works over plain HTTP on a home network, so nothing depends on a Service Worker or Web Locks. Dictation is the exception: browsers give the microphone only to HTTPS or localhost.

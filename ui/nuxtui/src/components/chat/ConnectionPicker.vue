@@ -12,7 +12,7 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { useConnectionList } from '@/composables/connection-list';
 import { icons } from '@/design/icons';
 import { errorMessage } from '@/shared/errors';
-import { apiDisplayName, chatSettingValue, useChatStore, useSettingsStore } from '@/stores';
+import { apiDisplayName, useChatStore, useSettingsStore } from '@/stores';
 import {
   connectionGuide,
   connectionName,
@@ -43,21 +43,19 @@ const resolution = computed(() =>
   }),
 );
 const modelValue = computed(() => resolution.value.connection?.id);
-const selectItems = computed(() => {
-  const ownSize = chatSettingValue(chat.settings, 'context.settings.max_tokens');
-  return quickSwitchItems({
+const selectItems = computed(() =>
+  quickSwitchItems({
     connections: ordered.value.filter(
       ({ id }) => !props.compact || id === modelValue.value || inQuickList(id),
     ),
     current: resolution.value.connection,
     cacheGroups: cacheGroups.value,
-    chatContextSize: typeof ownSize === 'number' ? ownSize : null,
     apiName: (id) => {
       const api = settings.apis.find((row) => row.id === id);
       return api ? apiDisplayName(api) : '';
     },
-  });
-});
+  }),
+);
 /** What the button says. */
 const chosen = computed(() => {
   const connection = resolution.value.connection;

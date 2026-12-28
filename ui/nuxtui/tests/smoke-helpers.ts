@@ -528,7 +528,7 @@ export async function assertRenderedContrast(
   return { dark: options.dark ?? raw[0]?.dark ?? false, checked, skipped, samples };
 }
 
-/** Chat settings from the chat name menu: a page of the dialog over the chat. */
+/** Chat settings from the chat name menu: a dialog of its own over the chat. */
 export async function openChatSettings(page: Page): Promise<Locator> {
   await page.locator('[data-chat-menu-trigger]').click();
   await page.getByRole('menuitem', { name: 'Chat settings', exact: true }).click();

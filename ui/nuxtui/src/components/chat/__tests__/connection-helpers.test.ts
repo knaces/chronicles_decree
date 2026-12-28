@@ -186,8 +186,6 @@ describe('chat connection quick switch helpers', () => {
       [KEEPS_CACHE_LABEL, 'now', 'near'],
       [BREAKS_CACHE_LABEL, 'far', 'big'],
     ]);
-    // With a size of its own the chat ignores the one of the connection.
-    expect(ids({ chatContextSize: 16000 })[0]).toEqual([KEEPS_CACHE_LABEL, 'now', 'big', 'near']);
     expect(ids({ cacheGroups: false })).toEqual([['far', 'now', 'big', 'near']]);
     // Nothing true can be said while the current one has no known cache.
     expect(ids({ current: connection({ cache_identity: undefined }) })).toHaveLength(1);

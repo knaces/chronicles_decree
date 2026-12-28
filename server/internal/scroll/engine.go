@@ -333,7 +333,7 @@ func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSour
 	if err != nil {
 		return pullContext{}, err
 	}
-	mcw, err := ResolveMCW(snap.Settings, req.Connection)
+	mcw, err := ResolveMCW(req.Connection)
 	if err != nil {
 		return pullContext{}, err
 	}
@@ -859,7 +859,7 @@ func (e *ScrollEngine) pullEntry(
 	if !cotInForce(mcw, budgetCfg) {
 		snap.COTInstruction, snap.PartyPrompts.COT, snap.UniversePrompts.COT = "", "", ""
 	}
-	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
+	rbt := ResolveRebuildTurns(budgetCfg, mcw)
 	planMain := ResolveMain(req.Window.Main, snap.Rows, grouping, count)
 	snap.state = newPromptState(snap.Extensions, planMain.History)
 	snap.rolls = &rollTape{rand: e.rand}

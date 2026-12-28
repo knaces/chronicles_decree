@@ -106,7 +106,7 @@ func TestPublishHappensAfterSessionRelease(t *testing.T) {
 
 	start = len(observed)
 	settings, err := env.mgr.PatchSettings(ctx, chat.ID, 1, map[string]any{
-		"context.settings.max_tokens": 2048,
+		"regex.disabled": []string{"r1"},
 	}, nil)
 	if err != nil {
 		t.Fatalf("PatchSettings value: %v", err)

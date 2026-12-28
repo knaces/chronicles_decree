@@ -354,26 +354,15 @@ const distance = (a: Rgba, b: Rgba): number => {
 describe('prompt part colors', () => {
   const parts = (block = ''): [string, Rgba][] =>
     [...block.matchAll(/--part-([a-z]+):\s*([^;]+);/g)].map((match) => [match[1]!, parseCssColor(match[2]!)]);
-  const theme = stripCssComments(themeCss);
-  const shipped = {
-    light: parts(/:root,\s*:host,\s*\.light\s*\{([^}]*)\}/.exec(theme)?.[1]),
-    dark: parts(/(?:^|\n)\.dark\s*\{([^}]*)\}/.exec(theme)?.[1]),
-  };
-  const own = (selector: string): [string, Rgba][] =>
-    parts(stripCssComments(looksCss).split(`${selector} {`)[1]?.split('}')[0]);
-  /** The colors of a mode; a look may change some. */
-  const partsOf = (name: string): Map<string, Rgba> => {
-    const [look, kind] = name.split(' ');
-    if (!kind) return new Map(name === 'light' ? shipped.light : shipped.dark);
-    if (kind === 'bar') return new Map(own(`[data-look='${look}'] [data-app-top-bar]`));
-    const day = own(`:root[data-look='${look}']`);
-    return kind === 'light'
-      ? new Map([...shipped.light, ...day])
-      : new Map([...shipped.dark, ...day, ...own(`.dark[data-look='${look}']`)]);
-  };
+  const shipped = parts(stripCssComments(themeCss));
 
-  it.each(MODES)('are far apart from each other and the warning, and visible (%s)', (name, mode) => {
-    const colors = [...partsOf(name), ['warning', tokenColor(mode, '--ui-warning')] as [string, Rgba]];
+  it('are one set for the top bar, popups and pages of every look', () => {
+    expect(shipped).toHaveLength(5);
+    expect(looksCss).not.toContain('--part-');
+  });
+
+  it.each(MODES)('are far apart from each other and the warning, and visible (%s)', (_name, mode) => {
+    const colors = [...shipped, ['warning', tokenColor(mode, '--ui-warning')] as [string, Rgba]];
     expect(colors).toHaveLength(6);
     const problems: string[] = [];
     colors.forEach(([part, color], index) => {

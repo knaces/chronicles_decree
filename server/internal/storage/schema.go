@@ -1118,6 +1118,14 @@ FROM party_state_v11`,
 				`ALTER TABLE chat_image ADD COLUMN file_height INTEGER NOT NULL DEFAULT 0`,
 			},
 		},
+		{
+			// v19: the context size and the rebuild interval belong to the
+			// connection alone.
+			version: 19,
+			statements: []string{
+				`UPDATE chat_settings SET data_json = json_remove(data_json, '$."context.settings.max_tokens"', '$."context.settings.rebuild_turns"')`,
+			},
+		},
 	},
 }
 

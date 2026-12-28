@@ -157,8 +157,6 @@ type Row struct {
 
 // ChatSettings is the sparse chat-settings view (absent = inherit).
 type ChatSettings struct {
-	MaxTokens           *int            `json:"max_tokens,omitempty"`
-	RebuildTurns        *int            `json:"rebuild_turns,omitempty"`
 	InstructionToggles  map[string]bool `json:"instruction_toggles,omitempty"`
 	PromptbookToggles   map[string]bool `json:"promptbook_toggles,omitempty"`
 	PromptbookRefs      []string        `json:"promptbook_refs,omitempty"`

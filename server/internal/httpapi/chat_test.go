@@ -235,9 +235,9 @@ func TestChatStrictDecodeAndErrorEnvelopes(t *testing.T) {
 	for _, body := range []map[string]any{
 		{"expected_revision": 1, "patch": map[string]any{"bogus.key": 1}},
 		{"expected_revision": 1, "clear": []string{"bogus.key"}},
-		{"expected_revision": 1, "patch": map[string]any{"context.settings.max_tokens": 0}},
+		{"expected_revision": 1, "patch": map[string]any{"greeting_index": -1}},
 		{"expected_revision": 1, "patch": map[string]any{"actions.toggles.db": "yes"}},
-		{"expected_revision": 1, "patch": map[string]any{"context.settings.rebuild_turns": nil}},
+		{"expected_revision": 1, "patch": map[string]any{"actions.toggles.texts": nil}},
 	} {
 		resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/settings", body)
 		resp.expect(t, http.StatusBadRequest)
@@ -758,10 +758,10 @@ func TestChatSettingsRoutes(t *testing.T) {
 	resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/settings", map[string]any{
 		"expected_revision": 1,
 		"patch": map[string]any{
-			"context.settings.max_tokens": 4096,
-			"toggles.promptbook":          map[string]any{"entry-a": true},
-			"actions.toggles.db":          false,
-			"regex.disabled":              []string{"r1"},
+			"actions.toggles.texts": true,
+			"toggles.promptbook":    map[string]any{"entry-a": true},
+			"actions.toggles.db":    false,
+			"regex.disabled":        []string{"r1"},
 		},
 	})
 	resp.expect(t, http.StatusOK)
@@ -769,9 +769,6 @@ func TestChatSettingsRoutes(t *testing.T) {
 	resp.decode(t, &patched)
 	if patched.Settings.Revision != 2 || patched.Settings.UpdatedAt < got.Settings.UpdatedAt {
 		t.Fatalf("patched settings metadata = %+v", patched.Settings)
-	}
-	if v, ok := patched.Settings.Values["context.settings.max_tokens"].(float64); !ok || v != 4096 {
-		t.Fatalf("patched max_tokens = %#v", patched.Settings.Values["context.settings.max_tokens"])
 	}
 	if v, ok := patched.Settings.Values["actions.toggles.db"].(bool); !ok || v {
 		t.Fatalf("patched actions.toggles.db = %#v", patched.Settings.Values["actions.toggles.db"])
@@ -788,8 +785,8 @@ func TestChatSettingsRoutes(t *testing.T) {
 	// Clear wins over patch and only removes the cleared key.
 	resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/settings", map[string]any{
 		"expected_revision": 2,
-		"patch":             map[string]any{"context.settings.rebuild_turns": 2},
-		"clear":             []string{"context.settings.max_tokens"},
+		"patch":             map[string]any{"chat.internet_pictures": "never"},
+		"clear":             []string{"actions.toggles.texts"},
 	})
 	resp.expect(t, http.StatusOK)
 	var cleared httpapi.ChatSettingsResponse
@@ -797,11 +794,11 @@ func TestChatSettingsRoutes(t *testing.T) {
 	if cleared.Settings.Revision != 3 {
 		t.Fatalf("cleared settings revision = %d, want 3", cleared.Settings.Revision)
 	}
-	if _, exists := cleared.Settings.Values["context.settings.max_tokens"]; exists {
-		t.Fatalf("max_tokens still present after clear: %+v", cleared.Settings.Values)
+	if _, exists := cleared.Settings.Values["actions.toggles.texts"]; exists {
+		t.Fatalf("actions.toggles.texts still present after clear: %+v", cleared.Settings.Values)
 	}
-	if v, ok := cleared.Settings.Values["context.settings.rebuild_turns"].(float64); !ok || v != 2 {
-		t.Fatalf("rebuild_turns = %#v", cleared.Settings.Values["context.settings.rebuild_turns"])
+	if v, ok := cleared.Settings.Values["chat.internet_pictures"].(string); !ok || v != "never" {
+		t.Fatalf("internet_pictures = %#v", cleared.Settings.Values["chat.internet_pictures"])
 	}
 	if _, exists := cleared.Settings.Values["toggles.promptbook"]; !exists {
 		t.Fatalf("clear dropped unrelated setting: %+v", cleared.Settings.Values)
@@ -832,7 +829,7 @@ func TestChatSettingsRoutes(t *testing.T) {
 	}
 	resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/settings", map[string]any{
 		"expected_revision": 3,
-		"patch":             map[string]any{"context.settings.max_tokens": -1},
+		"patch":             map[string]any{"greeting_index": -1},
 	})
 	resp.expect(t, http.StatusBadRequest)
 	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/settings", nil)

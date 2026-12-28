@@ -135,13 +135,15 @@ func TestMacroGrowthLeavesNoHole(t *testing.T) {
 
 // A pull that starts as an append and ends in a rebuild rolls once.
 func TestProbabilityRollsOncePerPull(t *testing.T) {
-	rolls, never := 0, 1000
+	rolls := 0
 	eng := newEngineForTest(newTestClock(), func() float64 { rolls++; return []float64{0.9, 0.1, 0.9, 0.9}[min(rolls-1, 3)] })
 	e := alwaysOnLore("1", "Chance", "CHANCE")
 	e.ProbabilitySet, e.Probability = true, 50
 	sw := alwaysOnLore("2", "Sent", "SENT")
-	snap := Snapshot{Settings: ChatSettings{RebuildTurns: &never}, ChatLore: []lore.Entry{e, sw}, Rows: []Row{{ID: "g", Position: 1, Role: "assistant", Text: "hi"}}}
-	if _, err := pullOnce(t, eng, snap, testConn(8192), Main{Kind: MainText, Text: "one"}, ProfileScene); err != nil {
+	snap := Snapshot{ChatLore: []lore.Entry{e, sw}, Rows: []Row{{ID: "g", Position: 1, Role: "assistant", Text: "hi"}}}
+	conn := testConn(8192)
+	conn.Scroll.Budget = ScrollBudgetConfig{Mode: "advanced", RebuildTurns: 1000}
+	if _, err := pullOnce(t, eng, snap, conn, Main{Kind: MainText, Text: "one"}, ProfileScene); err != nil {
 		t.Fatal(err)
 	}
 	rolls = 1
@@ -152,7 +154,8 @@ func TestProbabilityRollsOncePerPull(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		snap.Rows = append(snap.Rows, Row{ID: fmt.Sprint(i), Position: 2 + i, Role: "user", Text: strings.Repeat("q", 400)})
 	}
-	p, err := pullOnce(t, eng, snap, testConn(8192+300), Main{Kind: MainText, Text: "two"}, ProfileScene)
+	conn.ContextSize += 300
+	p, err := pullOnce(t, eng, snap, conn, Main{Kind: MainText, Text: "two"}, ProfileScene)
 	if err != nil {
 		t.Fatal(err)
 	}

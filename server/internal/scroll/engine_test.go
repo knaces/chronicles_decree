@@ -1029,22 +1029,22 @@ func TestRebuildPredicateClockRBTAndPending(t *testing.T) {
 		t.Fatalf("pause: rebuilt=%v err=%v", paused.Rebuilt, err)
 	}
 
-	// RBT via chat setting explicit 1 (full_round consecutive users -> new group).
-	one := 1
+	// RBT 1 of the connection (full_round consecutive users -> new group).
+	eachTurn := testConn(8192)
+	eachTurn.Scroll.Budget = ScrollBudgetConfig{Mode: "advanced", RebuildTurns: 1}
 	snap = Snapshot{
-		Rows:     []Row{{ID: "r1", Position: 1, Role: "user", Text: "a"}},
-		Settings: ChatSettings{RebuildTurns: &one},
+		Rows: []Row{{ID: "r1", Position: 1, Role: "user", Text: "a"}},
 	}
 	src.snap = snap
 	eng.ForgetChat("chat-rbt")
 	rbtWin := Window{ChatID: "chat-rbt", Profile: ProfileScene, ScopeID: "main"}
-	p1, _ := eng.Pull(ctx, src, PullRequest{Window: rbtWin, Connection: conn})
+	p1, _ := eng.Pull(ctx, src, PullRequest{Window: rbtWin, Connection: eachTurn})
 	if !p1.Rebuilt {
 		t.Fatal("rbt initial not rebuilt")
 	}
 	snap.Rows = append(snap.Rows, Row{ID: "r2", Position: 2, Role: "user", Text: "b"})
 	src.snap = snap
-	p2, _ := eng.Pull(ctx, src, PullRequest{Window: rbtWin, Connection: conn})
+	p2, _ := eng.Pull(ctx, src, PullRequest{Window: rbtWin, Connection: eachTurn})
 	if !p2.Rebuilt {
 		t.Fatal("RBT=1 new round did not rebuild")
 	}

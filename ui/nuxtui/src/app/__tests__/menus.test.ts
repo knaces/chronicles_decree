@@ -79,10 +79,10 @@ describe('menu action registry', () => {
 describe('top bar nav builders', () => {
   it('builds destination nav items with the active route flagged', () => {
     expect(buildTopBarNavItems('/')).toEqual([
-      { id: 'chats', label: 'Chats', path: '/', active: true },
-      { id: 'library', label: 'Library', path: '/library', active: false },
-      { id: 'connections', label: 'Connections', path: '/connections', active: false },
-      { id: 'settings', label: 'Settings', path: '/settings', active: false },
+      { id: 'chats', group: 'content', label: 'Chats', path: '/', active: true },
+      { id: 'library', group: 'content', label: 'Library', path: '/library', active: false },
+      { id: 'connections', group: 'content', label: 'Connections', path: '/connections', active: false },
+      { id: 'settings', group: 'settings', label: 'Settings', path: '/settings', active: false },
     ]);
     // Activity is reached from the status button.
     expect(buildTopBarNavItems('/activity').some((item) => item.active)).toBe(false);
@@ -104,31 +104,28 @@ describe('top bar nav builders', () => {
       active: true,
       'aria-current': 'page',
     });
-    expect(pagesOverChat('c1', '/', true).map((page) => page.label)).toEqual([
-      'This chat',
+    expect(pagesOverChat('/', true).map((page) => page.label)).toEqual([
       'Library',
       'Connections',
-      'All activity',
       'Settings',
-      'Server',
       'Debug',
+      'Server',
     ]);
   });
 
-  it("offers the chat's own settings first, then every page but the chat list, and Debug by itself", () => {
-    const pages = pagesOverChat('c 1', '/library/universes');
+  it("offers the pages of the main menu but the chat list, and Debug beside Settings", () => {
+    const pages = pagesOverChat('/library/universes');
     expect(pages.map((page) => [page.label, page.path])).toEqual([
-      ['This chat', '/chat/c%201/settings'],
       ['Library', '/library'],
       ['Connections', '/connections'],
-      ['All activity', '/activity'],
       ['Settings', '/settings'],
       ['Debug', '/settings/debug'],
     ]);
+    expect(pages.map((page) => page.group)).toEqual(['content', 'content', 'settings', 'settings']);
     const active = (path: string) =>
-      pagesOverChat('c1', path).filter((page) => page.active).map((page) => page.id);
+      pagesOverChat(path).filter((page) => page.active).map((page) => page.id);
     expect(active('/library/universes')).toEqual(['library']);
-    expect(active('/chat/c1/settings')).toEqual(['chat']);
+    expect(active('/chat/c1/settings')).toEqual([]);
     expect(active('/settings/scroll')).toEqual(['settings']);
     expect(active('/settings/debug')).toEqual(['debug']);
   });

@@ -19,14 +19,14 @@ const PAGES_OVER_CHAT: ReadonlySet<unknown> = new Set([
 ]);
 
 const lastChatRoute = shallowRef<RouteLocationNormalizedLoaded | null>(null);
-/** The page last shown over a chat; null stands for that chat's own settings. */
-const lastPage = shallowRef<string | null>('/library');
+/** The page of the dialog last shown over a chat. Activity is no such page: a passing look, not a place. */
+const lastPage = shallowRef('/library');
 
 /** Router hook: remember the chat while pages open over it, forget it after. */
 export function followChatRoute(to: RouteLocationNormalizedLoaded): void {
   if (to.name === 'chat') lastChatRoute.value = to;
   else if (!PAGES_OVER_CHAT.has(to.name)) lastChatRoute.value = null;
-  else if (lastChatRoute.value) lastPage.value = to.name === CHAT_SETTINGS_ROUTE ? null : to.path;
+  else if (lastChatRoute.value && to.name !== CHAT_SETTINGS_ROUTE && to.name !== 'activity') lastPage.value = to.path;
 }
 
 /** True when going to `name` keeps the open chat. */
@@ -43,13 +43,14 @@ export function chatPath(chatId: string): string {
   return `/chat/${encodeURIComponent(chatId)}`;
 }
 
-export function chatSettingsPath(chatId: string): string {
-  return `${chatPath(chatId)}/settings`;
+/** `tab` is the tab it opens on; General without one. */
+export function chatSettingsPath(chatId: string, tab?: string): string {
+  return `${chatPath(chatId)}/settings${tab ? `?tab=${tab}` : ''}`;
 }
 
 /** Where the dialog over a chat opens: on the page it showed last. */
-export function lastPagePath(chatId: string): string {
-  return lastPage.value ?? chatSettingsPath(chatId);
+export function lastPagePath(): string {
+  return lastPage.value;
 }
 
 /** Drafts of the chat's own panels: a page that closes does not touch them. */

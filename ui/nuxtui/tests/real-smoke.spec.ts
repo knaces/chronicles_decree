@@ -1817,11 +1817,10 @@ test('choices and tracked state: turned on in chat settings, answered by button,
     });
 
     await gotoChat(page, origin, world.chatId);
-    const settings = await openChatSettings(page);
-    await settings.getByText('Add promptbook extras').click();
+    await openChatSettings(page);
+    await page.locator('[data-chat-settings-dialog]').getByRole('tab', { name: 'Prompts' }).click();
+    await page.locator('[data-prompts-add]').click();
     await page.getByRole('option', { name: /Choices/ }).click();
-    await page.keyboard.press('Escape');
-    await settings.locator('[data-footer-save]').click();
     await expect
       .poll(async () => JSON.stringify(await apiOk(page, 'GET', `/chats/${world.chatId}/settings`)))
       .toContain('"choices"');

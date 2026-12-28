@@ -24,21 +24,17 @@ export const NO_CHAT_DEFAULTS: ChatDefaults = {
   differs: () => false,
 };
 
-const REBUILD_KEY = 'context.settings.rebuild_turns';
-const SIZE_KEY = 'context.settings.max_tokens';
-
 const from = (value: string, source: string): string => `${value} (from ${source})`;
 const count = (value: number): string => value.toLocaleString('en-US');
 
 export function useInheritedChatSettings(source: {
   connection: () => ConnectionDTO | null;
-  /** The context size this chat sets for itself. */
-  ownSize: () => number | undefined;
-}): { inherited: ComputedRef<InheritedText>; defaultValue: (key: string) => unknown; defaultText: InheritedText } {
+}): { inherited: ComputedRef<InheritedText>; rebuild: ComputedRef<string>; defaultValue: (key: string) => unknown; defaultText: InheritedText } {
   const settings = useSettingsStore();
   const setting = (path: string): unknown => getByPath(settings.effectiveValues, path) ?? undefined;
 
-  function rebuildTurns(): string {
+  /** After how many turns the prompt is built anew, and what decides that. */
+  const rebuild = computed(() => {
     const connection = source.connection();
     // A connection holds its own split; one without follows Settings until saved.
     const own = (name: string): unknown => getByPath(connection?.scroll ?? {}, `budget.${name}`);
@@ -48,18 +44,18 @@ export function useInheritedChatSettings(source: {
     // The number counts only while the budget is set by hand (server: scroll/budget.go).
     const turns = budget('mode') === 'advanced' ? budget('rebuild_turns') : undefined;
     if (typeof turns === 'number' && turns > 0) {
-      return from(count(turns), held ? 'the connection' : 'Settings');
+      return from(`${count(turns)} turns`, held ? 'the connection' : 'Settings');
     }
-    const size = source.ownSize() ?? connection?.context_size;
+    const size = connection?.context_size;
     const worked = size ? calculatedBudgetValue(size, 'rebuild_turns') : undefined;
-    return worked ? from(count(worked), 'the context size') : FROM_SETTINGS;
-  }
+    return worked ? from(`${count(worked)} turns`, 'the context size') : '';
+  });
 
   /** The value in Settings in words; empty where nothing is set. */
   function defaultText(key: string): string {
     const value = setting(key);
     const def = chatSettingDef(key);
-    if (typeof value === 'number') return count(value);
+    if (typeof value === 'number') return value === 0 && def?.zero ? def.zero : count(value);
     const text = typeof value === 'string' ? value.trim() : '';
     if (def?.connectionKind) {
       return text === '' ? 'None' : (settings.connectionById(text)?.name.trim() ?? '');
@@ -68,14 +64,9 @@ export function useInheritedChatSettings(source: {
   }
 
   const inherited = computed(() => (key: string): string => {
-    if (key === REBUILD_KEY) return rebuildTurns();
-    if (key === SIZE_KEY) {
-      const size = source.connection()?.context_size;
-      return size ? from(count(size), 'the connection') : 'From the connection';
-    }
     const text = defaultText(key);
     if (chatSettingDef(key)?.copied) return text ? `${text} (default)` : '';
     return text ? from(text, 'Settings') : FROM_SETTINGS;
   });
-  return { inherited, defaultValue: setting, defaultText };
+  return { inherited, rebuild, defaultValue: setting, defaultText };
 }

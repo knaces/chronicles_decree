@@ -758,6 +758,7 @@ No test functions.
 - TestActionSSEStreamResumeAndJobRoutes
 - TestActionSubmissionRoutesAndIdempotency
 - TestAdminAccountsCRUDLastAdminAndDeleteSpace
+- TestAdminRoutesRefuseEveryoneElse
 - TestAdminSecurityOperationsAudited
 - TestAdminStatusAndBackupIntegrationFlow
 - TestAdminUsers

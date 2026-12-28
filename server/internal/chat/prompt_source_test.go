@@ -66,13 +66,11 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 
 	env.clock.Advance(time.Second)
 	settings, err := env.mgr.PatchSettings(ctx, created.ID, 1, map[string]any{
-		"context.settings.max_tokens":    2048,
-		"context.settings.rebuild_turns": 0,
-		"toggles.instructions":           map[string]any{"intro": false, "keep": true},
-		"toggles.promptbook":             map[string]bool{"pb1": true},
-		"promptbook.refs":                []string{"pb1"},
-		"regex.disabled":                 []string{"r1"},
-		"actions.toggles.db":             false,
+		"toggles.instructions": map[string]any{"intro": false, "keep": true},
+		"toggles.promptbook":   map[string]bool{"pb1": true},
+		"promptbook.refs":      []string{"pb1"},
+		"regex.disabled":       []string{"r1"},
+		"actions.toggles.db":   false,
 	}, nil)
 	if err != nil {
 		t.Fatalf("PatchSettings: %v", err)
@@ -169,12 +167,6 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 	}
 
 	s := snap.Settings
-	if s.MaxTokens == nil || *s.MaxTokens != 2048 {
-		t.Fatalf("MaxTokens = %v", s.MaxTokens)
-	}
-	if s.RebuildTurns == nil || *s.RebuildTurns != 0 {
-		t.Fatalf("RebuildTurns = %v", s.RebuildTurns)
-	}
 	if s.InstructionToggles["intro"] != false || s.InstructionToggles["keep"] != true {
 		t.Fatalf("InstructionToggles = %v", s.InstructionToggles)
 	}
@@ -419,9 +411,6 @@ func TestPromptSourceActionsDBDefaultAndNumericMapping(t *testing.T) {
 	if !snap.Settings.ActionsDBEnabled {
 		t.Fatal("ActionsDBEnabled = false on absent action toggle, want true")
 	}
-	if snap.Settings.MaxTokens != nil || snap.Settings.RebuildTurns != nil {
-		t.Fatalf("unexpected setting overrides: %+v", snap.Settings)
-	}
 	if snap.Extensions != nil {
 		t.Fatalf("Extensions = %+v, want nil without callback", snap.Extensions)
 	}
@@ -430,21 +419,13 @@ func TestPromptSourceActionsDBDefaultAndNumericMapping(t *testing.T) {
 	}
 
 	good := mapPromptChatSettings(map[string]any{
-		"context.settings.max_tokens":    json.Number("4096"),
-		"context.settings.rebuild_turns": int64(0),
-		"toggles.instructions":           map[string]bool{"a": true},
-		"toggles.promptbook":             map[string]any{"p": false},
-		"promptbook.refs":                []any{"r1", "r2"},
-		"regex.disabled":                 []string{"x"},
-		"actions.toggles.db":             false,
-		"connection_id":                  "  c1  ",
+		"toggles.instructions": map[string]bool{"a": true},
+		"toggles.promptbook":   map[string]any{"p": false},
+		"promptbook.refs":      []any{"r1", "r2"},
+		"regex.disabled":       []string{"x"},
+		"actions.toggles.db":   false,
+		"connection_id":        "  c1  ",
 	})
-	if good.MaxTokens == nil || *good.MaxTokens != 4096 {
-		t.Fatalf("numeric json.Number MaxTokens = %v", good.MaxTokens)
-	}
-	if good.RebuildTurns == nil || *good.RebuildTurns != 0 {
-		t.Fatalf("int64 rebuild = %v", good.RebuildTurns)
-	}
 	if good.InstructionToggles["a"] != true || good.PromptbookToggles["p"] != false {
 		t.Fatalf("toggles = %v / %v", good.InstructionToggles, good.PromptbookToggles)
 	}
@@ -452,26 +433,15 @@ func TestPromptSourceActionsDBDefaultAndNumericMapping(t *testing.T) {
 		t.Fatalf("good settings = %+v", good)
 	}
 
-	floatSettings := mapPromptChatSettings(map[string]any{
-		"context.settings.max_tokens":    float64(1000),
-		"context.settings.rebuild_turns": int(3),
-	})
-	if floatSettings.MaxTokens == nil || *floatSettings.MaxTokens != 1000 ||
-		floatSettings.RebuildTurns == nil || *floatSettings.RebuildTurns != 3 {
-		t.Fatalf("float/int settings = %+v", floatSettings)
-	}
-
 	bad := mapPromptChatSettings(map[string]any{
-		"context.settings.max_tokens":    "bad",
-		"context.settings.rebuild_turns": 1.5,
-		"toggles.instructions":           map[string]any{"a": "yes"},
-		"toggles.promptbook":             5,
-		"promptbook.refs":                []any{1},
-		"regex.disabled":                 map[string]any{},
-		"actions.toggles.db":             "false",
-		"connection_id":                  7,
+		"toggles.instructions": map[string]any{"a": "yes"},
+		"toggles.promptbook":   5,
+		"promptbook.refs":      []any{1},
+		"regex.disabled":       map[string]any{},
+		"actions.toggles.db":   "false",
+		"connection_id":        7,
 	})
-	if bad.MaxTokens != nil || bad.RebuildTurns != nil || bad.InstructionToggles != nil ||
+	if bad.InstructionToggles != nil ||
 		bad.PromptbookToggles != nil || bad.PromptbookRefs != nil || bad.RegexDisabled != nil {
 		t.Fatalf("malformed settings mapped: %+v", bad)
 	}

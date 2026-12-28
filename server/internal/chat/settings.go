@@ -36,8 +36,6 @@ const (
 	SettingLorebookRefs        = "lorebook.refs"
 	SettingGreetings           = "greetings"
 	SettingGreetingIndex       = "greeting_index"
-	SettingMaxTokens           = "context.settings.max_tokens"
-	SettingRebuildTurns        = "context.settings.rebuild_turns"
 	SettingTogglesInstructions = "toggles.instructions"
 	SettingTogglesPromptbook   = "toggles.promptbook"
 	SettingTogglesLorebook     = "toggles.lorebook"
@@ -211,8 +209,6 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingLorebookRefs:        ParseRefArraySetting,
 		SettingGreetings:           ParseStringArraySetting,
 		SettingGreetingIndex:       ParseIntSetting(0, "must be >= 0"),
-		SettingMaxTokens:           ParseIntSetting(1, "must be > 0"),
-		SettingRebuildTurns:        ParseIntSetting(0, "must be >= 0"),
 		SettingTogglesInstructions: ParseBoolMapSetting,
 		SettingTogglesPromptbook:   ParseBoolMapSetting,
 		SettingTogglesLorebook:     ParseBoolMapSetting,

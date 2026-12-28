@@ -371,7 +371,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(leftPanel.locator('[data-party-member]')).toHaveCount(2);
   await expect(page.locator('[data-party-panel]:visible')).toHaveCount(1);
 
-  // Chat settings is a page of the dialog over the chat, with its own footer.
+  // Chat settings is a dialog of its own over the chat, with its own footer.
   const chatSettings = await openChatSettings(page);
   await expect(chatSettings.locator('[data-footer-save]')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -2087,8 +2087,8 @@ test('an exported chat imports as a new chat and names what is missing', async (
   await expect(page).toHaveURL(/\/chat\/[^/]+$/);
 });
 
-// Library, Connections, Settings and the chat's own settings are pages of one
-// dialog over the chat, which stays open behind it.
+// Library, Connections and Settings are pages of one dialog over the chat, which
+// stays open behind it; the chat's own settings have a dialog of their own.
 test('one dialog over the chat holds the pages and asks before unsaved changes are left', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
@@ -2109,8 +2109,26 @@ test('one dialog over the chat holds the pages and asks before unsaved changes a
   // It opens on the page it was last on.
   await pages.click();
   await expect(page).toHaveURL(/\/connections/);
-  await page.locator('[data-chat-page="chat"]').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+
+  // The chat's own settings stand alone under its name, and do not become the last page.
+  const name = (await page.locator('[data-chat-name]').innerText()).trim();
+  await openChatSettings(page);
+  await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible();
+  await expect(page.locator('[data-chat-page]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await pages.click();
+  await expect(page).toHaveURL(/\/connections/);
+  await page.keyboard.press('Escape');
+
+  // Leaving it for the connection asks first and can be called off.
+  await openChatSettings(page);
   await pane.locator('[data-chat-settings-name]').fill('Another name');
+  await pane.locator('[data-connection-edit]').click();
+  await page.getByRole('button', { name: /^(Cancel|Keep editing|Stay)/ }).last().click();
+  await expect(pane.locator('[data-chat-settings-name]')).toHaveValue('Another name');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Discard/ }).last().click();
   await expect(pane).toHaveCount(0);
@@ -2676,4 +2694,38 @@ test('beside the messages the swipe arrow, the width handle and the scrollbar ea
       expect(at.left.left, where).toBeGreaterThanOrEqual(at.edge - 0.5);
     }).toPass({ timeout: 5000 });
   }
+});
+
+test('promptbook entries of a chat are added and taken out in Chat settings and switched in the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+  await openChatSettings(page);
+  const pane = page.locator('[data-chat-page-pane]');
+  // An unsaved name and a switch that saves at once do not get in each other's way.
+  await pane.locator('[data-chat-settings-name]').fill('Prompt trial');
+  await pane.getByRole('tab', { name: 'Prompts' }).click();
+  const list = pane.locator('[data-chat-promptbook]');
+  const rows = list.locator('[data-prompt-row]');
+  await expect(list.locator('[data-prompts-add]')).toBeEnabled();
+  const before = await rows.count();
+  await list.locator('[data-prompts-add]').click();
+  const option = page.getByRole('option').first();
+  const label = (await option.innerText()).trim();
+  await option.click();
+  await expect(rows).toHaveCount(before + 1);
+  await expect(rows.last()).toContainText(label);
+  await pane.locator('xpath=ancestor::*[@role="dialog"]').locator('[data-footer-save]').click();
+  await expect(page.locator('[data-chat-name]')).toHaveText('Prompt trial');
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+
+  await openPanelTab(page, 'right', 'chat.prompts', 'Prompts');
+  const row = page.locator('[data-prompts-panel] [data-prompt-row]', { hasText: label });
+  await row.locator('[data-reading-switch]').click();
+  await expect(row.locator('[data-reading-switch]')).toHaveAttribute('aria-checked', 'false');
+  await page.locator('[data-prompts-panel] [data-prompts-settings]').click();
+  await expect(rows.last()).toContainText('Changed');
+  await list.locator('[data-prompt-remove]').last().click();
+  await expect(rows).toHaveCount(before);
 });

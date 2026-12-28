@@ -188,8 +188,6 @@ export function quickSwitchItems(input: {
   connections: readonly ConnectionDTO[];
   current: ConnectionDTO | null;
   cacheGroups: boolean;
-  /** The chat's own context size, which goes before the connection's. */
-  chatContextSize?: number | null;
   apiName?: (apiId: string) => string;
 }): QuickSwitchItem[][] {
   const chats = input.connections
@@ -198,7 +196,7 @@ export function quickSwitchItems(input: {
       connection,
       model: trimmed(connection.model),
       temperature: shortTemperature(connection),
-      cache: promptCacheKey(connection, input.chatContextSize),
+      cache: promptCacheKey(connection),
       traits: connectionTraits(connection, input.apiName?.(connection.api_id) ?? ''),
     }));
   const items = chats.map(({ connection, model, temperature, cache, traits }) => {
@@ -216,7 +214,7 @@ export function quickSwitchItems(input: {
       },
     };
   });
-  const cache = input.current ? promptCacheKey(input.current, input.chatContextSize) : '';
+  const cache = input.current ? promptCacheKey(input.current) : '';
   if (!input.cacheGroups || !cache || items.length < 2) return [items.map(({ item }) => item)];
   const group = (label: string, keeps: boolean): QuickSwitchItem[] => {
     const rows = items.filter((entry) => (entry.cache === cache) === keeps).map(({ item }) => item);

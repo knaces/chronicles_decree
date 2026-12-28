@@ -1,11 +1,10 @@
 <script setup lang="ts">
-// `chat.settings` surface body: a page of the dialog over the chat, or its own
-// window. Tabs General/History/Images/Speech/Regex share one draft, one footer
-// Save/Cancel, CAS revisions, inline field validation, and 409 conflict Reload.
+// `chat.settings` surface body: in a dialog of its own over the chat, or in its
+// own window. Tabs General/History/Images/Speech/Regex share one draft, one footer
+// Save/Cancel (Prompts applies at once and needs neither), CAS revisions, inline field validation, and 409 conflict Reload.
 // Only keys in CHAT_SETTING_DEFS are editable; reserved/creation-only/unknown
 // persisted keys stay hidden. Party settings live in `chat.party`; which
 // connection writes applies at once, through the same picker as the composer.
-import { isPartyChat } from '@/shared/party-run';
 import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, Teleport, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -16,6 +15,7 @@ import { WRAPPING_TABS } from '@/components/container/wrapping-tabs';
 import FormFooter from '@/components/container/FormFooter.vue';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
+import ChatSettingsPromptsTab from './ChatSettingsPromptsTab.vue';
 import ChatSettingsHistoryTab from './ChatSettingsHistoryTab.vue';
 import ChatSettingsImagesTab from './ChatSettingsImagesTab.vue';
 import ChatSettingsSpeechTab from './ChatSettingsSpeechTab.vue';
@@ -30,7 +30,6 @@ import {
   dirtySettingKeys,
   extractChatRegexRules,
   hasOverride,
-  instructionToggles,
   initialSettingsDraft,
   nextSettingsExpectedRevision,
   normalizeChatName,
@@ -43,6 +42,8 @@ import type {
   ChatSettingsValues,
   SelectOption,
 } from './chat-settings-helpers';
+import { CONNECTIONS_LIST_PATH } from '@/components/chat/connection-helpers';
+import { useOpenInApp } from '@/app/open-in-app';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import {
@@ -51,11 +52,12 @@ import {
   useChatsStore,
   useChatStore,
   useCollectionsStore,
+  useConnectionsStore,
   useDraftsStore,
   useSessionStore,
   useSettingsStore,
 } from '@/stores';
-import { characterInstructions, useChatCharacters } from '@/composables/chat-characters';
+import { useChatCharacters } from '@/composables/chat-characters';
 import type { UiError } from '@/stores';
 import { draftKey } from '@/stores/drafts';
 import { isConflictError, jsonEqual } from '@/stores/helpers';
@@ -68,6 +70,7 @@ const chat = useChatStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 const session = useSessionStore();
+const connections = useConnectionsStore();
 
 interface SaveFailure {
   message: string;
@@ -227,12 +230,8 @@ const chatConnection = computed(() =>
   resolveChatConnection(connectionOverrideId.value ?? roleDefaultConnectionId.value),
 );
 
-const { inherited, defaultValue, defaultText } = useInheritedChatSettings({
+const { inherited, rebuild, defaultValue, defaultText } = useInheritedChatSettings({
   connection: () => chatConnection.value,
-  ownSize: () => {
-    const size = Number(draft.values['context.settings.max_tokens']);
-    return Number.isFinite(size) && size > 0 ? size : undefined;
-  },
 });
 
 // Settings the chat holds since it was made, where a new chat would get another
@@ -250,28 +249,7 @@ function useCurrentDefaults(): void {
   for (const key of changedDefaults.value) clearDraftValue(key);
 }
 
-// Once the server knows what the model of this chat takes; else no limit.
-const contextLimit = computed(() => {
-  const connection = chatConnection.value;
-  const tokens = connection?.model_context_window ?? 0;
-  return connection && tokens > 0 ? { model: connection.model, tokens } : null;
-});
-
-// --- Promptbook / regex data ------------------------------------------------
-
-const promptbookOptions = computed<SelectOption[]>(() =>
-  collections.promptbookEntries.map((entry) => {
-    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    const display = typeof entry.display_name === 'string' ? entry.display_name.trim() : '';
-    return { label: name || display || entry.id, value: entry.id, text: entry.text };
-  }),
-);
-const promptbookLoading = computed(() => Boolean(collections.loading.promptbook));
-const promptbookLoaded = computed(() => Boolean(collections.loaded.promptbook));
-const promptbookError = computed<string | null>(() => {
-  const failure = collections.errors.promptbook;
-  return failure ? failureText(failure) : null;
-});
+// --- Regex data ---------------------------------------------------------------
 
 function failureText(failure: UiError): string {
   return failure.requestId
@@ -287,13 +265,6 @@ const universeCard = computed(
   () => collections.universes.find((universe) => universe.id === universeId.value) ?? null,
 );
 const characters = useChatCharacters(() => chatId.value);
-const instructionSets = computed(() =>
-  instructionToggles([
-    ...(universeCard.value?.data?.instructions ?? []),
-    ...(universeCard.value?.data?.post_instructions ?? []),
-    ...characterInstructions(characters.value),
-  ], isPartyChat(chatSettings.value?.values) ? 'party' : 'story'),
-);
 const regexRules = computed(() =>
   extractChatRegexRules(settings.profileRegex?.rules ?? null, universeCard.value?.data?.regex, characters.value),
 );
@@ -548,18 +519,17 @@ async function reloadChat(): Promise<void> {
   }
 }
 
+const openInApp = useOpenInApp();
+/** Leaves this dialog, so unsaved changes are asked about; a window stays. */
+function editConnection(): void {
+  if (chatConnection.value) connections.select('connection', chatConnection.value.id);
+  void openInApp(CONNECTIONS_LIST_PATH);
+}
+
 // --- Tab data loading --------------------------------------------------------
 
 function setActiveTab(id: string | number): void {
   activeTab.value = CHAT_SETTINGS_TABS.find((tab) => tab === id) ?? activeTab.value;
-}
-
-function loadPromptbook(): void {
-  void collections.ensureLoaded('promptbook');
-}
-
-function retryPromptbook(): void {
-  void collections.refresh('promptbook');
 }
 
 async function ensureUniverseCard(force = false): Promise<void> {
@@ -590,8 +560,11 @@ function retryRegex(): void {
   void ensureRegexTabData(true);
 }
 
+watch(() => props.context?.tab, () => {
+  if (props.context?.tab) activeTab.value = initialTabFromContext();
+});
+
 watch(activeTab, (tab) => {
-  if (tab === 'general') loadPromptbook();
   if (tab === 'regex') void ensureRegexTabData(false);
 });
 
@@ -603,7 +576,6 @@ onMounted(() => {
   void settings.ensureLoaded();
   chats.init();
   if (chatId.value && !chatDoc.value && !chats.loading) void refreshChatsBestEffort();
-  loadPromptbook();
   if (activeTab.value === 'regex') void ensureRegexTabData(false);
 });
 </script>
@@ -657,7 +629,7 @@ onMounted(() => {
         class="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
       >
         <div
-          v-if="changedDefaults.length > 0"
+          v-if="changedDefaults.length > 0 && activeTab !== 'prompts'"
           data-chat-settings-defaults
           class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
         >
@@ -696,16 +668,16 @@ onMounted(() => {
               :errors="settingsErrors"
               :connection="chatConnection"
               :inherited="inherited"
-              :context-limit="contextLimit"
-              :instructions="instructionSets"
-              :promptbook-options="promptbookOptions"
-              :promptbook-loading="promptbookLoading"
-              :promptbook-loaded="promptbookLoaded"
-              :promptbook-error="promptbookError"
+              :rebuild="rebuild"
               @set-name="setDraftName"
               @set-value="setDraftValue"
               @clear-value="clearDraftValue"
-              @retry-promptbook="retryPromptbook"
+              @edit-connection="editConnection"
+            />
+            <ChatSettingsPromptsTab
+              v-else-if="item.value === 'prompts'"
+              data-chat-settings-tab="prompts"
+              :chat-id="chatId"
             />
             <ChatSettingsHistoryTab
               v-else-if="item.value === 'history'"
@@ -757,7 +729,7 @@ onMounted(() => {
           </template>
         </UTabs>
       </div>
-      <Teleport :to="footerTarget" :disabled="!footerTarget">
+      <Teleport v-if="activeTab !== 'prompts' || dirty" :to="footerTarget" :disabled="!footerTarget">
         <FormFooter
           :class="footerTarget ? undefined : 'sticky bottom-0 z-10'"
           :dirty="dirty"

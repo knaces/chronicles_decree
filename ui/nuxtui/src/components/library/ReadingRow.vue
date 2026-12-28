@@ -16,12 +16,14 @@ const props = withDefaults(
     text: string;
     labels?: string[];
     keywords?: string[];
+    /** What else to say of it when opened. */
+    facts?: { label: string; value: string }[];
     off?: boolean;
     switchable?: boolean;
     saving?: boolean;
     disabled?: boolean;
   }>(),
-  { labels: () => [], keywords: () => [], off: false, switchable: false, saving: false, disabled: false },
+  { labels: () => [], keywords: () => [], facts: () => [], off: false, switchable: false, saving: false, disabled: false },
 );
 const emit = defineEmits<{ switch: [on: boolean] }>();
 const open = defineModel<boolean>('open', { required: true });
@@ -66,6 +68,12 @@ const open = defineModel<boolean>('open', { required: true });
         </span>
       </button>
       <template #content>
+        <dl v-if="props.facts.length > 0" data-reading-facts class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-7.5 pb-2 text-meta">
+          <template v-for="fact in props.facts" :key="fact.label">
+            <dt class="text-muted">{{ fact.label }}</dt>
+            <dd class="m-0 wrap-anywhere text-default">{{ fact.value }}</dd>
+          </template>
+        </dl>
         <p data-reading-text class="m-0 px-7.5 pb-2 text-sm whitespace-pre-wrap wrap-anywhere text-default">{{ props.text || 'This entry has no text.' }}</p>
       </template>
     </UCollapsible>

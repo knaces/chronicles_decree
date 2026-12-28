@@ -159,6 +159,19 @@ func upTo(prompt, text string) string {
 	return prompt[:strings.LastIndex(prompt, text)+len(text)]
 }
 
+// rebuildSeldom keeps the interval out of a test: prompts grow for 50 turns.
+func (w *walk) rebuildSeldom() {
+	w.t.Helper()
+	conn, err := w.sp.Providers.GetConnection(w.ctx, w.conn.ID)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	settings := json.RawMessage(`{"budget":{"mode":"advanced","rebuild_turns":50}}`)
+	if _, err := w.sp.Providers.UpdateConnection(w.ctx, conn.ID, conn.Revision, provider.ConnectionPatch{Scroll: settings}); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 // Every way a party and the universe can answer: each call gets the parts meant
 // for it, a prompt that grew turn by turn holds the text a new one would, and
 // the next turn and a second try start with what was already sent.
@@ -175,7 +188,7 @@ func TestRequestsOfEveryCall(t *testing.T) {
 	} {
 		t.Run(tc.mode+" "+tc.reaction, func(t *testing.T) {
 			w := newWalk(t, tc.mode, tc.reaction)
-			w.patchSettings(t, w.chatID, map[string]any{"context.settings.rebuild_turns": 50})
+			w.rebuildSeldom()
 			var before, sent []string
 			for _, text := range []string{"Hello.", "To the harbor under the moon.", "On.", "Further."} {
 				before, sent = sent, w.act("send", map[string]any{"text": text}, tc.replies...)
@@ -210,7 +223,7 @@ func TestRequestsOfEveryCall(t *testing.T) {
 				t.Errorf("a second try sends another prompt")
 			}
 			// A setting of the prompt builds every prompt anew.
-			w.patchSettings(t, w.chatID, map[string]any{"context.settings.rebuild_turns": 49})
+			w.patchSettings(t, w.chatID, map[string]any{"toggles.promptbook": map[string]any{"none": true}})
 			for i, prompt := range w.regenerate(tc.replies...) {
 				if prompt == sent[i] {
 					t.Errorf("call %d was not built anew", i)
@@ -227,7 +240,7 @@ func TestRequestsOfEveryCall(t *testing.T) {
 // starts with the prompt the provider has.
 func TestFailedRegenerateKeepsTheCachedPrompt(t *testing.T) {
 	w := newWalk(t, "parallel", "grouped")
-	w.patchSettings(t, w.chatID, map[string]any{"context.settings.rebuild_turns": 50})
+	w.rebuildSeldom()
 	turn := []string{"Main.", "Mira.", "Tom.", "World."}
 	w.act("send", map[string]any{"text": "Hello."}, turn...)
 	last := w.act("send", map[string]any{"text": "To the harbor."}, turn...)
@@ -251,7 +264,7 @@ func TestFailedRegenerateKeepsTheCachedPrompt(t *testing.T) {
 // the provider has it; a connection with another size builds them anew.
 func TestSettingsThatKeepTheCachedPrompt(t *testing.T) {
 	w := newWalk(t, "parallel", "grouped")
-	w.patchSettings(t, w.chatID, map[string]any{"context.settings.rebuild_turns": 50})
+	w.rebuildSeldom()
 	turn := []string{"Main.", "Mira.", "Tom.", "World."}
 	// Saving a connection builds every prompt anew, so they come first.
 	connection := func(kind, model string, size int) string {

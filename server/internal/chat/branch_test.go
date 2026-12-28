@@ -30,8 +30,8 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 	_ = a2
 
 	if _, err := env.mgr.PatchSettings(ctx, src.ID, 1, map[string]any{
-		"context.settings.max_tokens": 2048,
-		"actions.toggles.db":          true,
+		"regex.disabled":     []string{"r1"},
+		"actions.toggles.db": true,
 	}, nil); err != nil {
 		t.Fatalf("PatchSettings source: %v", err)
 	}

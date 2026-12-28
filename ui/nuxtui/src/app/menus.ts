@@ -5,7 +5,6 @@ import type { TopBarMenuItem, TopBarNavItem } from '@/components/container/types
 import type { IconRef } from '@/design/icons';
 import { icons } from '@/design/icons';
 import { getSurface } from '@/surfaces/registry';
-import { chatSettingsPath } from './chat-route';
 
 export const APP_NAME = 'Chronicles Decree';
 // The AGPL wants users of a hosted copy to reach its source: whoever hosts a changed version points this at theirs.
@@ -14,6 +13,8 @@ export const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
 
 export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'activity' | 'settings' | 'server';
 
+export type MenuGroup = 'content' | 'settings' | 'server';
+
 interface MenuDestinationDef {
   id: MenuDestinationId;
   label: string;
@@ -21,6 +22,8 @@ interface MenuDestinationDef {
   description: string;
   keywords: string;
   icon: IconRef;
+  /** Pages of a kind stand together, with a line between the kinds. */
+  group: MenuGroup;
   /** False for a page reached from the status button, shortcuts and the palette only. */
   inMenu: boolean;
   /** Shown to administrators only; the route has the same gate. */
@@ -31,6 +34,7 @@ interface MenuDestinationDef {
 export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
   {
     id: 'chats',
+    group: 'content',
     label: 'Chats',
     path: '/',
     description: 'Chats home and chat list',
@@ -41,6 +45,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
   },
   {
     id: 'library',
+    group: 'content',
     label: 'Library',
     path: '/library',
     description: 'Universes, characters, lorebooks, promptbook, quick replies',
@@ -51,6 +56,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
   },
   {
     id: 'connections',
+    group: 'content',
     label: 'Connections',
     path: '/connections',
     description: 'Connections, defaults, global queue, images',
@@ -61,6 +67,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
   },
   {
     id: 'activity',
+    group: 'content',
     label: 'Activity',
     path: '/activity',
     description: 'Running and finished work of every chat, guided add and the library',
@@ -71,6 +78,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
   },
   {
     id: 'settings',
+    group: 'settings',
     label: 'Settings',
     path: '/settings',
     description: 'Scroll, compression, regex, shared, appearance, account, debug, about',
@@ -81,6 +89,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
   },
   {
     id: 'server',
+    group: 'server',
     label: 'Server',
     path: '/server',
     description: 'System, other devices, companion, compression server, backup, users, audit',
@@ -188,6 +197,7 @@ export function buildTopBarNavItems(currentPath: string, isAdmin = false): TopBa
     id: dest.id,
     label: dest.label,
     path: dest.path,
+    group: dest.group,
     active: dest.isActive(currentPath),
   }));
 }
@@ -219,25 +229,24 @@ export interface ChatPage {
   label: string;
   path: string;
   icon: IconRef;
+  group: MenuGroup;
   active: boolean;
 }
 
-/** The pages of the dialog over an open chat, the chat's own settings first. */
-export function pagesOverChat(chatId: string, currentPath: string, isAdmin = false): ChatPage[] {
-  const own = chatSettingsPath(chatId);
+/**
+ * The pages of the dialog over an open chat, in the groups and order of the main
+ * menu. Not in it: the chat's own settings, which have a dialog of their own, and
+ * the work of other chats, which shows in its header only while there is any.
+ */
+export function pagesOverChat(currentPath: string, isAdmin = false): ChatPage[] {
   const debug = '/settings/debug';
-  return [
-    { id: 'chat', label: 'This chat', path: own, icon: icons.messageSquare, active: currentPath === own },
-    ...destinationsFor(isAdmin).filter((dest) => dest.id !== 'chats').map((dest) => ({
-      id: dest.id,
-      // The chat has an Activity of its own.
-      label: dest.id === 'activity' ? 'All activity' : dest.label,
-      path: dest.path,
-      icon: dest.icon,
-      active: dest.isActive(currentPath) && currentPath !== debug,
-    })),
-    { id: 'debug', label: 'Debug', path: debug, icon: icons.bug, active: currentPath === debug },
-  ];
+  return menuPages(isAdmin).filter((dest) => dest.id !== 'chats').flatMap((dest) => {
+    const { id, label, path, icon, group } = dest;
+    const page = { id, label, path, icon, group, active: dest.isActive(currentPath) && currentPath !== debug };
+    return id === 'settings'
+      ? [page, { id: 'debug', label: 'Debug', path: debug, icon: icons.bug, group, active: currentPath === debug }]
+      : [page];
+  });
 }
 
 export interface TitleRouteLike {

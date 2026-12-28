@@ -6,6 +6,7 @@
 // Owners pass nav descriptors; this layer imports no stores/router/app.
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import USeparator from '@nuxt/ui/components/Separator.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import UHeader from '@nuxt/ui/components/Header.vue';
 import { icons } from '@/design/icons';
@@ -76,9 +77,15 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
           class="hidden shrink-0 items-center gap-1 md:flex"
           aria-label="Primary"
         >
+          <template v-for="(item, index) in navItems" :key="item.id">
+          <USeparator
+            v-if="index > 0 && item.group !== navItems[index - 1]?.group"
+            data-nav-divider
+            orientation="vertical"
+      class="mx-1 h-5"
+      decorative
+    />
           <UButton
-            v-for="item in navItems"
-            :key="item.id"
             :to="item.path"
             :label="item.label"
             data-app-nav-item
@@ -89,6 +96,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             :aria-current="item.active ? 'page' : undefined"
             class="touch-target px-3"
           />
+          </template>
         </nav>
         <div
           v-if="mobileItems.length"

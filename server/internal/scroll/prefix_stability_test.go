@@ -21,10 +21,9 @@ func newStabilityChat(t *testing.T, mcw, turns int, entries ...lore.Entry) *stab
 	rounds := 1
 	conn.Scroll.Budget.Mode = "advanced"
 	conn.Scroll.Budget.RecentRounds = &rounds
+	conn.Scroll.Budget.RebuildTurns = 50
 	c := &stabilityChat{t: t, eng: newEngineForTest(newTestClock(), func() float64 { return 0.5 }), src: &memSource{}, conn: conn}
 	c.src.snap.ChatLore = entries
-	cadence := 50
-	c.src.snap.Settings.RebuildTurns = &cadence
 	for i := 0; i < turns; i++ {
 		c.commit("hello", "welcome")
 	}

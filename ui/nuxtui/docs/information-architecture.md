@@ -42,7 +42,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
   - `chat.lore` (default left): notes + the chat's lorebooks + shared entry editor.
   - `chat.activity` (default right; also dialog and the Activity page): active/queued/completed jobs of this chat + notifications + media-completion thumbnails with per-job controls; without a chat (Activity page, Mod+J outside a chat) it lists the work of everything.
   - `chat.media` (default right): chat image gallery grouped by turn + media completion notifications.
-  - `chat.prompts`, `chat.connection` (default right): the promptbook entries and the connection this chat uses, with a way to their pages.
+  - `chat.prompts`, `chat.connection` (default right): switches for the instructions and promptbook entries, and the connection this chat uses; details and the choice of entries are in Chat settings (`?tab=prompts`).
   - `chat.search` (default right): search in this chat.
   - `chat.state` (default right; in the Tools menu while the card tracks something): stored card records as cards or tables, with buttons that write into the message box.
   - `chat.context` (the context bar opens it on the right): context inspector, full prompt of the next reply, extension data viewer, debug link.
@@ -55,7 +55,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 |---|---|---|
 | `/` | Chats PageContainer | resume card; chat cards with search, filters, sort, pins; empty/loading/error |
 | `/chat/:id` | Chat workspace | top bar (Main Bar) + optional panels + center + composer |
-| `/chat/:id/settings` | Chat settings | the This chat page of the dialog over that chat |
+| `/chat/:id/settings` | Chat settings | a dialog of its own over that chat |
 | `/library/:kind?/:id?` | Library PageContainer | kinds `universes`, `characters`, `lorebooks`, `promptbook`, `quick-replies`; record deep links |
 | `/connections/:tab?` | Connections PageContainer | tabs `connections`, `defaults`, `global-queue`, `images` |
 | `/settings/:tab?` | Settings PageContainer | registry below; default `scroll` |
@@ -79,7 +79,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `chat.settings` | chat | page (over the chat) | page, window | General/History/Images/Speech/Regex |
 | `chat.search` | chat | panel tab | panel, window | search in the chat |
 | `chat.card` | chat | panel tab | panel, window | universe card and scenario |
-| `chat.prompts` | chat | panel tab | panel, window | promptbook entries in use |
+| `chat.prompts` | chat | panel tab | panel, window | quick switches of instructions and promptbook entries |
 | `chat.connection` | chat | panel tab | panel, window | connection in use |
 | `chat.party` | chat | panel tab | panel, window, overlay | party roster/settings |
 | `chat.lore` | chat | panel tab | panel, window, overlay | Notes + chat lorebooks + entry editor |

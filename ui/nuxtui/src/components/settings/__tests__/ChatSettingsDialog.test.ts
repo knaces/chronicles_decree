@@ -20,6 +20,10 @@ const mocks = vi.hoisted(() => ({
   session: null as any,
 }));
 
+const openInApp = vi.hoisted(() => vi.fn());
+vi.mock('../ChatSettingsPromptsTab.vue', () => ({ default: { template: '<div data-prompts-tab-stub />' } }));
+vi.mock('@/app/open-in-app', () => ({ useOpenInApp: () => openInApp }));
+
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const { resolveWorkerBootError } = await import('@/stores/helpers');
@@ -133,6 +137,7 @@ vi.mock('@/stores', async () => {
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
+    useConnectionsStore: () => ({ select: vi.fn() }),
     useSessionStore: () => mocks.session,
     useBrowserVoicesStore: () => ({ available: false }),
     useSoundStore: () => ({ previewing: null, previewKey: () => '', hasHeard: () => false }),
@@ -143,6 +148,7 @@ vi.mock('@/stores', async () => {
   };
 });
 
+import { CONNECTIONS_LIST_PATH } from '@/components/chat/connection-helpers';
 import ChatSettingsDialog from '../ChatSettingsDialog.vue';
 import { useDraftsStore } from '@/stores/drafts';
 
@@ -355,9 +361,6 @@ function footerSave(wrapper: ReturnType<typeof mountDialog>) {
   return wrapper.find('[data-chat-settings-footer-target] [data-footer-save]');
 }
 
-/** Without a universe card there are no instruction sets to switch. */
-const shownDefs = CHAT_SETTING_DEFS.filter((def) => def.key !== 'toggles.instructions');
-
 describe('ChatSettingsDialog', () => {
   it('renders every settings tab, registered fields only, and a clean footer', async () => {
     const values = {
@@ -368,7 +371,7 @@ describe('ChatSettingsDialog', () => {
       connection_id: 'conn-2',
       'lorebook.refs': ['lb1'],
       unknown_key: 'secret',
-      'context.settings.max_tokens': 512,
+      'history.older_turns': 512,
       'history.main_turns': 4,
       'image.style': 'ink',
       'regex.disabled': ['r1'],
@@ -377,7 +380,7 @@ describe('ChatSettingsDialog', () => {
     const wrapper = mountDialog();
     await flushPromises();
 
-    expect(tabLabels(wrapper)).toEqual(['General', 'History', 'Images', 'Speech', 'Regex']);
+    expect(tabLabels(wrapper)).toEqual(['General', 'Prompts', 'History', 'Images', 'Speech', 'Regex']);
     expect(tabLabels(wrapper)).not.toContain('Party');
     const triggers = wrapper.findAll('[role="tab"]');
     for (const trigger of triggers) {
@@ -394,7 +397,7 @@ describe('ChatSettingsDialog', () => {
     expect(wrapper.find('[data-chat-settings-tab="images"]').exists()).toBe(true);
     expect(wrapper.find('[data-chat-settings-tab="regex"]').exists()).toBe(true);
 
-    for (const def of shownDefs) {
+    for (const def of CHAT_SETTING_DEFS) {
       expect(setting(wrapper, def.key).exists(), `setting ${def.key}`).toBe(true);
     }
     for (const hidden of [
@@ -421,7 +424,6 @@ describe('ChatSettingsDialog', () => {
     expect(save.attributes('data-dirty')).toBe('false');
     expect(save.attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
-    expect(mocks.collections.ensureLoaded).toHaveBeenCalledWith('promptbook');
     expect(mocks.settings.ensureLoaded).toHaveBeenCalled();
     expect(mocks.chats.init).toHaveBeenCalled();
   });
@@ -429,14 +431,14 @@ describe('ChatSettingsDialog', () => {
   it('shows label, control, and help per field, and marks only overridden fields', async () => {
     resetMocks({
       settingsValues: {
-        'context.settings.max_tokens': 512,
+        'history.main_turns': 512,
         'actions.toggles.db': true,
       },
     });
     const wrapper = mountDialog();
     await flushPromises();
 
-    for (const def of shownDefs) {
+    for (const def of CHAT_SETTING_DEFS) {
       // The regex tab renders its own rule list; field shells own every other
       // registered setting.
       if (def.key === 'regex.disabled') continue;
@@ -447,40 +449,34 @@ describe('ChatSettingsDialog', () => {
       expect(node.find('[data-setting-clear]').exists(), `clear ${def.key}`).toBe(overridden);
       expect(node.find('[data-slot="label"]').text()).toBe(def.label);
       expect(node.find('[data-slot="help"]').text()).toBe(def.hint);
-      const control =
-        def.key === 'promptbook.refs'
-          ? node.findComponent(USelectMenu)
-          : node.find('[data-setting-input]');
+      const control = node.find('[data-setting-input]');
       expect(control.exists(), `control ${def.key}`).toBe(true);
     }
   });
 
   it('wires label and help to the control and drops the marker on clear', async () => {
     resetMocks({
-      settingsValues: { 'context.settings.max_tokens': 512 },
+      settingsValues: { 'history.main_turns': 512 },
     });
     const wrapper = mountDialog();
     await flushPromises();
 
-    const maxTokens = setting(wrapper, 'context.settings.max_tokens');
+    const maxTokens = setting(wrapper, 'history.main_turns');
     const input = maxTokens.find('[data-setting-input]');
     expect(maxTokens.find('[data-setting-state]').text()).toContain('Set for this chat');
     expect(maxTokens.find('[data-setting-clear]').attributes('aria-label')).toBe(
-      'Clear Context size for this chat override',
+      'Clear Turns shown when a chat opens override',
     );
     expect(maxTokens.find('[data-slot="label"]').attributes('for')).toBe(input.attributes('id'));
     expect((input.attributes('aria-describedby') ?? '').split(/\s+/)).toContain(
       maxTokens.find('[data-slot="help"]').attributes('id'),
     );
 
-    expect(maxTokens.find('[data-context-size-note]').text()).toContain('Below 8k is not supported');
-
-    await clickClear(wrapper, 'context.settings.max_tokens');
+    await clickClear(wrapper, 'history.main_turns');
     expect(maxTokens.attributes('data-setting-override')).toBe('false');
-    expect(maxTokens.find('[data-context-size-note]').exists()).toBe(false);
     expect(maxTokens.find('[data-setting-state]').exists()).toBe(false);
     expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe(
-      'From the connection',
+      'From Settings',
     );
   });
 
@@ -587,50 +583,8 @@ describe('ChatSettingsDialog', () => {
     expect((input.element as HTMLInputElement).value).toBe('First rename');
   });
 
-  it('holds the context size to what the model takes, not to the connection size', async () => {
-    const key = 'context.settings.max_tokens';
-    const connection = { ...DEFAULT_CONNECTIONS[0], model: 'm1', context_size: 8192 };
-    const open = async (window: number | undefined, saved: Record<string, unknown>) => {
-      resetMocks({
-        connections: [{ ...connection, model_context_window: window }],
-        roleDefault: connection.id,
-        settingsValues: saved,
-      });
-      const wrapper = mountDialog();
-      await flushPromises();
-      const input = settingInput(wrapper, key);
-      return { wrapper, input, value: () => (input.element as HTMLInputElement).value };
-    };
-
-    const known = await open(128000, {});
-    await known.input.setValue('64000');
-    expect(setting(known.wrapper, key).text()).not.toContain('takes at most');
-    await known.input.setValue('200000');
-    expect(setting(known.wrapper, key).text()).toContain('m1 takes at most 128,000 tokens');
-    await known.input.trigger('change');
-    expect(known.value()).toBe('128000');
-    await footerSave(known.wrapper).trigger('click');
-    expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
-      { [key]: 128000 },
-      { clear: [], expectedRevision: 2 },
-    );
-    known.wrapper.unmount();
-
-    // Saved for a larger model: shown held down, without an unsaved change.
-    const stale = await open(128000, { [key]: 200000 });
-    expect(stale.value()).toBe('128000');
-    expect(setting(stale.wrapper, key).text()).toContain('takes at most 128,000 tokens');
-    expect(footerSave(stale.wrapper).attributes('disabled')).toBeDefined();
-    stale.wrapper.unmount();
-
-    const unknown = await open(undefined, {});
-    await unknown.input.setValue('900000');
-    expect(setting(unknown.wrapper, key).text()).not.toContain('takes at most');
-    expect(unknown.value()).toBe('900000');
-  });
-
   it('keeps setting edits made during a settings save dirty after the server echo', async () => {
-    resetMocks({ settingsValues: { 'context.settings.max_tokens': 512 } });
+    resetMocks({ settingsValues: { 'history.main_turns': 512 } });
     let resolveSave!: (value: any) => void;
     mocks.chat.updateSettings.mockReturnValue(
       new Promise((resolve) => {
@@ -640,16 +594,16 @@ describe('ChatSettingsDialog', () => {
     const wrapper = mountDialog();
     await flushPromises();
 
-    const input = settingInput(wrapper, 'context.settings.max_tokens');
+    const input = settingInput(wrapper, 'history.main_turns');
     await input.setValue('1024');
     await footerSave(wrapper).trigger('click');
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
-      { 'context.settings.max_tokens': 1024 },
+      { 'history.main_turns': 1024 },
       { clear: [], expectedRevision: 2 },
     );
 
     await input.setValue('2048');
-    resolveSave(makeSettings(3, { 'context.settings.max_tokens': 1024 }));
+    resolveSave(makeSettings(3, { 'history.main_turns': 1024 }));
     await flushPromises();
 
     expect((input.element as HTMLInputElement).value).toBe('2048');
@@ -657,11 +611,11 @@ describe('ChatSettingsDialog', () => {
     expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
-      makeSettings(4, { 'context.settings.max_tokens': 2048 }),
+      makeSettings(4, { 'history.main_turns': 2048 }),
     );
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
-      { 'context.settings.max_tokens': 2048 },
+      { 'history.main_turns': 2048 },
       { clear: [], expectedRevision: 3 },
     );
   });
@@ -685,14 +639,14 @@ describe('ChatSettingsDialog', () => {
   });
 
   it('saves settings-only drafts with the exact patch/clear/expectedRevision payload and echo', async () => {
-    resetMocks({ settingsValues: { 'context.settings.max_tokens': 512 } });
+    resetMocks({ settingsValues: { 'history.main_turns': 512 } });
     mocks.chat.updateSettings.mockResolvedValueOnce(
-      makeSettings(3, { 'context.settings.max_tokens': 1024 }),
+      makeSettings(3, { 'history.main_turns': 1024 }),
     );
     const wrapper = mountDialog();
     await flushPromises();
 
-    const input = settingInput(wrapper, 'context.settings.max_tokens');
+    const input = settingInput(wrapper, 'history.main_turns');
     expect((input.element as HTMLInputElement).value).toBe('512');
     await input.setValue('1024');
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
@@ -701,7 +655,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chats.update).not.toHaveBeenCalled();
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
-      { 'context.settings.max_tokens': 1024 },
+      { 'history.main_turns': 1024 },
       { clear: [], expectedRevision: 2 },
     );
     expect((input.element as HTMLInputElement).value).toBe('1024');
@@ -710,15 +664,15 @@ describe('ChatSettingsDialog', () => {
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
       makeSettings(4, {
-        'context.settings.max_tokens': 1024,
-        'context.settings.rebuild_turns': 6,
+        'history.main_turns': 1024,
+        'history.older_turns': 6,
       }),
     );
-    await settingInput(wrapper, 'context.settings.rebuild_turns').setValue('6');
+    await settingInput(wrapper, 'history.older_turns').setValue('6');
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
-      { 'context.settings.rebuild_turns': 6 },
+      { 'history.older_turns': 6 },
       { clear: [], expectedRevision: 3 },
     );
   });
@@ -776,7 +730,7 @@ describe('ChatSettingsDialog', () => {
   it('resets all drafts to the baseline on Cancel', async () => {
     resetMocks({
       settingsValues: {
-        'context.settings.max_tokens': 512,
+        'history.older_turns': 512,
         'history.main_turns': 4,
       },
     });
@@ -785,7 +739,7 @@ describe('ChatSettingsDialog', () => {
     expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
 
     await nameInput(wrapper).setValue('Changed');
-    await settingInput(wrapper, 'context.settings.max_tokens').setValue('2048');
+    await settingInput(wrapper, 'history.older_turns').setValue('2048');
     await settingInput(wrapper, 'history.main_turns').setValue('9');
     const cancel = wrapper.find('[data-footer-cancel]');
     expect(cancel.exists()).toBe(true);
@@ -793,7 +747,7 @@ describe('ChatSettingsDialog', () => {
 
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Old name');
     expect(
-      (settingInput(wrapper, 'context.settings.max_tokens').element as HTMLInputElement).value,
+      (settingInput(wrapper, 'history.older_turns').element as HTMLInputElement).value,
     ).toBe('512');
     expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe(
       '4',
@@ -836,29 +790,23 @@ describe('ChatSettingsDialog', () => {
   it('edits General context limits/toggles, patches typed values, and clears overrides', async () => {
     resetMocks({
       settingsValues: {
-        'context.settings.max_tokens': 512,
-        'toggles.instructions': { a: true },
+        'history.main_turns': 512,
         'actions.toggles.db': false,
       },
-      promptbookEntries: [{ id: 'p1', name: 'Core', display_name: 'Core' }],
     });
     const wrapper = mountDialog();
     await flushPromises();
 
-    await settingInput(wrapper, 'context.settings.max_tokens').setValue('1024');
-    await settingInput(wrapper, 'context.settings.rebuild_turns').setValue('2');
-    await (wrapper.findAllComponents(USelectMenu) as any[])
-      .find((menu) => menu.vm.$attrs['data-setting-input'] === 'toggles.promptbook')
-      .vm.$emit('update:modelValue', ['p1']);
+    await settingInput(wrapper, 'history.main_turns').setValue('1024');
+    await settingInput(wrapper, 'history.older_turns').setValue('2');
     const toggle = wrapper.findComponent(USwitch) as any;
     expect(toggle.props('modelValue')).toBe(false);
     await toggle.vm.$emit('update:modelValue', true);
     await nextTick();
 
     const expectedValues: Record<string, unknown> = {
-      'context.settings.max_tokens': 1024,
-      'context.settings.rebuild_turns': 2,
-      'toggles.promptbook': { p1: false },
+      'history.main_turns': 1024,
+      'history.older_turns': 2,
       'actions.toggles.db': true,
     };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, expectedValues));
@@ -884,67 +832,46 @@ describe('ChatSettingsDialog', () => {
     );
   });
 
-  it('edits promptbook extras, saves a deduped refs patch, and clears to inherit', async () => {
+  it('offers no Save on the Prompts tab, where nothing waits for it', async () => {
+    resetMocks();
+    const wrapper = mountDialog({ surfaceId: 'chat.settings', chatId: 'c1', tab: 'prompts' });
+    await flushPromises();
+    expect(wrapper.find('[data-prompts-tab-stub]').exists()).toBe(true);
+    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
+    // Unsaved changes of another tab keep it.
+    await nameInput(wrapper).setValue('New name');
+    expect(wrapper.find('[data-footer-save]').exists()).toBe(true);
+  });
+
+  it('shows what the connection holds and leads to it', async () => {
+    resetMocks({ connections: [{ ...DEFAULT_CONNECTIONS[0], context_size: 8192, scroll: {} }], roleDefault: 'conn-1' });
+    const wrapper = mountDialog();
+    await flushPromises();
+    expect(setting(wrapper, 'context.settings.max_tokens').exists()).toBe(false);
+    expect(wrapper.find('[data-connection-facts]').text()).toContain('4 turns (from the context size)');
+    await wrapper.find('[data-connection-edit]').trigger('click');
+    expect(openInApp).toHaveBeenCalledWith(CONNECTIONS_LIST_PATH);
+  });
+
+  it('says what 0 means and which of the two lore limits counts', async () => {
     resetMocks({
-      settingsValues: { 'promptbook.refs': ['pb1'] },
-      promptbookEntries: [
-        { id: 'pb1', name: 'Core', display_name: 'Core' },
-        { id: 'pb2', name: 'Style', display_name: 'Style' },
-      ],
+      connections: [{ ...DEFAULT_CONNECTIONS[0], context_size: 64000 }],
+      roleDefault: 'conn-1',
+      settingsValues: { 'scroll.lore.percent': 25, 'scroll.lore.tokens': 0, 'scroll.recall.max_tokens': 0 },
     });
     const wrapper = mountDialog();
     await flushPromises();
-
-    expect(mocks.collections.ensureLoaded).toHaveBeenCalledWith('promptbook');
-    expect(setting(wrapper, 'promptbook.refs').attributes('data-setting-override')).toBe('true');
-    const menu = wrapper
-      .findAllComponents(USelectMenu)
-      .find((entry) => setting(wrapper, 'promptbook.refs').element.contains(entry.element)) as any;
-    expect(menu.props('items')).toEqual([
-      { label: 'Core', value: 'pb1' },
-      { label: 'Style', value: 'pb2' },
-    ]);
-    await menu.vm.$emit('update:modelValue', ['pb1', 'pb2', ' pb2 ']);
-    await nextTick();
-
-    mocks.chat.updateSettings.mockResolvedValueOnce(
-      makeSettings(3, { 'promptbook.refs': ['pb1', 'pb2'] }),
+    const zero = (key: string) => setting(wrapper, key).find('[data-number-pick="0"]');
+    expect(zero('scroll.lore.tokens').text()).toBe('No limit');
+    expect(zero('scroll.recall.max_tokens').text()).toBe('Off');
+    expect(zero('scroll.lore.tokens').attributes('aria-pressed')).toBe('true');
+    expect(zero('scroll.lore.percent').attributes('aria-pressed')).toBe('false');
+    const limit = wrapper.find('[data-lore-limit]');
+    expect(limit.text()).toBe('Lore gets at most 25% of the context (16,000 tokens).');
+    await settingInput(wrapper, 'scroll.lore.tokens').setValue('8000');
+    expect(limit.text()).toBe(
+      'Lore gets at most 8,000 tokens: the smaller of 25% of the context (16,000 tokens) and 8,000 tokens.',
     );
-    await clickSave(wrapper);
-    expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
-      { 'promptbook.refs': ['pb1', 'pb2'] },
-      { clear: [], expectedRevision: 2 },
-    );
-
-    await clickClear(wrapper, 'promptbook.refs');
-    expect(setting(wrapper, 'promptbook.refs').attributes('data-setting-override')).toBe('false');
-    mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, {}));
-    await clickSave(wrapper);
-    expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
-      {},
-      { clear: ['promptbook.refs'], expectedRevision: 3 },
-    );
-  });
-
-  it('shows a Retry action when promptbook entries fail to load', async () => {
-    resetMocks();
-    mocks.collections.loaded.promptbook = false;
-    mocks.collections.errors.promptbook = {
-      message: 'Promptbook failed',
-      code: 'internal',
-      requestId: 'req-pb',
-    };
-    const wrapper = mountDialog();
-    await flushPromises();
-
-    const alert = wrapper.find('[data-promptbook-error]');
-    expect(alert.exists()).toBe(true);
-    expect(alert.text()).toContain('Promptbook failed');
-    expect(alert.text()).toContain('Request ID: req-pb');
-    const retry = alert.findAll('button').find((button) => button.text() === 'Retry');
-    expect(retry).toBeDefined();
-    await retry!.trigger('click');
-    expect(mocks.collections.refresh).toHaveBeenCalledWith('promptbook');
   });
 
   it('edits and clears History keys with no branch settings rows', async () => {
@@ -1085,7 +1012,7 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
     const useDefault = (key: string) => wrapper.find(`[data-setting-default="${key}"]`);
     expect(useDefault('scroll.lore.percent').exists()).toBe(false);
-    expect(useDefault('scroll.recall.max_tokens').text()).toBe('Default: 0');
+    expect(useDefault('scroll.recall.max_tokens').text()).toBe('Default: Off');
     expect(useDefault('expressions.mode').text()).toBe('Default: Keywords only');
     expect(wrapper.find('[data-setting-clear="expressions.mode"]').exists()).toBe(false);
     expect(wrapper.find('[data-setting-clear="history.main_turns"]').exists()).toBe(true);
@@ -1268,19 +1195,13 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
     const placeholder = (key: string) => settingInput(wrapper, key).attributes('placeholder');
     expect(wrapper.find('[data-connection-picker]').exists()).toBe(true);
-    expect(wrapper.find('[data-connection-facts]').text()).toBe('model-a, 65,536 tokens of context');
-    expect(placeholder('context.settings.max_tokens')).toBe('65,536 (from the connection)');
-    expect(placeholder('context.settings.rebuild_turns')).toBe('9 (from Settings)');
+    expect(wrapper.find('[data-connection-facts]').text()).toContain('65,536 tokens');
+    expect(wrapper.find('[data-connection-facts]').text()).toContain('9 turns (from Settings)');
     expect(setting(wrapper, 'expressions.mode').text()).toContain('Keywords only (default)');
     expect(setting(wrapper, 'actions.toggles.db').text()).toContain('On (default)');
     await selectTab(wrapper, 'History');
     expect(placeholder('history.main_turns')).toBe('12 (from Settings)');
     expect(placeholder('history.older_turns')).toBe('From Settings');
-
-    // Unless the budget is set by hand, the context size decides, the chat's own first.
-    mocks.settings.effectiveValues = {};
-    await settingInput(wrapper, 'context.settings.max_tokens').setValue('8192');
-    expect(placeholder('context.settings.rebuild_turns')).toBe('4 (from the context size)');
   });
 
   it('asks before unsaved changes are left', async () => {
@@ -1306,35 +1227,35 @@ describe('ChatSettingsDialog', () => {
   });
 
   it('adopts clean external updates and holds dirty drafts while advancing known revisions', async () => {
-    resetMocks({ settingsValues: { 'context.settings.max_tokens': 512 } });
+    resetMocks({ settingsValues: { 'history.main_turns': 512 } });
     const wrapper = mountDialog();
     await flushPromises();
 
     mocks.chats.docs.c1 = makeChatDoc({
       name: 'Server name',
       revision: 9,
-      settings: makeSettings(3, { 'context.settings.max_tokens': 1024 }),
+      settings: makeSettings(3, { 'history.main_turns': 1024 }),
     });
     await nextTick();
     await flushPromises();
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Server name');
     expect(
-      (settingInput(wrapper, 'context.settings.max_tokens').element as HTMLInputElement).value,
+      (settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value,
     ).toBe('1024');
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     await nameInput(wrapper).setValue('Local rename');
-    await settingInput(wrapper, 'context.settings.max_tokens').setValue('2048');
+    await settingInput(wrapper, 'history.main_turns').setValue('2048');
     mocks.chats.docs.c1 = makeChatDoc({
       name: 'Server two',
       revision: 12,
-      settings: makeSettings(4, { 'context.settings.max_tokens': 4096 }),
+      settings: makeSettings(4, { 'history.main_turns': 4096 }),
     });
     await nextTick();
     await flushPromises();
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Local rename');
     expect(
-      (settingInput(wrapper, 'context.settings.max_tokens').element as HTMLInputElement).value,
+      (settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value,
     ).toBe('2048');
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
 
@@ -1344,12 +1265,12 @@ describe('ChatSettingsDialog', () => {
       revision: 13,
     });
     mocks.chat.updateSettings.mockResolvedValueOnce(
-      makeSettings(5, { 'context.settings.max_tokens': 2048 }),
+      makeSettings(5, { 'history.main_turns': 2048 }),
     );
     await clickSave(wrapper);
     expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'Local rename', 12);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
-      { 'context.settings.max_tokens': 2048 },
+      { 'history.main_turns': 2048 },
       { clear: [], expectedRevision: 4 },
     );
   });

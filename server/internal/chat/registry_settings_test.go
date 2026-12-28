@@ -598,9 +598,8 @@ func TestSettingsPatchValidationClearAndCAS(t *testing.T) {
 		{"null value", map[string]any{"actions.toggles.db": nil}, nil},
 		{"wrong type string", map[string]any{"universe_id": 5}, nil},
 		{"wrong type bool", map[string]any{"actions.toggles.db": "true"}, nil},
-		{"fractional int", map[string]any{"context.settings.max_tokens": 1.5}, nil},
-		{"zero max", map[string]any{"context.settings.max_tokens": 0}, nil},
-		{"negative rebuild", map[string]any{"context.settings.rebuild_turns": -1}, nil},
+		{"fractional int", map[string]any{"greeting_index": 1.5}, nil},
+		{"context size", map[string]any{"context.settings.max_tokens": 4096}, nil},
 		{"negative greeting index", map[string]any{"greeting_index": -1}, nil},
 		{"greeting index out of range", map[string]any{"greeting_index": 2}, nil},
 		{"bad toggles", map[string]any{"toggles.instructions": map[string]any{"a": 1}}, nil},
@@ -631,26 +630,18 @@ func TestSettingsPatchValidationClearAndCAS(t *testing.T) {
 	defer unsub()
 	env.clock.Advance(time.Millisecond)
 	settings, err := env.mgr.PatchSettings(ctx, chat.ID, 1, map[string]any{
-		"context.settings.max_tokens":    2048,
-		"context.settings.rebuild_turns": 0,
-		"toggles.instructions":           map[string]any{"intro": false, "keep": true},
-		"toggles.promptbook":             map[string]bool{"p1": true},
-		"regex.disabled":                 []string{"r1", "r2"},
-		"actions.toggles.db":             true,
-		"promptbook.refs":                []string{"p2", "p1", "p2", ""},
-		"greeting_index":                 1,
+		"toggles.instructions": map[string]any{"intro": false, "keep": true},
+		"toggles.promptbook":   map[string]bool{"p1": true},
+		"regex.disabled":       []string{"r1", "r2"},
+		"actions.toggles.db":   true,
+		"promptbook.refs":      []string{"p2", "p1", "p2", ""},
+		"greeting_index":       1,
 	}, nil)
 	if err != nil {
 		t.Fatalf("PatchSettings: %v", err)
 	}
 	if settings.Revision != 2 || settings.UpdatedAt != env.nowMs() {
 		t.Fatalf("settings meta = %+v", settings)
-	}
-	if settingsInt(t, settings, "context.settings.max_tokens") != 2048 {
-		t.Fatalf("max_tokens = %v", settings.Values["context.settings.max_tokens"])
-	}
-	if settingsInt(t, settings, "context.settings.rebuild_turns") != 0 {
-		t.Fatalf("rebuild_turns = %v", settings.Values["context.settings.rebuild_turns"])
 	}
 	if got := settings.Values["actions.toggles.db"]; got != true {
 		t.Fatalf("actions.toggles.db = %#v", got)

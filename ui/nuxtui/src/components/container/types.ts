@@ -83,5 +83,7 @@ export interface TopBarNavItem {
   id: string;
   label: string;
   path: string;
+  /** A line stands between two neighbours of different groups. */
+  group?: string;
   active: boolean;
 }

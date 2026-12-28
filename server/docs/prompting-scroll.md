@@ -62,7 +62,7 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 - **A rebuild** works out all shares, the baked lore, and the prefix hash again. Compressed text and summaries that arrived since the last one come into use only now.
 - **An append** keeps static and scroll blocks as sent, runs the same lore evaluation, and places newly triggered lore after the last history turn, where it stays until the next rebuild. Lore over its append cap but within `MCW` is deferred, not a reason to rebuild.
 - An append never drops history: a prompt that only fits by trimming turns is rebuilt, so no hole opens between older and recent turns.
-- `RBT` = chat setting -> connection setting -> `clamp((MCW + 2000)/4000, 4, 32)`; `rebuild_turns: 0` means automatic.
+- `RBT` = connection setting -> `clamp((MCW + 2000)/4000, 4, 32)`; `rebuild_turns: 0` means automatic.
 - `pending` counts committed turns newer than the last one the entry saw; the new user row does not exist yet.
 - A main that refers to rows (`MainTurnRefs`) cuts the recent turns on every pull; it rebuilds only when the row lies inside the built history.
 - Clocks: `ttl_secs` rebuilds and drops the response id (0 = off); `death_secs` drops the entry (0 = keep until forgotten); chat reset and forget drop entries.

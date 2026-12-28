@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings of the open chat (/chat/:id/settings), a page of the dialog over it.
+// Settings of the open chat (/chat/:id/settings), in a dialog of their own over it.
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -16,7 +16,11 @@ import { useRouter } from 'vue-router';
 const route = useRoute();
 const router = useRouter();
 const chatId = computed(() => String(route.params.id ?? ''));
-const context = computed(() => ({ surfaceId: 'chat.settings', chatId: chatId.value }));
+const context = computed(() => ({
+  surfaceId: 'chat.settings',
+  chatId: chatId.value,
+  ...(typeof route.query.tab === 'string' && { tab: route.query.tab }),
+}));
 const { target: footerTarget } = provideOverlayDialogFooter();
 
 const popOut = usePopOut();

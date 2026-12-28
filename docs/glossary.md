@@ -43,7 +43,7 @@
 | Guided artifact | Structured content result from a guided template/schema call (universe, scenarios, greetings, character sheet, lorebook, lore entry). |
 | Guided workflow | Transient dialog stepper/chaining universe -> scenarios -> greetings (+character); host-draft context structured summary sent identically to preview and generation; stale-host guard; accepted results merge into host draft (greeting targets selected scenario append/replace; universe replaces shell; scenarios appended), never writes server; host Save only. |
 | Scroll | Read-only context assembly that fits prompt blocks into the context window under budgets and cache rules. |
-| MCW | Max context window used by scroll budgets (explicit connection context size or chat setting; no silent fallback). |
+| MCW | Max context window used by scroll budgets (the context size of the connection; no silent fallback). |
 | Budget buckets | Hard order `INSTRUCT -> CT -> MRT -> LB`; available `AT` split into R (append headroom), V (verbatim), C (compressed), S (summary). |
 | Surface | Audience slice of scoped prompt blocks: `user`, `party`, `universe`; lore `surfaces` filter entries per surface. |
 | Scroll profile / scope ID | Named payload shape (`scene`, `party-piggyback`, `party-short`, `universe-party`, `universe-short`, `image-textgen`) and its stable caller id (`main`, `party:<memberId>`, `party:group`, `universe:...`, `image`). |

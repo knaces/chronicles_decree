@@ -7,7 +7,7 @@
 // `booleans`, arrays, bool-map objects) while in-progress text inputs may hold
 // raw strings. Parsing/validation normalize both forms, so a numeric string
 // equal to a numeric baseline is not dirty.
-import { CONTEXT_SIZE_GUIDE, CONTEXT_SIZE_PICKS, tokenPicks, type NumberPick } from '@/shared/number-picks';
+import { tokenPicks, type NumberPick } from '@/shared/number-picks';
 import type { ChatStyle } from '@/shared/chat-style';
 import { scopeFitsStyle } from '@/shared/instruction-scope';
 import type { JsonObject, JsonValue } from '@/contracts/common';
@@ -19,10 +19,11 @@ import { hasOwnRuleId } from './regex-core';
 import { ownedId } from '@/composables/chat-characters';
 import type { ChatCharacter } from '@/composables/chat-characters';
 
-export type ChatSettingsTab = 'general' | 'history' | 'images' | 'speech' | 'regex';
+export type ChatSettingsTab = 'general' | 'prompts' | 'history' | 'images' | 'speech' | 'regex';
 
 export const CHAT_SETTINGS_TABS: readonly ChatSettingsTab[] = [
   'general',
+  'prompts',
   'history',
   'images',
   'speech',
@@ -31,6 +32,7 @@ export const CHAT_SETTINGS_TABS: readonly ChatSettingsTab[] = [
 
 export const CHAT_SETTING_TAB_LABELS: Record<ChatSettingsTab, string> = {
   general: 'General',
+  prompts: 'Prompts',
   history: 'History',
   images: 'Images',
   speech: 'Speech',
@@ -43,12 +45,10 @@ export const CHAT_NAME_MAX_LENGTH = 200;
 export const NO_CONNECTION_VALUE = '__none__';
 
 export type ChatSettingValueType =
-  | 'ref-array'
   | 'string-array'
   | 'int'
   | 'float-positive'
   | 'bool'
-  | 'bool-map'
   | 'string';
 
 export interface ChatSettingDef {
@@ -62,6 +62,8 @@ export interface ChatSettingDef {
   /** Integer bounds for `int` settings. */
   min?: number;
   max?: number;
+  /** What 0 means: offered as the first pick, and said for a default of 0. */
+  zero?: string;
   /**
    * The chat got its value from Settings when it was made and holds it; without
    * it the field is an override of a value read from Settings or the connection.
@@ -71,45 +73,20 @@ export interface ChatSettingDef {
   connectionKind?: 'any' | 'chat' | 'tts';
   /** Choices of a `string` setting shown as a select. */
   choices?: readonly { label: string; value: string }[];
-  /** Suggestion catalog for ref-array keys. */
-  optionSource?: 'promptbook';
 }
 
 /** Explicit registry mirroring the server-supported chat settings keys. */
 export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   // General (name and connection are owned by the dialog).
   {
-    key: 'promptbook.refs',
-    section: 'general',
-    type: 'ref-array',
-    label: 'Promptbook entries',
-    hint: 'Entries used in this chat.',
-    optionSource: 'promptbook',
-  },
-  {
-    key: 'context.settings.max_tokens',
-    section: 'general',
-    type: 'int',
-    label: 'Context size for this chat',
-    hint: `Used in place of the context size of the connection; empty uses the one of the connection. Never more than the model takes. ${CONTEXT_SIZE_GUIDE}`,
-    picks: CONTEXT_SIZE_PICKS,
-    min: 1,
-  },
-  {
-    key: 'context.settings.rebuild_turns',
-    section: 'general',
-    type: 'int',
-    label: 'Rebuild the prompt after (turns)',
-    hint: 'More often keeps the prompt tidy but loses the cache each time. 0 decides by context size.',
-    min: 0,
-  },
-  {
     key: 'scroll.lore.percent',
     copied: true,
     section: 'general',
     type: 'int',
     label: 'Lore, percent of the context',
-    hint: 'The smaller of this and the tokens counts; 0 means this side sets no limit.',
+    hint: 'Grows with the context size of the connection.',
+    zero: 'No limit',
+    picks: [10, 20, 30, 50].map((value) => ({ label: `${value}%`, value })),
     min: 0,
     max: 80,
   },
@@ -119,7 +96,8 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'general',
     type: 'int',
     label: 'Lore, tokens at most',
-    hint: 'The smaller of this and the percent counts; 0 means this side sets no limit.',
+    hint: 'Stays the same with every connection.',
+    zero: 'No limit',
     picks: tokenPicks([1024, 2048, 4096, 8192, 16384]),
     min: 0,
     max: 64000,
@@ -130,24 +108,11 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'general',
     type: 'int',
     label: 'Recall of old turns, tokens at most',
-    hint: 'Quotes old turns that left the prompt when a new message touches on them. 0 is off.',
-    picks: [{ label: 'Off', value: 0 }, ...tokenPicks([1000, 2000, 4000, 8000])],
+    hint: 'Quotes old turns that left the prompt when a new message touches on them.',
+    zero: 'Off',
+    picks: tokenPicks([1000, 2000, 4000, 8000]),
     min: 0,
     max: 64000,
-  },
-  {
-    key: 'toggles.instructions',
-    section: 'general',
-    type: 'bool-map',
-    label: 'Instruction sets',
-    hint: 'Parts of the universe card you can switch for this chat only.',
-  },
-  {
-    key: 'toggles.promptbook',
-    section: 'general',
-    type: 'bool-map',
-    label: 'Promptbook entries switched off',
-    hint: 'Left out of the prompt in this chat; other chats keep them.',
   },
   {
     key: 'actions.toggles.db',
@@ -253,7 +218,8 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'Replies per picture',
-    hint: 'Makes a picture after every this many replies (0 = off). Each one costs a text call and an image.',
+    hint: 'Makes a picture after every this many replies. Each one costs a text call and an image.',
+    zero: 'Off',
     min: 0,
   },
   {
@@ -262,7 +228,8 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'At most',
-    hint: 'Pictures you ask for yourself always work and do not count (0 = no limit).',
+    hint: 'Pictures you ask for yourself always work and do not count.',
+    zero: 'No limit',
     min: 0,
   },
   {
@@ -280,7 +247,8 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'Rest in turns',
-    hint: 'No automatic picture in the next turns after one (0 = none).',
+    hint: 'No automatic picture in the next turns after one.',
+    zero: 'No rest',
     min: 0,
   },
   {
@@ -670,11 +638,6 @@ function normalizeSettingValue(
       }
       return { ok: true, value };
     }
-    case 'ref-array': {
-      const parsed = normalizeRefArray(raw);
-      if (parsed === null) return invalid(def, 'must be a list of strings.');
-      return { ok: true, value: parsed };
-    }
     case 'string-array': {
       const parsed = normalizeStringArray(raw);
       if (parsed === null) return invalid(def, 'must be a list of strings.');
@@ -700,13 +663,6 @@ function normalizeSettingValue(
     case 'bool': {
       if (typeof raw !== 'boolean') return invalid(def, 'must be true or false.');
       return { ok: true, value: raw };
-    }
-    case 'bool-map': {
-      const parsed = parseBooleanMapInput(raw);
-      if (parsed === null) {
-        return invalid(def, 'must be a JSON object mapping names to true or false.');
-      }
-      return { ok: true, value: parsed as JsonValue };
     }
     default:
       return { ok: false, error: `${def.label} uses an unsupported setting type.` };
