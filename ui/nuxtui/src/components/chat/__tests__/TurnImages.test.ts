@@ -88,7 +88,7 @@ async function flush(): Promise<void> {
 
 type Wrapper = ReturnType<typeof mountInApp>;
 const action = (wrapper: Wrapper, name: string) =>
-  wrapper.find<HTMLButtonElement>(`[data-turn-image-actions] button[aria-label="${name}"]`);
+  shown(wrapper).find<HTMLButtonElement>(`[data-turn-image-actions] button[aria-label="${name}"]`);
 
 async function press(wrapper: Wrapper, name: string): Promise<void> {
   await action(wrapper, name).trigger('click');

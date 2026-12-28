@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// The pictures of a turn, a section of its own beside or under the text: one shows
-// whole, in the box set in Settings > Appearance, with its actions above it and all
-// the others a swipe apart, the versions of a picture next to each other. Its height
-// is known before it is loaded, so the text around it stays where it is. A click opens the viewer. Images anchor to turns, never rows or
-// prompts. No internal scroll.
+// The pictures of a turn, a section of its own beside or under the text: each shows
+// whole, in the box set in Settings > Appearance, with its actions above it. Under the
+// text as many stand side by side as fit, beside it one; the others are a swipe apart,
+// the versions of a picture next to each other. The heights are known before anything
+// is loaded, so the text around stays where it is. A click opens the viewer. Images
+// anchor to turns, never rows or prompts. No internal scroll.
 import { computed, ref, watch } from 'vue';
+import { useElementSize } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
@@ -86,10 +88,44 @@ watch(
 
 const most = computed(() => pictureBox(uiState.prefs.appearance));
 const box = computed(() => ({ width: `min(100%, ${most.value.width})`, height: most.value.height }));
-const width = computed(
-  () =>
-    `min(100%, ${most.value.width}, calc(${most.value.height} * ${Math.max(...pictures.value.map(pictureRatio))}))`,
+/** Room for the actions above a narrow picture, and between two pictures. */
+const LEAST_PX = 160;
+const GAP_PX = 16;
+const pictureWidth = (ratio: number) =>
+  `min(100%, max(${LEAST_PX}px, min(${most.value.width}, calc(${most.value.height} * ${ratio}))))`;
+
+const section = ref<HTMLElement | null>(null);
+const boxProbe = ref<HTMLElement | null>(null);
+const { width: room } = useElementSize(computed(() => section.value?.parentElement));
+const { width: mostWidth, height: mostHeight } = useElementSize(boxProbe);
+const widthPx = (image: ImageRow) =>
+  Math.max(LEAST_PX, Math.min(mostWidth.value, mostHeight.value * pictureRatio(image)));
+
+/** The pictures that show together: whole ones only, so a page never cuts one off. */
+const pages = computed(() => {
+  const list: { images: ImageRow[]; width: number }[] = [];
+  for (const image of pictures.value) {
+    const last = list.at(-1);
+    const wider = last ? last.width + GAP_PX + widthPx(image) : 0;
+    if (last && props.side === 'under' && wider <= room.value) {
+      last.images.push(image);
+      last.width = wider;
+    } else list.push({ images: [image], width: widthPx(image) });
+  }
+  return list;
+});
+const together = computed(() => pages.value.length < pictures.value.length);
+const pageIndex = computed(() => Math.max(0, pages.value.findIndex(({ images }) => images.includes(shown.value!))));
+const width = computed(() =>
+  together.value
+    ? `min(100%, ${Math.ceil(Math.max(...pages.value.map((page) => page.width)))}px)`
+    : pictureWidth(Math.max(...pictures.value.map(pictureRatio))),
 );
+/** The arrow after the last page makes a version of the picture seen alone; of several it could mean any. */
+const alone = computed(() => {
+  const last = pages.value.at(-1)?.images ?? [];
+  return last.length === 1 ? last[0] : undefined;
+});
 
 // --- Openers ------------------------------------------------------------------------------
 
@@ -113,7 +149,7 @@ function openInspector(image: ImageRow, part?: 'regenerate'): void {
 const asking = ref(false);
 
 async function regenerate(image: ImageRow): Promise<void> {
-  if (busy.value) return;
+  if (isBusy(image)) return;
   actionErrorText.value = '';
   asking.value = true;
   const res = await chat.regenerateImage(image.id);
@@ -126,9 +162,7 @@ async function regenerate(image: ImageRow): Promise<void> {
 }
 
 /** The first version holds the others together, so it goes only with all of them. */
-const deleteItems = computed<DropdownMenuItem[]>(() => {
-  const image = shown.value;
-  if (!image) return [];
+function deleteItems(image: ImageRow): DropdownMenuItem[] {
   const item = (label: string, group: boolean): DropdownMenuItem => ({
     label,
     icon: icons.trash,
@@ -138,7 +172,7 @@ const deleteItems = computed<DropdownMenuItem[]>(() => {
     ...(groupRootId(image) === image.id ? [] : [item('Delete this version', false)]),
     item('Delete all versions', true),
   ];
-});
+}
 
 const ACTION = {
   size: 'xs',
@@ -147,9 +181,13 @@ const ACTION = {
   square: true,
   class: 'hit-target size-7 justify-center text-muted',
 } as const;
-const busy = computed(() => asking.value || !shown.value || isImageActive(shown.value));
+const isBusy = (image: ImageRow) => asking.value || isImageActive(image);
 /** What an action's button says, or why it waits. */
-const says = (label: string) => ({ 'aria-label': label, title: busy.value ? ACTIVE_HINT : label, disabled: busy.value });
+const says = (image: ImageRow, label: string) => ({
+  'aria-label': label,
+  title: isBusy(image) ? ACTIVE_HINT : label,
+  disabled: isBusy(image),
+});
 
 // --- Delete confirm (single vs variant group) ---------------------------------------------
 
@@ -180,7 +218,7 @@ const deletion = useConfirmDelete<DeleteRequest>({
     }
     if (isImageActive(live)) return { ok: false, error: ACTIVE_HINT };
     actionErrorText.value = '';
-      if (request.group) {
+    if (request.group) {
       const deleted = await chat.deleteImageGroup(live.id, revision);
       if (deleted === null) {
         return { ok: false, error: chat.imageError ?? 'Delete group failed' };
@@ -240,54 +278,68 @@ function requestDelete(image: ImageRow, group: boolean): void {
 <template>
   <div
     v-if="shown"
+    ref="section"
     data-turn-images
-    class="turn-images flex min-w-40 max-w-full flex-col items-center gap-1 max-md:gap-3"
+    class="turn-images relative flex min-w-40 max-w-full flex-col items-center gap-1 max-md:gap-3"
     :class="PLACE[props.side]"
     :style="{ width }"
   >
-    <div data-turn-image-actions role="group" aria-label="Picture actions" class="flex items-center gap-1 self-end max-md:gap-4">
-      <UButton v-bind="{ ...ACTION, ...says('Regenerate picture') }" :icon="icons.rotateCcw" @click="regenerate(shown)" />
-      <UButton
-        v-bind="{ ...ACTION, ...says('Regenerate with changes') }"
-        :icon="icons.pencil"
-        @click="openInspector(shown, 'regenerate')"
-      />
-      <UButton
-        v-bind="ACTION"
-        :icon="icons.info"
-        aria-label="Picture details"
-        title="Picture details"
-        @click="openInspector(shown)"
-      />
-      <UDropdownMenu v-if="variantGroupSize(props.images, shown.id) > 1" :items="deleteItems" :disabled="busy">
-        <UButton v-bind="{ ...ACTION, ...says('Delete picture') }" :icon="icons.trash" />
-      </UDropdownMenu>
-      <UButton v-else v-bind="{ ...ACTION, ...says('Delete picture') }" :icon="icons.trash" @click="requestDelete(shown, false)" />
-    </div>
-
+    <div class="absolute size-0 overflow-hidden" aria-hidden="true"><div ref="boxProbe" :style="most" /></div>
     <SwipePages
       v-slot="{ index }"
       class="w-full justify-center"
       controls="row"
-      :more="busy ? undefined : 'Make another version of this picture; the old one is kept'"
-      @more="regenerate(shown)"
-      noun="picture"
+      :more="alone && !isBusy(alone) ? 'Make another version of this picture; the old one is kept' : undefined"
+      :noun="together ? 'pictures' : 'picture'"
+      :dot="together ? 'Pictures, part' : 'Picture'"
       mouse
-      :index="shownIndex"
-      :total="pictures.length"
+      :index="pageIndex"
+      :total="pages.length"
       label="Pictures of this turn"
-      :show="(index) => pick(pictures[index])"
+      :show="(index) => pick(pages[index]?.images[0])"
+      @more="alone && regenerate(alone)"
     >
-      <article
-        v-for="image in pictures.slice(index, index + 1)"
-        :key="image.id"
-        class="flex w-full min-w-0 justify-center"
-        :data-image-id="image.id"
-        :data-turn-image-group="groupRootId(image)"
-        :aria-label="pictureLabel(image)"
-      >
-        <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox" />
-      </article>
+      <div class="flex" :class="together ? '' : 'justify-center'" :style="{ gap: `${GAP_PX}px` }">
+        <article
+          v-for="image in pages[index]?.images"
+          :key="image.id"
+          class="flex min-w-0 flex-col items-center gap-1 max-md:gap-3"
+          :style="{ width: pictureWidth(pictureRatio(image)) }"
+          :data-image-id="image.id"
+          :data-turn-image-group="groupRootId(image)"
+          :aria-label="pictureLabel(image)"
+        >
+          <div data-turn-image-actions role="group" aria-label="Picture actions" class="flex items-center gap-1 self-end max-md:gap-4">
+            <UButton v-bind="{ ...ACTION, ...says(image, 'Regenerate picture') }" :icon="icons.rotateCcw" @click="regenerate(image)" />
+            <UButton
+              v-bind="{ ...ACTION, ...says(image, 'Regenerate with changes') }"
+              :icon="icons.pencil"
+              @click="openInspector(image, 'regenerate')"
+            />
+            <UButton
+              v-bind="ACTION"
+              :icon="icons.info"
+              aria-label="Picture details"
+              title="Picture details"
+              @click="openInspector(image)"
+            />
+            <UDropdownMenu
+              v-if="variantGroupSize(props.images, image.id) > 1"
+              :items="deleteItems(image)"
+              :disabled="isBusy(image)"
+            >
+              <UButton v-bind="{ ...ACTION, ...says(image, 'Delete picture') }" :icon="icons.trash" />
+            </UDropdownMenu>
+            <UButton
+              v-else
+              v-bind="{ ...ACTION, ...says(image, 'Delete picture') }"
+              :icon="icons.trash"
+              @click="requestDelete(image, false)"
+            />
+          </div>
+          <ImageTile :image="image" :chat-id="chat.activeChatId" :box="box" openable @open="openLightbox" />
+        </article>
+      </div>
     </SwipePages>
 
     <UAlert

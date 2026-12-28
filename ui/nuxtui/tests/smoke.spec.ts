@@ -2482,6 +2482,25 @@ test('pictures of a turn stand beside the reply without moving it when they load
   await reply.getByRole('button', { name: /^Make another version of this picture/ }).click();
   await expect(reply.getByRole('tab', { name: 'Picture 5 of 5' })).toHaveAttribute('aria-selected', 'true');
   expect(await reply.locator('.comark-content').innerText()).toBe(words);
+
+  // Under the text as many stand side by side as fit, each with its own actions.
+  await page.evaluate(async () => {
+    const stores = await import('/src/stores/index.ts' as string);
+    await stores.useUiStateStore().patchValue('ui.prefs', 'appearance', 'ui', { pictureSide: 'under', pictureSize: 12 });
+  });
+  const section = page.locator('[data-turn-ordinal="2"] [data-turn-images]');
+  const seen = section.locator('article:not([inert] *)');
+  await expect(section.locator('[data-slot="dot"]')).toHaveCount(2);
+  await section.getByRole('button', { name: 'Next pictures' }).click();
+  await expect(seen).toHaveCount(2);
+  await section.getByRole('button', { name: 'Previous pictures' }).click();
+  await expect(seen).toHaveCount(3);
+  const tops = await seen.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+  await seen.nth(1).getByRole('button', { name: 'Regenerate with changes' }).click();
+  await expect(page.locator('[data-inspector-regenerate-prompt] textarea, textarea[data-inspector-regenerate-prompt]')).toHaveValue(
+    (await seen.nth(1).getAttribute('aria-label'))!.replace(/^Image Ready: /, '').replace(/, version .*$/, ''),
+  );
 });
 
 test('a new profile chooses what it starts with, once, in every window', async ({ page, request }) => {
