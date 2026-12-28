@@ -20,6 +20,7 @@ vi.mock('@/sync', async () => {
     is_admin: true,
     active: true,
     has_password: false,
+    idle_logout_minutes: 0,
     created_at: 1,
     updated_at: 1,
     revision: 1,
@@ -115,6 +116,7 @@ function pushStatus(overrides: Record<string, unknown>): void {
     is_admin: true,
     active: true,
     has_password: false,
+    idle_logout_minutes: 0,
     created_at: 1,
     updated_at: 1,
     revision: 1,
@@ -169,6 +171,7 @@ describe('session store derived auth payloads', () => {
       is_admin: true,
       active: true,
       has_password: true,
+      idle_logout_minutes: 0,
       created_at: 1,
       updated_at: 1,
       revision: 2,
@@ -227,6 +230,7 @@ describe('session store derived auth payloads', () => {
         is_admin: true,
         active: true,
         has_password: true,
+        idle_logout_minutes: 0,
         created_at: 1,
         updated_at: 1,
         revision: 1,
@@ -269,9 +273,9 @@ describe('session store derived auth payloads', () => {
   });
 
   it('keeps logout wired through the worker RPC', async () => {
-    mocks.logout.mockResolvedValue({});
+    mocks.logout.mockResolvedValue({ left: null });
     const session = useSessionStore();
-    expect(await session.logout()).toBe(true);
+    expect(await session.logout()).toEqual({ left: null });
     expect(mocks.logout).toHaveBeenCalledTimes(1);
   });
 
@@ -294,6 +298,7 @@ describe('session store derived auth payloads', () => {
         is_admin: true,
         active: true,
         has_password: true,
+        idle_logout_minutes: 0,
         created_at: 1,
         updated_at: 1,
         revision: 1,
@@ -317,7 +322,7 @@ describe('session store step-up prompt', () => {
     vi.clearAllMocks();
     mocks.stepUp.mockReset();
     mocks.logout.mockReset();
-    mocks.logout.mockResolvedValue({});
+    mocks.logout.mockResolvedValue({ left: null });
     mocks.login.mockReset();
     mocks.setup.mockReset();
     mocks.inviteAccept.mockReset();
@@ -335,6 +340,7 @@ describe('session store step-up prompt', () => {
         is_admin: true,
         active: true,
         has_password: true,
+        idle_logout_minutes: 0,
         created_at: 1,
         updated_at: 1,
         revision: 1,
@@ -352,6 +358,7 @@ describe('session store step-up prompt', () => {
         is_admin: true,
         active: true,
         has_password: true,
+        idle_logout_minutes: 0,
         created_at: 1,
         updated_at: 1,
         revision: 1,
@@ -444,7 +451,7 @@ describe('session store step-up prompt', () => {
     const session = useSessionStore();
     const waiting = session.requireStepUp();
     expect(session.stepUpOpen).toBe(true);
-    await expect(session.logout()).resolves.toBe(true);
+    await expect(session.logout()).resolves.toEqual({ left: null });
     await expect(waiting).resolves.toBe(false);
     expect(session.stepUpOpen).toBe(false);
     expect(session.stepUpError).toBeNull();
@@ -455,7 +462,7 @@ describe('session store step-up prompt', () => {
     const session = useSessionStore();
     const waiting = session.requireStepUp();
     mocks.logout.mockRejectedValueOnce(new Error('Network down'));
-    await expect(session.logout()).resolves.toBe(false);
+    await expect(session.logout()).resolves.toBeNull();
     await expect(waiting).resolves.toBe(false);
     expect(session.stepUpOpen).toBe(false);
     expect(session.stepUpError).toBeNull();
@@ -473,7 +480,7 @@ describe('session store step-up prompt', () => {
     );
     const pending = session.submitStepUp('secret');
     expect(session.stepUpBusy).toBe(true);
-    await expect(session.logout()).resolves.toBe(true);
+    await expect(session.logout()).resolves.toEqual({ left: null });
     await expect(waiting).resolves.toBe(false);
     expect(session.stepUpOpen).toBe(false);
     expect(session.stepUpBusy).toBe(false);
@@ -513,6 +520,7 @@ describe('session store step-up prompt', () => {
         is_admin: true,
         active: true,
         has_password: false,
+        idle_logout_minutes: 0,
         created_at: 1,
         updated_at: 1,
         revision: 1,

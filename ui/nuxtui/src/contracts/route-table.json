@@ -1,5 +1,7 @@
 [
   { "id": "account.get", "method": "GET", "path": "/account", "response": "AccountResponseSchema" },
+  { "id": "account.activity", "method": "POST", "path": "/account/activity", "request": "ActivityRequestStrictSchema", "response": "EmptyResponseSchema" },
+  { "id": "account.idleLogout", "method": "PUT", "path": "/account/idle-logout", "request": "IdleLogoutRequestStrictSchema", "response": "AccountResponseSchema" },
   { "id": "account.password.change", "method": "POST", "path": "/account/password", "request": "ChangePasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.password.clear", "method": "POST", "path": "/account/password/clear", "request": "ClearPasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.sessions.list", "method": "GET", "path": "/account/sessions", "response": "AccountSessionsResponseSchema" },
@@ -49,7 +51,7 @@
   { "id": "apis.voices.list", "method": "GET", "path": "/apis/{id}/voices", "query": ["model"], "response": "VoicesResponseSchema" },
   { "id": "apis.test", "method": "POST", "path": "/apis/{id}/test", "request": "EmptyRequestSchema", "response": "TestConnectionResponseSchema" },
   { "id": "auth.login", "method": "POST", "path": "/auth/login", "request": "LoginRequestStrictSchema", "response": "SessionResponseSchema" },
-  { "id": "auth.logout", "method": "POST", "path": "/auth/logout", "request": "EmptyRequestSchema", "response": "EmptyResponseSchema" },
+  { "id": "auth.logout", "method": "POST", "path": "/auth/logout", "query": ["reason"], "request": "EmptyRequestSchema", "response": "EmptyResponseSchema" },
   { "id": "auth.refresh", "method": "POST", "path": "/auth/refresh", "request": "EmptyRequestSchema", "response": "SessionResponseSchema" },
   { "id": "auth.setup", "method": "POST", "path": "/auth/setup", "request": "SetupRequestStrictSchema", "response": "SessionResponseSchema" },
   { "id": "auth.status", "method": "GET", "path": "/auth/status", "response": "AuthStatusResponseSchema" },

@@ -3,6 +3,7 @@ import type {
   AuthStatusResponse,
   CapabilitiesResponse,
 } from '../contracts/wire.generated';
+import type { LogoutLeftovers } from './logout';
 import type { RpcErrorShape } from './transport';
 import type { RpcMethodId } from './rpc-contract';
 
@@ -102,6 +103,16 @@ export interface ChatDeletedPushMessage {
 /** The worker's last message: the session ended and the worker closes. */
 export interface WorkerRetiredMessage {
   kind: 'retired';
+  /** Set after a log out: nothing of the profile may stay in this browser. */
+  loggedOut?: LogoutReason;
+}
+
+/** `user`: someone pressed Log out. `inactive`: the profile's time was up. */
+export type LogoutReason = 'user' | 'inactive';
+
+/** What stopped a log out; null when it went through. */
+export interface LogoutResult {
+  left: LogoutLeftovers | null;
 }
 
 export type WorkerToTabMessage =

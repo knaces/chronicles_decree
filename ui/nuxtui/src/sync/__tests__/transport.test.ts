@@ -204,6 +204,7 @@ describe('cookie refresh and step-up', () => {
             username: 'u',
             active: true,
             has_password: true,
+            idle_logout_minutes: 0,
             is_admin: true,
             created_at: 1,
             updated_at: 2,

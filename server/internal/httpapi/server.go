@@ -665,10 +665,11 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 		srv:            s,
 	}
 
+	// Answers are a profile's data: only the routes that say so may be kept.
+	w.Header().Set("Cache-Control", "no-store")
 	switch rt.Access {
 	case AccessPublic:
 		if rt.Path == authStatusPath {
-			w.Header().Set("Cache-Control", "no-store") // it can sign the caller in
 			s.tryStatusSession(c)
 		} else {
 			s.tryAuthenticate(c)

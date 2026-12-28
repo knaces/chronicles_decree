@@ -74,7 +74,7 @@ vi.mock('@/stores', async () => {
   return {
     CONNECTION_ENTITY_KINDS: ['secret', 'api', 'connection'],
     connectionNewEntityId: (kind: string) => `${kind}:__new__`,
-    useSessionStore: () => session,
+    useSessionStore: () => session, useLogoutStore: () => ({ listenToPeers: () => undefined, forget: () => undefined, limit: 0, question: null }),
     useHealthStore: () => ({ connection: 'ok' }),
     useChatWorkspaceStore: () => workspace,
     useUiStateStore: () => ui,
@@ -96,6 +96,7 @@ const CHILD_STUBS = {
   SelfDialogHost: true,
   TerminalToasts: true,
   ProfileMenu: true,
+  LogoutHost: true,
   StatusPopover: true,
   SurfaceHost: true,
   RouterView: true,

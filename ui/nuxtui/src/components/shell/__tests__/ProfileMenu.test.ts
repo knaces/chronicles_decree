@@ -26,7 +26,7 @@ vi.mock('@/stores', async () => {
   });
   mocks.session = session;
   return {
-    useSessionStore: () => session,
+    useSessionStore: () => session, useLogoutStore: () => ({ logOut: () => session.logout() }),
   };
 });
 
@@ -90,7 +90,7 @@ describe('ProfileMenu', () => {
       'alice',
       'Single user - login required',
       'Account settings',
-      'Sign out',
+      'Log out',
     ]);
 
     items.find((item) => item.label === 'Account settings')!.onSelect?.();
@@ -99,7 +99,7 @@ describe('ProfileMenu', () => {
       params: { tab: 'account' },
     });
 
-    items.find((item) => item.label === 'Sign out')!.onSelect?.();
+    items.find((item) => item.label === 'Log out')!.onSelect?.();
     await flushPromises();
     expect(mocks.logout).toHaveBeenCalledTimes(1);
     app.unmount();
@@ -118,8 +118,9 @@ describe('ProfileMenu', () => {
       'alice',
       'Single user - auto-login on this machine',
       'Account settings',
+      "Clear this browser's data",
     ]);
-    expect(labels(items)).not.toContain('Sign out');
+    expect(labels(items)).not.toContain('Log out');
     app.unmount();
   });
 
@@ -132,9 +133,9 @@ describe('ProfileMenu', () => {
     await flushPromises();
 
     const items = menuItems(app);
-    expect(labels(items)).toEqual(['Not signed in', 'Sign in']);
+    expect(labels(items)).toEqual(['Not logged in', 'Log in']);
 
-    items.find((item) => item.label === 'Sign in')!.onSelect?.();
+    items.find((item) => item.label === 'Log in')!.onSelect?.();
     expect(mocks.push).toHaveBeenCalledWith('/login');
     app.unmount();
   });

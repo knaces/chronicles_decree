@@ -36,7 +36,7 @@ import {
 } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import { openWindowCount } from '@/surfaces/windows';
-import { useChatsStore, useSessionStore, useStarterStore } from '@/stores';
+import { useChatsStore, useLogoutStore, useSessionStore, useStarterStore } from '@/stores';
 import { logoutAvailable } from '@/stores/auth-modes';
 
 defineProps<{ context?: SurfaceContext }>();
@@ -60,6 +60,7 @@ const GLOBAL_SEARCH_LIMIT = 10;
 const router = useRouter();
 const chats = useChatsStore();
 const session = useSessionStore();
+const logout = useLogoutStore();
 const starter = useStarterStore();
 const toasts = useOutcomeToasts();
 
@@ -216,11 +217,9 @@ async function signOut(): Promise<void> {
   if (signingOut.value) return;
   signingOut.value = true;
   closeCommandPalette();
-  session.clearError();
   try {
-    const ok = await session.logout();
-    if (!ok) {
-      toasts.failed('Log out failed', session.error?.message ?? 'Unable to log out');
+    if (!(await logout.logOut()) && session.error) {
+      toasts.failed('Log out failed', session.error.message);
     }
   } finally {
     signingOut.value = false;

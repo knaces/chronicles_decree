@@ -111,6 +111,7 @@ export const AccountSchema = z.looseObject({
   created_at: z.number().int(),
   has_password: z.boolean(),
   id: z.string(),
+  idle_logout_minutes: z.number().int(),
   is_admin: z.boolean(),
   revision: z.number().int(),
   updated_at: z.number().int(),
@@ -241,6 +242,16 @@ export const ActionResponseSchema = z.looseObject({
   updated_at: z.number().int(),
 });
 export type ActionResponse = z.infer<typeof ActionResponseSchema>;
+
+export const ActivityRequestSchema = z.looseObject({
+  idle_ms: z.number().int(),
+});
+export type ActivityRequest = z.infer<typeof ActivityRequestSchema>;
+
+export const ActivityRequestStrictSchema = z.strictObject({
+  idle_ms: z.number().int(),
+});
+export type ActivityRequestStrict = z.infer<typeof ActivityRequestStrictSchema>;
 
 export const AdminAuditEventSchema = z.looseObject({
   account_id: z.string(),
@@ -2444,6 +2455,16 @@ export const HomeaccessStatusSchema = z.looseObject({
   url: z.string(),
 });
 export type HomeaccessStatus = z.infer<typeof HomeaccessStatusSchema>;
+
+export const IdleLogoutRequestSchema = z.looseObject({
+  minutes: z.number().int(),
+});
+export type IdleLogoutRequest = z.infer<typeof IdleLogoutRequestSchema>;
+
+export const IdleLogoutRequestStrictSchema = z.strictObject({
+  minutes: z.number().int(),
+});
+export type IdleLogoutRequestStrict = z.infer<typeof IdleLogoutRequestStrictSchema>;
 
 export const ImageChoiceDTOSchema = z.looseObject({
   id: z.string(),

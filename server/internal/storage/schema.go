@@ -680,6 +680,15 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE account DROP COLUMN note`,
 			},
 		},
+		{
+			// v9: a profile can end its sessions after a time without activity.
+			version: 9,
+			statements: []string{
+				`ALTER TABLE account ADD COLUMN idle_logout_minutes INTEGER NOT NULL DEFAULT 0 CHECK (idle_logout_minutes >= 0)`,
+				`ALTER TABLE session_family ADD COLUMN active_at INTEGER NOT NULL DEFAULT 0`,
+				`UPDATE session_family SET active_at = updated_at`,
+			},
+		},
 	},
 	Profile: {
 		{

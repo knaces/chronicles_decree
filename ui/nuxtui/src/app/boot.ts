@@ -11,6 +11,7 @@ import {
   useDraftsStore,
   useHealthStore,
   useJobsStore,
+  useLogoutStore,
   useSessionStore,
   useUiStateStore,
 } from '@/stores';
@@ -35,6 +36,7 @@ export function useAppBoot(): AppBoot {
   const jobs = useJobsStore();
   const compression = useCompressionStore();
   const drafts = useDraftsStore();
+  const logout = useLogoutStore();
 
   useChatDeletedHandler();
   useUnsentDraftsNotice();
@@ -79,7 +81,11 @@ export function useAppBoot(): AppBoot {
     health.init();
     // One full reload per ended session, before sign-in shows: the page comes
     // back on the server's current files.
-    session.onEnded(() => {
+    session.onEnded((loggedOut) => {
+      if (loggedOut) {
+        logout.forget(loggedOut);
+        return;
+      }
       drafts.keepForReload();
       window.location.reload();
     });

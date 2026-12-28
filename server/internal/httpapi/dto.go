@@ -13,21 +13,24 @@ type Account struct {
 	IsAdmin     bool   `json:"is_admin"`
 	Active      bool   `json:"active"`
 	HasPassword bool   `json:"has_password"`
-	CreatedAt   int64  `json:"created_at"`
-	UpdatedAt   int64  `json:"updated_at"`
-	Revision    int64  `json:"revision"`
+	// IdleLogoutMinutes ends a session after this time without activity; 0 never.
+	IdleLogoutMinutes int64 `json:"idle_logout_minutes"`
+	CreatedAt         int64 `json:"created_at"`
+	UpdatedAt         int64 `json:"updated_at"`
+	Revision          int64 `json:"revision"`
 }
 
 func accountFromAuth(a auth.Account) Account {
 	return Account{
-		ID:          a.ID,
-		Username:    a.Username,
-		IsAdmin:     a.IsAdmin,
-		Active:      a.Active,
-		HasPassword: a.HasPassword,
-		CreatedAt:   a.CreatedAt,
-		UpdatedAt:   a.UpdatedAt,
-		Revision:    a.Revision,
+		ID:                a.ID,
+		Username:          a.Username,
+		IsAdmin:           a.IsAdmin,
+		Active:            a.Active,
+		HasPassword:       a.HasPassword,
+		IdleLogoutMinutes: a.IdleLogoutMinutes,
+		CreatedAt:         a.CreatedAt,
+		UpdatedAt:         a.UpdatedAt,
+		Revision:          a.Revision,
 	}
 }
 
@@ -121,6 +124,17 @@ type StepUpResponse struct {
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
+}
+
+// IdleLogoutRequest is PUT /account/idle-logout. 0 turns it off.
+type IdleLogoutRequest struct {
+	Minutes int64 `json:"minutes"`
+}
+
+// ActivityRequest is POST /account/activity: how long ago someone last used a
+// window of this session.
+type ActivityRequest struct {
+	IdleMs int64 `json:"idle_ms"`
 }
 
 // ClearPasswordRequest is POST /account/password/clear. CurrentPassword is

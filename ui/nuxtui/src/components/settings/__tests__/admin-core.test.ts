@@ -57,6 +57,7 @@ function account(id: string, username: string, overrides: Partial<Account> = {})
     active: true,
     created_at: 1,
     has_password: true,
+    idle_logout_minutes: 0,
     id,
     is_admin: false,
     revision: 4,

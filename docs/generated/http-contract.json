@@ -21,6 +21,40 @@
     },
     {
       "method": "POST",
+      "path": "/account/activity",
+      "access": "session",
+      "summary": "Report that someone uses a window of this session",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ActivityRequest",
+        "shape": "ActivityRequest"
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/account/idle-logout",
+      "access": "session",
+      "summary": "Set after how many minutes without activity the account's sessions end (0 off)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "IdleLogoutRequest",
+        "shape": "IdleLogoutRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "AccountResponse",
+        "shape": "AccountResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/account/password",
       "access": "session",
       "summary": "Change the current account password and revoke all session families",
@@ -856,7 +890,7 @@
       "method": "POST",
       "path": "/auth/logout",
       "access": "public",
-      "summary": "Revoke the session and clear cookies",
+      "summary": "Revoke the session, clear cookies and the browser's cached files (?reason=inactive for the audit)",
       "stream": false,
       "request": {
         "kind": "empty",
@@ -4740,6 +4774,13 @@
           "nested": []
         },
         {
+          "json": "idle_logout_minutes",
+          "go": "IdleLogoutMinutes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "is_admin",
           "go": "IsAdmin",
           "type": "bool",
@@ -5066,6 +5107,19 @@
         {
           "json": "updated_at",
           "go": "UpdatedAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ActivityRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "idle_ms",
+          "go": "IdleMs",
           "type": "int64",
           "required": true,
           "nested": []
@@ -9080,6 +9134,19 @@
           "json": "on",
           "go": "On",
           "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "IdleLogoutRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "minutes",
+          "go": "Minutes",
+          "type": "int64",
           "required": true,
           "nested": []
         }

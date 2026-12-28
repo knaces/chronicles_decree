@@ -9,6 +9,7 @@ import { BOOTING_SYNC_STATUS, WORKER_NAME } from './worker-rpc';
 import type {
   ChatDeletedPushMessage,
   OutboxNudgeMessage,
+  LogoutReason,
   PortCloseMessage,
   ReconnectMessage,
   RpcRequest,
@@ -95,7 +96,7 @@ export class WorkerClient {
   private failedStarts = 0;
   /** The page waits for its reload; nothing is sent or received any more. */
   private sessionEnded = false;
-  private readonly sessionEndedListeners = new Set<() => void>();
+  private readonly sessionEndedListeners = new Set<(loggedOut?: LogoutReason) => void>();
   private timeoutReconnects = 0;
   private readonly maxTimeoutReconnects: number;
   /** Work held until this hidden page is visible. */
@@ -238,7 +239,8 @@ export class WorkerClient {
       return;
     }
     if (message.kind === 'retired') {
-      if (this.helloPort === port) this.endSession();
+      const { loggedOut } = message;
+      if (this.helloPort === port || loggedOut) this.endSession(loggedOut);
       else this.joinNextWorker();
       return;
     }
@@ -360,8 +362,11 @@ export class WorkerClient {
     return false;
   }
 
-  /** Subscribe to the end of this page's session; called once, while visible. */
-  onSessionEnded(listener: () => void): () => void {
+  /**
+   * Subscribe to the end of this page's session; called once. A hidden page
+   * hears of it when it is shown, but of a log out at once.
+   */
+  onSessionEnded(listener: (loggedOut?: LogoutReason) => void): () => void {
     this.sessionEndedListeners.add(listener);
     return () => {
       this.sessionEndedListeners.delete(listener);
@@ -373,16 +378,18 @@ export class WorkerClient {
    * signing in again in place, so requests stay unanswered rather than flash
    * errors.
    */
-  private endSession(): void {
+  private endSession(loggedOut?: LogoutReason): void {
     if (this.sessionEnded) return;
     this.sessionEnded = true;
     this.teardownPort();
     for (const pending of this.pending.values()) clearTimeout(pending.timer);
     this.pending.clear();
     this.dropWaiting();
-    this.whenVisible(() => {
-      for (const listener of this.sessionEndedListeners) listener();
-    });
+    const tell = (): void => {
+      for (const listener of this.sessionEndedListeners) listener(loggedOut);
+    };
+    if (loggedOut) tell();
+    else this.whenVisible(tell);
   }
 
   /** This page met a worker that was already closing: ask its successor. */

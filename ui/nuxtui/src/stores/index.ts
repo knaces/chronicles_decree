@@ -2,6 +2,7 @@
 // helpers and view-model types are re-exported here for UI typing/tests.
 
 export { useSessionStore } from './session';
+export { useLogoutStore } from './logout';
 export { useHealthStore } from './health';
 export { useReadingStore } from './reading';
 export { useUiStateStore } from './uiState';

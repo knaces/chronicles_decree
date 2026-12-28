@@ -28,7 +28,7 @@ vi.mock('@/stores', async () => {
     logout: vi.fn(async () => true),
   });
   mocks.session = session;
-  return { useSessionStore: () => session };
+  return { useSessionStore: () => session, useLogoutStore: () => ({ logOut: () => session.logout() }) };
 });
 
 import StepUpDialog from '../StepUpDialog.vue';

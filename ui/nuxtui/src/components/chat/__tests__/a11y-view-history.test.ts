@@ -616,7 +616,7 @@ vi.mock('@/stores', async () => {
     useHealthStore: () => health,
     useCollectionsStore: () => collections,
     useSettingsStore: () => ({ profileRegex: null, ensureRegexLoaded: async () => {} }),
-    useSessionStore: () => session,
+    useSessionStore: () => session, useLogoutStore: () => ({ listenToPeers: () => undefined, noteActivity: () => undefined, tick: () => undefined, forget: () => undefined, limit: 0, question: null }),
     resolveWorkerBootError,
   };
 });

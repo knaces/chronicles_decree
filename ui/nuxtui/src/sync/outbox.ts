@@ -1197,6 +1197,12 @@ function draftHolds(draft: string, text: string): boolean {
   return start.startsWith(text) && /^(\s|$)/.test(start.slice(text.length));
 }
 
+/** A draft with `text` after what is already written there, unless it holds it. */
+export function joinDraft(draft: string, text: string): string {
+  if (draftHolds(draft, text)) return draft;
+  return draft.trim() === '' ? text : `${draft.trimEnd()}\n\n${text}`;
+}
+
 /**
  * Empty the queue after the server's data was replaced by a restore, inside the
  * caller's transaction (`db.outbox`, `db.drafts`). A message still on its way
@@ -1213,15 +1219,10 @@ export async function withdrawQueueWithin(): Promise<void> {
     if (typeof text !== 'string' || text.trim() === '') continue;
     const key = `chat:${row.chatId}`;
     const draft = (await db.drafts.get(key))?.text ?? '';
-    const next = draftHolds(draft, text)
-      ? draft
-      : draft.trim() === ''
-        ? text
-        : `${draft.trimEnd()}\n\n${text}`;
     await db.drafts.put({
       key,
       chatId: row.chatId,
-      text: next,
+      text: joinDraft(draft, text),
       updatedAt: Date.now(),
       unsent: true,
     });

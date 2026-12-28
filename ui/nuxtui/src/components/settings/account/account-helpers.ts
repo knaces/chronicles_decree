@@ -6,24 +6,35 @@
 import type { ChangePasswordRequestStrict, SessionInfo } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores/types';
 import { passwordLengthError } from '@/stores/auth-modes';
+import { idleTimeText } from '@/shared/idle';
 import { formatTimestamp } from '@/components/chat/helpers';
 
 export const INITIAL_PASSWORD_FEEDBACK =
-  'Initial password set. All session families were revoked; sign in with the new password.';
+  'Initial password set. All session families were revoked; log in with the new password.';
 export const UPDATED_PASSWORD_FEEDBACK =
-  'Password updated. All session families were revoked; sign in again with the new password.';
+  'Password updated. All session families were revoked; log in again with the new password.';
 export const PASSWORD_REMOVED_FEEDBACK =
-  'Password removed. This machine signs in automatically while this is the only account; sign out is hidden.';
+  'Password removed. This machine signs in automatically while this is the only account; Log out is hidden.';
 export const SESSION_REVOKED_FEEDBACK = 'Session revoked.';
 export const RESET_PROFILE_FEEDBACK =
   'Profile reset complete. Defaults were reapplied; this window refreshed its data.';
 
-export const CURRENT_SESSION_REVOKE_REASON = 'Use Sign out to end the current session';
+export const CURRENT_SESSION_REVOKE_REASON = 'Use Log out to end the current session';
 export const REMOVE_PASSWORD_HINT = 'Remove all other users first';
 export const REMOVE_PASSWORD_AVAILABLE_HINT =
   'This computer then signs in by itself again.';
 export const SIGN_OUT_HIDDEN_NOTE =
-  'No sign out: the only account has no password, so this computer signs in by itself.';
+  'No log out: the only account has no password, so this computer signs in by itself.';
+
+export const IDLE_LOGOUT_HELP =
+  'Ends the session in this browser and removes your data from it when no window of it was used for this long. You are warned a minute before. Replies being written go on. Messages waiting to be sent go out first and text in the message box is kept for your next login, but changes you did not save are lost. After the time ran out in a closed browser or a sleeping computer, unsent text is lost too.';
+
+/** The offered times, with one set by other means among them. */
+export function idleLogoutChoices(current: number): { label: string; value: number }[] {
+  return [...new Set([0, 15, 30, 60, 240, current])]
+    .sort((a, b) => a - b)
+    .map((value) => ({ label: value === 0 ? 'Off' : idleTimeText(value), value }));
+}
 
 export const PASSWORD_HELP_PASSWORDLESS =
   'This account has no password yet. Once you set one, every device has to sign in with it.';
@@ -31,7 +42,7 @@ export const PASSWORD_HELP_PASSWORDED =
   'Changing it signs out every device, this one too.';
 
 export const CLEAR_PASSWORD_WARNING =
-  "Remove this account's password? This is only allowed while no other users exist. Your current session stays signed in; this machine then signs in automatically and sign out is hidden.";
+  "Remove this account's password? This is only allowed while no other users exist. Your current session stays signed in; this machine then signs in automatically and Log out is hidden.";
 
 export const RESET_PROFILE_DESCRIPTION =
   "Reset clears this profile's configuration overrides, guided overrides, seeded defaults, libraries (universes, characters, lorebooks, promptbook entries, and quick replies), compression, image, scroll, and queue settings, defaults and shipped templates, and UI-state preferences. Missing seeds and shipped templates are reapplied. Credentials (connections and secrets) are kept by default unless unchecked below; account credentials are never affected.";

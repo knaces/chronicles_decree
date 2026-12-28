@@ -7,6 +7,8 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | Method | Path | Access | Summary |
 |---|---|---|---|
 | GET | `/account` | session | Current authenticated account |
+| POST | `/account/activity` | session | Report that someone uses a window of this session |
+| PUT | `/account/idle-logout` | session | Set after how many minutes without activity the account's sessions end (0 off) |
 | POST | `/account/password` | session | Change the current account password and revoke all session families |
 | POST | `/account/password/clear` | session | Clear the current account password when it is the only account |
 | GET | `/account/sessions` | session | List the current account's session families |
@@ -56,7 +58,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/apis/{id}/test` | session | Probe a stored API configuration |
 | GET | `/apis/{id}/voices` | session | List the voices of a speech model (query: model); empty when the provider has no list |
 | POST | `/auth/login` | public | Log in with username and password |
-| POST | `/auth/logout` | public | Revoke the session and clear cookies |
+| POST | `/auth/logout` | public | Revoke the session, clear cookies and the browser's cached files (?reason=inactive for the audit) |
 | POST | `/auth/refresh` | public | Rotate the session using the refresh cookie |
 | POST | `/auth/setup` | public | Create the first admin account (loopback only, when no accounts exist) |
 | GET | `/auth/status` | public | Derived auth state, setup availability, and current session state |

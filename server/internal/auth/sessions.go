@@ -92,6 +92,7 @@ func (m *Manager) createFamilyTx(ctx context.Context, tx storage.Tx, acct accoun
 		CreatedAt:      nowMs,
 		UpdatedAt:      nowMs,
 		Revision:       1,
+		ActiveAt:       nowMs,
 	}
 	refresh, err := m.refreshTokenForFamily(f)
 	if err != nil {
@@ -102,10 +103,10 @@ func (m *Manager) createFamilyTx(ctx context.Context, tx storage.Tx, acct accoun
 		return familyRow{}, err
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO session_family (`+familyColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO session_family (`+familyColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		f.ID, f.AccountID, f.DeviceID, f.SigningKeyID, f.RefreshHash, f.Generation,
 		f.IssuedAt, f.ExpiresAt, f.GraceUntil, f.StepupAt, f.BoundUserAgent, f.BoundIPPrefix,
-		f.RevokedAt, f.CreatedAt, f.UpdatedAt, f.Revision); err != nil {
+		f.RevokedAt, f.CreatedAt, f.UpdatedAt, f.Revision, f.ActiveAt); err != nil {
 		return familyRow{}, err
 	}
 	return f, nil
@@ -381,6 +382,13 @@ func (m *Manager) Refresh(ctx context.Context, refreshToken, deviceID string, ci
 			reject = apperr.Forbidden("account is inactive")
 			return nil
 		}
+		if idleOver(f, acct, nowMs) {
+			if err := m.endIdleTx(ctx, tx, f, nowMs); err != nil {
+				return err
+			}
+			reject = apperr.Unauthorized("session ended after inactivity")
+			return nil
+		}
 		presentedHash := sha256Hex(refreshToken)
 		switch {
 		case p.Gen == f.Generation && presentedHash == f.RefreshHash:
@@ -434,7 +442,8 @@ func (m *Manager) Refresh(ctx context.Context, refreshToken, deviceID string, ci
 
 // Logout revokes the family referenced by the refresh token. It is idempotent:
 // malformed, unknown, already revoked, or expired tokens are a silent no-op.
-func (m *Manager) Logout(ctx context.Context, refreshToken string) error {
+// inactive records that nobody pressed Log out.
+func (m *Manager) Logout(ctx context.Context, refreshToken string, inactive bool) error {
 	p, err := m.parseToken(refreshToken, tokenTypeRefresh, true)
 	if err != nil {
 		return nil
@@ -452,7 +461,7 @@ func (m *Manager) Logout(ctx context.Context, refreshToken string) error {
 			return err
 		}
 		if n > 0 {
-			m.auditTx(ctx, tx, p.Sub, AuditEventLogout, map[string]any{"family_id": p.Fam})
+			m.auditLogoutTx(ctx, tx, p.Sub, p.Fam, inactive)
 		}
 		return nil
 	})
@@ -503,6 +512,9 @@ func (m *Manager) ResolveSession(ctx context.Context, accessToken, deviceID stri
 		}
 		if !a.Active {
 			return apperr.Forbidden("account is inactive")
+		}
+		if idleOver(f, a, m.nowMs()) {
+			return apperr.Unauthorized("session ended after inactivity")
 		}
 		if !a.HasPassword {
 			waived, err := solePasswordlessAdminTx(ctx, tx, a)

@@ -18,11 +18,13 @@ import {
   META_SYNC_STATUS,
   META_UI_STATE_CURSOR,
   META_UI_STATE_HYDRATED,
+  META_LAST_ACTIVE,
   META_LAST_BOOT_ERROR,
   META_LAST_VIEWED,
   META_MIRROR_SESSION,
   META_RESTORE_ID,
   META_WORKER_HEARTBEAT,
+  clearAllTables,
   db,
   deleteMeta,
   getMeta,
@@ -33,6 +35,14 @@ import {
   setMeta,
 } from './db';
 import type { RowDoc } from './db';
+import {
+  forgetKeptDrafts,
+  idleTime,
+  keepDrafts,
+  leftovers,
+  restoreKeptDrafts,
+  sendingCount,
+} from './logout';
 import {
   ApiError,
   ContractError,
@@ -65,6 +75,7 @@ import {
   resolveUiStateConflictRow,
 } from './ui-state';
 import { removeChatLocal, rereadOlderRows, resetLocalMirror, resyncChat } from './resync';
+import { idleLimitMs } from '../shared/idle';
 import { prefixedId } from '../shared/ids';
 import {
   createRetryableBoot,
@@ -91,6 +102,8 @@ import {
   workerUnavailableError,
 } from './worker-liveness';
 import type {
+  LogoutReason,
+  LogoutResult,
   RpcRequest,
   RpcResponse,
   StatusPushMessage,
@@ -1327,12 +1340,14 @@ function startHeartbeatTimer(): void {
 }
 
 /**
- * The session ended (update, sign-out, revoked): stop all work, close Dexie and
+ * The session ended (update, log out, revoked): stop all work, close Dexie and
  * end this worker. Windows are told last; each reloads, and the first one back
- * starts a new worker from the server's current files.
+ * starts a new worker from the server's current files. A log out also empties
+ * the database, once nothing can write to it any more.
  */
-function retire(): Promise<void> {
+function retire(reason?: LogoutReason): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
+  const loggedOut = reason ?? leaving ?? undefined;
   workerClosed = true;
   shutdownPromise = (async () => {
     const pending: Promise<unknown>[] = [...activeDrainPromises];
@@ -1344,14 +1359,118 @@ function retire(): Promise<void> {
     stopAllJobTasks();
     outboxShutdown.abort();
     await Promise.race([Promise.allSettled(pending), abortableDelay(5_000)]);
+    if (loggedOut) await clearAllTables().catch(() => undefined);
     db.close();
     for (const port of [...ports]) {
-      sendToPort(port, { kind: 'retired' });
+      sendToPort(port, { kind: 'retired', ...(loggedOut && { loggedOut }) });
       removePort(port);
     }
     (globalThis as { close?: () => void }).close?.();
   })();
   return shutdownPromise;
+}
+
+// --- Logging out ------------------------------------------------------------
+
+/** Set once the session is being ended, whatever notices the end first. */
+let leaving: LogoutReason | null = null;
+
+/** How long a log out waits for work on its way to the server. */
+const LOGOUT_SEND_MS = 5_000;
+const LOGOUT_REQUEST_MS = 5_000;
+const IDLE_CHECK_MS = 5_000;
+/** Shorter than the server's allowance for it (`idleSlack`). */
+const ACTIVITY_REPORT_MS = 60_000;
+
+function logoutRequest<T>(label: string, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  return runWithDeadline(request, { label, timeoutMs: LOGOUT_REQUEST_MS });
+}
+
+/** Give queued work a last chance to reach the server. */
+async function sendQueued(): Promise<void> {
+  const deadline = Date.now() + LOGOUT_SEND_MS;
+  kickDrain();
+  while (status.online && status.state === 'authenticated' && Date.now() < deadline && (await sendingCount()) > 0) {
+    await abortableDelay(100);
+    kickDrain();
+  }
+}
+
+async function logout({ force }: { force: boolean }): Promise<LogoutResult> {
+  await sendQueued();
+  const left = await leftovers();
+  let kept = 0;
+  try {
+    kept = await logoutRequest('keep drafts', keepDrafts);
+  } catch {
+    left.drafts = await db.drafts.filter((draft) => draft.text.trim() !== '').count();
+  }
+  if (!force && left.unsent + left.drafts + left.documents > 0) {
+    if (kept > 0) await logoutRequest('forget drafts', forgetKeptDrafts).catch(() => undefined);
+    return { left };
+  }
+  leaving = 'user';
+  try {
+    await requestRoute('auth.logout', { body: {} });
+  } catch (err) {
+    leaving = null;
+    throw err;
+  }
+  void retire('user');
+  return { left: null };
+}
+
+let idleTimer: ReturnType<typeof setInterval> | null = null;
+let idleCheckRunning = false;
+let activityReportedAt = 0;
+let activityReported = 0;
+
+/**
+ * Log out once nobody used any window for as long as the profile allows. Runs
+ * while syncing is paused too: being paused is no log out. Nobody is there to
+ * ask, so what can neither be sent nor kept on the server is lost.
+ */
+async function logoutInactive(): Promise<void> {
+  if (status.state === 'authenticated' && status.online) {
+    await sendQueued();
+    await logoutRequest('keep drafts', keepDrafts).catch(() => undefined);
+  }
+  // Someone came back in the last moment.
+  if (!(await idleTime(status.account)).over) return;
+  leaving = 'inactive';
+  // The server ends the session by itself when this does not arrive.
+  await logoutRequest('log out', (signal) =>
+    requestRoute('auth.logout', { query: { reason: 'inactive' }, body: {}, signal }),
+  ).catch(() => undefined);
+  await retire('inactive');
+}
+
+async function checkIdle(): Promise<void> {
+  if (workerClosed || idleCheckRunning) return;
+  idleCheckRunning = true;
+  try {
+    const { limit, at, over } = await idleTime(status.account);
+    if (limit === 0) return;
+    if (at === undefined) await setMeta(META_LAST_ACTIVE, Date.now());
+    else if (over) await logoutInactive();
+    else if (status.state === 'authenticated' && at > activityReported && Date.now() - activityReportedAt >= ACTIVITY_REPORT_MS) {
+      activityReportedAt = Date.now();
+      await logoutRequest('report activity', (signal) =>
+        requestRoute('account.activity', { body: { idle_ms: Date.now() - at }, signal }),
+      );
+      activityReported = at;
+    }
+  } catch {
+    // The next check tries again.
+  } finally {
+    idleCheckRunning = false;
+  }
+}
+
+function startIdleChecks(): void {
+  if (idleTimer !== null) clearInterval(idleTimer);
+  idleTimer = setInterval(() => void checkIdle(), IDLE_CHECK_MS);
+  (idleTimer as { unref?: () => void }).unref?.();
 }
 
 // --- Pausing while nobody looks ---------------------------------------------
@@ -1462,6 +1581,8 @@ async function checkServer(): Promise<void> {
 function stopWorkerRuntime(): void {
   if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
   bootRetryTimer = null;
+  if (idleTimer !== null) clearInterval(idleTimer);
+  idleTimer = null;
   stopHeartbeatTimer();
   clearDrainTimers();
   partyConductor.stop();
@@ -1623,7 +1744,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   const restoreId = authStatus.restore_id ?? '';
   const nextSessionId = authenticated ? (authStatus.session_id ?? '') : '';
   if (sessionId && !stepUpRequired && nextSessionId !== sessionId) {
-    void retire();
+    void retire((await idleTime(prev.account)).over ? 'inactive' : undefined);
     return;
   }
   await setMeta(META_AUTH_STATUS, authStatus);
@@ -1642,6 +1763,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   // the new authenticated status or overwrite the persisted identity first.
   const switchedAccount = prev.state === 'authenticated' && prev.account?.id !== statusAccount?.id;
   let mirrorReset = false;
+  let emptyBrowser = false;
   if (authenticated && statusAccount) {
     const mirrorAccount = await getMeta<Account>(META_ACCOUNT);
     if (workerClosed || signal?.aborted) return;
@@ -1660,6 +1782,8 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
       if (workerClosed || signal?.aborted) return;
       await resetLocalMirror({ keepUnsent: !otherAccount, restored });
       mirrorReset = true;
+      emptyBrowser = otherAccount;
+      if (idleLimitMs(statusAccount) > 0) await setMeta(META_LAST_ACTIVE, Date.now());
     }
     if (workerClosed || signal?.aborted) return;
   }
@@ -1702,12 +1826,13 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   if (workerClosed || signal?.aborted) return;
 
   // Unauthenticated (auth expiry, step-up drift, anonymous boot): the server's
-  // data goes; drafts and unsent work wait for the same account.
+  // data goes; drafts and unsent work wait for the same account. After a log
+  // out there is none, so what a window wrote in its last moment goes too.
   if (!authenticated) {
     stopFeed();
     stopAllJobTasks();
     if (workerClosed || signal?.aborted) return;
-    await resetLocalMirror({ keepUnsent: true });
+    await resetLocalMirror({ keepUnsent: (await getMeta(META_ACCOUNT)) !== undefined });
     return;
   }
 
@@ -1729,6 +1854,12 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
     if (workerClosed || signal?.aborted) return;
     await setMeta(META_UI_STATE_HYDRATED, Date.now());
     if (workerClosed || signal?.aborted) return;
+    if (emptyBrowser) {
+      await boundedRequest('kept drafts', restoreKeptDrafts, signal).catch((err: unknown) =>
+        console.warn(`[sync] kept drafts not read: ${errorMessage(err)}`),
+      );
+      if (workerClosed || signal?.aborted) return;
+    }
     startFeed();
     await attachActiveJobs();
   } else {
@@ -1828,6 +1959,12 @@ async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boo
   if (!isActiveBootAttempt(attemptId, signal)) return false;
   await openMirrorDatabase(signal);
   if (!isActiveBootAttempt(attemptId, signal)) return false;
+  // The time ran out while the browser was closed: nothing old is shown.
+  if ((await idleTime()).over) {
+    await logoutInactive();
+    return false;
+  }
+  startIdleChecks();
   const previous = parseWorkerHeartbeat(await getMeta(META_WORKER_HEARTBEAT));
   inheritedSyncAt = previous?.lastSyncAt ?? 0;
   await writeHeartbeat();
@@ -1966,6 +2103,7 @@ const ctx: WorkerContext = {
   ready: async () => status,
   getStatus: () => status,
   refreshAuth,
+  logout,
   openChat: async (chatId, { olderRows = false } = {}): Promise<void> => {
     const state = await resyncChat(chatId);
     for (const job of state.jobs) {
@@ -2162,6 +2300,8 @@ if (isWorkerRuntime()) {
 
 // Helpers exported for diagnostics/tests without starting a worker in Node.
 export {
+  checkIdle,
+  logout,
   attachPort,
   attachStreamOnce,
   attachedPortCount,

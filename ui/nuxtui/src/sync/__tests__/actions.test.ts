@@ -41,6 +41,7 @@ function makeCtx(): {
     ready: async () => status,
     getStatus: () => status,
     refreshAuth,
+    logout: async () => ({ left: null }),
     openChat: async () => {
       throw new Error('openChat not stubbed');
     },
@@ -488,6 +489,7 @@ describe('rpc auth mutations await the post-mutation auth refresh', () => {
     is_admin: false,
     active: true,
     has_password: false,
+    idle_logout_minutes: 0,
     created_at: 1,
     updated_at: 1,
     revision: 1,
@@ -616,38 +618,6 @@ describe('rpc auth mutations await the post-mutation auth refresh', () => {
       );
       await call('account.sessions.revoke', { id: 's2', body: {} }, ctx);
       expect(refreshAuth).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('auth.logout posts logout, wipes the local mirror, and awaits refreshAuth', async () => {
-    const { ctx, refreshAuth } = makeCtx();
-    const call = createRpcMethods();
-    await db.chats.put({
-      ...makeChat({ id: 'c1' }),
-      settings: makeSettings(),
-      has_more_rows: false,
-      has_more_images: false,
-      synced_at: 1,
-    });
-    await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'draft', updatedAt: 1 });
-    await db.outbox.add({
-      messageKey: 'chat:c1:send:1',
-      group: 'chat:c1:turn',
-      intentKind: 'action-stream',
-      state: 'pending',
-      attempts: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({})));
-    try {
-      await expect(call('auth.logout', {}, ctx)).resolves.toEqual({});
-      expect(refreshAuth).toHaveBeenCalledWith({ rerun: true });
-      expect(await db.chats.count()).toBe(0);
-      expect(await db.drafts.count()).toBe(0);
-      expect(await db.outbox.count()).toBe(0);
     } finally {
       vi.unstubAllGlobals();
     }

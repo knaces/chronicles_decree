@@ -38,7 +38,9 @@ func (h *handlers) chatAudioBytes(c *Call, _ NoRequest) error {
 	}
 	defer func() { _ = file.Close() }()
 	// The bytes behind an id never change. Browsers seek with Range requests.
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if c.keptCopyIsCurrent(audioID) {
+		return nil
+	}
 	w.Header().Set("Content-Type", mime)
 	http.ServeContent(w, c.Request, "", time.Time{}, file)
 	return nil

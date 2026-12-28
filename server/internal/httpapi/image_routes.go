@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"net/http"
 	"strconv"
@@ -213,12 +211,7 @@ func (h *handlers) chatImageBytes(c *Call, _ NoRequest) error {
 	}
 	// An in-place regenerate puts another picture behind the same URL, so a
 	// cached copy is checked before each use. The file name is new each time.
-	tag := sha256.Sum256([]byte(img.StoragePath))
-	etag := `"` + hex.EncodeToString(tag[:8]) + `"`
-	w.Header().Set("Cache-Control", "private, no-cache")
-	w.Header().Set("ETag", etag)
-	if c.Request.Header.Get("If-None-Match") == etag {
-		w.WriteHeader(http.StatusNotModified)
+	if c.keptCopyIsCurrent(img.StoragePath) {
 		return nil
 	}
 	w.Header().Set("Content-Type", img.MIME)

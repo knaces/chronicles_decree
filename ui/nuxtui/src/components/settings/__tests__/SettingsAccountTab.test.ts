@@ -55,7 +55,7 @@ vi.mock('@/stores', async () => {
   });
   return {
     useAccountStore: () => mocks.account,
-    useSessionStore: () => mocks.session,
+    useSessionStore: () => mocks.session, useLogoutStore: () => ({ logOut: () => mocks.session.logout() }),
   };
 });
 
@@ -79,6 +79,7 @@ function makeAccount(overrides: Record<string, unknown> = {}) {
     is_admin: true,
     active: true,
     has_password: true,
+    idle_logout_minutes: 0,
     created_at: CREATED_AT,
     updated_at: CREATED_AT + 5,
     revision: 4,
@@ -409,7 +410,7 @@ describe('SettingsAccountTab password form', () => {
     expect(inputByHook('[data-account-new-password]').value).toBe('');
     expect(inputByHook('[data-account-confirm-password]').value).toBe('');
     expect(toastText()).toContain(
-      'Password updated. All session families were revoked; sign in again with the new password.',
+      'Password updated. All session families were revoked; log in again with the new password.',
     );
   });
 
@@ -527,7 +528,7 @@ describe('SettingsAccountTab password form', () => {
     expect(inputByHook('[data-account-new-password]').value).toBe('');
     expect(inputByHook('[data-account-confirm-password]').value).toBe('');
     expect(toastText()).toContain(
-      'Initial password set. All session families were revoked; sign in with the new password.',
+      'Initial password set. All session families were revoked; log in with the new password.',
     );
   });
 });
@@ -577,7 +578,7 @@ describe('SettingsAccountTab remove password', () => {
     expect(dialog()!.textContent).toContain("Remove this account's password?");
     expect(dialog()!.textContent).toContain('only allowed while no other users exist');
     expect(dialog()!.textContent).toContain('current session stays signed in');
-    expect(dialog()!.textContent).toContain('sign out is hidden');
+    expect(dialog()!.textContent).toContain('Log out is hidden');
 
     await click('[data-account-clear-submit]');
     expect(document.body.querySelector('[data-account-clear-error]')?.textContent).toContain(
@@ -593,7 +594,7 @@ describe('SettingsAccountTab remove password', () => {
     expect(mocks.account.clearPassword).toHaveBeenCalledWith({ current_password: 'oldpass1' });
     expect(dialog()).toBeNull();
     expect(toastText()).toContain(
-      'Password removed. This machine signs in automatically while this is the only account; sign out is hidden.',
+      'Password removed. This machine signs in automatically while this is the only account; Log out is hidden.',
     );
   });
 
@@ -670,7 +671,7 @@ describe('SettingsAccountTab sessions', () => {
 
     const currentButton = currentRow.find('[data-account-session-revoke]');
     expect(currentButton.attributes('disabled')).toBeDefined();
-    expect(currentButton.attributes('title')).toBe('Use Sign out to end the current session');
+    expect(currentButton.attributes('title')).toBe('Use Log out to end the current session');
 
     const otherRow = rows.find((row) => row.attributes('data-session-id') === 's2')!;
     expect(otherRow.attributes('data-current')).toBe('false');
@@ -848,7 +849,7 @@ describe('SettingsAccountTab sign out', () => {
 
     expect(document.body.querySelector('[data-account-signout]')).toBeNull();
     expect(wrapper.find('[data-account-signout-hidden]').text()).toContain(
-      'No sign out: the only account has no password, so this computer signs in by itself.',
+      'No log out: the only account has no password, so this computer signs in by itself.',
     );
     expect(detailValue(wrapper, 'Auth')).toBe('Single user - auto-login on this machine');
     expect(detailValue(wrapper, 'Password')).toBe('not set (auto-login local account)');
@@ -864,17 +865,37 @@ describe('SettingsAccountTab sign out', () => {
       return false;
     });
     await click('[data-account-signout]');
-    expect(mocks.session.clearError).toHaveBeenCalledTimes(1);
     expect(mocks.session.logout).toHaveBeenCalledTimes(1);
     const alert = wrapper.find('[data-account-signout-error]');
     expect(alert.exists()).toBe(true);
     expect(alert.text()).toContain('Logout failed');
     expect(alert.text()).toContain('Request ID: req-l');
 
+    mocks.session.error = null;
     mocks.session.logout.mockResolvedValueOnce(true);
     await click('[data-account-signout]');
     expect(mocks.session.logout).toHaveBeenCalledTimes(2);
     expect(wrapper.find('[data-account-signout-error]').exists()).toBe(false);
+  });
+});
+
+describe('SettingsAccountTab log out after inactivity', () => {
+  it('offers times for an account with a password and saves the chosen one', async () => {
+    mocks.account.setIdleLogout = vi.fn(async () => ({ ok: true, value: true }));
+    const wrapper = mountTab();
+    await settle();
+    const field = wrapper.find('[data-account-idle-logout]');
+    const buttons = field.findAll('[data-slot="item"]');
+    expect(buttons.map((button) => button.text())).toEqual(['Off', '15 minutes', '30 minutes', '1 hour', '4 hours']);
+    await buttons[1]!.trigger('click');
+    expect(mocks.account.setIdleLogout).toHaveBeenCalledWith(15);
+  });
+
+  it('is not there without a password', async () => {
+    mocks.account.account = makeAccount({ has_password: false });
+    const wrapper = mountTab();
+    await settle();
+    expect(wrapper.find('[data-account-idle-logout]').exists()).toBe(false);
   });
 });
 

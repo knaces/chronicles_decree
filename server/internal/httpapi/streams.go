@@ -57,6 +57,21 @@ func (s *openStreams) endUnless(keep func(familyID string) bool) {
 	}
 }
 
+// EndIdleSessions ends the sessions nobody used for longer than their profile
+// allows, with their streams.
+func (s *Server) EndIdleSessions(ctx context.Context) error {
+	ended, err := s.deps.Auth.EndIdleSessions(ctx)
+	if err != nil || ended == 0 {
+		return err
+	}
+	live, err := s.deps.Auth.LiveSessions(ctx)
+	if err != nil {
+		return err
+	}
+	s.streams.endUnless(func(familyID string) bool { return live[familyID] })
+	return nil
+}
+
 // endRevokedStreams ends the streams of sessions that no longer exist, except
 // the caller's own: its next request learns it anyway.
 func (c *Call) endRevokedStreams() {

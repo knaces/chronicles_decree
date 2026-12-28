@@ -425,6 +425,9 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		serveErrCh <- httpSrv.Serve(ln)
 	}()
 	home.Start()
+	idleCtx, stopIdle := context.WithCancel(ctx)
+	defer stopIdle()
+	go endIdleSessions(idleCtx, edge, logger)
 	logger.Info("chronicles server listening",
 		"addr", ln.Addr().String(),
 		"data", opts.dataDir,
@@ -805,5 +808,21 @@ func configInt(values map[string]any, path string) (int64, bool) {
 		return int64(n), true
 	default:
 		return 0, false
+	}
+}
+
+// endIdleSessions looks every minute for sessions nobody uses any more.
+func endIdleSessions(ctx context.Context, edge *httpapi.Server, logger *slog.Logger) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := edge.EndIdleSessions(ctx); err != nil && ctx.Err() == nil {
+				logger.Warn("idle sessions not ended", "error", err)
+			}
+		}
 	}
 }

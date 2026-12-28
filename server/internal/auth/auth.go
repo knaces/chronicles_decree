@@ -146,9 +146,11 @@ type Account struct {
 	IsAdmin     bool   `json:"is_admin"`
 	Active      bool   `json:"active"`
 	HasPassword bool   `json:"has_password"`
-	CreatedAt   int64  `json:"created_at"`
-	UpdatedAt   int64  `json:"updated_at"`
-	Revision    int64  `json:"revision"`
+	// IdleLogoutMinutes ends a session after this time without activity; 0 never.
+	IdleLogoutMinutes int64 `json:"idle_logout_minutes"`
+	CreatedAt         int64 `json:"created_at"`
+	UpdatedAt         int64 `json:"updated_at"`
+	Revision          int64 `json:"revision"`
 }
 
 // Session is the result of Setup/Login/Refresh/AcceptInvitation/AutoEnter.
@@ -426,12 +428,12 @@ type accountRow struct {
 	passwordHash string
 }
 
-const accountColumns = `id, username, is_admin, active, password_hash, created_at, updated_at, revision`
+const accountColumns = `id, username, is_admin, active, password_hash, idle_logout_minutes, created_at, updated_at, revision`
 
 func scanAccount(s storage.Row) (accountRow, error) {
 	var a accountRow
 	var isAdmin, active int64
-	if err := s.Scan(&a.ID, &a.Username, &isAdmin, &active, &a.passwordHash, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
+	if err := s.Scan(&a.ID, &a.Username, &isAdmin, &active, &a.passwordHash, &a.IdleLogoutMinutes, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
 		return accountRow{}, err
 	}
 	a.IsAdmin = isAdmin != 0
@@ -465,15 +467,17 @@ type familyRow struct {
 	CreatedAt      int64
 	UpdatedAt      int64
 	Revision       int64
+	// ActiveAt is when someone last used a window of this session.
+	ActiveAt int64
 }
 
-const familyColumns = `id, account_id, device_id, signing_key_id, refresh_hash, generation, issued_at, expires_at, grace_until, stepup_at, bound_user_agent, bound_ip_prefix, revoked_at, created_at, updated_at, revision`
+const familyColumns = `id, account_id, device_id, signing_key_id, refresh_hash, generation, issued_at, expires_at, grace_until, stepup_at, bound_user_agent, bound_ip_prefix, revoked_at, created_at, updated_at, revision, active_at`
 
 func scanFamily(s storage.Row) (familyRow, error) {
 	var f familyRow
 	err := s.Scan(&f.ID, &f.AccountID, &f.DeviceID, &f.SigningKeyID, &f.RefreshHash, &f.Generation,
 		&f.IssuedAt, &f.ExpiresAt, &f.GraceUntil, &f.StepupAt, &f.BoundUserAgent, &f.BoundIPPrefix,
-		&f.RevokedAt, &f.CreatedAt, &f.UpdatedAt, &f.Revision)
+		&f.RevokedAt, &f.CreatedAt, &f.UpdatedAt, &f.Revision, &f.ActiveAt)
 	return f, err
 }
 

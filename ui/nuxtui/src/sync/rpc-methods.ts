@@ -89,7 +89,7 @@ import {
   uploadEntityMediaRaw,
 } from './transport';
 import type { RequestOptions } from './transport';
-import { META_ACCOUNT, db, deleteMeta } from './db';
+import { META_LAST_ACTIVE, db, setMeta } from './db';
 import { noteChatChange } from './chat-changes';
 import type { ExtensionDoc, ImageDoc } from './db';
 import {
@@ -126,7 +126,7 @@ import {
 import { repickPartyNext } from './party-conductor';
 import { readUiState } from './ui-state';
 import { RPC_METHOD_IDS, type RpcMethodId } from './rpc-contract';
-import type { SyncStatus } from './worker-rpc';
+import type { LogoutResult, SyncStatus } from './worker-rpc';
 
 export interface WorkerContext {
   /** Wait for the boot handshake to settle; returns current status. */
@@ -138,6 +138,11 @@ export interface WorkerContext {
    * after being recorded in status.error.
    */
   refreshAuth(opts?: { forceResync?: boolean; rerun?: boolean }): Promise<void>;
+  /**
+   * Send and keep what waits, end the session and empty this browser. Without
+   * `force` it stays signed in when something would be lost, and says what.
+   */
+  logout(opts: { force: boolean }): Promise<LogoutResult>;
   /**
    * Resync chat state and attach its running jobs. `olderRows` also reads the
    * messages scrolled back to again.
@@ -603,13 +608,7 @@ const rpcMethodHandlers = {
         await ctx.refreshAuth({ rerun: true });
         return session;
       },
-      'auth.logout': async (p, ctx) => {
-        const res = await requestRoute('auth.logout', { body: {} });
-        await resetLocalMirror();
-        await deleteMeta(META_ACCOUNT);
-        await ctx.refreshAuth({ rerun: true });
-        return res;
-      },
+      'auth.logout': async (p, ctx) => ctx.logout({ force: p.force === true }),
       'auth.setup': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('auth.setup', { body: reqBody(p) });
         await ctx.refreshAuth({ rerun: true });
@@ -629,6 +628,12 @@ const rpcMethodHandlers = {
       },
       'account.get': async (p, ctx) => {
         const res = await requestRoute<AccountResponse>('account.get');
+        return res.account;
+      },
+      'account.idleLogout': async (p, ctx) => {
+        const res = await requestRoute<AccountResponse>('account.idleLogout', { body: reqBody(p) });
+        await setMeta(META_LAST_ACTIVE, Date.now());
+        await ctx.refreshAuth({ rerun: true });
         return res.account;
       },
       'account.password.change': async (p, ctx) => {

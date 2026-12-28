@@ -551,6 +551,7 @@ function accountDto(account) {
     is_admin: account.is_admin === true,
     active: account.active !== false,
     has_password: account.has_password === true,
+    idle_logout_minutes: account.idle_logout_minutes ?? 0,
     created_at: account.created_at,
     updated_at: account.updated_at,
     revision: account.revision,
@@ -1979,6 +1980,15 @@ handlers['account.sessions.revoke'] = (ctx) => {
   if (target.id === session.id) clearSessionCookies(ctx);
   return ok({ revoked: sessionInfoDto(target, session.id) });
 };
+
+handlers['account.idleLogout'] = (ctx) => {
+  const { minutes } = ctx.body;
+  if (minutes !== 0 && (minutes < 5 || minutes > 10080)) throw bad('minutes must be 0 or 5 to 10080');
+  ctx.auth.account.idle_logout_minutes = minutes;
+  return ok({ account: accountDto(ctx.auth.account) });
+};
+
+handlers['account.activity'] = () => empty();
 
 handlers['account.sessions.revokeOthers'] = (ctx) => {
   const { account, session } = ctx.auth;

@@ -64,7 +64,7 @@ describe('account password helpers', () => {
     expect(passwordSuccessFeedback(true)).toBe(INITIAL_PASSWORD_FEEDBACK);
     expect(passwordSuccessFeedback(false)).toBe(UPDATED_PASSWORD_FEEDBACK);
     expect(INITIAL_PASSWORD_FEEDBACK).toContain('All session families were revoked');
-    expect(UPDATED_PASSWORD_FEEDBACK).toContain('sign in again with the new password');
+    expect(UPDATED_PASSWORD_FEEDBACK).toContain('log in again with the new password');
   });
 
   it('requires the current password before clearing it', () => {

@@ -240,6 +240,8 @@ export const META_SYNC_STATUS = 'sync:status';
 export const META_WORKER_HEARTBEAT = 'worker_heartbeat';
 /** When a window was last visible (ms); written by windows, read by the worker. */
 export const META_LAST_VIEWED = 'last_viewed';
+/** When someone last used a window (ms), kept only while a time limit needs it. */
+export const META_LAST_ACTIVE = 'last_active';
 /** Why the last worker start failed; kept after recovery for diagnosis. */
 export const META_LAST_BOOT_ERROR = 'sync:last_boot_error';
 export const META_UI_STATE_CURSOR = 'uiState:cursor';

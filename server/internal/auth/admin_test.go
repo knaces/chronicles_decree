@@ -559,7 +559,7 @@ func TestListAuditFilteringLimitOrderAndSecrets(t *testing.T) {
 		t.Fatalf("wrong login: %v", err)
 	}
 	clock.Advance(time.Second)
-	if err := m.Logout(ctx(), s2.RefreshToken); err != nil {
+	if err := m.Logout(ctx(), s2.RefreshToken, false); err != nil {
 		t.Fatalf("logout: %v", err)
 	}
 	clock.Advance(time.Second)
@@ -805,7 +805,7 @@ func TestAuditFailureDoesNotFailPrimaryOperations(t *testing.T) {
 	if _, err := m.Authenticate(ctx(), s2.AccessToken, s2.DeviceID, ci); err != nil {
 		t.Fatalf("session from login with broken audit storage invalid: %v", err)
 	}
-	if err := m.Logout(ctx(), s2.RefreshToken); err != nil {
+	if err := m.Logout(ctx(), s2.RefreshToken, false); err != nil {
 		t.Fatalf("logout with broken audit storage: %v", err)
 	}
 	if n, err := m.RevokeOtherSessions(ctx(), ac); err != nil || n != 0 {

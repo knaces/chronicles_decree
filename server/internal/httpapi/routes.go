@@ -36,7 +36,7 @@ func RegisterRoutes(reg *Registry, deps Deps) {
 		"Rotate the session using the refresh cookie", AccessPublic, h.refresh)
 
 	Register[Empty, Empty](reg, http.MethodPost, "/auth/logout",
-		"Revoke the session and clear cookies", AccessPublic, h.logout)
+		"Revoke the session, clear cookies and the browser's cached files (?reason=inactive for the audit)", AccessPublic, h.logout)
 
 	Register[AcceptInvitationRequest, SessionResponse](reg, http.MethodPost, "/invitations/accept",
 		"Accept an invitation by setting a password and opening a session", AccessPublic, h.acceptInvitation)

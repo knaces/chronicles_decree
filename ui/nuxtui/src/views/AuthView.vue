@@ -75,7 +75,8 @@ const description = computed(() => {
       ? 'Your browser or network details changed since you signed in. Verify this device to continue.'
       : 'Your browser or network details changed since you signed in. Enter your password to verify this device and continue.';
   }
-  return 'Sign in to your local Chronicles Decree library.';
+  if (route.query.inactive) return 'You were logged out because nobody used the app for a while. Your data was removed from this browser.';
+  return 'Log in to your local Chronicles Decree library.';
 });
 
 const submitLabel = computed(() => {

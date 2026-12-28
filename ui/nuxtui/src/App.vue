@@ -26,6 +26,7 @@ import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import ChatPagePane from '@/components/shell/ChatPagePane.vue';
 import ConnectionBar from '@/components/shell/ConnectionBar.vue';
 import DraftGuardHost from '@/components/shell/DraftGuardHost.vue';
+import LogoutHost from '@/components/shell/LogoutHost.vue';
 import LoadingBar from '@/components/shell/LoadingBar.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import SelfDialogHost from '@/components/shell/SelfDialogHost.vue';
@@ -266,13 +267,13 @@ watch(showShell, (visible) => {
         <template v-if="chatRoute" #chat><ChatMainBar /></template>
         <template v-else-if="route.name !== 'chats'" #chat><ReturnToChat /></template>
         <template #theme><ThemeToggle :reading-width="chatRoute !== null" /></template>
-        <!-- A chat shows its own activity, so only trouble is news there; the account is not part of playing. -->
+        <!-- A chat shows its own activity, so only trouble is news there. -->
         <template #status>
           <StatusPopover :problems-only="chatRoute !== null" />
           <!-- In the top bar for its colors: it lies over that bar. -->
           <LoadingBar />
         </template>
-        <template v-if="!chatRoute" #profile><ProfileMenu /></template>
+        <template #profile><ProfileMenu /></template>
       </AppTopBar>
 
       <UMain
@@ -312,7 +313,7 @@ watch(showShell, (visible) => {
       aria-live="polite"
     >
       <UProgress class="w-48" />
-      <p class="text-sm text-muted">Redirecting to sign in...</p>
+      <p class="text-sm text-muted">Redirecting to log in...</p>
     </UMain>
 
     <div v-else class="flex h-dvh min-h-0 flex-col">
@@ -328,6 +329,7 @@ watch(showShell, (visible) => {
     <StarterDialog v-if="showShell" />
     <SelfDialogHost />
     <DraftGuardHost />
+    <LogoutHost />
     <TerminalToasts />
   </UApp>
 </template>

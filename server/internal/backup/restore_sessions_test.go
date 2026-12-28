@@ -50,7 +50,7 @@ func TestRestoreEndsSessionsAndLinks(t *testing.T) {
 	if err := publiclink.New(db, nil).Revoke(ctx, sess.Account.ID, link.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := sessions.Logout(ctx, sess.RefreshToken); err != nil {
+	if err := sessions.Logout(ctx, sess.RefreshToken, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.StageRestore(ctx, created.Name); err != nil {

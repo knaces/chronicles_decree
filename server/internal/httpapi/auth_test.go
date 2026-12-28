@@ -192,6 +192,12 @@ func TestSessionCookieFlowRefreshRotationLogout(t *testing.T) {
 			t.Fatalf("logout did not clear %s: %s", name, cleared)
 		}
 	}
+	if got := resp.Header.Get("Clear-Site-Data"); got != `"cache"` {
+		t.Fatalf("logout Clear-Site-Data = %q", got)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q", got)
+	}
 	resp = h.request(t, client, http.MethodPost, "/auth/refresh", nil, "", map[string]string{
 		"Cookie": fmtCookieHeader(rotated),
 	})

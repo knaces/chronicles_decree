@@ -607,7 +607,7 @@ func TestLogout(t *testing.T) {
 	s := setupAdmin(t, m, ci)
 	ac := authenticate(t, m, s, ci)
 
-	if err := m.Logout(ctx(), s.RefreshToken); err != nil {
+	if err := m.Logout(ctx(), s.RefreshToken, false); err != nil {
 		t.Fatalf("logout: %v", err)
 	}
 	if n := dbCount(t, m, `SELECT COUNT(*) FROM session_family WHERE id = ? AND revoked_at <> 0`, ac.FamilyID); n != 1 {
@@ -620,13 +620,13 @@ func TestLogout(t *testing.T) {
 		t.Fatalf("access after logout should be unauthorized: %v", err)
 	}
 	// Idempotent and tolerant of garbage/expired tokens.
-	if err := m.Logout(ctx(), s.RefreshToken); err != nil {
+	if err := m.Logout(ctx(), s.RefreshToken, false); err != nil {
 		t.Fatalf("second logout: %v", err)
 	}
-	if err := m.Logout(ctx(), "not-a-token"); err != nil {
+	if err := m.Logout(ctx(), "not-a-token", false); err != nil {
 		t.Fatalf("garbage logout: %v", err)
 	}
-	if err := m.Logout(ctx(), ""); err != nil {
+	if err := m.Logout(ctx(), "", false); err != nil {
 		t.Fatalf("empty logout: %v", err)
 	}
 
@@ -636,7 +636,7 @@ func TestLogout(t *testing.T) {
 	}
 	ac2 := authenticate(t, m, s2, ci)
 	clock.Advance(31 * 24 * time.Hour) // past refresh TTL
-	if err := m.Logout(ctx(), s2.RefreshToken); err != nil {
+	if err := m.Logout(ctx(), s2.RefreshToken, false); err != nil {
 		t.Fatalf("expired logout: %v", err)
 	}
 	if n := dbCount(t, m, `SELECT COUNT(*) FROM session_family WHERE id = ? AND revoked_at <> 0`, ac2.FamilyID); n != 1 {

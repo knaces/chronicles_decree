@@ -117,7 +117,7 @@ func TestAutoEnterMatrix(t *testing.T) {
 	}
 
 	// Logout revokes the family; the next loopback request auto-enters fresh.
-	if err := m.Logout(ctx(), auto.RefreshToken); err != nil {
+	if err := m.Logout(ctx(), auto.RefreshToken, false); err != nil {
 		t.Fatalf("logout: %v", err)
 	}
 	auto2, entered, err := m.AutoEnter(ctx(), ci)

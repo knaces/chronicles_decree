@@ -188,6 +188,7 @@ function accountFixture(
     active: true,
     created_at: 1,
     has_password: true,
+    idle_logout_minutes: 0,
     id,
     is_admin: isAdmin,
     revision: 1,

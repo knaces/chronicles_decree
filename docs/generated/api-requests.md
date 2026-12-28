@@ -23,6 +23,48 @@ Type: `AccountResponse`
 |---|---|---|---|---|
 | `account` | Account | `Account` | yes | nested shape: Account |
 
+## POST /account/activity
+
+- Access: `session`
+- Summary: Report that someone uses a window of this session
+- Request type: `ActivityRequest`
+- Response type: `Empty`
+
+### Request
+
+Type: `ActivityRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `idle_ms` | IdleMs | `int64` | yes | - |
+
+### Response
+
+Empty JSON object `{}`.
+
+## PUT /account/idle-logout
+
+- Access: `session`
+- Summary: Set after how many minutes without activity the account's sessions end (0 off)
+- Request type: `IdleLogoutRequest`
+- Response type: `AccountResponse`
+
+### Request
+
+Type: `IdleLogoutRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `minutes` | Minutes | `int64` | yes | - |
+
+### Response
+
+Type: `AccountResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `account` | Account | `Account` | yes | nested shape: Account |
+
 ## POST /account/password
 
 - Access: `session`
@@ -1108,7 +1150,7 @@ Type: `SessionResponse`
 ## POST /auth/logout
 
 - Access: `public`
-- Summary: Revoke the session and clear cookies
+- Summary: Revoke the session, clear cookies and the browser's cached files (?reason=inactive for the audit)
 - Request type: `Empty`
 - Response type: `Empty`
 
@@ -6074,6 +6116,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `has_password` | HasPassword | `bool` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `idle_logout_minutes` | IdleLogoutMinutes | `int64` | yes | - |
 | `is_admin` | IsAdmin | `bool` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |

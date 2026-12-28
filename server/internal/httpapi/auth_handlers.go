@@ -130,11 +130,15 @@ func (h *handlers) logout(c *Call, _ Empty) (Empty, error) {
 		return Empty{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
 	refreshToken := cookieValue(c.Request, cookieRefresh)
-	err := h.deps.Auth.Logout(c.Context, refreshToken)
+	err := h.deps.Auth.Logout(c.Context, refreshToken, c.Request.URL.Query().Get("reason") == "inactive")
 	c.ClearSessionCookies()
 	if err != nil {
 		return Empty{}, err
 	}
+	// Pictures the browser kept. Browsers obey only on HTTPS and on this
+	// machine; elsewhere a kept picture still needs a session to be shown.
+	c.ResponseWriter.Header().Set("Clear-Site-Data", `"cache"`)
+	c.endRevokedStreams()
 	return Empty{}, nil
 }
 

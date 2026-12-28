@@ -265,9 +265,10 @@ func TestEntityMediaLifecycleAndBytes(t *testing.T) {
 		if got := resp.Header.Get("Content-Type"); got != "image/png" {
 			t.Fatalf("%s Content-Type = %q", path, got)
 		}
-		if got := resp.Header.Get("Cache-Control"); got != "private, max-age=3600" {
+		if got := resp.Header.Get("Cache-Control"); got != "private, no-cache" {
 			t.Fatalf("%s Cache-Control = %q", path, got)
 		}
+		h.request(t, client, http.MethodGet, path, nil, "", map[string]string{"If-None-Match": resp.Header.Get("ETag")}).expect(t, http.StatusNotModified)
 		if got := resp.Header.Get("Content-Length"); got != strconv.Itoa(len(png)) {
 			t.Fatalf("%s Content-Length = %q", path, got)
 		}

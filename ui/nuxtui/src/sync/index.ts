@@ -37,9 +37,12 @@ export type {
   SharedFileRoot,
 } from './transport';
 export { BOOTING_SYNC_STATUS, normalizeSyncStatus } from './worker-rpc';
+export type { LogoutLeftovers } from './logout';
 export { RPC_METHOD_IDS } from './rpc-contract';
 export type { QueuedMethodId, RpcMethodId } from './rpc-contract';
 export type {
+  LogoutReason,
+  LogoutResult,
   SyncStatus,
   SyncState,
   RpcRequest,

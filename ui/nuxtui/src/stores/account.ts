@@ -69,6 +69,14 @@ export const useAccountStore = defineStore('account', () => {
     return { ok: true, value: true };
   }
 
+  /** Log out after `minutes` without activity; 0 turns it off. */
+  async function setIdleLogout(minutes: number): Promise<StoreResult<true>> {
+    const result = await runStoreMutation(() => sync.account.setIdleLogout(minutes));
+    if (!result.ok) return result;
+    await loadAccount(true);
+    return { ok: true, value: true };
+  }
+
   /** Clear the current account password (sole-account auto-login path). */
   async function clearPassword(body: ClearPasswordRequestStrict): Promise<StoreResult<true>> {
     const result = await runStoreMutation(() => sync.account.password.clear(body));
@@ -151,6 +159,7 @@ export const useAccountStore = defineStore('account', () => {
     loadSessions,
     // actions
     changePassword,
+    setIdleLogout,
     clearPassword,
     revokeSession,
     revokeOtherSessions,

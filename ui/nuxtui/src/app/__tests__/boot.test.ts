@@ -39,6 +39,7 @@ vi.mock('@/stores', async () => {
     useChatsStore: () => ({ init: mocks.chatsInit }),
     useJobsStore: () => ({ init: mocks.jobsInit }),
     useCompressionStore: () => ({ init: mocks.compressionInit }),
+    useLogoutStore: () => ({ forget: vi.fn() }),
     useDraftsStore: () => ({ keepForReload: mocks.keepForReload }),
   };
 });

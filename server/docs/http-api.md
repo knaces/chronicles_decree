@@ -31,7 +31,7 @@
 | Family | Purpose |
 |---|---|
 | Global | `GET /healthz` (liveness), `GET /capabilities` (API version, feature flags, build version), static fallback |
-| Auth / account / admin | derived `/auth/status` (`mode`, `user_count`, `has_accounts`, `login_required`, `auto_login`, `setup_allowed`, `authenticated`, `account`, `step_up_required`, `session_id`, `restore_id`), login, refresh, logout, step-up, password change/clear, sessions; users, invitations (inactive until accept), system config, backups, admin controls |
+| Auth / account / admin | derived `/auth/status` (`mode`, `user_count`, `has_accounts`, `login_required`, `auto_login`, `setup_allowed`, `authenticated`, `account`, `step_up_required`, `session_id`, `restore_id`), login, refresh, logout, step-up, password change/clear, sessions, log out after inactivity (`PUT /account/idle-logout`, `POST /account/activity`); users, invitations (inactive until accept), system config, backups, admin controls |
 | Profile / authoring | profile config/effective/regex/reset/seeds, defaults, guided, promptbook, quick replies, tokens/preview, search |
 | Providers | API rows, connections, secrets (write-only), model catalog/lookup/fallback refresh, connection bundles, API/connection tests |
 | Entities | universes, characters, lorebooks (books/entries), gallery media, SillyTavern preview/import (`POST /library/sillytavern/preview`, `POST /library/sillytavern/import`, raw PNG/JSON body, `mode`/`lorebook`/`name` query) |

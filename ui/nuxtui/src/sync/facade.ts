@@ -207,6 +207,7 @@ import type {
 } from './db';
 import {
   db,
+  META_LAST_ACTIVE,
   META_LAST_VIEWED,
   META_SYNC_STATUS,
   META_UI_STATE_HYDRATED,
@@ -260,7 +261,7 @@ import {
 } from './worker-heartbeat';
 import type { WorkerHeartbeat } from './worker-heartbeat';
 import { normalizeSyncStatus } from './worker-rpc';
-import type { SyncStatus } from './worker-rpc';
+import type { LogoutReason, LogoutResult, SyncStatus } from './worker-rpc';
 import type { RecordKind } from './records';
 import {
   partyRunKey,
@@ -1545,6 +1546,11 @@ const adminApi = {
 
 const accountApi = {
   get: (): Promise<Account> => rpc('account.get'),
+  /** Log out after this many minutes without activity; 0 turns it off. */
+  setIdleLogout: (minutes: number): Promise<Account> => rpc('account.idleLogout', { body: { minutes } }),
+  /** When someone last used any window of this browser (ms). */
+  observeLastActive: (): Observable<number | undefined> => observeMeta<number>(META_LAST_ACTIVE),
+  noteActivity: (): Promise<void> => setMeta(META_LAST_ACTIVE, Date.now()),
   password: {
     change: (body: ChangePasswordRequestStrict): Promise<EmptyResponse> =>
       rpc('account.password.change', { body }),
@@ -1575,7 +1581,7 @@ const publicLinksApi = {
 const authApi = {
   status: (): Promise<AuthStatusResponse> => rpc('auth.status'),
   login: (body: LoginRequestStrict): Promise<SessionResponse> => rpc('auth.login', { body }),
-  logout: (): Promise<EmptyResponse> => rpc('auth.logout'),
+  logout: (options: { force?: boolean } = {}): Promise<LogoutResult> => rpc('auth.logout', options),
   setup: (body: SetupRequestStrict): Promise<SessionResponse> => rpc('auth.setup', { body }),
   inviteAccept: (body: AcceptInvitationRequestStrict): Promise<SessionResponse> =>
     rpc('auth.inviteAccept', { body }),
@@ -1828,8 +1834,11 @@ const chatDeleted$: Observable<string> = new Observable<string>((subscriber) => 
   };
 });
 
-/** The session ended: the page reloads itself to sign in on current files. */
-function onSessionEnded(listener: () => void): () => void {
+/**
+ * The session ended: the page reloads itself to sign in on current files.
+ * `loggedOut` says that this browser has to forget the profile.
+ */
+function onSessionEnded(listener: (loggedOut?: LogoutReason) => void): () => void {
   if (!isSharedWorkerSupported()) return () => undefined;
   try {
     return getWorkerClient().onSessionEnded(listener);
@@ -1838,9 +1847,15 @@ function onSessionEnded(listener: () => void): () => void {
   }
 }
 
+/** This page writes nothing more to the browser's database. */
+function closeDatabase(): void {
+  db.close();
+}
+
 export const sync = {
   connect,
   onSessionEnded,
+  closeDatabase,
   status$,
   reading$,
   connection$,

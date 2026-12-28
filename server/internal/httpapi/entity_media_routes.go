@@ -256,7 +256,9 @@ func (h *handlers) entityMediaBytes(c *Call, kind string) error {
 		return err
 	}
 	defer file.Close()
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if c.keptCopyIsCurrent(asset.StoragePath) {
+		return nil
+	}
 	w.Header().Set("Content-Type", asset.MIME)
 	w.Header().Set("Content-Length", strconv.FormatInt(asset.SizeBytes, 10))
 	w.WriteHeader(http.StatusOK)

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"chronicles-decree/server/internal/apperr"
 )
@@ -20,6 +21,24 @@ func RegisterAccountSessionRoutes(reg *Registry, deps Deps) {
 
 	Register[Empty, RevokeOtherSessionsResponse](reg, http.MethodPost, "/account/sessions/revoke-others",
 		"Revoke every other session family of the current account", AccessSession, h.revokeOtherAccountSessions)
+
+	Register[IdleLogoutRequest, AccountResponse](reg, http.MethodPut, "/account/idle-logout",
+		"Set after how many minutes without activity the account's sessions end (0 off)", AccessSession, h.setIdleLogout)
+
+	Register[ActivityRequest, Empty](reg, http.MethodPost, "/account/activity",
+		"Report that someone uses a window of this session", AccessSession, h.noteActivity)
+}
+
+func (h *handlers) setIdleLogout(c *Call, req IdleLogoutRequest) (AccountResponse, error) {
+	acct, err := h.deps.Auth.SetIdleLogout(c.Context, c.Auth, req.Minutes)
+	if err != nil {
+		return AccountResponse{}, err
+	}
+	return AccountResponse{Account: accountFromAuth(acct)}, nil
+}
+
+func (h *handlers) noteActivity(c *Call, req ActivityRequest) (Empty, error) {
+	return Empty{}, h.deps.Auth.NoteActivity(c.Context, c.Auth, time.Duration(req.IdleMs)*time.Millisecond)
 }
 
 func (h *handlers) listAccountSessions(c *Call, _ NoRequest) (AccountSessionsResponse, error) {

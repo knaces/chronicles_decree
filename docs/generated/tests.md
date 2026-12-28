@@ -132,6 +132,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestEndSessionsOnUpdateNeedsItsRecord
 - TestGraceZeroDisablesReplay
 - TestIPPrefix
+- TestIdleLogout
 - TestInvitations
 - TestListAuditFilteringLimitOrderAndSecrets
 - TestListSessionsMetadataAndCurrent
@@ -884,6 +885,7 @@ No test functions.
 - TestHiddenRowLeavesEveryPrompt
 - TestHiddenRowSurvivesExportAndImport
 - TestHomeAccessNeedsAPasswordAndHidesTheToken
+- TestIdleLogoutRoutes
 - TestImageRouteRegistrationMetadata
 - TestInvitationAcceptFlow
 - TestLibraryCreatedDateHTTP

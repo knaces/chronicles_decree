@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { BOOTING_SYNC_STATUS, sync } from '@/sync';
-import type { SyncStatus } from '@/sync';
+import type { LogoutReason, LogoutResult, SyncStatus } from '@/sync';
 import type {
   AcceptInvitationRequestStrict,
   Account,
@@ -338,12 +338,12 @@ export const useSessionStore = defineStore('session', () => {
    * false) before the RPC and again after it, so a logout attempt never leaves
    * waiters hanging - even when verification is busy or logout fails.
    */
-  async function logout(): Promise<boolean> {
+  async function logout(options: { force?: boolean } = {}): Promise<LogoutResult | null> {
     cancelStepUp(true);
     responseAuthStatus.value = null;
-    const ok = await runAuth(() => sync.auth.logout());
+    const result = await runAuth(() => sync.auth.logout(options));
     cancelStepUp(true);
-    return ok !== null;
+    return result;
   }
 
   /** First-account setup; blank password is omitted (passwordless auto-login admin). */
@@ -474,7 +474,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /** Called once when the session of this page ends, for whatever reason. */
-  function onEnded(listener: () => void): void {
+  function onEnded(listener: (loggedOut?: LogoutReason) => void): void {
     sync.onSessionEnded(listener);
   }
 

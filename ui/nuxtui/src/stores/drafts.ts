@@ -185,6 +185,11 @@ export const useDraftsStore = defineStore('drafts', () => {
     }
   }
 
+  /** The profile leaves this browser: unsaved changes neither stay nor hold the page. */
+  function letGo(): void {
+    kept.value = true;
+  }
+
   function takeKept(key: string): KeptEdits['drafts'][string] | undefined {
     const edits = readKeptEdits(session.account?.id);
     const edit = edits?.drafts[key];
@@ -634,6 +639,7 @@ export const useDraftsStore = defineStore('drafts', () => {
   return {
     kept,
     keepForReload,
+    letGo,
     hasKeptEdits,
     // state
     drafts,

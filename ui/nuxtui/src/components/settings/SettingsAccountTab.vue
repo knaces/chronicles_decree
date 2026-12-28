@@ -12,6 +12,7 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FormField from '@/components/container/FormField.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
@@ -30,7 +31,7 @@ import {
 } from '@/stores/auth-modes';
 import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
-import { useAccountStore, useSessionStore } from '@/stores';
+import { useAccountStore, useLogoutStore, useSessionStore } from '@/stores';
 import type { SessionInfo } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores';
 import {
@@ -40,6 +41,8 @@ import {
   buildRevokeSessionMessage,
   CLEAR_PASSWORD_WARNING,
   CURRENT_SESSION_REVOKE_REASON,
+  IDLE_LOGOUT_HELP,
+  idleLogoutChoices,
   isCurrentSession,
   otherSessionsCount,
   PASSWORD_HELP_PASSWORDED,
@@ -61,6 +64,7 @@ import {
 
 const account = useAccountStore();
 const session = useSessionStore();
+const logout = useLogoutStore();
 
 const row = computed(() => account.account);
 const hasPassword = computed(() => row.value?.has_password === true);
@@ -293,6 +297,30 @@ async function confirmRevokeOthers(): Promise<void> {
   }
 }
 
+// --- Log out after inactivity --------------------------------------------------
+
+const idleBusy = ref(false);
+const idleError = ref<UiError | null>(null);
+const idleItems = computed(() =>
+  idleLogoutChoices(row.value?.idle_logout_minutes ?? 0).map(({ label, value }) => ({
+    label,
+    value: String(value),
+  })),
+);
+
+async function setIdleLogout(value: unknown): Promise<void> {
+  // Pressing the current choice again would leave none.
+  if (idleBusy.value || typeof value !== 'string' || value === '') return;
+  idleBusy.value = true;
+  idleError.value = null;
+  try {
+    const result = await account.setIdleLogout(Number(value));
+    if (!result.ok) idleError.value = result.error;
+  } finally {
+    idleBusy.value = false;
+  }
+}
+
 const canSignOut = computed(() =>
   logoutAvailable(session.authStatus, session.account?.has_password),
 );
@@ -303,12 +331,8 @@ async function signOut(): Promise<void> {
   if (signOutBusy.value) return;
   signOutBusy.value = true;
   signOutError.value = null;
-  session.clearError();
   try {
-    const ok = await session.logout();
-    if (!ok) {
-      signOutError.value = session.error ?? { message: 'Unable to sign out.', code: 'error' };
-    }
+    if (!(await logout.logOut())) signOutError.value = session.error;
   } finally {
     signOutBusy.value = false;
   }
@@ -635,7 +659,7 @@ onMounted(() => {
               v-if="canSignOut"
               data-account-signout
               type="button"
-              label="Sign out"
+              label="Log out"
               size="xs"
               color="error"
               variant="ghost"
@@ -650,6 +674,26 @@ onMounted(() => {
       </template>
 
       <div class="flex flex-col gap-3">
+        <FormField
+          v-if="row?.has_password"
+          label="Log out after inactivity"
+          name="account-idle-logout"
+          :help="IDLE_LOGOUT_HELP"
+          :error="idleError?.message"
+          data-account-idle-logout
+        >
+          <UToggleGroup
+            :items="idleItems"
+            :model-value="String(row.idle_logout_minutes)"
+            aria-label="Log out after inactivity"
+            variant="outline"
+            size="sm"
+            class="flex-wrap"
+            :disabled="idleBusy"
+            :ui="{ item: 'touch-target' }"
+            @update:model-value="setIdleLogout"
+          />
+        </FormField>
         <UAlert
           v-if="signOutError"
           data-account-signout-error

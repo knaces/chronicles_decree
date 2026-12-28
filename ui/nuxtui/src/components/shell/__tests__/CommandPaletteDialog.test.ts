@@ -55,6 +55,7 @@ vi.mock('@/stores', async () => {
       is_admin: true,
       active: true,
       has_password: true,
+      idle_logout_minutes: 0,
       created_at: 1,
       updated_at: 1,
       revision: 1,
@@ -74,7 +75,7 @@ vi.mock('@/stores', async () => {
   return {
     useChatsStore: () => chats,
     useChatWorkspaceStore: () => workspace,
-    useSessionStore: () => session,
+    useSessionStore: () => session, useLogoutStore: () => ({ logOut: () => session.logout() }),
     useUiStateStore: () => ui,
     useStarterStore: () => ({ start: mocks.guidedStart }),
   };
@@ -179,6 +180,7 @@ beforeEach(() => {
     is_admin: true,
     active: true,
     has_password: true,
+    idle_logout_minutes: 0,
     created_at: 1,
     updated_at: 1,
     revision: 1,
@@ -271,10 +273,10 @@ describe('CommandPaletteDialog registry-derived groups', () => {
     expect(actionItems.some((text) => text.includes('Activity'))).toBe(false);
     expect(actionItems.some((text) => text.includes('Guided start'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Restore windows'))).toBe(true);
-    expect(actionItems.some((text) => text.includes('Sign out'))).toBe(true);
+    expect(actionItems.some((text) => text.includes('Log out'))).toBe(true);
     // The palette never lists itself as an action; sign-in is only for anonymous.
     expect(actionItems.some((text) => text.includes('Command palette'))).toBe(false);
-    expect(actionItems.some((text) => text.includes('Sign in'))).toBe(false);
+    expect(actionItems.some((text) => text.includes('Log in'))).toBe(false);
   });
 
   it('hides the Server page from non-admins', async () => {
@@ -304,13 +306,14 @@ describe('CommandPaletteDialog registry-derived groups', () => {
       is_admin: true,
       active: true,
       has_password: false,
+      idle_logout_minutes: 0,
       created_at: 1,
       updated_at: 1,
       revision: 1,
     };
     await mountPalette();
     const actions = groupsByLabel().get('Actions') ?? [];
-    expect(actions.some((text) => text.includes('Sign out'))).toBe(false);
+    expect(actions.some((text) => text.includes('Log out'))).toBe(false);
     expect(actions.some((text) => text.includes('New chat'))).toBe(true);
   });
 });
@@ -376,7 +379,7 @@ describe('CommandPaletteDialog selection', () => {
     expect(mocks.guidedStart).toHaveBeenCalledTimes(1);
 
     await mountPalette();
-    await clickItem('Actions', 'Sign out');
+    await clickItem('Actions', 'Log out');
     expect(commandPaletteOpen.value).toBe(false);
     expect(mocks.session.logout).toHaveBeenCalledTimes(1);
   });

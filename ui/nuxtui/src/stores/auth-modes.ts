@@ -49,9 +49,9 @@ export function autoLoginOf(status: AuthStatusLike | null | undefined): boolean 
 }
 
 /**
- * Sign-out is hidden only while the installation auto-enters a passwordless
- * single admin (no password to sign out of). Passworded or multi-user installs
- * show the normal sign-out action.
+ * Log out is hidden only while the installation auto-enters a passwordless
+ * single admin (no password to log in with). Passworded or multi-user installs
+ * show the normal Log out.
  */
 export function logoutAvailable(
   status: AuthStatusLike | null | undefined,
