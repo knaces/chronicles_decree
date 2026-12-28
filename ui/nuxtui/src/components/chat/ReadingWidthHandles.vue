@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The two edges of the message column: drag one to make the column wider or
 // narrower, double-click for the default. They lie over the timeline and show
-// on hover.
+// on hover. The right one stops short of the timeline's scrollbar (up to 15 px)
+// when the column leaves no room beside it.
 import { ref } from 'vue';
 import { useReadingWidth } from '@/composables/reading-width';
 
@@ -34,7 +35,7 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div ref="root" class="pointer-events-none absolute inset-y-0 left-3 right-3 z-[5] max-md:hidden md:left-6 md:right-6">
+  <div ref="root" class="@container pointer-events-none absolute inset-y-0 left-3 right-3 z-[5] max-md:hidden md:left-6 md:right-6">
     <div class="chat-column relative h-full">
       <div
         v-for="side in ['left', 'right']"
@@ -46,7 +47,7 @@ function onKey(event: KeyboardEvent): void {
         :tabindex="side === 'right' ? 0 : -1"
         :data-reading-width-handle="side"
         class="group pointer-events-auto absolute inset-y-0 w-3 cursor-col-resize touch-none focus-visible:outline-none"
-        :class="side === 'left' ? '-left-7' : '-right-7'"
+        :class="side === 'left' ? '-left-7' : 'right-[max(-1.75rem,(100%-100cqw)/2-0.5rem)]'"
         @pointerdown="onDown"
         @pointermove="dragging && resizeTo($event.clientX)"
         @pointerup="dragging = false"

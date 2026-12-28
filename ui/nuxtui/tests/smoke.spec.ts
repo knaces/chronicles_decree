@@ -2599,3 +2599,42 @@ test('a scrollbar stays in view, shows the place and moves by mouse', async ({ p
   await page.setViewportSize({ width: 2500, height: 1600 });
   await expect.poll(async () => (await state()).bar).toBe(0);
 });
+
+test('the scrollbar of a chat between two panels scrolls, and the width handle beside it still works', async ({ page }) => {
+  await login(page);
+  await page.setViewportSize({ width: 1440, height: 480 });
+  await openChat(page, 'c1');
+  await openPanelTab(page, 'left', 'chat.search', 'Search');
+  const scroller = page.getByRole('log', { name: 'Chat history' });
+  await expect.poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+  const box = (await scroller.boundingBox())!;
+  const handle = (await page.locator('[data-reading-width-handle="right"]').boundingBox())!;
+  // This width leaves no room beside the messages, or the check would show nothing.
+  expect(box.width).toBeLessThan(800);
+  expect(handle.x + handle.width).toBeLessThanOrEqual(box.x + box.width - 15);
+
+  // The menu that opened the panel lets nothing behind it be pressed until it is gone.
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents)).not.toBe('none');
+
+  const width = () => page.evaluate(() => localStorage.getItem('chronicles-reading-width'));
+  const before = await width();
+  const top = () => scroller.evaluate((el) => el.scrollTop);
+  for (const inset of [2, 7, 13]) {
+    const x = box.x + box.width - inset;
+    await page.mouse.click(x, box.y + 4);
+    await expect.poll(top).toBeLessThan(2);
+    await page.mouse.move(x, box.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(x - 30, box.y + box.height / 2, { steps: 4 });
+    await expect.poll(top).toBeGreaterThan(50);
+    await page.mouse.up();
+  }
+  expect(await width()).toBe(before);
+
+  const y = box.y + box.height / 2;
+  await page.mouse.move(handle.x + handle.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 60, y, { steps: 4 });
+  await page.mouse.up();
+  expect(await width()).not.toBe(before);
+});
