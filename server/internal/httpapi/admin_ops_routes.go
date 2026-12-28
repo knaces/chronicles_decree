@@ -19,11 +19,14 @@ func RegisterAdminOpsRoutes(reg *Registry, deps Deps) {
 	Register[NoRequest, syscontrol.Status](reg, http.MethodGet, "/admin/status",
 		"Runtime status snapshot (restart reasons, companion, compression, pending restore)", AccessAdmin, h.adminStatus)
 
+	Register[NoRequest, ServerSetup](reg, http.MethodGet, "/admin/server-setup",
+		"What the first setup asks about the server, with the values now", AccessAdmin, h.adminServerSetup)
+
 	Register[Empty, AdminOpsAcceptedResponse](reg, http.MethodPost, "/admin/restart",
 		"Request a clean soft restart", AccessAdmin, h.adminRestart)
 
 	Register[Empty, AdminOpsAcceptedResponse](reg, http.MethodPost, "/admin/relisten",
-		"Request a clean re-listen/rebind restart", AccessAdmin, h.adminRelisten)
+		"Listen on the configured address now, without a restart (409 when it is taken)", AccessAdmin, h.adminRelisten)
 
 	Register[Empty, CompanionActionResponse](reg, http.MethodPost, "/admin/companion/{action}",
 		"Control the managed companion sidecar (start|stop|restart)", AccessAdmin, h.adminCompanionAction)
@@ -58,7 +61,9 @@ func (h *handlers) adminRelisten(c *Call, _ Empty) (AdminOpsAcceptedResponse, er
 	if h.deps.SysControl == nil {
 		return AdminOpsAcceptedResponse{}, apperr.Internal(errors.New("httpapi: syscontrol manager is not configured"))
 	}
-	h.deps.SysControl.RequestRelisten()
+	if err := h.deps.SysControl.Relisten(c.Context); err != nil {
+		return AdminOpsAcceptedResponse{}, apperr.Conflict("the server keeps its address: "+err.Error(), nil)
+	}
 	h.recordAdminAudit(c, auth.AuditEventRelistenRequested, map[string]any{"reason": "admin_relisten"})
 	return AdminOpsAcceptedResponse{Accepted: true}, nil
 }

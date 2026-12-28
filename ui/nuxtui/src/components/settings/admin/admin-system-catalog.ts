@@ -195,7 +195,7 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'server-limits',
     label: 'Address and port',
-    help: 'Where the app can be reached. 127.0.0.1 is this computer only; 0.0.0.0 lets other devices on the network in. Needs a restart or Listen again.',
+    help: 'Where the app can be reached. 127.0.0.1 is this computer only; 0.0.0.0 lets other devices on the network in. Applies after a restart or with Use the saved address below.',
     type: 'string',
     defaultValue: '127.0.0.1:8080',
   },
@@ -489,7 +489,7 @@ const COMPRESSION_SERVER_GROUPS: readonly { id: SystemGroupId; label: string; cl
 ];
 
 export const SYSTEM_RESTART_NOTE =
-  'Changes to the address and to sign-in apply after a restart.';
+  'Changes to sign-in apply after a restart. A new address applies then too, or at once with Use the saved address below.';
 export const COMPRESSION_SCOPE_NOTE =
   'This page sets up the server engine and offers it to profiles. Each profile chooses its engines and server opt-in in Settings > Compression.';
 

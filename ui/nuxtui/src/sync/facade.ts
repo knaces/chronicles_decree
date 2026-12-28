@@ -69,6 +69,7 @@ import type {
   CompanionActionResponse,
   HomeAccessRequestStrict,
   HomeaccessStatus,
+  ServerSetup,
   CompressionClaimRequestStrict,
   CompressionPreviewRequestStrict,
   ProblemReportRequestStrict,
@@ -1518,6 +1519,8 @@ const adminApi = {
     companion: (action: string): Promise<CompanionActionResponse> =>
       rpc('admin.companion.control', { action }),
   },
+  /** What the first setup asks about the server, with the values now. */
+  serverSetup: (): Promise<ServerSetup> => rpc('admin.serverSetup.get'),
   homeAccess: {
     get: (): Promise<HomeaccessStatus> => rpc('admin.homeAccess.get'),
     update: (body: HomeAccessRequestStrict): Promise<HomeaccessStatus> =>

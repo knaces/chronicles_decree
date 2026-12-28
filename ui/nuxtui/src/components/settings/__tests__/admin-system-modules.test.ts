@@ -378,8 +378,8 @@ describe('admin-feedback, companion core, and control descriptors', () => {
   it('builds save and control feedback strings', () => {
     expect(kickAllFeedback(3)).toBe('Revoked 3 sessions.');
     expect(kickAllFeedback(1)).toBe('Revoked 1 session.');
-    expect(relistenFeedback(true)).toBe('Re-listen accepted.');
-    expect(relistenFeedback(false)).toBe('Re-listen failed.');
+    expect(relistenFeedback(true)).toBe('The server uses the saved address now.');
+    expect(relistenFeedback(false)).toBe('The server keeps its address.');
     expect(restartFeedback(true)).toBe('Restart accepted.');
     expect(restartFeedback(false)).toBe('Restart failed.');
     expect(rotateKeyFeedback('key-2')).toBe('Signing key key-2 created.');
@@ -389,7 +389,7 @@ describe('admin-feedback, companion core, and control descriptors', () => {
     expect(companionControlFeedback('stop', 'stopped')).toBe(
       'Stop completed: state is now stopped.',
     );
-    expect(SYSTEM_RESTART_NOTE).toBe('Changes to the address and to sign-in apply after a restart.');
+    expect(SYSTEM_RESTART_NOTE).toBe('Changes to sign-in apply after a restart. A new address applies then too, or at once with Use the saved address below.');
     expect(COMPRESSION_SCOPE_NOTE).toContain('Settings > Compression');
   });
 
@@ -485,8 +485,8 @@ describe('admin-feedback, companion core, and control descriptors', () => {
     });
     expect(adminControlDef('kick-all')?.message).toContain('This window is also signed out.');
     expect(adminControlDef('relisten')).toMatchObject({
-      title: 'Re-listen',
-      confirmLabel: 'Re-listen',
+      title: 'Use the saved address',
+      confirmLabel: 'Use it',
       destructive: false,
     });
     expect(adminControlDef('restart')).toMatchObject({

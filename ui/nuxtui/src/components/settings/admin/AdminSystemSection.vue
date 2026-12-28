@@ -3,7 +3,7 @@
 // over the owned System leaves (server.listen, http.*, auth.* policy limits)
 // with groups Authentication and Server and limits, CAS save through the Admin
 // + shared drafts stores, conflict Reload/Overwrite, restart-required banner,
-// admin status snapshot, and server controls (kick-all, re-listen, restart,
+// admin status snapshot, and server controls (kick-all, use the saved address, restart,
 // rotate signing key) with controlled confirmations. Auth mode is derived from
 // account rows and never configured here.
 import { computed, onMounted, ref } from 'vue';
@@ -15,6 +15,7 @@ import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
 import SettingsTabPanel from '../SettingsTabPanel.vue';
+import ServerSetupDialog from '@/components/server-setup/ServerSetupDialog.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore } from '@/stores';
@@ -45,6 +46,7 @@ const controlError = ref('');
 useOutcomeToasts({ done: () => controlFeedback.value, failed: () => controlError.value });
 const confirm = ref<AdminControlDef | null>(null);
 const confirmError = ref('');
+const askOpen = ref(false);
 
 const statusReasons = computed(() => restartReasonLabels(admin.status?.restart_reasons ?? []));
 
@@ -136,6 +138,17 @@ onMounted(() => {
 
       <FormSection title="Status" name="status" data-admin-status>
         <template #actions>
+          <UButton
+            class="touch-target touch-square"
+            data-admin-ask
+            type="button"
+            label="Ask the setup questions again"
+            title="Who uses the server and who can open the app"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            @click="askOpen = true"
+          />
           <UButton
             class="touch-target touch-square"
             data-admin-status-refresh
@@ -275,6 +288,7 @@ onMounted(() => {
       @overwrite="form.overwrite()"
     />
 
+    <ServerSetupDialog v-if="askOpen" v-model:open="askOpen" />
     <ConfirmDialog
       :open="confirm !== null"
       :title="confirm?.title ?? ''"

@@ -154,20 +154,29 @@ func (m *Manager) CheckSetupCode(code string, ci ClientInfo) error {
 	return nil
 }
 
+// CheckSetup reports what Setup would refuse about the name and password.
+func (m *Manager) CheckSetup(username, password string) error {
+	if _, err := validateUsername(username); err != nil {
+		return err
+	}
+	if password == "" {
+		return nil
+	}
+	return validatePassword(password, m.policy.PasswordMinLength)
+}
+
 // Setup creates the first (admin) account and a session. It fails with a
 // conflict once any account exists. The password is optional: empty creates a
 // passwordless admin (auto-login while it is the sole active admin); a
 // non-empty password enforces the minimum length. Loopback enforcement belongs
 // to the edge.
 func (m *Manager) Setup(ctx context.Context, username, password string, ci ClientInfo) (Session, error) {
+	if err := m.CheckSetup(username, password); err != nil {
+		return Session{}, err
+	}
 	uname, err := validateUsername(username)
 	if err != nil {
 		return Session{}, err
-	}
-	if password != "" {
-		if err := validatePassword(password, m.policy.PasswordMinLength); err != nil {
-			return Session{}, err
-		}
 	}
 	var count int64
 	if err := m.db.Read(ctx, func(tx storage.Tx) error {

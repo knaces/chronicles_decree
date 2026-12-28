@@ -402,13 +402,13 @@ describe('AdminSystemSection', () => {
     // Re-listen confirmation reloads status.
     await app.find('[data-admin-control="relisten"]').trigger('click');
     await settleAdminSystem();
-    expect(bodyQuery('[role="dialog"]').textContent).toContain('re-bind its listen socket');
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('No restart is needed');
     const statusBeforeRelisten = adminSystemHarness.statusGet.mock.calls.length;
     await bodyQuery('[data-confirm-dialog-confirm]').click();
     await settleAdminSystem();
     expect(adminSystemHarness.relisten).toHaveBeenCalledTimes(1);
     expect(adminSystemHarness.statusGet.mock.calls.length).toBe(statusBeforeRelisten + 1);
-    expect(toastText()).toContain('Re-listen accepted.');
+    expect(toastText()).toContain('The server uses the saved address now.');
 
     // Restart confirmation exact title/message/label and status refresh.
     await app.find('[data-admin-control="restart"]').trigger('click');

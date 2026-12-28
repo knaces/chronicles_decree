@@ -28,10 +28,11 @@ export const SYSTEM_CONTROL_DEFS: readonly AdminControlDef[] = [
   },
   {
     key: 'relisten',
-    label: 'Re-listen',
-    title: 'Re-listen',
-    message: 'Ask the server to re-bind its listen socket using the saved system configuration?',
-    confirmLabel: 'Re-listen',
+    label: 'Use the saved address',
+    title: 'Use the saved address',
+    message:
+      'Answer on the saved address and port from now on? No restart is needed. A window that was opened with another address loses its connection.',
+    confirmLabel: 'Use it',
     destructive: false,
     color: 'neutral',
   },

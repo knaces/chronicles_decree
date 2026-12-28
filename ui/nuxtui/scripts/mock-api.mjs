@@ -1728,6 +1728,7 @@ handlers['auth.status'] = (ctx) => {
     authenticated: Boolean(ctx.auth),
     step_up_required: ctx.stepUpRequired === true,
   };
+  if (!summary.hasAccounts) out.server = serverSetupDto(ctx.req);
   if (ctx.auth) {
     out.account = accountDto(ctx.auth.account);
     out.session_id = ctx.auth.session.id;
@@ -1754,6 +1755,18 @@ handlers['auth.setup'] = (ctx) => {
     hasPassword = true;
   }
   if (findAccountByUsername(username)) throw conflict('username already exists');
+  const { settings } = ctx.body;
+  if (settings) {
+    const invalid = validateSystemPatch(state.systemConfig.values ?? {}, settings, []);
+    if (invalid) throw bad('invalid system config patch', invalid);
+    const listen = getPath(settings, 'server.listen');
+    if (listen && !hasPassword && !listen.startsWith('127.')) {
+      throw validation('a password is required, because other devices sign in with it', 'password');
+    }
+    state.systemConfig.values = mergeSparse(state.systemConfig.values ?? {}, settings);
+    state.systemConfig.revision += 1;
+    relisten();
+  }
   const now = tick();
   const account = {
     id: allocId('acc'),
@@ -2373,6 +2386,27 @@ handlers['admin.systemConfig.update'] = (ctx) => {
   });
 };
 
+function relisten() {
+  state.syscontrol.listen = getPath(applicationConfigValues(state.systemConfig.values), 'server.listen');
+  markRestartReason('listen', false);
+}
+
+function serverSetupDto(req) {
+  const app = applicationConfigValues(state.systemConfig.values);
+  return {
+    listen: getPath(app, 'server.listen'),
+    listen_fixed: '',
+    network_address: '192.168.1.20',
+    data_dir: 'C:\\Chronicles\\data',
+    os: 'windows',
+    remote: !isLoopbackRequest(req),
+    meaning_allowed: getPath(app, 'vectors.allowed') === true,
+    server_compression: getPath(app, 'compression.server.enabled') === true,
+  };
+}
+
+handlers['admin.serverSetup.get'] = (ctx) => ok(serverSetupDto(ctx.req));
+
 handlers['admin.status.get'] = () => ok(syscontrolStatusDto());
 
 handlers['admin.restart'] = (ctx) => {
@@ -2382,7 +2416,7 @@ handlers['admin.restart'] = (ctx) => {
 };
 
 handlers['admin.relisten'] = (ctx) => {
-  markRestartReason('relisten', true);
+  relisten();
   addAudit(ctx.auth.account.id, 'relisten_requested', {});
   return ok({ accepted: true });
 };

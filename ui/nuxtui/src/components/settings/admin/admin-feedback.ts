@@ -11,7 +11,7 @@ export function kickAllFeedback(revoked: number): string {
 }
 
 export function relistenFeedback(accepted: boolean): string {
-  return accepted ? 'Re-listen accepted.' : 'Re-listen failed.';
+  return accepted ? 'The server uses the saved address now.' : 'The server keeps its address.';
 }
 
 export function restartFeedback(accepted: boolean): string {
@@ -28,7 +28,6 @@ export const RESTART_REASON_LABELS: Readonly<Record<string, string>> = {
   http: 'Trusted proxies',
   companion: 'Companion',
   config: 'Configuration',
-  relisten: 'Re-listen',
   requested: 'Restart requested',
 };
 

@@ -5,6 +5,8 @@
 ## Decisions
 
 - Everything works over plain HTTP on a home network, so nothing depends on a Service Worker or Web Locks. Dictation is the exception: browsers give the microphone only to HTTPS or localhost.
+- The first setup asks the few server questions that are hard to find later: who uses it, who can open the app, and the two settings that depend on the first answer. All are filled in, so creating the account is enough. Who uses it is not stored, because it only suggests the rest. Sign-in times, upload sizes, proxies and public links stay out: their defaults are safe and rarely change (2026-12-28).
+- Opening the app to other devices needs a password on the account, since nobody there could sign in without one. The change applies at once: a restart in the middle of a setup looks like a crash.
 - HTTPS for other devices is built in and optional: no separate proxy, no certificate to install, and no port opened to the internet. The DNS provider list stays small, so each one can be explained and checked ([home-access](../server/docs/home-access.md)).
 - Windows of the UI read and write only the local database; one SharedWorker talks to the server, over REST and SSE ([blueprint](../ui/nuxtui/docs/blueprint.md)).
 - An ended session is the only signal to reload the UI. A server update ends every session, so no version checks are needed. A lost connection never blocks an open page.

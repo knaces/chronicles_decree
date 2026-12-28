@@ -747,7 +747,7 @@ Type: `AdminLoadResponse`
 ## POST /admin/relisten
 
 - Access: `admin`
-- Summary: Request a clean re-listen/rebind restart
+- Summary: Listen on the configured address now, without a restart (409 when it is taken)
 - Request type: `Empty`
 - Response type: `AdminOpsAcceptedResponse`
 
@@ -781,6 +781,32 @@ Type: `AdminOpsAcceptedResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `accepted` | Accepted | `bool` | yes | - |
+
+## GET /admin/server-setup
+
+- Access: `admin`
+- Summary: What the first setup asks about the server, with the values now
+- Request type: `NoRequest`
+- Response type: `ServerSetup`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ServerSetup`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `data_dir` | DataDir | `string` | yes | - |
+| `listen` | Listen | `string` | yes | - |
+| `listen_fixed` | ListenFixed | `string` | yes | - |
+| `meaning_allowed` | MeaningAllowed | `bool` | yes | - |
+| `network_address` | NetworkAddress | `string` | yes | - |
+| `os` | OS | `string` | yes | - |
+| `remote` | Remote | `bool` | yes | - |
+| `server_compression` | ServerCompression | `bool` | yes | - |
 
 ## POST /admin/sessions/kick-all
 
@@ -1197,6 +1223,7 @@ Type: `SetupRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `password` | Password | `string` | no | - |
+| `settings` | Settings | `map[string]any` | no | - |
 | `setup_code` | SetupCode | `string` | no | - |
 | `username` | Username | `string` | yes | - |
 
@@ -1234,6 +1261,7 @@ Type: `AuthStatusResponse`
 | `login_required` | LoginRequired | `bool` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `restore_id` | RestoreID | `string` | no | - |
+| `server` | Server | `*ServerSetup` | no | nested shape: ServerSetup |
 | `session_id` | SessionID | `string` | no | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
 | `setup_code_required` | SetupCodeRequired | `bool` | no | - |
@@ -6708,6 +6736,19 @@ Nested struct shapes referenced by route request and response field tables.
 | `name` | Name | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### ServerSetup
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `data_dir` | DataDir | `string` | yes | - |
+| `listen` | Listen | `string` | yes | - |
+| `listen_fixed` | ListenFixed | `string` | yes | - |
+| `meaning_allowed` | MeaningAllowed | `bool` | yes | - |
+| `network_address` | NetworkAddress | `string` | yes | - |
+| `os` | OS | `string` | yes | - |
+| `remote` | Remote | `bool` | yes | - |
+| `server_compression` | ServerCompression | `bool` | yes | - |
 
 ### SessionInfo
 

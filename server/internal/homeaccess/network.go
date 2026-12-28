@@ -61,6 +61,9 @@ func findAddress(mode string) netip.Addr {
 	return home[0]
 }
 
+// NetworkAddress is this machine's address on the home network, or empty.
+func NetworkAddress() string { return addrText(findAddress(AddressLAN)) }
+
 func isVirtual(name string) bool {
 	name = strings.ToLower(name)
 	return slices.ContainsFunc(virtualAdapters, func(part string) bool {

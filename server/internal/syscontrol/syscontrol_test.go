@@ -136,7 +136,6 @@ func (e testError) Error() string { return string(e) }
 
 func TestRestartChannelsCoalesced(t *testing.T) {
 	ctx := context.Background()
-	_ = ctx
 	mgr := New("v1", "addr", nil)
 	ch := mgr.RestartRequested()
 	select {
@@ -151,7 +150,6 @@ func TestRestartChannelsCoalesced(t *testing.T) {
 		t.Fatal("RequestRestart did not close channel")
 	}
 	mgr.RequestRestart()
-	mgr.RequestRelisten()
 	if mgr.RestartRequested() != ch {
 		t.Fatal("RestartRequested returned a different channel")
 	}
@@ -161,14 +159,10 @@ func TestRestartChannelsCoalesced(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 16; i++ {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
-			if i%2 == 0 {
-				mgr2.RequestRestart()
-			} else {
-				mgr2.RequestRelisten()
-			}
-		}(i)
+			mgr2.RequestRestart()
+		}()
 	}
 	wg.Wait()
 	select {
@@ -177,13 +171,55 @@ func TestRestartChannelsCoalesced(t *testing.T) {
 		t.Fatal("concurrent requests did not signal")
 	}
 
-	// Relisten alone also signals the same loop.
+	// Without a listener to move, listening again is a restart.
 	mgr3 := New("v1", "addr", nil)
-	mgr3.RequestRelisten()
+	if err := mgr3.Relisten(ctx); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-mgr3.RestartRequested():
 	default:
-		t.Fatal("RequestRelisten did not signal")
+		t.Fatal("Relisten did not signal")
+	}
+}
+
+func TestRelistenMovesWithoutRestart(t *testing.T) {
+	ctx := context.Background()
+	mgr := New("v1", "addr", nil)
+	fail := errTest
+	mgr.SetRelisten(func(context.Context) error { return fail })
+	mgr.MarkRestartRequired("listen")
+	if err := mgr.Relisten(ctx); err != errTest {
+		t.Fatalf("err = %v", err)
+	}
+	if !mgr.Status(ctx).RestartRequired {
+		t.Fatal("a failed move cleared its reason")
+	}
+	mgr.SetRelisten(func(context.Context) error { return nil })
+	if err := mgr.Relisten(ctx); err != nil || mgr.Status(ctx).RestartRequired {
+		t.Fatalf("err = %v, status = %+v", err, mgr.Status(ctx))
+	}
+	select {
+	case <-mgr.RestartRequested():
+		t.Fatal("moving asked for a restart")
+	default:
+	}
+}
+
+func TestSameAddress(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"0.0.0.0:80", "[::]:80", true},
+		{":80", "0.0.0.0:80", true},
+		{"0.0.0.0:80", "0.0.0.0:81", false},
+		{"127.0.0.1:80", "0.0.0.0:80", false},
+		{"127.0.0.1:80", "127.0.0.1:80", true},
+	} {
+		if got := SameAddress(tc.a, tc.b); got != tc.want {
+			t.Errorf("SameAddress(%q, %q) = %v", tc.a, tc.b, got)
+		}
 	}
 }
 

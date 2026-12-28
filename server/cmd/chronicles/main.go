@@ -87,6 +87,18 @@ type options struct {
 	companionPort       int
 }
 
+// listenFixed says what of the address this run takes from its options, so the
+// settings cannot change it.
+func (o options) listenFixed() string {
+	switch {
+	case o.listenSet:
+		return httpapi.ListenFixedAddress
+	case o.port != 0:
+		return httpapi.ListenFixedPort
+	}
+	return ""
+}
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "chronicles-decree:", err)
@@ -251,25 +263,28 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		overrides["http.trusted_proxies"] = proxies
 	}
 	resolver := config.NewResolver(defs, sysCfg, overrides)
-	if opts.port != 0 {
-		// -port replaces only the port, so it needs the resolved address first.
+	// -port replaces only the port, so it needs the resolved address first.
+	listenAddress := func(ctx context.Context) (string, error) {
 		values, err := resolver.Application(ctx)
 		if err != nil {
-			return false, fmt.Errorf("resolve application config: %w", err)
+			return "", fmt.Errorf("resolve application config: %w", err)
 		}
 		address, _ := configString(values, "server.listen")
-		if overrides["server.listen"], err = withPort(address, opts.port); err != nil {
-			return false, err
+		if strings.TrimSpace(address) == "" {
+			return "", errors.New("application config: server.listen is not configured")
 		}
-		resolver = config.NewResolver(defs, sysCfg, overrides)
+		if opts.port != 0 {
+			return withPort(address, opts.port)
+		}
+		return address, nil
 	}
 	appValues, err := resolver.Application(ctx)
 	if err != nil {
 		return false, fmt.Errorf("resolve application config: %w", err)
 	}
-	listenAddr, ok := configString(appValues, "server.listen")
-	if !ok || strings.TrimSpace(listenAddr) == "" {
-		return false, errors.New("application config: server.listen is not configured")
+	listenAddr, err := listenAddress(ctx)
+	if err != nil {
+		return false, err
 	}
 	trustedProxy, err := httpapi.ProxyTrustFromValues(appValues)
 	if err != nil {
@@ -398,38 +413,49 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 			return (trustedProxy != nil && trustedProxy(remoteIP)) || home.TrustsProxy(remoteIP)
 		},
 		ConfigEffects: config.DefaultAppConfigEffects(),
+		ListenAddress: listenAddress,
+		ListenFixed:   opts.listenFixed(),
+		DataDir:       opts.dataDir,
 	})
 
 	// 8. Listen and serve.
-	ln, err := net.Listen("tcp", listenAddr)
+	httpSrv := newHTTPServer(edge.Handler())
+	door := newListener(httpSrv, logger)
+	bound, err := door.bind(listenAddr)
 	if err != nil {
-		return false, fmt.Errorf("listen %s: %w", listenAddr, err)
+		return false, err
 	}
 	// Only the process that owns the address records its build: a second one
 	// started beside an older server must not mark the update as done while that
 	// server still signs people in. Nothing is answered before Serve.
 	build, err := buildID(exeHash, filepath.Join(opts.themesDir, opts.defaultTheme, "index.html"))
 	if err != nil {
-		return false, errors.Join(err, ln.Close())
+		return false, errors.Join(err, door.ln.Close())
 	}
 	if ended, err := authMgr.EndSessionsOnUpdate(ctx, build); err != nil {
-		return false, errors.Join(fmt.Errorf("end sessions after an update: %w", err), ln.Close())
+		return false, errors.Join(fmt.Errorf("end sessions after an update: %w", err), door.ln.Close())
 	} else if ended {
 		logger.Info("server updated: everyone signs in again", "build", build)
 	}
-	sys.SetListen(ln.Addr().String())
-	httpSrv := newHTTPServer(edge.Handler())
-
-	serveErrCh := make(chan error, 1)
-	go func() {
-		serveErrCh <- httpSrv.Serve(ln)
-	}()
+	sys.SetListen(bound.String())
+	sys.SetRelisten(func(ctx context.Context) error {
+		address, err := listenAddress(ctx)
+		if err != nil {
+			return err
+		}
+		now, err := door.move(address)
+		if now != nil {
+			sys.SetListen(now.String())
+		}
+		return err
+	})
+	door.serve()
 	home.Start()
 	idleCtx, stopIdle := context.WithCancel(ctx)
 	defer stopIdle()
 	go endIdleSessions(idleCtx, edge, logger)
 	logger.Info("chronicles server listening",
-		"addr", ln.Addr().String(),
+		"addr", bound.String(),
 		"data", opts.dataDir,
 		"defaults", opts.defaultsDir,
 		"themes", opts.themesDir,
@@ -449,10 +475,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	case <-ctx.Done():
 	case <-sys.RestartRequested():
 		restarting = true
-	case err := <-serveErrCh:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr = err
-		}
+	case serveErr = <-door.failed:
 	}
 
 	// 9. Graceful shutdown: stop accepting, cancel request contexts (ends

@@ -14,6 +14,9 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UMain from '@nuxt/ui/components/Main.vue';
 import { useStepUpAccountSwitch } from '@/composables/use-step-up-account';
 import { PASSWORD_MIN_LENGTH, passwordLengthError } from '@/stores/auth-modes';
+import ServerChoices from '@/components/server-setup/ServerChoices.vue';
+import { answersNow, settingsPatch, suggested } from '@/components/server-setup/server-setup';
+import type { ServerAnswers, ServerUse } from '@/components/server-setup/server-setup';
 import { throttleRetryMessage } from '@/stores/helpers';
 import { useSessionStore } from '@/stores';
 
@@ -42,6 +45,26 @@ const setupCode = ref('');
 // A client on another machine (or a container port) must prove it can read the
 // server log, and may not create a passwordless account.
 const codeRequired = computed(() => mode.value === 'setup' && session.setupCodeRequired === true);
+/** The server's part of the first setup; an old server answer without it asks nothing. */
+const server = computed(() => (mode.value === 'setup' ? session.serverSetup : null));
+const answers = ref<ServerAnswers | null>(null);
+const serverUse = ref<ServerUse>('alone');
+watch(
+  server,
+  (setup) => {
+    if (setup && !answers.value) {
+      const { reach } = answersNow(setup);
+      answers.value = { ...suggested('alone', setup), reach };
+    }
+  },
+  { immediate: true },
+);
+/** Other devices sign in with it. */
+const passwordRequired = computed(
+  () =>
+    codeRequired.value ||
+    (answers.value?.reach === 'network' && server.value !== null && 'server' in settingsPatch(answers.value, server.value)),
+);
 const localError = ref<string | null>(null);
 const submitting = ref(false);
 
@@ -67,7 +90,7 @@ const description = computed(() => {
     return 'Create the administrator account. You are not on the server machine, so enter the setup code and choose a password.';
   }
   if (mode.value === 'setup') {
-    return 'Create the local administrator account. Leave the password blank to auto-login on this machine; set a password to require login and allow multi-user.';
+    return 'You are the administrator. Without a password, this computer signs you in by itself.';
   }
   if (mode.value === 'invite') return 'Choose a password to activate your account.';
   if (mode.value === 'step_up') {
@@ -87,7 +110,7 @@ const submitLabel = computed(() => {
 });
 
 const passwordLabel = computed(() => {
-  if (codeRequired.value) return 'Password';
+  if (passwordRequired.value) return 'Password';
   if (mode.value === 'setup') return 'Password (optional)';
   if (mode.value === 'invite') return 'New password';
   if (passwordlessStepUp.value) return 'Password (optional)';
@@ -110,7 +133,7 @@ const busy = computed(
     session.stepUpBusy === true,
 );
 
-watch([username, password, confirmPassword, setupCode], () => {
+watch([username, password, confirmPassword, setupCode, answers], () => {
   if (localError.value) localError.value = null;
   if (accountSwitchError.value) clearAccountSwitchError();
   if (session.error) session.clearError();
@@ -130,13 +153,17 @@ function validate(): string | null {
   if (codeRequired.value && setupCode.value.trim().length === 0) {
     return "Enter the setup code from the server's log.";
   }
-  if (mode.value === 'setup' && !codeRequired.value && password.value.length === 0) {
+  if (mode.value === 'setup' && !passwordRequired.value && password.value.length === 0) {
     if (confirmPassword.value.length > 0) {
       return 'Enter a password or leave both password fields blank.';
     }
     return null;
   }
-  if (password.value.length === 0) return 'Enter a password.';
+  if (password.value.length === 0) {
+    return passwordRequired.value && !codeRequired.value
+      ? 'Choose a password. Other devices sign in with it.'
+      : 'Enter a password.';
+  }
   const lengthError = passwordLengthError(password.value);
   if (lengthError) return lengthError;
   if (password.value !== confirmPassword.value) return 'Passwords do not match.';
@@ -160,11 +187,13 @@ async function submit(): Promise<void> {
     } else if (mode.value === 'login') {
       await session.login(username.value.trim(), password.value);
     } else if (mode.value === 'setup') {
-      if (codeRequired.value) {
-        await session.setup(username.value.trim(), password.value, setupCode.value.trim());
-      } else {
-        await session.setup(username.value.trim(), password.value);
-      }
+      const settings = answers.value && server.value ? settingsPatch(answers.value, server.value) : {};
+      await session.setup(
+        username.value.trim(),
+        password.value,
+        codeRequired.value ? setupCode.value.trim() : '',
+        settings,
+      );
     } else {
       await session.inviteAccept(token.value, password.value);
     }
@@ -176,7 +205,7 @@ async function submit(): Promise<void> {
 
 <template>
   <UMain data-view="auth" class="flex min-h-dvh items-center justify-center overflow-y-auto p-6">
-    <div class="flex w-full max-w-sm flex-col gap-3">
+    <div class="flex w-full flex-col gap-3" :class="answers ? 'max-w-4xl' : 'max-w-sm'">
       <div class="flex flex-col">
         <span class="text-heading-sm font-semibold text-highlighted">Chronicles Decree</span>
         <span class="text-sm text-muted">Local-first long-form chat</span>
@@ -186,6 +215,9 @@ async function submit(): Promise<void> {
         <!-- AuthView owns mode validation and busy state; UForm owns presentation
              and the submit event, with no additional schema or state. -->
         <UForm class="flex flex-col gap-3" novalidate :validate-on="[]" :loading-auto="false" :transform="false" @submit="submit">
+          <div :class="answers ? 'grid min-w-0 gap-x-8 gap-y-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : 'contents'">
+          <div class="flex min-w-0 flex-col gap-3">
+          <h2 v-if="answers" class="m-0 text-base font-semibold text-highlighted">Your account</h2>
           <p class="text-sm text-muted">{{ description }}</p>
 
           <p
@@ -231,7 +263,9 @@ async function submit(): Promise<void> {
           <FormField
             :label="passwordLabel"
             :description="
-              codeRequired
+              passwordRequired && !codeRequired
+                ? `At least ${PASSWORD_MIN_LENGTH} characters. Other devices sign in with it.`
+                : codeRequired
                 ? `At least ${PASSWORD_MIN_LENGTH} characters.`
                 : mode === 'setup'
                 ? `At least ${PASSWORD_MIN_LENGTH} characters when set.`
@@ -261,6 +295,20 @@ async function submit(): Promise<void> {
               class="w-full"
             />
           </FormField>
+
+          </div>
+          <section v-if="server && answers" aria-labelledby="auth-server-heading" class="flex min-w-0 flex-col gap-3">
+            <h2 id="auth-server-heading" class="m-0 text-base font-semibold text-highlighted">This server</h2>
+            <p class="m-0 text-sm text-muted">These fit most people. All of it can be changed later under Server.</p>
+            <ServerChoices
+              v-model="answers"
+              v-model:use="serverUse"
+              :setup="server"
+              :has-password="passwordRequired || password.length > 0"
+              :disabled="busy"
+            />
+          </section>
+          </div>
 
           <UAlert v-if="displayError" color="error" variant="subtle" :title="displayError" role="alert" />
 

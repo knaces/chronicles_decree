@@ -38,6 +38,7 @@ export const RPC_METHOD_IDS = [
   'admin.keys.rotate',
   'admin.relisten',
   'admin.restart',
+  'admin.serverSetup.get',
   'admin.sessions.kickAll',
   'admin.status.get',
   'admin.systemConfig.get',

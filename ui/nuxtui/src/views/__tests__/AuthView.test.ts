@@ -28,6 +28,7 @@ vi.mock('@/stores', async () => {
     stepUpPasswordRequired: true,
     needsSetup: false,
     setupCodeRequired: false,
+    serverSetup: null as unknown,
     clearError: vi.fn(() => {
       session.error = null;
     }),
@@ -96,6 +97,7 @@ beforeEach(() => {
   mocks.session.stepUpBusy = false;
   mocks.session.stepUpPasswordRequired = true;
   mocks.session.needsSetup = false;
+  mocks.session.serverSetup = null;
   mocks.session.login.mockResolvedValue(null);
   mocks.session.setup.mockResolvedValue(null);
   mocks.session.inviteAccept.mockResolvedValue(null);
@@ -175,7 +177,7 @@ describe('AuthView validation', () => {
     const { app } = await mountAuth('/setup');
     await app.find('input[name="username"]').setValue('admin');
     await submit(app);
-    expect(mocks.session.setup).toHaveBeenCalledWith('admin', '');
+    expect(mocks.session.setup).toHaveBeenCalledWith('admin', '', '', {});
 
     mocks.session.setup.mockClear();
     await app.find('input[name="password"]').setValue('short');
@@ -192,7 +194,7 @@ describe('AuthView validation', () => {
 
     await app.find('input[name="confirm-password"]').setValue('longenough');
     await submit(app);
-    expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough');
+    expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough', '', {});
   });
 
   it('asks for the logged setup code and a password from another machine', async () => {
@@ -213,8 +215,37 @@ describe('AuthView validation', () => {
     await app.find('input[name="password"]').setValue('longenough');
     await app.find('input[name="confirm-password"]').setValue('longenough');
     await submit(app);
-    expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough', 'abc234');
+    expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough', 'abc234', {});
     mocks.session.setupCodeRequired = false;
+  });
+
+  it('sends the server answers with the account, and asks for a password when other devices come in', async () => {
+    mocks.session.serverSetup = {
+      listen: '127.0.0.1:8080',
+      listen_fixed: '',
+      network_address: '192.168.1.20',
+      data_dir: 'C:/data',
+      os: 'windows',
+      remote: false,
+      meaning_allowed: false,
+      server_compression: true,
+    };
+    const { app } = await mountAuth('/setup');
+    await app.find('input[name="username"]').setValue('admin');
+    await app.find('[data-reach-choice] [role="radio"][value="network"]').trigger('click');
+    await flushPromises();
+    expect(app.get('[data-reach-url]').text()).toBe('http://192.168.1.20:8080');
+    await submit(app);
+    expect(app.text()).toContain('Choose a password. Other devices sign in with it.');
+    expect(mocks.session.setup).not.toHaveBeenCalled();
+
+    await app.find('input[name="password"]').setValue('longenough');
+    await app.find('input[name="confirm-password"]').setValue('longenough');
+    await submit(app);
+    expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough', '', {
+      server: { listen: '0.0.0.0:8080' },
+      vectors: { allowed: true },
+    });
   });
 
   it('requires the invitation token and a confirmed password on the invite screen', async () => {

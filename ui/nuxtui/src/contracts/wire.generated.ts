@@ -301,6 +301,18 @@ export const AttemptErrorResponseSchema = z.looseObject({
 });
 export type AttemptErrorResponse = z.infer<typeof AttemptErrorResponseSchema>;
 
+export const ServerSetupSchema = z.looseObject({
+  data_dir: z.string(),
+  listen: z.string(),
+  listen_fixed: z.string(),
+  meaning_allowed: z.boolean(),
+  network_address: z.string(),
+  os: z.string(),
+  remote: z.boolean(),
+  server_compression: z.boolean(),
+});
+export type ServerSetup = z.infer<typeof ServerSetupSchema>;
+
 export const AuthStatusResponseSchema = z.looseObject({
   account: AccountSchema.nullable().optional(),
   authenticated: z.boolean(),
@@ -309,6 +321,7 @@ export const AuthStatusResponseSchema = z.looseObject({
   login_required: z.boolean(),
   mode: z.string(),
   restore_id: z.string().optional(),
+  server: ServerSetupSchema.nullable().optional(),
   session_id: z.string().optional(),
   setup_allowed: z.boolean(),
   setup_code_required: z.boolean().optional(),
@@ -3558,6 +3571,7 @@ export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
 export const SetupRequestSchema = z.looseObject({
   password: z.string().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
   setup_code: z.string().optional(),
   username: z.string(),
 });
@@ -3565,6 +3579,7 @@ export type SetupRequest = z.infer<typeof SetupRequestSchema>;
 
 export const SetupRequestStrictSchema = z.strictObject({
   password: z.string().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
   setup_code: z.string().optional(),
   username: z.string(),
 });

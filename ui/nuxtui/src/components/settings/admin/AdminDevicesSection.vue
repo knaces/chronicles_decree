@@ -16,6 +16,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
+import ReachSection from '@/components/server-setup/ReachSection.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { HomeaccessStatus } from '@/contracts/wire.generated';
@@ -153,8 +154,9 @@ onMounted(() => void admin.loadHomeAccess(true));
 <template>
   <div data-admin-section="devices" class="flex min-w-0 flex-col gap-4">
     <p class="m-0 text-sm text-muted">
-      Open the app on your phone, tablet, or another computer over a secure address. No port is opened
-      to the internet, and the address you use on this computer keeps working as it does now.
+      Open the app on your phone, tablet, or another computer: in your network, or over a secure address
+      with Tailscale or your own name. No port is opened to the internet, and the address you use on this
+      computer keeps working.
     </p>
 
     <UAlert
@@ -173,6 +175,8 @@ onMounted(() => void admin.loadHomeAccess(true));
       title="Set a password first"
       description="Other devices sign in with it. You find it under Settings, Account."
     />
+
+    <ReachSection :has-password="hasPassword" />
 
     <USkeleton v-if="!status && admin.homeAccessLoading" class="h-40 w-full" />
     <div v-else-if="status" class="flex min-w-0 flex-wrap items-stretch gap-4">

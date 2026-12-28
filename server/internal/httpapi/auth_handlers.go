@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/auth"
 )
 
 func (h *handlers) health(_ *Call, _ NoRequest) (HealthResponse, error) {
@@ -54,6 +55,13 @@ func (h *handlers) authStatus(c *Call, _ NoRequest) (AuthStatusResponse, error) 
 		Authenticated:     c.Authenticated,
 		StepUpRequired:    c.StepUpRequired,
 	}
+	if !summary.HasAccounts {
+		server, err := h.serverSetup(c)
+		if err != nil {
+			return AuthStatusResponse{}, err
+		}
+		resp.Server = &server
+	}
 	if c.Authenticated {
 		acct := accountFromAuth(c.Auth.Account)
 		resp.Account = &acct
@@ -87,9 +95,20 @@ func (h *handlers) setup(c *Call, req SetupRequest) (SessionResponse, error) {
 			return SessionResponse{}, apperr.Validation("a password is required", "only a browser on this machine can use an account without one")
 		}
 	}
+	if err := h.deps.Auth.CheckSetup(req.Username, req.Password); err != nil {
+		return SessionResponse{}, err
+	}
+	audit, err := h.applyFirstSettings(c, req)
+	if err != nil {
+		return SessionResponse{}, err
+	}
 	sess, err := h.deps.Auth.Setup(c.Context, req.Username, req.Password, c.Client)
 	if err != nil {
 		return SessionResponse{}, err
+	}
+	if audit != nil {
+		audit["actor_id"] = sess.Account.ID
+		h.deps.Auth.RecordAudit(c.Context, sess.Account.ID, auth.AuditEventSystemConfigPatched, audit)
 	}
 	c.SetSessionCookies(sess)
 	return sessionResponse(sess), nil

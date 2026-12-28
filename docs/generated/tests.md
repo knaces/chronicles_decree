@@ -8,7 +8,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 - TestCompressionStatusEngines
 - TestCompressionStatusFollowsSidecar
+- TestListenFixed
 - TestListenFlagBeatsPortEnv
+- TestListenerEndsConnectionsOfTheLeftAddress
+- TestListenerKeepsItsAddressWhenTheNewOneIsTaken
+- TestListenerMovesUnderARunningReply
 - TestParseOptionsTrustedProxies
 - TestPolicyFromAppExplicitGraceZero
 - TestShutdownHTTPEndsStreams
@@ -830,6 +834,8 @@ No test functions.
 - TestFailedRegenerateAnnouncesLaterAsked
 - TestFailedRegenerateKeepsTheCachedPrompt
 - TestFavoritesAndBulkGalleryRoutes
+- TestFirstSetupKeepsTheAddressThatWorks
+- TestFirstSetupTakesServerSettings
 - TestFirstSetupThroughContainerPort
 - TestForwardedClientCannotClaimLoopback
 - TestForwardedClientCannotDodgeThrottle
@@ -1821,8 +1827,10 @@ No test functions.
 
 - TestConcurrentStatusAndUpdates
 - TestNewStatusAndListen
+- TestRelistenMovesWithoutRestart
 - TestRestartChannelsCoalesced
 - TestRestartReasonsIdempotentAndClear
+- TestSameAddress
 - TestStatusProvidersAggregated
 
 ## internal/tokenizer

@@ -186,6 +186,12 @@ type Deps struct {
 	// ConfigEffects classifies system config changes into live vs
 	// restart-required effects; nil uses DefaultAppConfigEffects.
 	ConfigEffects *config.SystemConfigEffects
+	// ListenAddress is the address to listen on with this run's options, and
+	// ListenFixed what of it they set (ListenFixed* or "").
+	ListenAddress func(context.Context) (string, error)
+	ListenFixed   string
+	// DataDir is the data folder the first setup names.
+	DataDir string
 	// Modules are domain route registration functions appended after the base
 	// routes. Nil selects DefaultRouteModules; an explicit empty slice
 	// registers only the base routes.
@@ -976,6 +982,12 @@ func (s *Server) pinAccountSpace(ctx context.Context, accountID string) (*space.
 }
 
 // configString reads a string at a dotted path from resolved config values.
+func configBool(values map[string]any, path string) bool {
+	v, _ := config.GetPath(values, path)
+	on, _ := v.(bool)
+	return on
+}
+
 func configString(values map[string]any, path string) (string, bool) {
 	v, ok := config.GetPath(values, path)
 	if !ok || v == nil {

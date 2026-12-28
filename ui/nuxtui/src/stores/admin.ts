@@ -21,6 +21,7 @@ import type {
   PendingRestore,
   RestoreStagedResponse,
   RotateSigningKeyResponse,
+  ServerSetup,
   SignOutAccountResponse,
   SyscontrolStatus,
   SystemConfigPatchRequestStrict,
@@ -104,6 +105,25 @@ export const useAdminStore = defineStore('admin', () => {
   const forgetHomeAccess = () => changeHomeAccess(() => sync.admin.homeAccess.forget());
   const checkHomeAccess = () => changeHomeAccess(() => sync.admin.homeAccess.check());
   const setTailscale = (on: boolean) => changeHomeAccess(() => sync.admin.homeAccess.tailscale(on));
+
+  // --- The questions of the first setup ----------------------------------------
+  const serverSetupLoader = createResourceLoader<ServerSetup>({
+    read: () => sync.admin.serverSetup(),
+  });
+  const { value: serverSetup, error: serverSetupError } = serverSetupLoader;
+
+  function loadServerSetup(force = false): Promise<void> {
+    return serverSetupLoader.load(force);
+  }
+
+  /** Saves answers to those questions; a new address is used at once. */
+  async function saveServerSettings(patch: Record<string, unknown>): Promise<StoreResult<null>> {
+    await loadSystemConfig(true);
+    const saved = await saveSystemConfig({ expected_revision: systemConfig.value?.revision ?? 0, patch });
+    const moved = saved.ok && 'server' in patch ? await relisten() : saved;
+    await Promise.all([loadServerSetup(true), loadStatus(true)]);
+    return moved.ok ? { ok: true, value: null } : moved;
+  }
 
   // --- Backups ---------------------------------------------------------------
   const backupsLoader = createResourceLoader<Backup[]>({
@@ -519,6 +539,10 @@ export const useAdminStore = defineStore('admin', () => {
     saveSystemConfig,
     restart,
     relisten,
+    serverSetup,
+    serverSetupError,
+    loadServerSetup,
+    saveServerSettings,
     kickAllSessions,
     rotateSigningKey,
     companionControl,

@@ -584,7 +584,7 @@
       "method": "POST",
       "path": "/admin/relisten",
       "access": "admin",
-      "summary": "Request a clean re-listen/rebind restart",
+      "summary": "Listen on the configured address now, without a restart (409 when it is taken)",
       "stream": false,
       "request": {
         "kind": "empty",
@@ -612,6 +612,23 @@
         "kind": "json",
         "type": "AdminOpsAcceptedResponse",
         "shape": "AdminOpsAcceptedResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/admin/server-setup",
+      "access": "admin",
+      "summary": "What the first setup asks about the server, with the values now",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ServerSetup",
+        "shape": "ServerSetup"
       }
     },
     {
@@ -5334,6 +5351,15 @@
           "type": "string",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "server",
+          "go": "Server",
+          "type": "*ServerSetup",
+          "required": false,
+          "nested": [
+            "ServerSetup"
+          ]
         },
         {
           "json": "session_id",
@@ -12006,6 +12032,68 @@
         }
       ]
     },
+    "ServerSetup": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "data_dir",
+          "go": "DataDir",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "listen",
+          "go": "Listen",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "listen_fixed",
+          "go": "ListenFixed",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "meaning_allowed",
+          "go": "MeaningAllowed",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "network_address",
+          "go": "NetworkAddress",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "os",
+          "go": "OS",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "remote",
+          "go": "Remote",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "server_compression",
+          "go": "ServerCompression",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "SessionInfo": {
       "custom": false,
       "empty": false,
@@ -12154,6 +12242,13 @@
           "json": "password",
           "go": "Password",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "settings",
+          "go": "Settings",
+          "type": "map[string]any",
           "required": false,
           "nested": []
         },

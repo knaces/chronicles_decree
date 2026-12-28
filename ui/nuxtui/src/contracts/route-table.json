@@ -36,6 +36,7 @@
   { "id": "admin.relisten", "method": "POST", "path": "/admin/relisten", "request": "EmptyRequestSchema", "response": "AdminOpsAcceptedResponseSchema" },
   { "id": "admin.restart", "method": "POST", "path": "/admin/restart", "request": "EmptyRequestSchema", "response": "AdminOpsAcceptedResponseSchema" },
   { "id": "admin.sessions.kickAll", "method": "POST", "path": "/admin/sessions/kick-all", "request": "EmptyRequestSchema", "response": "KickAllSessionsResponseSchema" },
+  { "id": "admin.serverSetup.get", "method": "GET", "path": "/admin/server-setup", "response": "ServerSetupSchema" },
   { "id": "admin.status.get", "method": "GET", "path": "/admin/status", "response": "SyscontrolStatusSchema" },
   { "id": "admin.systemConfig.get", "method": "GET", "path": "/admin/system-config", "response": "SystemConfigResponseSchema" },
   { "id": "admin.systemConfig.update", "method": "PATCH", "path": "/admin/system-config", "request": "SystemConfigPatchRequestStrictSchema", "response": "SystemConfigPatchResponseSchema" },

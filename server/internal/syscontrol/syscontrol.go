@@ -5,6 +5,7 @@ package syscontrol
 
 import (
 	"context"
+	"net"
 	"sync"
 	"time"
 
@@ -60,6 +61,7 @@ type Manager struct {
 	companionFn      func() companion.Status
 	compressionFn    func() CompressionStatus
 	pendingRestoreFn func() (any, bool, error)
+	relistenFn       func(context.Context) error
 	restoreError     string
 
 	restartCh   chan struct{}
@@ -232,10 +234,51 @@ func (m *Manager) RequestRestart() {
 	m.restartOnce.Do(func() { close(ch) })
 }
 
-// RequestRelisten signals the clean re-listen/restart path (same loop as
-// RequestRestart, coalesced onto the same signal).
-func (m *Manager) RequestRelisten() {
-	m.RequestRestart()
+// SetRelisten wires the way to answer on the configured address without a
+// restart.
+func (m *Manager) SetRelisten(fn func(context.Context) error) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.relistenFn = fn
+	m.mu.Unlock()
+}
+
+// Relisten answers on the configured address from now on. Open connections and
+// running work stay. Without a listener to move it asks for a restart.
+func (m *Manager) Relisten(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	fn := m.relistenFn
+	m.mu.Unlock()
+	if fn == nil {
+		m.RequestRestart()
+		return nil
+	}
+	if err := fn(ctx); err != nil {
+		return err
+	}
+	m.ClearRestartRequired("listen")
+	return nil
+}
+
+// SameAddress reports whether two listen addresses mean the same: every address
+// of the machine has several spellings.
+func SameAddress(a, b string) bool {
+	hostA, portA, errA := net.SplitHostPort(a)
+	hostB, portB, errB := net.SplitHostPort(b)
+	if errA != nil || errB != nil {
+		return a == b
+	}
+	return portA == portB && (hostA == hostB || everyAddress(hostA) && everyAddress(hostB))
+}
+
+func everyAddress(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "" || ip != nil && ip.IsUnspecified()
 }
 
 // RestartRequested returns the channel closed when a restart/relisten is

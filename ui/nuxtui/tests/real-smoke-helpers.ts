@@ -468,6 +468,8 @@ export async function setupFirstAccountViaUI(page: Page, origin: string): Promis
   await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.locator('[data-view="auth"]')).toBeVisible();
+  await expect(page.locator('[data-server-use]').getByRole('radio', { name: 'Just me' })).toBeChecked();
+  await expect(page.locator('[data-reach-choice]').getByRole('radio', { name: 'Only this computer' })).toBeChecked();
   await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
   await page.locator('input[name="password"]').fill(SMOKE_PASSWORD);
   await page.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);

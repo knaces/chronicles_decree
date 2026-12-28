@@ -60,6 +60,7 @@ type testHarness struct {
 	resolver    *config.Resolver
 	authMgr     *auth.Manager
 	spaces      *space.Manager
+	sys         *syscontrol.Manager
 	edge        *httpapi.Server
 	ts          *httptest.Server
 }
@@ -206,6 +207,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		Clock:         clock,
 		Logger:        logger,
 		TrustedProxy:  trustedProxy,
+		DataDir:       dataDir,
 		ConfigEffects: config.DefaultAppConfigEffects(),
 	}
 	if !opts.noStatic {
@@ -229,6 +231,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		resolver:    resolver,
 		authMgr:     authMgr,
 		spaces:      spaces,
+		sys:         sys,
 		edge:        edge,
 		ts:          ts,
 	}

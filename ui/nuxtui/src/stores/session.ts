@@ -148,6 +148,8 @@ export const useSessionStore = defineStore('session', () => {
   const setupAllowed = computed(() => syncStatus.value.setupAllowed);
   const needsSetup = computed(() => syncStatus.value.needsSetup);
   /** First setup from another machine or a container port needs the logged code. */
+  /** What the first setup asks about the server; null once an account exists. */
+  const serverSetup = computed(() => authStatus.value?.server ?? null);
   const setupCodeRequired = computed(() => authStatus.value?.setup_code_required === true);
   const capabilities = computed<CapabilitiesResponse | null>(() => syncStatus.value.capabilities);
   /** Capability/API mismatch or worker error reported by the sync status. */
@@ -346,15 +348,17 @@ export const useSessionStore = defineStore('session', () => {
     return result;
   }
 
-  /** First-account setup; blank password is omitted (passwordless auto-login admin). */
+  /** First-account setup with the server settings chosen beside it; a blank password is omitted (passwordless auto-login admin). */
   async function setup(
     username: string,
     password: string,
     setupCode = '',
+    settings: Record<string, unknown> = {},
   ): Promise<Account | null> {
     responseAuthStatus.value = null;
     const body: SetupRequestStrict = password.length > 0 ? { username, password } : { username };
     if (setupCode) body.setup_code = setupCode;
+    if (Object.keys(settings).length > 0) body.settings = settings;
     const session = await runAuth(() => sync.auth.setup(body));
     if (session) {
       cancelStepUp(true);
@@ -498,6 +502,7 @@ export const useSessionStore = defineStore('session', () => {
     setupAllowed,
     needsSetup,
     setupCodeRequired,
+    serverSetup,
     capabilities,
     isAdmin,
     displayName,

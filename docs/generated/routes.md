@@ -40,8 +40,9 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/admin/home-access/tailscale` | admin | Turn Tailscale Serve for this server on or off |
 | POST | `/admin/keys/rotate` | admin | Retire the active signing key and activate a new one |
 | GET | `/admin/load` | admin | Running and waiting work per account and what the server uses |
-| POST | `/admin/relisten` | admin | Request a clean re-listen/rebind restart |
+| POST | `/admin/relisten` | admin | Listen on the configured address now, without a restart (409 when it is taken) |
 | POST | `/admin/restart` | admin | Request a clean soft restart |
+| GET | `/admin/server-setup` | admin | What the first setup asks about the server, with the values now |
 | POST | `/admin/sessions/kick-all` | admin | Revoke every active session family across accounts |
 | GET | `/admin/status` | admin | Runtime status snapshot (restart reasons, companion, compression, pending restore) |
 | GET | `/admin/system-config` | admin | Get system config overrides and revision |

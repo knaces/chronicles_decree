@@ -137,9 +137,21 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 		return SystemConfigPatchResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
 
-	expanded, err := config.ExpandPatch(req.Patch)
+	resp, detail, err := h.applySystemConfig(c, req)
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
+	}
+	detail["actor_id"] = c.Auth.Account.ID
+	h.deps.Auth.RecordAudit(c.Context, c.Auth.Account.ID, auth.AuditEventSystemConfigPatched, detail)
+	return resp, nil
+}
+
+// applySystemConfig saves a system config patch, marks what needs a restart,
+// and returns the detail for the audit entry.
+func (h *handlers) applySystemConfig(c *Call, req SystemConfigPatchRequest) (SystemConfigPatchResponse, map[string]any, error) {
+	expanded, err := config.ExpandPatch(req.Patch)
+	if err != nil {
+		return SystemConfigPatchResponse{}, nil, err
 	}
 
 	// Change accounting uses the unchecked merge so a pre-existing stale
@@ -147,19 +159,18 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 	// runtime reads still reject stale keys via Resolver.Application.
 	before, err := h.deps.Resolver.ApplicationUnchecked(c.Context)
 	if err != nil {
-		return SystemConfigPatchResponse{}, err
+		return SystemConfigPatchResponse{}, nil, err
 	}
 	// Cross-aggregate checks (trusted proxy entries) run inside
 	// SystemConfig.Patch via registered patch validators.
 	snap, err := h.deps.SystemConfig.Patch(c.Context, req.ExpectedRevision, req.Patch, req.Clear)
 	if err != nil {
-		return SystemConfigPatchResponse{}, err
+		return SystemConfigPatchResponse{}, nil, err
 	}
 	after, err := h.deps.Resolver.ApplicationUnchecked(c.Context)
 	if err != nil {
-		return SystemConfigPatchResponse{}, err
+		return SystemConfigPatchResponse{}, nil, err
 	}
-	newListen, _ := configString(after, "server.listen")
 	changed := config.ChangedLeafPaths(before, after)
 	effects := h.deps.ConfigEffects
 	if effects == nil {
@@ -168,10 +179,13 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 	report := effects.Classify(changed)
 	restartRequired := false
 	if h.deps.SysControl != nil {
-		runningListen := h.deps.SysControl.Status(c.Context).Listen
 		for _, reason := range report.RestartReasons {
 			if reason == "listen" {
-				if newListen != runningListen {
+				moved, err := h.listenMoved(c.Context, after)
+				if err != nil {
+					return SystemConfigPatchResponse{}, nil, err
+				}
+				if moved {
 					h.deps.SysControl.MarkRestartRequired("listen")
 					restartRequired = true
 				} else {
@@ -185,21 +199,17 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 	} else if report.RestartRequired {
 		restartRequired = true
 	}
-	if h.deps.Auth != nil {
-		detail := map[string]any{
-			"actor_id":         c.Auth.Account.ID,
-			"revision":         snap.Revision,
-			"patch_keys":       flattenPatchPaths(expanded),
-			"clear":            append([]string(nil), req.Clear...),
-			"restart_required": restartRequired,
-		}
-		if len(changed) > 0 {
-			detail["changed"] = changed
-		}
-		if len(report.RestartReasons) > 0 {
-			detail["restart_reasons"] = report.RestartReasons
-		}
-		h.deps.Auth.RecordAudit(c.Context, c.Auth.Account.ID, auth.AuditEventSystemConfigPatched, detail)
+	detail := map[string]any{
+		"revision":         snap.Revision,
+		"patch_keys":       flattenPatchPaths(expanded),
+		"clear":            append([]string(nil), req.Clear...),
+		"restart_required": restartRequired,
+	}
+	if len(changed) > 0 {
+		detail["changed"] = changed
+	}
+	if len(report.RestartReasons) > 0 {
+		detail["restart_reasons"] = report.RestartReasons
 	}
 	values := snap.Values
 	if values == nil {
@@ -209,7 +219,7 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 		Values:          values,
 		Revision:        snap.Revision,
 		RestartRequired: restartRequired,
-	}, nil
+	}, detail, nil
 }
 
 // flattenPatchPaths returns dotted paths of patch leaves (including nil

@@ -7500,6 +7500,9 @@ async function main() {
   assertSchema('AdminOpsAcceptedResponseSchema', restart.body);
   const relisten = await request('POST', '/admin/relisten', { body: {} });
   check('POST /admin/relisten accepted', relisten.status === 200 && relisten.body.accepted === true);
+  const serverSetup = await request('GET', '/admin/server-setup');
+  check('GET /admin/server-setup', serverSetup.status === 200 && serverSetup.body.listen === (await request('GET', '/admin/status')).body.listen);
+  assertSchema('ServerSetupSchema', serverSetup.body);
   const companionStart = await request('POST', '/admin/companion/start', { body: {} });
   check('POST /admin/companion/start', companionStart.status === 200 && companionStart.body.status.running === true && companionStart.body.status.ready === true);
   assertSchema('CompanionActionResponseSchema', companionStart.body);
@@ -8649,6 +8652,11 @@ async function main() {
     p6Relisten.status === 200 && p6Relisten.body.accepted === true,
   );
   assertSchema('AdminOpsAcceptedResponseSchema', p6Relisten.body, 'p6 relisten');
+  const p6StatusMoved = await request('GET', '/admin/status');
+  check(
+    'p6 relisten uses the saved address without a restart',
+    p6StatusMoved.body.listen === '127.0.0.1:8799' && !p6StatusMoved.body.restart_reasons.includes('listen'),
+  );
   mockState.systemConfig = p6SysSnapshot;
   const p6SysRestored = await request('GET', '/admin/system-config');
   check(

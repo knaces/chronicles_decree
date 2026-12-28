@@ -64,8 +64,10 @@ type AuthStatusResponse struct {
 	SessionID string `json:"session_id,omitempty"`
 	// RestoreID names the last restored backup, for signed-in callers: another
 	// id means the data was replaced since. Absent when nothing was restored.
-	RestoreID string   `json:"restore_id,omitempty"`
-	Account   *Account `json:"account,omitempty"`
+	RestoreID string `json:"restore_id,omitempty"`
+	// Server is what the first setup asks about, while no account exists.
+	Server  *ServerSetup `json:"server,omitempty"`
+	Account *Account     `json:"account,omitempty"`
 }
 
 // SetupRequest is POST /auth/setup. Password is optional; empty creates a
@@ -75,6 +77,9 @@ type SetupRequest struct {
 	Password string `json:"password,omitempty"`
 	// SetupCode is the code from the server's log, needed from another machine.
 	SetupCode string `json:"setup_code,omitempty"`
+	// Settings is a system config patch chosen together with the account. A
+	// chosen address applies at once.
+	Settings map[string]any `json:"settings,omitempty"`
 }
 
 // LoginRequest is POST /auth/login.

@@ -1875,6 +1875,7 @@ const rpcMethodHandlers = {
       'admin.keys.rotate': async (p, ctx) => {
         return requestRoute('admin.keys.rotate', { body: {} });
       },
+      'admin.serverSetup.get': async () => requestRoute('admin.serverSetup.get'),
       'admin.homeAccess.get': async () => requestRoute('admin.homeAccess.get'),
       'admin.homeAccess.update': async (p) => requestRoute('admin.homeAccess.update', { body: reqBody(p) }),
       'admin.homeAccess.forget': async () => requestRoute('admin.homeAccess.forget'),
