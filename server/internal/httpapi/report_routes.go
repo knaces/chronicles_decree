@@ -200,7 +200,7 @@ func hostOf(address string) string {
 // reportNames adds the names that must not stand in a report.
 func reportNames(c *Call, chatID string, in *report.Input) error {
 	account := c.Auth.Account
-	in.Names = append(in.Names, account.Username, account.DisplayName)
+	in.Names = append(in.Names, account.Username)
 	if host, err := os.Hostname(); err == nil {
 		in.Names = append(in.Names, host)
 	}

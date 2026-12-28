@@ -6,7 +6,6 @@ export const RPC_METHOD_IDS = [
   'account.get',
   'account.password.change',
   'account.password.clear',
-  'account.profile.update',
   'account.sessions.list',
   'account.sessions.revoke',
   'account.sessions.revokeOthers',

@@ -143,8 +143,6 @@ type ClientInfo struct {
 type Account struct {
 	ID          string `json:"id"`
 	Username    string `json:"username"`
-	DisplayName string `json:"display_name,omitempty"`
-	Note        string `json:"note,omitempty"`
 	IsAdmin     bool   `json:"is_admin"`
 	Active      bool   `json:"active"`
 	HasPassword bool   `json:"has_password"`
@@ -183,8 +181,6 @@ type Invitation struct {
 // Password.
 type AccountPatch struct {
 	Username      *string
-	DisplayName   *string
-	Note          *string
 	IsAdmin       *bool
 	Active        *bool
 	Password      *string
@@ -430,12 +426,12 @@ type accountRow struct {
 	passwordHash string
 }
 
-const accountColumns = `id, username, display_name, note, is_admin, active, password_hash, created_at, updated_at, revision`
+const accountColumns = `id, username, is_admin, active, password_hash, created_at, updated_at, revision`
 
 func scanAccount(s storage.Row) (accountRow, error) {
 	var a accountRow
 	var isAdmin, active int64
-	if err := s.Scan(&a.ID, &a.Username, &a.DisplayName, &a.Note, &isAdmin, &active, &a.passwordHash, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
+	if err := s.Scan(&a.ID, &a.Username, &isAdmin, &active, &a.passwordHash, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
 		return accountRow{}, err
 	}
 	a.IsAdmin = isAdmin != 0

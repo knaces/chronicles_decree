@@ -26,7 +26,6 @@ import type {
   Card,
   CardInputStrict,
   ChangePasswordRequestStrict,
-  UpdateProfileRequestStrict,
   PublicLinkCreateRequestStrict,
   PublicLinkCreatedResponse,
   PublicLinksResponse,
@@ -1562,8 +1561,6 @@ const adminApi = {
 
 const accountApi = {
   get: (): Promise<Account> => rpc('account.get'),
-  updateProfile: (body: UpdateProfileRequestStrict): Promise<Account> =>
-    rpc('account.profile.update', { body }),
   password: {
     change: (body: ChangePasswordRequestStrict): Promise<EmptyResponse> =>
       rpc('account.password.change', { body }),

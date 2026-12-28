@@ -16,7 +16,6 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
-import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
@@ -365,8 +364,6 @@ const editLocalError = ref<string | null>(null);
 const editServerError = ref<string | null>(null);
 const editForm = reactive<EditAccountForm>({
   username: '',
-  display_name: '',
-  note: '',
   is_admin: false,
   active: true,
 });
@@ -381,8 +378,6 @@ const editChanged = computed(() => {
   return (
     account !== null &&
     (editForm.username !== account.username ||
-      editForm.display_name !== (account.display_name ?? '') ||
-      editForm.note !== (account.note ?? '') ||
       editForm.is_admin !== account.is_admin ||
       editForm.active !== account.active)
   );
@@ -398,8 +393,6 @@ function openEdit(account: Account): void {
   clearFeedback();
   editTarget.value = account;
   editForm.username = account.username;
-  editForm.display_name = account.display_name ?? '';
-  editForm.note = account.note ?? '';
   editForm.is_admin = account.is_admin;
   editForm.active = account.active;
   clearEditErrors();
@@ -418,11 +411,6 @@ function onEditOpen(open: boolean): void {
 
 function onEditUsername(value: unknown): void {
   editForm.username = value === null || value === undefined ? '' : String(value);
-  clearEditErrors();
-}
-
-function onEditText(key: 'display_name' | 'note', value: unknown): void {
-  editForm[key] = value === null || value === undefined ? '' : String(value);
   clearEditErrors();
 }
 
@@ -809,7 +797,6 @@ async function confirmDelete(): Promise<void> {
                 />
               </div>
               <span data-user-meta class="break-words text-xs text-muted">
-                <template v-if="account.display_name">{{ account.display_name }}, </template>
                 created {{ timestampLabel(account.created_at) }}
               </span>
             </div>
@@ -1056,28 +1043,6 @@ async function confirmDelete(): Promise<void> {
               :disabled="editBusy"
               class="w-full"
               @update:model-value="onEditUsername"
-            />
-          </FormField>
-          <FormField label="Display name" help="Shown in the app instead of the username." name="edit-display-name">
-            <UInput
-              data-user-edit-display-name
-              :model-value="editForm.display_name"
-              :maxlength="64"
-              :disabled="editBusy"
-              class="w-full max-w-64"
-              @update:model-value="(value) => onEditText('display_name', value)"
-            />
-          </FormField>
-          <FormField label="Note" help="The account and every administrator can read and change it." name="edit-note">
-            <UTextarea
-              data-user-edit-note
-              :model-value="editForm.note"
-              :maxlength="2000"
-              :rows="2"
-              autoresize
-              :disabled="editBusy"
-              class="w-full"
-              @update:model-value="(value) => onEditText('note', value)"
             />
           </FormField>
           <WithHelp label="Administrator" text="May manage accounts and change the settings of the whole server.">

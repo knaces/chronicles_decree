@@ -287,11 +287,11 @@ func TestNoStaticHostReturnsJSON404(t *testing.T) {
 func TestRouteRegistrationMetadata(t *testing.T) {
 	// RegisterRoutes works with zero Deps for docsgen metadata collection;
 	// nil Modules selects the default domain modules while an explicit empty
-	// slice registers only the 29 base routes.
+	// slice registers only the 28 base routes.
 	baseReg := httpapi.NewRegistry()
 	httpapi.RegisterRoutes(baseReg, httpapi.Deps{Modules: []httpapi.RouteModule{}})
-	if len(baseReg.Routes()) != 29 {
-		t.Fatalf("base routes = %d, want 29", len(baseReg.Routes()))
+	if len(baseReg.Routes()) != 28 {
+		t.Fatalf("base routes = %d, want 28", len(baseReg.Routes()))
 	}
 	reg := httpapi.NewRegistry()
 	httpapi.RegisterRoutes(reg, httpapi.Deps{})

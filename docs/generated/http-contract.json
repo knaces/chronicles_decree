@@ -20,23 +20,6 @@
       }
     },
     {
-      "method": "PATCH",
-      "path": "/account",
-      "access": "session",
-      "summary": "Change the current account display name and note",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "UpdateProfileRequest",
-        "shape": "UpdateProfileRequest"
-      },
-      "response": {
-        "kind": "json",
-        "type": "AccountResponse",
-        "shape": "AccountResponse"
-      }
-    },
-    {
       "method": "POST",
       "path": "/account/password",
       "access": "session",
@@ -4760,13 +4743,6 @@
           "nested": []
         },
         {
-          "json": "display_name",
-          "go": "DisplayName",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "has_password",
           "go": "HasPassword",
           "type": "bool",
@@ -4785,13 +4761,6 @@
           "go": "IsAdmin",
           "type": "bool",
           "required": true,
-          "nested": []
-        },
-        {
-          "json": "note",
-          "go": "Note",
-          "type": "string",
-          "required": false,
           "nested": []
         },
         {
@@ -13379,13 +13348,6 @@
           "nested": []
         },
         {
-          "json": "display_name",
-          "go": "DisplayName",
-          "type": "*string",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "expected_revision",
           "go": "ExpectedRevision",
           "type": "int64",
@@ -13400,13 +13362,6 @@
           "nested": []
         },
         {
-          "json": "note",
-          "go": "Note",
-          "type": "*string",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "password",
           "go": "Password",
           "type": "*string",
@@ -13416,33 +13371,6 @@
         {
           "json": "username",
           "go": "Username",
-          "type": "*string",
-          "required": false,
-          "nested": []
-        }
-      ]
-    },
-    "UpdateProfileRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "display_name",
-          "go": "DisplayName",
-          "type": "*string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "expected_revision",
-          "go": "ExpectedRevision",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "note",
-          "go": "Note",
           "type": "*string",
           "required": false,
           "nested": []

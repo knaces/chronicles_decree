@@ -23,31 +23,6 @@ Type: `AccountResponse`
 |---|---|---|---|---|
 | `account` | Account | `Account` | yes | nested shape: Account |
 
-## PATCH /account
-
-- Access: `session`
-- Summary: Change the current account display name and note
-- Request type: `UpdateProfileRequest`
-- Response type: `AccountResponse`
-
-### Request
-
-Type: `UpdateProfileRequest`
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `display_name` | DisplayName | `*string` | no | - |
-| `expected_revision` | ExpectedRevision | `int64` | yes | - |
-| `note` | Note | `*string` | no | - |
-
-### Response
-
-Type: `AccountResponse`
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `account` | Account | `Account` | yes | nested shape: Account |
-
 ## POST /account/password
 
 - Access: `session`
@@ -244,10 +219,8 @@ Type: `UpdateAccountRequest`
 |---|---|---|---|---|
 | `active` | Active | `*bool` | no | - |
 | `clear_password` | ClearPassword | `bool` | no | - |
-| `display_name` | DisplayName | `*string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `is_admin` | IsAdmin | `*bool` | no | - |
-| `note` | Note | `*string` | no | - |
 | `password` | Password | `*string` | no | - |
 | `username` | Username | `*string` | no | - |
 
@@ -6118,11 +6091,9 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `active` | Active | `bool` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
-| `display_name` | DisplayName | `string` | no | - |
 | `has_password` | HasPassword | `bool` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `is_admin` | IsAdmin | `bool` | yes | - |
-| `note` | Note | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `username` | Username | `string` | yes | - |

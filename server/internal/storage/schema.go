@@ -669,6 +669,14 @@ var tierMigrations = map[Tier][]migration{
 			version:    7,
 			statements: []string{createSecret, createHomeAccess},
 		},
+		{
+			// v8: an account is known by its username alone.
+			version: 8,
+			statements: []string{
+				`ALTER TABLE account DROP COLUMN display_name`,
+				`ALTER TABLE account DROP COLUMN note`,
+			},
+		},
 	},
 	Profile: {
 		{

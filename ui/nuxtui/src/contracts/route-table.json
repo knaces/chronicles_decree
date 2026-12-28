@@ -1,6 +1,5 @@
 [
   { "id": "account.get", "method": "GET", "path": "/account", "response": "AccountResponseSchema" },
-  { "id": "account.profile.update", "method": "PATCH", "path": "/account", "request": "UpdateProfileRequestStrictSchema", "response": "AccountResponseSchema" },
   { "id": "account.password.change", "method": "POST", "path": "/account/password", "request": "ChangePasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.password.clear", "method": "POST", "path": "/account/password/clear", "request": "ClearPasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.sessions.list", "method": "GET", "path": "/account/sessions", "response": "AccountSessionsResponseSchema" },

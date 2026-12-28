@@ -52,23 +52,4 @@ func TestDuplicateAndAccountProfileRoutes(t *testing.T) {
 		t.Fatalf("connection copy = %v", got)
 	}
 	h.jsonReq(t, client, http.MethodPost, "/connections/missing/duplicate", map[string]any{}).expect(t, http.StatusNotFound)
-
-	resp = h.jsonReq(t, client, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-	var me map[string]map[string]any
-	resp.decode(t, &me)
-	patch := map[string]any{"expected_revision": me["account"]["revision"], "display_name": " Keeper ", "note": "main"}
-	resp = h.jsonReq(t, client, http.MethodPatch, "/account", patch)
-	resp.expect(t, http.StatusOK)
-	resp.decode(t, &me)
-	if me["account"]["display_name"] != "Keeper" || me["account"]["note"] != "main" {
-		t.Fatalf("account = %v", me["account"])
-	}
-	h.jsonReq(t, client, http.MethodPatch, "/account", patch).expect(t, http.StatusConflict)
-	h.jsonReq(t, client, http.MethodPatch, "/account", map[string]any{
-		"expected_revision": me["account"]["revision"], "display_name": strings.Repeat("x", 65),
-	}).expect(t, http.StatusBadRequest)
-	h.jsonReq(t, client, http.MethodPatch, "/admin/accounts/"+me["account"]["id"].(string), map[string]any{
-		"expected_revision": me["account"]["revision"], "note": "",
-	}).expect(t, http.StatusOK)
 }

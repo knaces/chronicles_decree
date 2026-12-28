@@ -109,11 +109,9 @@ export type AcceptInvitationRequestStrict = z.infer<typeof AcceptInvitationReque
 export const AccountSchema = z.looseObject({
   active: z.boolean(),
   created_at: z.number().int(),
-  display_name: z.string().optional(),
   has_password: z.boolean(),
   id: z.string(),
   is_admin: z.boolean(),
-  note: z.string().optional(),
   revision: z.number().int(),
   updated_at: z.number().int(),
   username: z.string(),
@@ -3973,10 +3971,8 @@ export type UniversesResponse = z.infer<typeof UniversesResponseSchema>;
 export const UpdateAccountRequestSchema = z.looseObject({
   active: z.boolean().nullable().optional(),
   clear_password: z.boolean().optional(),
-  display_name: z.string().nullable().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
-  note: z.string().nullable().optional(),
   password: z.string().nullable().optional(),
   username: z.string().nullable().optional(),
 });
@@ -3985,28 +3981,12 @@ export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 export const UpdateAccountRequestStrictSchema = z.strictObject({
   active: z.boolean().nullable().optional(),
   clear_password: z.boolean().optional(),
-  display_name: z.string().nullable().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
-  note: z.string().nullable().optional(),
   password: z.string().nullable().optional(),
   username: z.string().nullable().optional(),
 });
 export type UpdateAccountRequestStrict = z.infer<typeof UpdateAccountRequestStrictSchema>;
-
-export const UpdateProfileRequestSchema = z.looseObject({
-  display_name: z.string().nullable().optional(),
-  expected_revision: z.number().int(),
-  note: z.string().nullable().optional(),
-});
-export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
-
-export const UpdateProfileRequestStrictSchema = z.strictObject({
-  display_name: z.string().nullable().optional(),
-  expected_revision: z.number().int(),
-  note: z.string().nullable().optional(),
-});
-export type UpdateProfileRequestStrict = z.infer<typeof UpdateProfileRequestStrictSchema>;
 
 export const UsageCallSchema = z.looseObject({
   audio_seconds: z.number().optional(),

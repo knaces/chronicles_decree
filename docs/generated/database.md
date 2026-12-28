@@ -6,9 +6,9 @@ Each tier is opened with `storage.Open` on a new temporary database so migration
 
 ## Tier: system
 
-Schema version: 7
+Schema version: 8
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8
 
 ### Tables
 
@@ -24,8 +24,6 @@ Applied migrations: 1, 2, 3, 4, 5, 6, 7
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
-| display_name | TEXT | yes | '' | - |
-| note | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

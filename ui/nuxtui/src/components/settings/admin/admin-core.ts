@@ -313,8 +313,6 @@ export function buildCreateAccountBody(
 
 export interface EditAccountForm {
   username: string;
-  display_name: string;
-  note: string;
   is_admin: boolean;
   active: boolean;
 }
@@ -333,7 +331,7 @@ export function validateEditAccount(form: EditAccountForm): string | null {
 }
 
 /**
- * CAS PATCH payload: changed names and note only; non-self also carries changed
+ * CAS PATCH payload: a changed username only; non-self also carries changed
  * role/active flags; self always omits is_admin/active.
  */
 export function buildUpdateAccountBody(
@@ -344,10 +342,6 @@ export function buildUpdateAccountBody(
   const body: UpdateAccountRequestStrict = { expected_revision: target.revision };
   const username = form.username.trim();
   if (username !== target.username) body.username = username;
-  const displayName = form.display_name.trim();
-  if (displayName !== (target.display_name ?? '')) body.display_name = displayName;
-  const note = form.note.trim();
-  if (note !== (target.note ?? '')) body.note = note;
   if (!self) {
     if (form.is_admin !== target.is_admin) body.is_admin = form.is_admin;
     if (form.active !== target.active) body.active = form.active;

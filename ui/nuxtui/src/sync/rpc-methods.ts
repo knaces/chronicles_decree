@@ -681,12 +681,6 @@ const rpcMethodHandlers = {
         const res = await requestRoute<AccountResponse>('account.get');
         return res.account;
       },
-      'account.profile.update': async (p) => {
-        const res = await requestRoute<AccountResponse>('account.profile.update', {
-          body: reqBody(p),
-        });
-        return res.account;
-      },
       'account.password.change': async (p, ctx) => {
         const res = await requestRoute('account.password.change', { body: reqBody(p) });
         await ctx.refreshAuth({ rerun: true });

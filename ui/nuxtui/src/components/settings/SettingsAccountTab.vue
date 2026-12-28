@@ -29,7 +29,6 @@ import {
   PASSWORD_MIN_LENGTH,
 } from '@/stores/auth-modes';
 import FormSection from '@/components/container/FormSection.vue';
-import AccountProfileForm from './account/AccountProfileForm.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useAccountStore, useSessionStore } from '@/stores';
 import type { SessionInfo } from '@/contracts/wire.generated';
@@ -449,7 +448,6 @@ onMounted(() => {
             <dt class="text-muted">Revision</dt>
             <dd class="m-0 text-default">{{ row.revision }}</dd>
           </dl>
-          <AccountProfileForm :account="row" />
           <p class="m-0 text-xs text-muted">
             <template v-if="session.isAdmin">
               Usernames, roles, activation, and admin password resets are managed in

@@ -7,7 +7,6 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | Method | Path | Access | Summary |
 |---|---|---|---|
 | GET | `/account` | session | Current authenticated account |
-| PATCH | `/account` | session | Change the current account display name and note |
 | POST | `/account/password` | session | Change the current account password and revoke all session families |
 | POST | `/account/password/clear` | session | Clear the current account password when it is the only account |
 | GET | `/account/sessions` | session | List the current account's session families |

@@ -10,8 +10,6 @@ import (
 type Account struct {
 	ID          string `json:"id"`
 	Username    string `json:"username"`
-	DisplayName string `json:"display_name,omitempty"`
-	Note        string `json:"note,omitempty"`
 	IsAdmin     bool   `json:"is_admin"`
 	Active      bool   `json:"active"`
 	HasPassword bool   `json:"has_password"`
@@ -24,8 +22,6 @@ func accountFromAuth(a auth.Account) Account {
 	return Account{
 		ID:          a.ID,
 		Username:    a.Username,
-		DisplayName: a.DisplayName,
-		Note:        a.Note,
 		IsAdmin:     a.IsAdmin,
 		Active:      a.Active,
 		HasPassword: a.HasPassword,
@@ -133,13 +129,6 @@ type ClearPasswordRequest struct {
 	CurrentPassword string `json:"current_password,omitempty"`
 }
 
-// UpdateProfileRequest is PATCH /account. Nil fields are unchanged.
-type UpdateProfileRequest struct {
-	ExpectedRevision int64   `json:"expected_revision"`
-	DisplayName      *string `json:"display_name,omitempty"`
-	Note             *string `json:"note,omitempty"`
-}
-
 // AccountsResponse is GET /admin/accounts.
 type AccountsResponse struct {
 	Accounts []Account `json:"accounts"`
@@ -163,8 +152,6 @@ type CreateAccountRequest struct {
 type UpdateAccountRequest struct {
 	ExpectedRevision int64   `json:"expected_revision"`
 	Username         *string `json:"username,omitempty"`
-	DisplayName      *string `json:"display_name,omitempty"`
-	Note             *string `json:"note,omitempty"`
 	IsAdmin          *bool   `json:"is_admin,omitempty"`
 	Active           *bool   `json:"active,omitempty"`
 	Password         *string `json:"password,omitempty"`

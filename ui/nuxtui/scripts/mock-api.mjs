@@ -548,8 +548,6 @@ function accountDto(account) {
   return {
     id: account.id,
     username: account.username,
-    ...(account.display_name ? { display_name: account.display_name } : {}),
-    ...(account.note ? { note: account.note } : {}),
     is_admin: account.is_admin === true,
     active: account.active !== false,
     has_password: account.has_password === true,
@@ -1876,23 +1874,6 @@ handlers['auth.stepUp'] = (ctx) => {
 };
 
 handlers['account.get'] = (ctx) => ok({ account: accountDto(ctx.auth.account) });
-
-handlers['account.profile.update'] = (ctx) => {
-  const { account } = ctx.auth;
-  const { expected_revision: expected, display_name: displayName, note } = ctx.body;
-  const name = typeof displayName === 'string' ? displayName.trim() : null;
-  const text = typeof note === 'string' ? note.trim() : null;
-  if (name !== null && ([...name].length > 64 || /\p{Cc}/u.test(name))) {
-    throw bad('display name must be at most 64 characters without control characters', 'display_name');
-  }
-  if (text !== null && [...text].length > 2000) throw bad('note must be at most 2000 characters', 'note');
-  if (expected !== account.revision) throw conflict('account was modified', accountDto(account));
-  if (name !== null) account.display_name = name;
-  if (text !== null) account.note = text;
-  account.updated_at = tick();
-  account.revision += 1;
-  return ok({ account: accountDto(account) });
-};
 
 handlers['account.password.change'] = (ctx) => {
   const { account } = ctx.auth;

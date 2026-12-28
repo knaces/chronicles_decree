@@ -30,7 +30,6 @@ vi.mock('@/stores', async () => {
     sessionsError: null as any,
     loadAccount: vi.fn(async () => undefined),
     loadSessions: vi.fn(async () => undefined),
-    updateProfile: vi.fn(),
     changePassword: vi.fn(async () => ({ ok: true, value: true })),
     clearPassword: vi.fn(async () => ({ ok: true, value: true })),
     revokeSession: vi.fn(async () => ({ ok: true, value: { revoked: null } })),
@@ -153,7 +152,6 @@ function resetMocks(): void {
   mocks.account.loadAccount.mockResolvedValue(undefined);
   mocks.account.loadSessions.mockReset();
   mocks.account.loadSessions.mockResolvedValue(undefined);
-  mocks.account.updateProfile.mockReset();
   mocks.account.changePassword.mockReset();
   mocks.account.changePassword.mockResolvedValue({ ok: true, value: true });
   mocks.account.clearPassword.mockReset();
@@ -359,27 +357,6 @@ describe('SettingsAccountTab account details', () => {
 });
 
 describe('SettingsAccountTab password form', () => {
-  it('saves the display name and note with the revision, and offers Reset only when changed', async () => {
-    const wrapper = mountTab();
-    await settle();
-    expect(wrapper.find('[data-account-profile-reset]').exists()).toBe(false);
-    await wrapper.find('input[data-account-display-name], [data-account-display-name] input').setValue(' Ada ');
-    mocks.account.updateProfile.mockResolvedValueOnce({
-      ok: false,
-      error: { message: 'account was modified', code: 'conflict' },
-    });
-    await wrapper.find('[data-account-profile]').trigger('submit');
-    await settle();
-    expect(mocks.account.updateProfile).toHaveBeenCalledWith({
-      expected_revision: mocks.account.account.revision,
-      display_name: 'Ada',
-      note: mocks.account.account.note ?? '',
-    });
-    expect(wrapper.find('[data-account-profile]').text()).toContain('account was modified');
-    await wrapper.find('[data-account-profile-reset]').trigger('click');
-    expect(wrapper.find('[data-account-profile-save]').exists()).toBe(false);
-  });
-
   it('validates passworded change inline, clears errors on input, sends current + new and clears fields', async () => {
     const wrapper = mountTab();
     await settle();
