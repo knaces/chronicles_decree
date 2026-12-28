@@ -83,6 +83,12 @@ export function wrapIndex(index: number, total: number): number {
   return ((value % total) + total) % total;
 }
 
+/** Width over height; 1 while the size is unknown. */
+export function pictureRatio(image: Pick<ImageRow, 'width' | 'height'>): number {
+  const ratio = Number(image.width) / Number(image.height);
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+}
+
 export function aspectRatio(image: Pick<ImageRow, 'width' | 'height'>): string {
   const width = image.width;
   const height = image.height;
@@ -307,6 +313,18 @@ export function galleryTurns(
   const first = (group: MediaTurnGroup): number =>
     group.key === 'unanchored' ? Number.POSITIVE_INFINITY : (group.images[0]?.position ?? 0);
   return groupImagesByTurn(images, turns).sort((a, b) => first(a) - first(b) || 0);
+}
+
+/** The newest `count` turns that have pictures, newest first; loaded or not. */
+export function newestPictureTurns(
+  images: readonly ImageRow[],
+  turns: readonly TurnVM[],
+  count: number,
+): MediaTurnGroup[] {
+  return galleryTurns(images, turns)
+    .filter((group) => group.key !== 'unanchored')
+    .slice(-count)
+    .reverse();
 }
 
 /** Heading for one group of the gallery viewer. */

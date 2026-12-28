@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   chat: null as any,
   media: null as any,
   push: vi.fn(),
+  ui: null as any,
 }));
 
 vi.mock('vue-router', async () => {
@@ -81,7 +82,8 @@ vi.mock('@/stores', async () => {
   });
   mocks.chat = chat;
   mocks.media = media;
-  return { useJobsStore: () => ({ jobs: [] }), useChatStore: () => chat, useMediaStore: () => media };
+  mocks.ui = makeReactive({ prefs: { galleryLargeTurns: 0 }, setPref: vi.fn(async () => true) });
+  return { useJobsStore: () => ({ jobs: [] }), useChatStore: () => chat, useMediaStore: () => media, useUiStateStore: () => mocks.ui };
 });
 
 import MediaPanel from '../MediaPanel.vue';
@@ -182,6 +184,7 @@ async function flush(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.push.mockResolvedValue(undefined);
+  mocks.ui.prefs.galleryLargeTurns = 0;
   mocks.chat.activeChatId = 'c1';
   mocks.chat.chat = { id: 'c1' };
   mocks.chat.loading = false;
@@ -227,6 +230,28 @@ beforeEach(() => {
     if (next[key]) delete next[key];
     else next[key] = true;
     mocks.media.collapsedGroups = next;
+  });
+});
+
+describe('MediaPanel large pictures', () => {
+  it('shows the newest turns with pictures, newest first, and pages in more only while turns are missing', async () => {
+    mocks.chat.images = [
+      makeImage({ id: 'i-old', position: 0, anchor_turn_id: 'not-loaded' }),
+      makeImage({ id: 'i-t1', position: 3, anchor_turn_id: 'b1' }),
+      makeImage({ id: 'i-t2', position: 7, anchor_turn_id: 'b2' }),
+      makeImage({ id: 'i-un', position: 9, anchor_turn_id: null }),
+    ];
+    mocks.chat.hasMoreImages = true;
+    mocks.ui.prefs.galleryLargeTurns = 2;
+    const wrapper = mountPanel();
+    await flush();
+    const shown = () => wrapper.findAll('[data-media-tile]').map((tile) => tile.attributes('data-media-tile'));
+    expect(shown()).toEqual(['i-t2', 'i-t1']);
+    expect(wrapper.find('[data-media-load-more]').exists()).toBe(false);
+    mocks.ui.prefs.galleryLargeTurns = 5;
+    await flush();
+    expect(shown()).toEqual(['i-t2', 'i-t1', 'i-old']);
+    expect(wrapper.find('[data-media-load-more]').exists()).toBe(true);
   });
 });
 

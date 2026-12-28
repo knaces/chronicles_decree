@@ -10,17 +10,19 @@ import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UPageGrid from '@nuxt/ui/components/PageGrid.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ImageTile from '@/components/media/ImageTile.vue';
 import {
   galleryTurns,
   groupImagesByTurn,
+  newestPictureTurns,
   turnLocation,
   type MediaTurnGroup,
 } from '@/components/media/media-helpers';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
 import { icons } from '@/design/icons';
-import { useChatStore, useMediaStore } from '@/stores';
+import { useChatStore, useMediaStore, useUiStateStore } from '@/stores';
 import type { ImageRow, UiError } from '@/stores';
 import { formatUiErrorMeta } from '@/stores/helpers';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -30,14 +32,29 @@ const props = defineProps<{ context?: SurfaceContext }>();
 const openInApp = useOpenInApp();
 const chat = useChatStore();
 const media = useMediaStore();
+const uiState = useUiStateStore();
 
 const resolvedChatId = computed<string>(() => props.context?.chatId ?? chat.activeChatId ?? '');
 const images = computed<ImageRow[]>(() => chat.images ?? []);
 const turns = computed(() => chat.turns ?? []);
-const groups = computed<MediaTurnGroup[]>(() => groupImagesByTurn(images.value, turns.value));
+/** 0: every picture as a small tile. Else the newest turns, as large as the panel or window. */
+const largeTurns = computed(() => uiState.prefs.galleryLargeTurns);
+const SIZES = [
+  { value: 0, label: 'All turns, small' },
+  { value: 1, label: 'Latest turn, large' },
+  ...[3, 5, 10].map((value) => ({ value, label: `Last ${value} turns, large` })),
+];
+const LARGE_BOX = { width: '100%', height: '80svh' };
+const groups = computed<MediaTurnGroup[]>(() =>
+  largeTurns.value > 0
+    ? newestPictureTurns(images.value, turns.value, largeTurns.value)
+    : groupImagesByTurn(images.value, turns.value),
+);
 const loading = computed(() => chat.loading === true && images.value.length === 0);
 const empty = computed(() => !loading.value && images.value.length === 0);
-const loadMoreVisible = computed(() => chat.hasMoreImages === true);
+const loadMoreVisible = computed(
+  () => chat.hasMoreImages === true && (largeTurns.value === 0 || groups.value.length < largeTurns.value),
+);
 const mediaError = computed<UiError | null>(() => chat.lastMediaError ?? null);
 const mediaErrorMeta = computed(() => formatUiErrorMeta(mediaError.value));
 const retrying = computed(() => Boolean(chat.olderImagesLoading || chat.resyncing));
@@ -322,17 +339,28 @@ onBeforeUnmount(() => {
       />
 
       <template v-else-if="!empty">
-        <UButton
-          v-if="latestImage"
-          data-media-latest
-          :icon="icons.image"
-          label="View latest turn"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          class="touch-target self-start"
-          @click="openLightbox(latestImage)"
-        />
+        <div class="flex flex-wrap items-center gap-2">
+          <USelect
+            :items="SIZES"
+            :model-value="largeTurns"
+            aria-label="Pictures shown"
+            size="sm"
+            class="touch-target min-w-44"
+            data-media-size
+            @update:model-value="(value) => uiState.setPref('galleryLargeTurns', Number(value))"
+          />
+          <UButton
+            v-if="latestImage"
+            data-media-latest
+            :icon="icons.image"
+            label="View latest turn"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="touch-target"
+            @click="openLightbox(latestImage)"
+          />
+        </div>
         <section
           v-for="group in groups"
           :key="group.key"
@@ -371,7 +399,7 @@ onBeforeUnmount(() => {
 
           <UPageGrid
             v-if="!isCollapsed(group.key)"
-            class="grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))]! gap-2"
+            :class="largeTurns > 0 ? 'grid-cols-1! justify-items-center gap-3' : 'grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))]! gap-2'"
           >
             <ImageTile
               v-for="image in group.images"
@@ -379,6 +407,7 @@ onBeforeUnmount(() => {
               :image="image"
               :chat-id="resolvedChatId"
               :data-media-tile="image.id"
+              :box="largeTurns > 0 ? LARGE_BOX : undefined"
               openable
               @open="openLightbox"
             />

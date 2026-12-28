@@ -35,6 +35,7 @@ describe('UI-state defaults', () => {
       failuresSeenAt: 0,
       tourSeen: false,
       galleryTagSets: [],
+      galleryLargeTurns: 0,
     });
     expect(PREF_KEYS).toContain('tourSeen');
     expect(PREF_KEYS as readonly string[]).not.toContain('lastConnectionId');

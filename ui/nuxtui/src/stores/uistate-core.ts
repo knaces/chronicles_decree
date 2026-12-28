@@ -66,6 +66,8 @@ export interface PrefsState {
   tourSeen: boolean;
   /** Saved tag sets for gallery pictures. */
   galleryTagSets: TagSet[];
+  /** The Gallery panel shows the newest turns with pictures large, so many; 0 shows all small. */
+  galleryLargeTurns: number;
 }
 
 export const PREF_KEYS = [
@@ -84,6 +86,7 @@ export const PREF_KEYS = [
   'failuresSeenAt',
   'tourSeen',
   'galleryTagSets',
+  'galleryLargeTurns',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -103,6 +106,7 @@ export const DEFAULT_PREFS: PrefsState = {
   failuresSeenAt: 0,
   tourSeen: false,
   galleryTagSets: [],
+  galleryLargeTurns: 0,
 };
 
 /** Tombstone close/dock intent persisted on a closed window record. */
@@ -193,6 +197,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     failuresSeenAt: 0,
     tourSeen: DEFAULT_PREFS.tourSeen,
     galleryTagSets: [],
+    galleryLargeTurns: DEFAULT_PREFS.galleryLargeTurns,
   };
   const tagSets = rowValues.galleryTagSets;
   if (Array.isArray(tagSets)) {
@@ -201,6 +206,10 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
       const tags = item.tags.filter((tag): tag is string => typeof tag === 'string');
       if (item.name.trim() && tags.length > 0) out.galleryTagSets.push({ name: item.name, tags });
     }
+  }
+  const largeTurns = rowValues.galleryLargeTurns;
+  if (typeof largeTurns === 'number' && Number.isInteger(largeTurns) && largeTurns > 0) {
+    out.galleryLargeTurns = largeTurns;
   }
   const theme = rowValues.theme;
   if (theme === 'light' || theme === 'dark' || theme === 'system') out.theme = theme;

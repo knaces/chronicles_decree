@@ -15,6 +15,7 @@ import { useChatStore, useJobsStore } from '@/stores';
 import type { ImageRow } from '@/stores';
 import {
   aspectRatio,
+  pictureRatio,
   imageAriaLabel,
   imageErrorLabel,
   isImageActive,
@@ -29,8 +30,10 @@ const props = withDefaults(
     openable?: boolean;
     /** Optional preview height cap (timeline cards keep fixed preview height). */
     maxHeight?: string;
+    /** CSS lengths the picture is fitted into: the tile is exactly as large as it. */
+    box?: { width: string; height: string };
   }>(),
-  { chatId: null, openable: false, maxHeight: '' },
+  { chatId: null, openable: false, maxHeight: '', box: undefined },
 );
 
 const emit = defineEmits<{ open: [image: ImageRow] }>();
@@ -65,6 +68,7 @@ const ariaLabel = computed(() => imageAriaLabel(props.image));
 const errorLabel = computed(() => imageErrorLabel(props.image));
 const frameStyle = computed<Record<string, string>>(() => ({
   aspectRatio: aspectRatio(props.image),
+  ...(props.box ? { width: `min(${props.box.width}, calc(${props.box.height} * ${pictureRatio(props.image)}))` } : {}),
   ...(props.maxHeight ? { maxHeight: props.maxHeight } : {}),
 }));
 
@@ -76,7 +80,8 @@ function open(): void {
 
 <template>
   <div
-    class="@container relative w-full overflow-hidden rounded-md border border-default bg-muted"
+    class="@container relative w-full overflow-hidden rounded-md"
+    :class="props.box && loaded ? '' : 'border border-default bg-muted'"
     :style="frameStyle"
     :data-image-tile="image.id"
     :data-image-status="image.status"
@@ -182,5 +187,6 @@ function open(): void {
     >
       <span class="text-meta text-muted">{{ statusLabel(image.status) }}</span>
     </div>
+    <slot />
   </div>
 </template>
