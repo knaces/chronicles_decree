@@ -45,17 +45,9 @@ func TestLoreIsFoundByMeaning(t *testing.T) {
 	}
 
 	chatID := f.newChat(t, "meaning")
-	base := "/chats/" + chatID + "/lorebooks"
-	var made struct {
-		Book struct {
-			ID string `json:"id"`
-		} `json:"book"`
-	}
-	resp := f.h.jsonReq(t, f.client, http.MethodPost, base, map[string]any{"name": "Harbor"})
-	resp.expect(t, http.StatusOK)
-	resp.decode(t, &made)
+	base := "/chats/" + chatID + "/lorebook/entries"
 	for key, text := range map[string]string{"ferry": "The vessel of Old Brine sails at dusk.", "bread": "The baker opens early."} {
-		f.h.jsonReq(t, f.client, http.MethodPost, base+"/"+made.Book.ID+"/entries", map[string]any{
+		f.h.jsonReq(t, f.client, http.MethodPost, base, map[string]any{
 			"key": key, "position": 0,
 			"spec": map[string]any{"description": text, "match": map[string]any{"relevance": true, "keyword": map[string]any{"list": []string{"zzz"}}}},
 		}).expect(t, http.StatusOK)

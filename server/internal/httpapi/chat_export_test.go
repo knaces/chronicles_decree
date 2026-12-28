@@ -16,16 +16,12 @@ func TestChatExportAndLorebookCopy(t *testing.T) {
 	h.setupAdmin(t, client)
 	created := createChatForTest(t, h, client, "Night Watch")
 
-	resp := h.jsonReq(t, client, http.MethodPost, "/chats/"+created.ID+"/lorebooks", map[string]any{"name": "Notes"})
-	resp.expect(t, http.StatusOK)
-	var book httpapi.ChatLorebookResponse
-	resp.decode(t, &book)
-	base := "/chats/" + created.ID + "/lorebooks/" + book.Book.ID
+	base := "/chats/" + created.ID + "/lorebook"
 	h.jsonReq(t, client, http.MethodPost, base+"/entries", map[string]any{
 		"key": "gate", "position": 1, "spec": map[string]any{"description": "The gate is shut."},
 	}).expect(t, http.StatusOK)
 
-	resp = h.jsonReq(t, client, http.MethodGet, "/bundles/archive/chat/"+created.ID, nil)
+	resp := h.jsonReq(t, client, http.MethodGet, "/bundles/archive/chat/"+created.ID, nil)
 	resp.expect(t, http.StatusOK)
 	if got := resp.Header.Get("Content-Disposition"); got != `attachment; filename="chat_Night-Watch.zip"` {
 		t.Fatalf("archive disposition = %q", got)
@@ -38,17 +34,14 @@ func TestChatExportAndLorebookCopy(t *testing.T) {
 		t.Fatalf("archive = %+v", archive)
 	}
 	var doc struct {
-		Lorebooks []struct {
-			Name    string            `json:"name"`
-			Entries []json.RawMessage `json:"entries"`
-		} `json:"lorebooks"`
-		Settings map[string]any  `json:"settings"`
-		Party    json.RawMessage `json:"party"`
+		Lorebook []json.RawMessage `json:"lorebook"`
+		Settings map[string]any    `json:"settings"`
+		Party    json.RawMessage   `json:"party"`
 	}
 	if err := json.Unmarshal(archive.Item, &doc); err != nil {
 		t.Fatalf("decode chat.json: %v", err)
 	}
-	if len(doc.Lorebooks) != 1 || len(doc.Lorebooks[0].Entries) != 1 || len(doc.Party) == 0 {
+	if len(doc.Lorebook) != 1 || len(doc.Party) == 0 {
 		t.Fatalf("chat.json = %s", archive.Item)
 	}
 	if _, ok := doc.Settings["connection_id"]; ok {
@@ -57,7 +50,7 @@ func TestChatExportAndLorebookCopy(t *testing.T) {
 
 	resp = h.jsonReq(t, client, http.MethodGet, base+"/export", nil)
 	resp.expect(t, http.StatusOK)
-	if got := resp.Header.Get("Content-Disposition"); got != `attachment; filename="lorebook_Notes.json"` {
+	if got := resp.Header.Get("Content-Disposition"); got != `attachment; filename="lorebook_Night-Watch.json"` {
 		t.Fatalf("lorebook disposition = %q", got)
 	}
 	if !strings.Contains(string(resp.Body), "The gate is shut.") {
@@ -73,7 +66,4 @@ func TestChatExportAndLorebookCopy(t *testing.T) {
 			t.Fatalf("copy = %s, want %s", resp.Body, action)
 		}
 	}
-
-	h.jsonReq(t, client, http.MethodGet, "/chats/"+created.ID+"/lorebooks/missing/export", nil).
-		expect(t, http.StatusNotFound)
 }

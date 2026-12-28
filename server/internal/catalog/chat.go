@@ -30,7 +30,7 @@ type ChatPort interface {
 	// ImportChat adds the exported document as a new chat. unresolved lists
 	// references this profile does not have.
 	ImportChat(ctx context.Context, document []byte, files []bundle.File, opts ChatImport) (id, name string, unresolved []string, err error)
-	ChatLorebook(ctx context.Context, chatID, bookID string) (lorebook.BundleItem, error)
+	ChatLorebook(ctx context.Context, chatID string) (lorebook.BundleItem, error)
 }
 
 // SetChatPort wires the chat port; the chat managers are built after the
@@ -72,14 +72,14 @@ func (s *Service) importChat(ctx context.Context, document []byte, files []bundl
 	return out, nil
 }
 
-// ExportChatLorebook exports one chat lorebook as an importable lorebook JSON
+// ExportChatLorebook exports the lorebook of a chat as an importable lorebook JSON
 // bundle and its shared filename.
-func (s *Service) ExportChatLorebook(ctx context.Context, chatID, bookID string) (bundle.JSONBundle, string, error) {
+func (s *Service) ExportChatLorebook(ctx context.Context, chatID string) (bundle.JSONBundle, string, error) {
 	port, err := s.chatPort()
 	if err != nil {
 		return bundle.JSONBundle{}, "", err
 	}
-	item, err := port.ChatLorebook(ctx, chatID, bookID)
+	item, err := port.ChatLorebook(ctx, chatID)
 	if err != nil {
 		return bundle.JSONBundle{}, "", err
 	}
@@ -91,11 +91,11 @@ func (s *Service) ExportChatLorebook(ctx context.Context, chatID, bookID string)
 	return out, library.ShareName(bundle.KindLorebook, item.Name, ".json"), err
 }
 
-// CopyChatLorebook copies one chat lorebook into the user's library through
+// CopyChatLorebook copies the lorebook of a chat into the user's library through
 // the import decision contract in copy mode: a name collision is renamed and
-// identical content is reported as a duplicate. The chat book is unchanged.
-func (s *Service) CopyChatLorebook(ctx context.Context, chatID, bookID string) (ImportResult, error) {
-	exported, _, err := s.ExportChatLorebook(ctx, chatID, bookID)
+// identical content is reported as a duplicate. The chat is unchanged.
+func (s *Service) CopyChatLorebook(ctx context.Context, chatID string) (ImportResult, error) {
+	exported, _, err := s.ExportChatLorebook(ctx, chatID)
 	if err != nil {
 		return ImportResult{}, err
 	}

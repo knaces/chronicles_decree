@@ -50,7 +50,6 @@ export const WIRE_RECORD_KINDS = [
   'chat_extensions',
   'chat_actions',
   'chat_lorebook',
-  'chat_lorebook_entry',
   'party',
   'starred',
   'shared',

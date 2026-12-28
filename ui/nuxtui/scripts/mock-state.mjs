@@ -756,7 +756,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
   const mkNote = (over) => ({
     id: over.id,
     entry_id: over.entry_id,
-    lorebook_id: over.lorebook_id,
+    lorebook_id: over.lorebook_id ?? '',
     book_scope: over.book_scope ?? 'chat',
     position: over.position ?? 0,
     enabled: over.enabled ?? true,
@@ -939,7 +939,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       mkNote({
         id: 'sn1',
         entry_id: 'cen1',
-        lorebook_id: 'cb1',
         book_scope: 'chat',
         position: 0,
         enabled: true,
@@ -948,28 +947,22 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
         text: 'Always keep this detail in view when the cellar comes up.',
       }),
     ],
-    lorebooks: [
-      { id: 'cb1', name: 'Tavern Notes', created_at: ts(), updated_at: ts(), revision: 1 },
-    ],
-    entries: {
-      cb1: [
-        {
-          id: 'cen1',
-          book_id: 'cb1',
-          key: 'The Silver Key',
-          position: 0,
-          spec: {
-            description: 'Always keep this detail in view when the cellar comes up.',
-            enabled: true,
-            transient: true,
-            ignore_budget: true,
-          },
-          created_at: ts(),
-          updated_at: ts(),
-          revision: 1,
+    entries: [
+      {
+        id: 'cen1',
+        key: 'The Silver Key',
+        position: 0,
+        spec: {
+          description: 'Always keep this detail in view when the cellar comes up.',
+          enabled: true,
+          transient: true,
+          ignore_budget: true,
         },
-      ],
-    },
+        created_at: ts(),
+        updated_at: ts(),
+        revision: 1,
+      },
+    ],
     extensionRecords: [
       {
         ext_uid: 'demo.stats',
@@ -1023,8 +1016,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       revision: 1,
     },
     starred: [],
-    lorebooks: [],
-    entries: {},
+    entries: [],
     extensionRecords: [],
   };
 
@@ -1092,8 +1084,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       revision: 1,
     },
     starred: [],
-    lorebooks: [],
-    entries: {},
+    entries: [],
     extensionRecords: [],
   };
 
@@ -1314,8 +1305,7 @@ function lengthenNames(seed) {
     names([chat.party?.user ?? {}], 'name');
     names(chat.party?.members, 'name');
     names(chat.starred, 'title');
-    names(chat.lorebooks, 'name');
-    for (const entries of Object.values(chat.entries ?? {})) lore(entries);
+    lore(chat.entries ?? []);
     if (chat.rows?.[0]) chat.rows[0].text += `\n\n${LONG_WORD.repeat(4)}`;
   }
 }

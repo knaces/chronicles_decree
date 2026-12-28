@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DB_NAME,
@@ -185,6 +186,33 @@ describe('local mirror schema', () => {
     await db.open();
     expectCurrentSchema();
     expect(await profileCounts()).toEqual(before);
+  });
+
+  it('drops the chat lorebooks of older builds and keeps unsent changes of their entries', async () => {
+    const old = new Dexie(DB_NAME);
+    old.version(4).stores(
+      Object.fromEntries(
+        Object.entries(EXPECTED_PRIMARY).map(([name, key]) => [name, [key, ...(EXPECTED_INDEXES[name] ?? [])].join(', ')]),
+      ),
+    );
+    await old.open();
+    await old.table('records').bulkPut([
+      { kind: 'chat_lorebook', id: 'c1:b1', data: {}, updatedAt: 1 },
+      { kind: 'chat_lorebook_entry', id: 'c1:b1:e1', data: {}, updatedAt: 1 },
+      { kind: 'starred', id: 'c1', data: {}, updatedAt: 1 },
+    ]);
+    for (const actionType of ['chats.lorebooks.entries.update', 'chats.lorebooks.update', 'chats.starred.write']) {
+      await old.table('outbox').add({ ...outboxRow(), messageKey: actionType, intentKind: 'request', actionType });
+    }
+    old.close();
+
+    await db.open();
+    expectCurrentSchema();
+    expect((await db.records.toArray()).map((row) => row.kind)).toEqual(['starred']);
+    expect((await db.outbox.toArray()).map((row) => row.actionType)).toEqual([
+      'chats.lorebook.entries.update',
+      'chats.starred.write',
+    ]);
   });
 
   it('keeps mirrorTables and clearAllTables aligned with every Dexie table', async () => {

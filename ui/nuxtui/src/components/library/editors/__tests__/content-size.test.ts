@@ -63,7 +63,7 @@ describe('content size', () => {
       description: ['Description, appearance and personality', ['tall', 'grey coat', 'dry']],
     });
     expect(byKey(parts.chosen)).toEqual({
-      notes: ['Notes', ['shy']],
+      notes: ['Reminders', ['shy']],
       entries: ['1 entry', ['home']],
       voice: ['Example dialogue', ['Aye.']],
     });

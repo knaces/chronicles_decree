@@ -60,7 +60,7 @@ const summary = computed(() =>
       : `${props.tags.length} ${props.tags.length === 1 ? 'tag' : 'tags'}`,
     props.createdBy.trim() && `by ${props.createdBy.trim()}`,
     props.version.trim(),
-    props.note?.trim() && 'with a note',
+    props.note?.trim() && "with creator's notes",
   ]
     .filter(Boolean)
     .join(', '),
@@ -144,7 +144,7 @@ async function editTags(): Promise<void> {
       </FormField>
       <FormField
         v-if="props.note !== undefined"
-        label="Note"
+        label="Creator's notes"
         :help="props.noteHelp"
         name="note"
         class="min-w-0 max-w-2xl flex-1 basis-80"

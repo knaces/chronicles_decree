@@ -91,7 +91,7 @@ type Hooks struct {
 	// such a key takes the profile value of that moment.
 	SettingDefaults func(ctx context.Context) (map[string]any, error)
 	// ResolveProfileLoreEntry resolves one profile lorebook entry for a
-	// profile-scope starred note. A missing entry returns found=false, nil.
+	// profile-scope starred entry. A missing entry returns found=false, nil.
 	ResolveProfileLoreEntry func(ctx context.Context, bookID, entryID string) (title, text string, found bool, err error)
 	// GreetingRoster returns the chat's party roster for expanding greeting
 	// macros. Nil leaves {{user}} and roster macros literal.
@@ -214,7 +214,7 @@ func NewManager(profileDB *storage.DB, store *Store, bus *notify.Bus, clock func
 		runner:            opts.StageRunner,
 		settingKeys:       builtinSettingParsers(),
 		connectionRefKeys: make(map[string]bool),
-		promptFreeKeys:    map[string]bool{SettingConnectionID: true, SettingInternetPictures: true},
+		promptFreeKeys:    map[string]bool{SettingConnectionID: true, SettingInternetPictures: true, SettingLoreChanges: true},
 	}
 	m.alloc.RegisterSource(chatRowPositionSource{})
 	if store != nil {

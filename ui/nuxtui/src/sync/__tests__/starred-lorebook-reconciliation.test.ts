@@ -3,20 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllTables } from '../db';
 import { createRpcMethods } from '../rpc-methods';
 import type { WorkerContext } from '../rpc-methods';
-import {
-  chatBookKey,
-  chatEntryRecordId,
-  getRecordDoc,
-  putRecord,
-} from '../records';
+import { getRecordDoc, putRecord } from '../records';
+import { removeChatLocal } from '../resync';
 import type { SyncStatus } from '../worker-rpc';
 import {
   jsonResponse,
   makeChatLorebook,
   makeChatLorebookEntry,
-  makeStarredNote,
+  makeSize,
+  makeStarredEntry,
 } from './fixtures';
-import type { StarredListResponse, StarredNote } from '../../contracts/wire.generated';
+import type { ChatLorebookResponse, StarredListResponse, StarredEntry } from '../../contracts/wire.generated';
 
 const status: SyncStatus = {
   state: 'authenticated',
@@ -57,7 +54,7 @@ function errorResponse(
   return jsonResponse({ error, code, ...extra }, httpStatus);
 }
 
-async function cachedStarred(chatId: string): Promise<StarredNote[] | undefined> {
+async function cachedStarred(chatId: string): Promise<StarredEntry[] | undefined> {
   const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
   return doc?.data.notes;
 }
@@ -70,318 +67,139 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('starred note <-> chat lorebook reconciliation', () => {
-  it('quick-note create patches cached starred and refreshes chat lorebooks (list then book get)', async () => {
-    const existingNote = makeStarredNote({ id: 'sn1', position: 3, title: 'Older' });
-    const createdNote = makeStarredNote({
-      id: 'sn2',
-      entry_id: 'cenNotes',
-      lorebook_id: 'cbNotes',
-      book_scope: 'chat',
-      position: 1,
-      title: 'Quick',
-      text: 'note text',
-      revision: 1,
-    });
-    const notesBook = makeChatLorebook({ id: 'cbNotes', name: 'Notes' });
-    const otherBook = makeChatLorebook({ id: 'cbOther', name: 'Other' });
-    const notesEntry = makeChatLorebookEntry({
-      id: 'cenNotes',
-      book_id: 'cbNotes',
-      key: 'Quick',
-      spec: { enabled: true, description: 'note text' },
-    });
-    await putRecord('starred', 'c1', { notes: [existingNote] });
-    await putRecord(
-      'chat_lorebook',
-      chatBookKey('c1', 'cbOld'),
-      makeChatLorebook({ id: 'cbOld', name: 'Old' }),
-    );
-    await putRecord(
-      'chat_lorebook_entry',
-      chatEntryRecordId('c1', 'cbOld', 'eOld'),
-      makeChatLorebookEntry({ id: 'eOld', book_id: 'cbOld' }),
-    );
-    await putRecord(
-      'chat_lorebook_entry',
-      chatEntryRecordId('c1', 'cbNotes', 'stale'),
-      makeChatLorebookEntry({ id: 'stale', book_id: 'cbNotes' }),
-    );
-    await putRecord(
-      'chat_lorebook',
-      chatBookKey('c2', 'cbNotes'),
-      makeChatLorebook({ id: 'cbNotes', name: 'Other chat notes' }),
-    );
+const cachedLorebook = async (chatId = 'c1') =>
+  (await getRecordDoc<ChatLorebookResponse>('chat_lorebook', chatId))?.data;
 
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ note: createdNote }))
-      .mockResolvedValueOnce(jsonResponse({ books: [notesBook, otherBook] }))
-      .mockResolvedValueOnce(jsonResponse({ book: notesBook, entries: [notesEntry] }));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
+/** Answer the coming requests in order. */
+function answer(...responses: Response[]) {
+  const fetchMock = vi.fn();
+  for (const response of responses) fetchMock.mockResolvedValueOnce(response);
+  vi.stubGlobal('fetch', fetchMock);
+  return {
+    fetchMock,
+    asked: () => fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${url}`),
+  };
+}
+const run = (method: Parameters<ReturnType<typeof createRpcMethods>>[0], params: Record<string, unknown>) =>
+  createRpcMethods()(method, { chatId: 'c1', ...params } as never, makeCtx());
+const star = { book_scope: 'chat', entry_id: 'e1', lorebook_id: '', title: '', text: '', comment: '' };
+const body = { key: 'entry-key', position: 0, spec: { description: 'entry text' } };
 
-    const result = await call(
-      'chats.starred.create',
-      {
-        chatId: 'c1',
-        body: {
-          book_scope: 'chat',
-          comment: '',
-          entry_id: '',
-          lorebook_id: '',
-          position: null,
-          text: 'note text',
-          title: 'Quick',
-        },
-      },
-      makeCtx(),
-    );
-    expect(result).toEqual(createdNote);
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/chats/c1/starred',
-      '/chats/c1/lorebooks',
-      '/chats/c1/lorebooks/cbNotes',
-    ]);
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('POST');
-    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('GET');
-    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe('GET');
-
-    // Cached starred notes patched and sorted by (position asc, id asc).
-    expect((await cachedStarred('c1'))?.map((note) => note.id)).toEqual(['sn2', 'sn1']);
-    expect((await cachedStarred('c1'))?.[0]).toEqual(createdNote);
-
-    // Chat lorebook cache replaced (old book pruned, other chat untouched) and
-    // the Notes book entries refreshed through get.
-    expect(await getRecordDoc('chat_lorebook', chatBookKey('c1', 'cbOld'))).toBeUndefined();
-    expect(await getRecordDoc('chat_lorebook', chatBookKey('c1', 'cbNotes'))).toBeDefined();
-    expect(await getRecordDoc('chat_lorebook', chatBookKey('c1', 'cbOther'))).toBeDefined();
-    expect(await getRecordDoc('chat_lorebook', chatBookKey('c2', 'cbNotes'))).toBeDefined();
-    expect(
-      await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cbOld', 'eOld')),
-    ).toBeUndefined();
-    expect(
-      await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cbNotes', 'stale')),
-    ).toBeUndefined();
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cbNotes', 'cenNotes')))
-        ?.data,
-    ).toEqual(notesEntry);
+describe('the lorebook of a chat', () => {
+  it('is one record per chat, replaced by each read', async () => {
+    await putRecord('chat_lorebook', 'c2', makeChatLorebook(makeChatLorebookEntry({ id: 'other' })));
+    const read = makeChatLorebook(makeChatLorebookEntry());
+    const { asked } = answer(jsonResponse(read));
+    expect(await run('chats.lorebook.get', {})).toEqual(read);
+    expect(asked()).toEqual(['GET /chats/c1/lorebook']);
+    expect(await cachedLorebook()).toEqual(read);
+    expect((await cachedLorebook('c2'))?.entries[0]?.id).toBe('other');
   });
 
-  it('creating a starred note for an existing entry does not fetch extra lorebooks', async () => {
-    const note = makeStarredNote({
-      id: 'sn9',
-      entry_id: 'cen1',
-      lorebook_id: 'cb1',
-      book_scope: 'chat',
-      position: 0,
-      title: 'Title',
-      text: 'Text',
-    });
-    const book = makeChatLorebook({ id: 'cb1' });
-    const entry = makeChatLorebookEntry({ id: 'cen1', book_id: 'cb1' });
+  it('takes over each saved entry and the size its answer brings', async () => {
+    const [first, second] = [makeChatLorebookEntry({ id: 'e1' }), makeChatLorebookEntry({ id: 'e2', key: 'Two' })];
+    const changed = { ...second, key: 'Three', revision: 2 };
+    await putRecord('chat_lorebook', 'c1', makeChatLorebook(first));
+    const { asked } = answer(
+      jsonResponse({ entry: second, size: makeSize(2) }),
+      jsonResponse({ entry: changed, size: makeSize(3) }),
+      jsonResponse({ size: makeSize(1) }),
+    );
+    await run('chats.lorebook.entries.create', { body });
+    expect(await cachedLorebook()).toEqual({ entries: [first, second], size: makeSize(2) });
+    await run('chats.lorebook.entries.update', { entryId: 'e2', body: { ...body, expected_revision: 1 } });
+    expect(await cachedLorebook()).toEqual({ entries: [first, changed], size: makeSize(3) });
+    await run('chats.lorebook.entries.delete', { entryId: 'e2', body: { expected_revision: 2 } });
+    expect(await cachedLorebook()).toEqual({ entries: [first], size: makeSize(1) });
+    expect(asked()).toEqual([
+      'POST /chats/c1/lorebook/entries',
+      'PUT /chats/c1/lorebook/entries/e2',
+      'DELETE /chats/c1/lorebook/entries/e2',
+    ]);
+  });
+
+  it('leaves the record as it is when the server refuses a change', async () => {
+    const entry = makeChatLorebookEntry({ id: 'e1' });
+    await putRecord('chat_lorebook', 'c1', makeChatLorebook(entry));
+    await putRecord('starred', 'c1', { notes: [makeStarredEntry({ id: 'sn1' })] });
+    const { fetchMock } = answer(errorResponse(409, 'conflict', 'changed', { current: { ...entry, revision: 2, key: 'x' } }));
+    await expect(
+      run('chats.lorebook.entries.update', { entryId: 'e1', body: { ...body, expected_revision: 1, key: 'Mine' } }),
+    ).rejects.toMatchObject({ status: 409, code: 'conflict' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((await cachedLorebook())?.entries).toEqual([entry]);
+  });
+
+  it('goes with its chat', async () => {
+    for (const kind of ['chat_lorebook', 'chat_actions', 'chat_extensions', 'party', 'starred']) {
+      await putRecord(kind, 'c1', { marker: 'c1' });
+      await putRecord(kind, 'c2', { marker: 'c2' });
+    }
+    await removeChatLocal('c1');
+    for (const kind of ['chat_lorebook', 'chat_actions', 'chat_extensions', 'party', 'starred']) {
+      expect(await getRecordDoc(kind, 'c1')).toBeUndefined();
+      expect(await getRecordDoc(kind, 'c2')).toBeDefined();
+    }
+  });
+});
+
+describe('notes and the lorebook of the chat', () => {
+  it('reads the lorebook again after a new note, which is a new entry of it', async () => {
+    const older = makeStarredEntry({ id: 'sn1', position: 3 });
+    const note = makeStarredEntry({ id: 'sn2', entry_id: 'e2', position: 1, title: 'Quick' });
+    const lorebook = makeChatLorebook(makeChatLorebookEntry({ id: 'e2', key: 'Quick' }));
+    await putRecord('starred', 'c1', { notes: [older] });
+    const { asked } = answer(jsonResponse({ note }), jsonResponse(lorebook));
+    await run('chats.starred.create', { body: { ...star, entry_id: '', text: 'note text', title: 'Quick' } });
+    expect(asked()).toEqual(['POST /chats/c1/starred', 'GET /chats/c1/lorebook']);
+    expect(await cachedStarred('c1')).toEqual([note, older]);
+    expect(await cachedLorebook()).toEqual(lorebook);
+  });
+
+  it('stars an entry without reading its lorebook again', async () => {
+    const note = makeStarredEntry({ id: 'sn9', entry_id: 'e1' });
     await putRecord('starred', 'c1', { notes: [] });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'cen1'), entry);
-
-    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ note }));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-
-    const result = await call(
-      'chats.starred.create',
-      {
-        chatId: 'c1',
-        body: {
-          book_scope: 'chat',
-          comment: '',
-          entry_id: 'cen1',
-          lorebook_id: 'cb1',
-          text: 'Text',
-          title: 'Title',
-        },
-      },
-      makeCtx(),
-    );
-    expect(result).toEqual(note);
+    const { fetchMock } = answer(jsonResponse({ note }));
+    await run('chats.starred.create', { body: star });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/chats/c1/starred');
     expect(await cachedStarred('c1')).toEqual([note]);
-    expect((await getRecordDoc('chat_lorebook', chatBookKey('c1', 'cb1')))?.data).toEqual(book);
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'cen1')))?.data,
-    ).toEqual(entry);
   });
 
-  it('initializes the shared starred cache from the server list when none is cached yet', async () => {
-    const note = makeStarredNote({ id: 'sn9', entry_id: 'cen1', lorebook_id: 'cb1' });
-    const other = makeStarredNote({ id: 'sn1', entry_id: 'cen2', lorebook_id: 'cb1', position: 1 });
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ note }))
-        .mockResolvedValueOnce(jsonResponse({ notes: [note, other] })),
-    );
-    const call = createRpcMethods();
-    await call(
-      'chats.starred.create',
-      {
-        chatId: 'c1',
-        body: {
-          book_scope: 'chat',
-          comment: '',
-          entry_id: 'cen1',
-          lorebook_id: 'cb1',
-          text: 'Text',
-          title: 'Title',
-        },
-      },
-      makeCtx(),
-    );
-    expect((await cachedStarred('c1'))?.map((entry) => entry.id)).toEqual(['sn9', 'sn1']);
+  it('reads all notes when none are cached yet', async () => {
+    const note = makeStarredEntry({ id: 'sn9' });
+    const other = makeStarredEntry({ id: 'sn1', position: 1 });
+    answer(jsonResponse({ note }), jsonResponse({ notes: [note, other] }));
+    await run('chats.starred.create', { body: star });
+    expect((await cachedStarred('c1'))?.map(({ id }) => id)).toEqual(['sn9', 'sn1']);
   });
 
-  it('chat-scope starred update patches the cached note and refreshes that book entries', async () => {
-    const oldNote = makeStarredNote({
-      id: 'sn1',
-      entry_id: 'e1',
-      lorebook_id: 'cb1',
-      book_scope: 'chat',
-      revision: 1,
-      title: 'old',
-      text: 'old text',
-    });
-    const updatedNote = makeStarredNote({
-      id: 'sn1',
-      entry_id: 'e1',
-      lorebook_id: 'cb1',
-      book_scope: 'chat',
-      position: 0,
-      enabled: false,
-      revision: 2,
-      title: 'new title',
-      text: 'new text',
-    });
-    const book = makeChatLorebook({ id: 'cb1', revision: 1 });
-    const oldEntry = makeChatLorebookEntry({
-      id: 'e1',
-      book_id: 'cb1',
-      key: 'old',
-      revision: 1,
-      spec: { enabled: true, description: 'old text' },
-    });
-    const updatedEntry = makeChatLorebookEntry({
-      id: 'e1',
-      book_id: 'cb1',
-      key: 'new title',
-      revision: 2,
-      spec: { enabled: false, description: 'new text' },
-    });
-    await putRecord('starred', 'c1', { notes: [oldNote] });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1'), oldEntry);
-
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ note: updatedNote }))
-      .mockResolvedValueOnce(jsonResponse({ book, entries: [updatedEntry] }));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-
-    const result = await call(
-      'chats.starred.update',
-      {
-        chatId: 'c1',
-        noteId: 'sn1',
-        body: { expected_revision: 1, title: 'new title', text: 'new text', enabled: false },
-      },
-      makeCtx(),
-    );
-    expect(result).toEqual(updatedNote);
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/chats/c1/starred/sn1',
-      '/chats/c1/lorebooks/cb1',
-    ]);
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('PATCH');
-    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('GET');
-    expect(await cachedStarred('c1')).toEqual([updatedNote]);
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1')))?.data,
-    ).toEqual(updatedEntry);
+  it.each([
+    { scope: 'chat', asked: ['PATCH /chats/c1/starred/sn1', 'GET /chats/c1/lorebook'] },
+    { scope: 'profile', asked: ['PATCH /chats/c1/starred/sn1'] },
+  ])('changing a note of scope $scope asks $asked', async ({ scope, asked: expected }) => {
+    const before = makeStarredEntry({ id: 'sn1', book_scope: scope, revision: 1 });
+    const after = { ...before, comment: 'hey', revision: 2 };
+    await putRecord('starred', 'c1', { notes: [before] });
+    const { asked } = answer(jsonResponse({ note: after }), jsonResponse(makeChatLorebook()));
+    await run('chats.starred.update', { noteId: 'sn1', body: { expected_revision: 1, comment: 'hey' } });
+    expect(asked()).toEqual(expected);
+    expect(await cachedStarred('c1')).toEqual([after]);
   });
 
-  it('profile-scope starred update patches the cached note without refreshing chat lorebooks', async () => {
-    const oldNote = makeStarredNote({
-      id: 'sn1',
-      entry_id: 'le1',
-      lorebook_id: 'lb1',
-      book_scope: 'profile',
-      revision: 1,
-      title: 'Library',
-      text: 'library text',
-    });
-    const updatedNote = { ...oldNote, comment: 'hey', position: 2, revision: 2 };
-    const book = makeChatLorebook({ id: 'cb1' });
-    const entry = makeChatLorebookEntry({ id: 'e1', book_id: 'cb1' });
-    await putRecord('starred', 'c1', { notes: [oldNote] });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1'), entry);
-
-    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ note: updatedNote }));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-    const result = await call(
-      'chats.starred.update',
-      {
-        chatId: 'c1',
-        noteId: 'sn1',
-        body: { expected_revision: 1, comment: 'hey', position: 2 },
-      },
-      makeCtx(),
-    );
-    expect(result).toEqual(updatedNote);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/chats/c1/starred/sn1');
-    expect(await cachedStarred('c1')).toEqual([updatedNote]);
-    expect((await getRecordDoc('chat_lorebook', chatBookKey('c1', 'cb1')))?.data).toEqual(book);
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1')))?.data,
-    ).toEqual(entry);
-  });
-
-  it('starred delete removes the note from the cached starred record without touching entries', async () => {
-    const first = makeStarredNote({ id: 'sn1', position: 0 });
-    const second = makeStarredNote({ id: 'sn2', position: 1 });
-    const entry = makeChatLorebookEntry({ id: 'cen1', book_id: 'cb1' });
+  it('taking a star away leaves the lorebook alone; deleting the note reads it again', async () => {
+    const [first, second] = [makeStarredEntry({ id: 'sn1' }), makeStarredEntry({ id: 'sn2', position: 1 })];
     await putRecord('starred', 'c1', { notes: [first, second] });
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'cen1'), entry);
-
-    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({}));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-    const result = await call(
-      'chats.starred.delete',
-      { chatId: 'c1', noteId: 'sn1', body: { expected_revision: 1 } },
-      makeCtx(),
-    );
-    expect(result).toEqual({});
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/chats/c1/starred/sn1');
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('DELETE');
-    // A quick note takes its entry with it, so its book is read again.
-    expect(fetchMock.mock.calls.slice(1).map((call) => call[0])).toEqual([
-      expect.stringContaining('/chats/c1/lorebooks/'),
-    ]);
+    const { asked } = answer(jsonResponse({}), jsonResponse({}), jsonResponse(makeChatLorebook()));
+    await run('chats.starred.delete', { noteId: 'sn1', body: { expected_revision: 1 } });
+    expect(asked()).toEqual(['DELETE /chats/c1/starred/sn1']);
     expect(await cachedStarred('c1')).toEqual([second]);
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'cen1')))?.data,
-    ).toEqual(entry);
+    await run('chats.starred.delete', { noteId: 'sn2', body: { expected_revision: 1, with_entry: true } });
+    expect(asked().slice(1)).toEqual(['DELETE /chats/c1/starred/sn2', 'GET /chats/c1/lorebook']);
   });
 
   it('starred reorder and list replace the cached starred record with the full response', async () => {
-    const first = makeStarredNote({ id: 'sn1', position: 0 });
-    const second = makeStarredNote({ id: 'sn2', position: 1 });
+    const first = makeStarredEntry({ id: 'sn1', position: 0 });
+    const second = makeStarredEntry({ id: 'sn2', position: 1 });
     const reordered = [second, first];
     const fetchMock = vi
       .fn()
@@ -406,188 +224,24 @@ describe('starred note <-> chat lorebook reconciliation', () => {
     });
   });
 
-  it('entries.update refreshes a cached starred record when present', async () => {
-    const oldNote = makeStarredNote({
-      id: 'sn1',
-      entry_id: 'e1',
-      lorebook_id: 'cb1',
-      book_scope: 'chat',
-      enabled: true,
-      revision: 1,
-    });
-    const refreshedNote = makeStarredNote({
-      id: 'sn1',
-      entry_id: 'e1',
-      lorebook_id: 'cb1',
-      book_scope: 'chat',
-      enabled: false,
-      revision: 2,
-    });
-    const book = makeChatLorebook({ id: 'cb1' });
-    const oldEntry = makeChatLorebookEntry({
-      id: 'e1',
-      book_id: 'cb1',
-      revision: 1,
-      spec: { enabled: true, description: 'old' },
-    });
-    const updatedEntry = makeChatLorebookEntry({
-      id: 'e1',
-      book_id: 'cb1',
-      revision: 2,
-      spec: { enabled: false, description: 'new' },
-    });
-    await putRecord('starred', 'c1', { notes: [oldNote] });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1'), oldEntry);
-
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ entry: updatedEntry }))
-      .mockResolvedValueOnce(jsonResponse({ notes: [refreshedNote] }));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-    const result = await call(
-      'chats.lorebooks.entries.update',
-      {
-        chatId: 'c1',
-        bookId: 'cb1',
-        entryId: 'e1',
-        body: {
-          expected_revision: 1,
-          key: 'entry-key',
-          position: 0,
-          spec: { enabled: false, description: 'new' },
-        },
-      },
-      makeCtx(),
+  it('reads cached notes again after their entry changed, and keeps the entry when that fails', async () => {
+    const entry = makeChatLorebookEntry({ id: 'e1' });
+    const changed = { ...entry, revision: 2 };
+    const note = makeStarredEntry({ id: 'sn1', entry_id: 'e1' });
+    const off = { ...note, enabled: false, revision: 2 };
+    await putRecord('chat_lorebook', 'c1', makeChatLorebook(entry));
+    await putRecord('starred', 'c1', { notes: [note] });
+    const { asked } = answer(
+      jsonResponse({ entry: changed, size: makeSize(1) }),
+      jsonResponse({ notes: [off] }),
+      jsonResponse({ entry: { ...changed, revision: 3 }, size: makeSize(1) }),
+      errorResponse(500, 'internal', 'boom'),
     );
-    expect(result).toEqual(updatedEntry);
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/chats/c1/lorebooks/cb1/entries/e1',
-      '/chats/c1/starred',
-    ]);
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('PUT');
-    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('GET');
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1')))?.data,
-    ).toEqual(updatedEntry);
-    expect(await cachedStarred('c1')).toEqual([refreshedNote]);
-  });
-
-  it('entries.update skips the starred refresh when no starred record is cached', async () => {
-    const book = makeChatLorebook({ id: 'cb1' });
-    const oldEntry = makeChatLorebookEntry({ id: 'e1', book_id: 'cb1', revision: 1 });
-    const updatedEntry = makeChatLorebookEntry({ id: 'e1', book_id: 'cb1', revision: 2 });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1'), oldEntry);
-
-    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ entry: updatedEntry }));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-    const result = await call(
-      'chats.lorebooks.entries.update',
-      {
-        chatId: 'c1',
-        bookId: 'cb1',
-        entryId: 'e1',
-        body: {
-          expected_revision: 1,
-          key: 'entry-key',
-          position: 0,
-          spec: { enabled: false, description: 'new' },
-        },
-      },
-      makeCtx(),
-    );
-    expect(result).toEqual(updatedEntry);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/chats/c1/lorebooks/cb1/entries/e1');
-    expect(await getRecordDoc('starred', 'c1')).toBeUndefined();
-  });
-
-  it('entries.update keeps the committed entry when the secondary starred refresh fails', async () => {
-    const oldNote = makeStarredNote({
-      id: 'sn1',
-      entry_id: 'e1',
-      lorebook_id: 'cb1',
-      enabled: true,
-      revision: 1,
-    });
-    const book = makeChatLorebook({ id: 'cb1' });
-    const oldEntry = makeChatLorebookEntry({ id: 'e1', book_id: 'cb1', revision: 1 });
-    const updatedEntry = makeChatLorebookEntry({
-      id: 'e1',
-      book_id: 'cb1',
-      revision: 2,
-      spec: { enabled: false, description: 'new' },
-    });
-    await putRecord('starred', 'c1', { notes: [oldNote] });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1'), oldEntry);
-
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ entry: updatedEntry }))
-      .mockResolvedValueOnce(errorResponse(500, 'internal', 'boom'));
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-    const result = await call(
-      'chats.lorebooks.entries.update',
-      {
-        chatId: 'c1',
-        bookId: 'cb1',
-        entryId: 'e1',
-        body: {
-          expected_revision: 1,
-          key: 'entry-key',
-          position: 0,
-          spec: { enabled: false, description: 'new' },
-        },
-      },
-      makeCtx(),
-    );
-    expect(result).toEqual(updatedEntry);
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1')))?.data,
-    ).toEqual(updatedEntry);
-    expect(await cachedStarred('c1')).toEqual([oldNote]);
-  });
-
-  it('entries.update propagates primary 409 errors without refreshing starred', async () => {
-    const book = makeChatLorebook({ id: 'cb1' });
-    const oldEntry = makeChatLorebookEntry({ id: 'e1', book_id: 'cb1', revision: 1 });
-    await putRecord('starred', 'c1', { notes: [makeStarredNote({ id: 'sn1' })] });
-    await putRecord('chat_lorebook', chatBookKey('c1', 'cb1'), book);
-    await putRecord('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1'), oldEntry);
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        errorResponse(409, 'conflict', 'chat lorebook entry revision conflict', {
-          current: { ...oldEntry, revision: 2 },
-        }),
-      );
-    vi.stubGlobal('fetch', fetchMock);
-    const call = createRpcMethods();
-    await expect(
-      call(
-        'chats.lorebooks.entries.update',
-        {
-          chatId: 'c1',
-          bookId: 'cb1',
-          entryId: 'e1',
-          body: {
-            expected_revision: 1,
-            key: 'entry-key',
-            position: 0,
-            spec: { enabled: false, description: 'new' },
-          },
-        },
-        makeCtx(),
-      ),
-    ).rejects.toMatchObject({ status: 409, code: 'conflict' });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(
-      (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'e1')))?.data,
-    ).toEqual(oldEntry);
+    await run('chats.lorebook.entries.update', { entryId: 'e1', body: { ...body, expected_revision: 1 } });
+    expect(asked()).toEqual(['PUT /chats/c1/lorebook/entries/e1', 'GET /chats/c1/starred']);
+    expect(await cachedStarred('c1')).toEqual([off]);
+    await run('chats.lorebook.entries.update', { entryId: 'e1', body: { ...body, expected_revision: 2 } });
+    expect((await cachedLorebook())?.entries[0]?.revision).toBe(3);
+    expect(await cachedStarred('c1')).toEqual([off]);
   });
 });

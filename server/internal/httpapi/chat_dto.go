@@ -83,21 +83,9 @@ type ChatSearchSnippetPart struct {
 	Match bool   `json:"match"`
 }
 
-// ChatLorebook is one chat-scope lorebook.
-type ChatLorebook struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	CreatedAt int64  `json:"created_at"`
-	UpdatedAt int64  `json:"updated_at"`
-	Revision  int64  `json:"revision"`
-	// Size is what the book holds.
-	Size *lore.BookSize `json:"size,omitempty"`
-}
-
 // ChatLorebookEntry is one entry in a chat lorebook.
 type ChatLorebookEntry struct {
 	ID        string          `json:"id"`
-	BookID    string          `json:"book_id"`
 	Key       string          `json:"key"`
 	Position  int             `json:"position"`
 	Spec      json.RawMessage `json:"spec"`
@@ -106,9 +94,9 @@ type ChatLorebookEntry struct {
 	Revision  int64           `json:"revision"`
 }
 
-// StarredNote is one starred note reference with derived entry title/text and
+// StarredEntry is one starred entry reference with derived entry title/text and
 // missing status for dangling pins.
-type StarredNote struct {
+type StarredEntry struct {
 	ID         string `json:"id"`
 	EntryID    string `json:"entry_id"`
 	LorebookID string `json:"lorebook_id"`
@@ -226,30 +214,14 @@ type ChatSettingsPatchRequest struct {
 	Clear            []string       `json:"clear,omitempty"`
 }
 
-// ChatLorebookCreateRequest is POST /chats/{id}/lorebooks.
-type ChatLorebookCreateRequest struct {
-	Name string `json:"name"`
-}
-
-// ChatLorebookUpdateRequest is PUT /chats/{id}/lorebooks/{bookID}.
-type ChatLorebookUpdateRequest struct {
-	ExpectedRevision int64  `json:"expected_revision"`
-	Name             string `json:"name"`
-}
-
-// ChatLorebookDeleteRequest is DELETE /chats/{id}/lorebooks/{bookID}.
-type ChatLorebookDeleteRequest struct {
-	ExpectedRevision int64 `json:"expected_revision"`
-}
-
-// ChatLorebookEntryCreateRequest is POST /chats/{id}/lorebooks/{bookID}/entries.
+// ChatLorebookEntryCreateRequest is POST /chats/{id}/lorebook/entries.
 type ChatLorebookEntryCreateRequest struct {
 	Key      string          `json:"key"`
 	Position int             `json:"position"`
 	Spec     json.RawMessage `json:"spec"`
 }
 
-// ChatLorebookEntryUpdateRequest is PUT /chats/{id}/lorebooks/{bookID}/entries/{entryID}.
+// ChatLorebookEntryUpdateRequest is PUT /chats/{id}/lorebook/entries/{entryID}.
 type ChatLorebookEntryUpdateRequest struct {
 	ExpectedRevision int64           `json:"expected_revision"`
 	Key              string          `json:"key"`
@@ -257,7 +229,7 @@ type ChatLorebookEntryUpdateRequest struct {
 	Spec             json.RawMessage `json:"spec"`
 }
 
-// ChatLorebookEntryDeleteRequest is DELETE /chats/{id}/lorebooks/{bookID}/entries/{entryID}.
+// ChatLorebookEntryDeleteRequest is DELETE /chats/{id}/lorebook/entries/{entryID}.
 type ChatLorebookEntryDeleteRequest struct {
 	ExpectedRevision int64 `json:"expected_revision"`
 }
@@ -283,13 +255,13 @@ type StarredPatchRequest struct {
 	Comment          *string `json:"comment,omitempty"`
 	Position         *int    `json:"position,omitempty"`
 	Enabled          *bool   `json:"enabled,omitempty"`
-	// ToLorebook moves a quick note into this chat lorebook as normal lore.
-	ToLorebook string `json:"to_lorebook,omitempty"`
 }
 
 // StarredDeleteRequest is DELETE /chats/{id}/starred/{noteID}.
 type StarredDeleteRequest struct {
 	ExpectedRevision int64 `json:"expected_revision"`
+	// WithEntry deletes the entry of the chat's lorebook too, not only its star.
+	WithEntry bool `json:"with_entry,omitempty"`
 }
 
 // StarredReorderRequest is POST /chats/{id}/starred/reorder.
@@ -378,16 +350,11 @@ type ChatSettingsResponse struct {
 	Settings ChatSettings `json:"settings"`
 }
 
-// ChatLorebooksResponse is GET /chats/{id}/lorebooks.
-type ChatLorebooksResponse struct {
-	Books []ChatLorebook `json:"books"`
-}
-
-// ChatLorebookResponse is GET/POST/PUT chat lorebook routes; Entries is
-// populated by GET and omitted for book-only create/update responses.
+// ChatLorebookResponse is GET /chats/{id}/lorebook.
 type ChatLorebookResponse struct {
-	Book    ChatLorebook        `json:"book"`
-	Entries []ChatLorebookEntry `json:"entries,omitempty"`
+	Entries []ChatLorebookEntry `json:"entries"`
+	// Size is what the lorebook holds.
+	Size *lore.BookSize `json:"size,omitempty"`
 }
 
 // ChatLorebookEntryResponse is POST/PUT chat lorebook entry routes.
@@ -399,12 +366,12 @@ type ChatLorebookEntryResponse struct {
 
 // StarredListResponse is GET /chats/{id}/starred and POST /chats/{id}/starred/reorder.
 type StarredListResponse struct {
-	Notes []StarredNote `json:"notes"`
+	Notes []StarredEntry `json:"notes"`
 }
 
 // StarredResponse is POST/PATCH /chats/{id}/starred routes.
 type StarredResponse struct {
-	Note StarredNote `json:"note"`
+	Note StarredEntry `json:"note"`
 }
 
 func chatDTO(c chat.Chat) Chat {
@@ -475,24 +442,6 @@ func chatSearchHitsDTO(hits []chat.SearchHit) []ChatSearchHit {
 	return out
 }
 
-func chatLorebookDTO(b chat.ChatLorebook) ChatLorebook {
-	return ChatLorebook{
-		ID:        b.ID,
-		Name:      b.Name,
-		CreatedAt: b.CreatedAt,
-		UpdatedAt: b.UpdatedAt,
-		Revision:  b.Revision,
-	}
-}
-
-func chatLorebooksDTO(books []chat.ChatLorebook) []ChatLorebook {
-	out := make([]ChatLorebook, 0, len(books))
-	for _, b := range books {
-		out = append(out, chatLorebookDTO(b))
-	}
-	return out
-}
-
 func chatLorebookEntryDTO(e chat.ChatLorebookEntry) ChatLorebookEntry {
 	spec := e.Spec
 	if spec != nil {
@@ -500,7 +449,6 @@ func chatLorebookEntryDTO(e chat.ChatLorebookEntry) ChatLorebookEntry {
 	}
 	return ChatLorebookEntry{
 		ID:        e.ID,
-		BookID:    e.BookID,
 		Key:       e.Key,
 		Position:  e.Position,
 		Spec:      spec,
@@ -518,8 +466,8 @@ func chatLorebookEntriesDTO(entries []chat.ChatLorebookEntry) []ChatLorebookEntr
 	return out
 }
 
-func starredNoteDTO(n chat.StarredNote) StarredNote {
-	return StarredNote{
+func starredNoteDTO(n chat.StarredEntry) StarredEntry {
+	return StarredEntry{
 		ID:         n.ID,
 		EntryID:    n.EntryID,
 		LorebookID: n.LorebookID,
@@ -536,8 +484,8 @@ func starredNoteDTO(n chat.StarredNote) StarredNote {
 	}
 }
 
-func starredNotesDTO(notes []chat.StarredNote) []StarredNote {
-	out := make([]StarredNote, 0, len(notes))
+func starredNotesDTO(notes []chat.StarredEntry) []StarredEntry {
+	out := make([]StarredEntry, 0, len(notes))
 	for _, n := range notes {
 		out = append(out, starredNoteDTO(n))
 	}

@@ -85,7 +85,7 @@ func newProfileFixture(t *testing.T) profileFixture {
 			map[string]any{"id": library.NewID(), "position": 1024, "role": "user", "text": "Hello \"" + card.ID + "\"", "variants": []string{}},
 			map[string]any{"id": library.NewID(), "position": 2048, "role": "assistant", "text": "Good evening.", "variants": []string{}},
 		},
-		"lorebooks": []any{}, "starred": []any{}, "extensions": []any{},
+		"lorebook": []any{}, "starred": []any{}, "extensions": []any{},
 		"party": map[string]any{"user": map[string]any{"name": "Mira", "character_id": sheet.ID}, "members": []any{}},
 	})
 	if err != nil {

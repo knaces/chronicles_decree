@@ -1605,7 +1605,7 @@ test('party members reply when asked, alone and together', async ({ page }) => {
 // Media render their vendor compositions in the rails, TurnInfo opens as one
 // overlay, tab move + collapse keep the visited body, and the narrow drawer
 // spot-check keeps a single Close panel. Seeded c1 carries 2 party members,
-// starred note sn1, chat lorebook entry cen1, and image img1.
+// starred entry sn1, chat lorebook entry cen1, and image img1.
 test('a free-form party talks on its own until it is paused', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page);
@@ -1694,14 +1694,14 @@ test('side panels: bodies render, move/collapse survival, narrow drawer', async 
     .poll(async () => right.locator('[data-context-summary], [data-context-empty]').count())
     .toBeGreaterThan(0);
 
-  // Lore shows the notes and the chat's own lorebooks from the seeded chat.
+  // Lore shows the notes and the chat's own lorebook from the seeded chat.
   await openPanelTab(page, 'left', 'chat.lore', 'Lore');
   await expect(left.locator('[data-lore-panel]')).toBeVisible();
-  await expect(left.locator('[data-notes-section]')).toBeVisible();
+  await expect(left.locator('[data-starred-section]')).toBeVisible();
   await expect(left.locator('[data-starred-note="sn1"]')).toBeVisible();
   await expect(left.locator('[data-lorebooks-section]')).toBeVisible();
   await left.locator('[data-lorebooks-select]').first().click();
-  await expect(left.locator('[data-lorebook-entry="cen1"]')).toBeVisible();
+  await expect(left.locator('[data-lorebook-entry="chat:cen1"]')).toBeVisible();
   await left.getByRole('button', { name: /back/i }).first().click();
   await expect(left.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 

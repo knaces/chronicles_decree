@@ -365,6 +365,7 @@ textarea.ring-inset:focus-visible {
 
 .touch-square {
   min-width: 1.5rem;
+  justify-content: center;
 }
 
 /* The carousel's dots: room around each, so a finger hits one and not its neighbour. */

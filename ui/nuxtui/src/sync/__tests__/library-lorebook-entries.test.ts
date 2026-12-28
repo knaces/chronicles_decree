@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllTables } from '../db';
 import { createRpcMethods } from '../rpc-methods';
 import type { WorkerContext } from '../rpc-methods';
-import { chatBookKey, getRecordDoc, putRecord } from '../records';
+import { getRecordDoc, putRecord } from '../records';
 import type { SyncStatus } from '../worker-rpc';
 import { jsonResponse } from './fixtures';
 
@@ -92,16 +92,8 @@ describe('lorebook size after an entry save', () => {
     ignore_budget_tokens: 0,
   });
 
-  it.each([
-    { kind: 'lorebook' as const, prefix: 'library.lorebooks', params: { bookId: 'b1' }, record: 'b1' },
-    {
-      kind: 'chat_lorebook' as const,
-      prefix: 'chats.lorebooks',
-      params: { chatId: 'c1', bookId: 'b1' },
-      record: chatBookKey('c1', 'b1'),
-    },
-  ])('$prefix: the stored book takes the size each answer brings', async ({ kind, prefix, params, record }) => {
-    await putRecord(kind, record, { id: 'b1', name: 'Harbor', size: size(1) });
+  it('gives the stored book the size each answer brings', async () => {
+    await putRecord('lorebook', 'b1', { id: 'b1', name: 'Harbor', size: size(1) });
     const entry = makeEntry('e2', 1);
     const fetchMock = vi
       .fn()
@@ -110,20 +102,20 @@ describe('lorebook size after an entry save', () => {
       .mockResolvedValueOnce(jsonResponse({ size: size(0) }));
     vi.stubGlobal('fetch', fetchMock);
     const call = createRpcMethods();
-    const stored = async () => (await getRecordDoc(kind, record))?.data;
+    const stored = async () => (await getRecordDoc('lorebook', 'b1'))?.data;
     const body = { key: 'e2', position: 1, spec: { description: 'entry e2' } };
 
-    await call(`${prefix}.entries.create`, { ...params, body }, makeCtx());
+    await call('library.lorebooks.entries.create', { bookId: 'b1', body }, makeCtx());
     expect(await stored()).toEqual({ id: 'b1', name: 'Harbor', size: size(2) });
     await call(
-      `${prefix}.entries.update`,
-      { ...params, entryId: 'e2', body: { ...body, expected_revision: 2 } },
+      'library.lorebooks.entries.update',
+      { bookId: 'b1', entryId: 'e2', body: { ...body, expected_revision: 2 } },
       makeCtx(),
     );
     expect(await stored()).toMatchObject({ size: size(3) });
     await call(
-      `${prefix}.entries.delete`,
-      { ...params, entryId: 'e2', body: { expected_revision: 2 } },
+      'library.lorebooks.entries.delete',
+      { bookId: 'b1', entryId: 'e2', body: { expected_revision: 2 } },
       makeCtx(),
     );
     expect(await stored()).toMatchObject({ size: size(0) });

@@ -298,7 +298,7 @@ No test functions.
 - TestChatDeleteSerializesWithConcurrentUpdate
 - TestChatListUpdateDeleteAndDeleteRetry
 - TestChatLoreEntriesViews
-- TestChatLorebookBooksAndEntriesCRUD
+- TestChatLorebookEntriesCRUD
 - TestCompressScanAndClearWrappersLockOrderAndMissing
 - TestCompressionLeaseAcquireRefreshConflictRelease
 - TestCompressionLeaseRequiresCommittedTurn
@@ -314,7 +314,7 @@ No test functions.
 - TestDeleteChatTxHookFailureRollsBackRegistryRetryable
 - TestDeleteRangeBoundsAndTurnRules
 - TestDeleteWaitsForLockRemovesFilesAndIsIdempotent
-- TestDeletingQuickNoteDeletesItsEntry
+- TestDeletingNoteAndItsEntry
 - TestEnsureHistoryPositionFreeTx
 - TestExecuteDataBackRoleOriginOwnerAndTurnFilters
 - TestExecuteDataLastReplySelectorsByOwner
@@ -390,7 +390,6 @@ No test functions.
 - TestStarredAttachExistingAndMissingReferences
 - TestStarredPatchDeleteAndReorder
 - TestStarredQuickNotesAlwaysOnAndSync
-- TestStarredQuickNotesNoCapAndMoveToLorebook
 - TestStarredReferenceOnlyCreatePublishesNothing
 - TestStoreCloseClosesHandlesAndIsIdempotent
 - TestStoreLazyOpenMigratesChatSchemaAndReusesHandle
@@ -1119,6 +1118,7 @@ No test functions.
 - TestRelevanceSetsOffNoRecursion
 - TestRelevanceTakesOnlyTheRoomLeftOver
 - TestRendering
+- TestSameEntries
 - TestScopeScanningAndTurnFiltering
 - TestSelectMatchesCountingTheWholeBlock
 - TestSelectPicksByPriorityAcrossBooks
@@ -1701,6 +1701,7 @@ No test functions.
 - TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
 - TestLocalModelsHaveNoCachePolicy
+- TestLoreEntryChanges
 - TestLoreFromEverySourceIsSentOnce
 - TestLorebookSwitch
 - TestNarratorIsToldWhoRepliesThemselves
@@ -1729,6 +1730,7 @@ No test functions.
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestRPStatsExample
 - TestReleaseIdempotent
+- TestRemovedLoreEntryStaysRemoved
 - TestReplaceConnectionMovesDefaultsChatsAndMembers
 - TestReplyStoredValuesFollowRows
 - TestRestatedValueSurvivesOlderDelete
@@ -1791,6 +1793,7 @@ No test functions.
 - TestBusyMapping
 - TestCancelDuringBeginKeepsHandle
 - TestCancelDuringCommitReportsTheCommit
+- TestChatLorebooksBecomeOne
 - TestCheckpointAndClose
 - TestCheckpointReportsBusy
 - TestCloseWaitsForInFlightAndRejectsNewOps
@@ -1851,6 +1854,7 @@ No test functions.
 - TestUniverseCRUDAndIdentity
 - TestUniverseCreatedDate
 - TestUniverseLoreEntriesHomes
+- TestUniverseLoreEntryIDs
 - TestUniverseNotifierAndAssetCleaner
 - TestUniverseValidationAndHooks
 

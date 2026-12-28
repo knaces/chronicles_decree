@@ -563,8 +563,8 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             :created-by="value.created_by"
             :version="value.version"
             :note="value.data.note ?? ''"
-            hint="Not sent to the AI in a chat. Guided add and pictures drawn for the card use the note."
-            note-help="What the card is about, for yourself. Guided add and pictures drawn for the card use it."
+            hint="Never sent to the AI in a chat or for a picture. Guided add reads the creator's notes to know what the card is about."
+            note-help="What the card is about and how to play it, for whoever uses it. Shown under About this card in a chat."
             @update="setMetadata"
           >
             <EntitySource
@@ -677,7 +677,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
                     @update:model-value="setScenarioField(index, 'name', $event)"
                   />
                 </FormField>
-                <FormField label="Note" help="Shown to you when you pick the scenario. A chat never sends it; guided add reads it to know what the scenario is about." name="scenario_note">
+                <FormField label="Creator's notes" help="Shown to you when you pick the scenario. A chat never sends it; guided add reads it to know what the scenario is about." name="scenario_note">
                   <UTextarea
                     :data-universe-scenario-note="index"
                     :model-value="scenario.note ?? ''"
@@ -848,6 +848,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             hint="Facts that come with this card. An entry joins the prompt when its keywords come up, or always when it has none."
             empty-text="No lore entries yet."
             guided
+            ids
             :landed="landedIn('lorebook')"
             @guided="guidedAdd('lorebook')"
             @update:model-value="setLorebookEntries"

@@ -405,13 +405,13 @@ func CharacterPicture(name string, data character.SheetData) images.EntityDetail
 // picture.
 const maxPictureSetting = 500
 
-// UniversePicture is what a picture of a universe is made from: its note, where
-// its first scenario takes place, and that scenario's picture style.
+// UniversePicture is what a picture of a universe is made from: where its first
+// scenario takes place, and that scenario's picture style. The card's note is
+// for the people who read the card and never part of a prompt.
 func UniversePicture(name string, data universe.CardData) images.EntityDetails {
 	out := images.EntityDetails{
-		World:       true,
-		Name:        identity.DisplayName(strings.TrimSpace(name)),
-		Description: data.Note,
+		World: true,
+		Name:  identity.DisplayName(strings.TrimSpace(name)),
 	}
 	for _, sheet := range mapCast(data.Characters) {
 		out.Cast = append(out.Cast, images.SheetLook(sheet.Name, sheet))

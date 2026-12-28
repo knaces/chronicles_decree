@@ -1,59 +1,61 @@
 <script setup lang="ts">
-// Editor of one entry of the open chat's lorebooks, shared by notes and
-// lorebooks. Opened with an entry it saves over that revision only; without one
-// it adds an entry to the book. The draft takes part in the leave guard.
-import { ref } from 'vue';
+// Editor of one lorebook entry in the open chat. An entry of the chat's own
+// lorebook is saved over the revision it was opened with; one of the universe or
+// the library keeps its original, and only this chat's changes are saved.
+// Without an entry it adds one to the chat's lorebook. The draft takes part in
+// the leave guard.
+import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import { useOpenInApp } from '@/app/open-in-app';
 import EntryEditor from './EntryEditor.vue';
+import StarToggle from './StarToggle.vue';
 import { useEntryLeaveGuard } from '@/composables/use-entry-leave-guard';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryEditorValue } from '@/composables/entry-form';
-import type { ChatLorebookEntry } from '@/contracts/wire.generated';
+import { useLoreRows } from '@/composables/lore-rows';
+import type { LoreRow } from '@/composables/lore-rows';
+import { icons } from '@/design/icons';
 import { useChatLoreStore } from '@/stores';
-import {
-  buildEntryCreateBody,
-  buildEntryUpdateBody,
-  ENTRY_CONFLICT_MESSAGE,
-  findEntry,
-  nextEntryPosition,
-  sortBookEntries,
-} from './lore-helpers';
+import { ENTRY_CONFLICT_MESSAGE, nextEntryPosition } from './lore-helpers';
 
-const props = defineProps<{
-  bookId: string;
-  entry?: ChatLorebookEntry | null;
-  variant: 'lorebook' | 'starred';
-}>();
+const props = defineProps<{ row?: LoreRow | null }>();
 const emit = defineEmits<{ close: [] }>();
 
 const lore = useChatLoreStore();
+const { rowOf, saveChange, reset, libraryPath } = useLoreRows();
+const openInApp = useOpenInApp();
 
-const entryId = props.entry?.id ?? null;
-const value: EntryEditorValue = props.entry
-  ? { ...props.entry }
-  : { key: '', spec: variantDefaults(props.variant) };
+/** The entry as it was opened; `current` follows what is stored. */
+const opened = props.row ?? null;
+const current = computed(() => (opened ? rowOf(opened.ref) : undefined));
+const inherited = opened !== null && !opened.own;
+const value: EntryEditorValue = opened
+  ? { key: opened.key, spec: opened.spec }
+  : { key: '', spec: variantDefaults('lorebook') };
 /** Revision the editor opened with; null once its user chose to replace a newer one. */
-let revision: number | null = props.entry?.revision ?? null;
+let revision: number | null = opened?.own?.revision ?? null;
 
 const saving = ref(false);
 const error = ref<string | null>(null);
 
-const leaveGuard = useEntryLeaveGuard(props.variant, () => emit('close'));
-leaveGuard.track(entryId ?? `new:${props.bookId}`, value, save);
+const leaveGuard = useEntryLeaveGuard('lorebook', () => emit('close'));
+leaveGuard.track(opened?.ref ?? 'new:chat', value, save);
 
-async function write(output: EntryEditorOutput): Promise<string | null> {
-  if (entryId === null) {
-    const position = nextEntryPosition(sortBookEntries(lore.entries, props.bookId));
-    const created = await lore.createEntry(props.bookId, buildEntryCreateBody(output, position));
+async function write({ key, spec }: EntryEditorOutput): Promise<string | null> {
+  if (!opened) {
+    const created = await lore.createEntry({ key, position: nextEntryPosition(lore.entries), spec });
     return created ? null : (lore.error?.message ?? 'The entry could not be added');
   }
-  const current = findEntry(lore.entries, props.bookId, entryId);
-  if (!current) return 'This entry was deleted';
-  const updated = await lore.updateEntry(
-    props.bookId,
-    entryId,
-    buildEntryUpdateBody(current, output, revision ?? current.revision),
-  );
+  if (inherited) return (await saveChange(opened, spec)) ? null : 'The change could not be saved';
+  const entry = current.value?.own;
+  if (!entry) return 'This entry was deleted';
+  const updated = await lore.updateEntry(entry.id, {
+    expected_revision: revision ?? entry.revision,
+    key,
+    position: entry.position,
+    spec,
+  });
   if (updated) return null;
   if (lore.error?.code !== 'conflict') return lore.error?.message ?? 'The entry could not be saved';
   lore.clearError();
@@ -73,10 +75,51 @@ async function save(output: EntryEditorOutput): Promise<void> {
   if (error.value) throw { message: error.value, code: 'save_failed' };
   emit('close');
 }
+
+async function toOriginal(): Promise<void> {
+  if (!current.value) return;
+  await reset(current.value);
+  emit('close');
+}
 </script>
 
 <template>
   <div data-chat-entry-editor class="flex min-w-0 flex-col gap-3">
+    <div class="flex min-w-0 items-center gap-2">
+      <h2 class="m-0 min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted">
+        {{ opened ? opened.key : 'New entry for this chat' }}
+      </h2>
+      <StarToggle v-if="current" :row="current" />
+    </div>
+    <div v-if="opened && inherited" data-chat-entry-inherited class="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-elevated p-2 text-xs text-muted">
+      <p class="m-0 min-w-0 flex-1 basis-48">
+        <template v-if="opened.gone">{{ opened.source.name }} no longer has this entry. This chat keeps it as you changed it.</template>
+        <template v-else>Changes count <strong class="font-medium text-default">for this chat only</strong>. {{ opened.source.name }} keeps its own version.</template>
+      </p>
+      <UButton
+        v-if="current?.change"
+        data-chat-entry-reset
+        :icon="icons.rotateCcw"
+        label="Reset"
+        :title="opened.gone ? 'Drop this chat\'s version; nothing is left of the entry' : `Use it as ${opened.source.name} has it`"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        @click="toOriginal"
+      />
+      <UButton
+        v-if="!opened.gone"
+        data-chat-entry-library
+        label="Open in library"
+        title="Edit the original, for every chat that uses it"
+        size="xs"
+        color="neutral"
+        variant="link"
+        class="touch-target"
+        @click="openInApp(libraryPath(opened.source))"
+      />
+    </div>
     <UAlert
       v-if="error"
       data-chat-entry-error
@@ -87,7 +130,8 @@ async function save(output: EntryEditorOutput): Promise<void> {
     />
     <EntryEditor
       :value="value"
-      :variant="variant"
+      variant="lorebook"
+      :unnamed="inherited"
       :saving="saving"
       @save="leaveGuard.save"
       @change="leaveGuard.change"

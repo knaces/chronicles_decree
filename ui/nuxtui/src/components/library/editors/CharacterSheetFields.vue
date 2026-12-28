@@ -125,7 +125,7 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
       </FormSection>
 
       <FormSection
-        title="Notes"
+        title="Reminders"
         data-character-block="notes"
         :summary="firstLine(notesBlock().description)"
         closed
@@ -133,7 +133,7 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
         <template #actions>
           <LoreKind :spec="notesBlock()" variant="character-block" entry-key="notes" />
         </template>
-        <p class="m-0 mb-3 text-xs text-muted">Reminders for when the character is involved. Unless you change the triggers, they join when the name comes up.</p>
+        <p class="m-0 mb-3 text-xs text-muted">For the AI, when the character is involved. Unless you change the triggers, they join when the name comes up.</p>
         <EntryEditor
           :value="{ key: 'notes', spec: notesBlock() }"
           variant="character-block"

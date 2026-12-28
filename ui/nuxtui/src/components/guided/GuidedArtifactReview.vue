@@ -66,13 +66,13 @@ const fields = computed(() => {
   if (!value) return [];
   if (props.kind === 'universe') {
     return [
-      { label: 'Note', text: text(value.note) },
+      { label: "Creator's notes", text: text(value.note) },
       { label: 'Example', text: text(value.example) },
     ].filter((field) => field.text);
   }
   if (props.kind === 'scenario') {
     return [
-      { label: 'Note', text: text(value.note) },
+      { label: "Creator's notes", text: text(value.note) },
       { label: 'Instruction', text: text(value.instruction) },
       { label: 'Post instruction', text: text(value.post_instruction) },
       { label: 'Image style', text: text(value.image_style) },
@@ -80,10 +80,10 @@ const fields = computed(() => {
   }
   if (props.kind !== 'character') return [];
   return [
-    { label: 'Note', text: text(value.note) },
+    { label: "Creator's notes", text: text(value.note) },
     { label: 'Played by', text: value.persona === true ? 'You (persona)' : 'The model' },
     { label: 'Description', text: text(value.description) },
-    { label: 'Notes', text: text(value.notes) },
+    { label: 'Reminders', text: text(value.notes) },
     { label: 'Appearance', text: text(value.appearance) },
     { label: 'Personality', text: text(value.personality) },
     { label: 'Example', text: text(value.example) },

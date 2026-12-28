@@ -106,76 +106,14 @@ func rowIDsNotIn(ctx context.Context, tx storage.Tx, keep []string) ([]string, e
 	return out, rows.Err()
 }
 
-func cloneLorebooksTx(ctx context.Context, srcTx, dstTx storage.Tx) error {
-	type rawBook struct {
-		id, name                       string
-		createdAt, updatedAt, revision int64
-	}
-	type rawEntry struct {
-		id, bookID, key, specJSON                string
-		position, createdAt, updatedAt, revision int64
-	}
-	bookRows, err := srcTx.Query(ctx,
-		`SELECT id, name, created_at, updated_at, revision FROM chat_lorebook ORDER BY name ASC, id ASC`)
+func (m *Manager) cloneLorebookTx(ctx context.Context, srcTx, dstTx storage.Tx) error {
+	entries, err := m.listEntriesTx(ctx, srcTx)
 	if err != nil {
 		return err
 	}
-	var books []rawBook
-	for bookRows.Next() {
-		var b rawBook
-		if err := bookRows.Scan(&b.id, &b.name, &b.createdAt, &b.updatedAt, &b.revision); err != nil {
-			_ = bookRows.Close()
+	for _, entry := range entries {
+		if err := m.insertEntryTx(ctx, dstTx, entry); err != nil {
 			return err
-		}
-		books = append(books, b)
-	}
-	if err := bookRows.Err(); err != nil {
-		_ = bookRows.Close()
-		return err
-	}
-	if err := bookRows.Close(); err != nil {
-		return err
-	}
-	entriesByBook := make(map[string][]rawEntry, len(books))
-	for _, b := range books {
-		eRows, err := srcTx.Query(ctx,
-			`SELECT id, book_id, entry_key, position, spec_json, created_at, updated_at, revision
-			 FROM chat_lorebook_entry WHERE book_id = ? ORDER BY position ASC, id ASC`, b.id)
-		if err != nil {
-			return err
-		}
-		var list []rawEntry
-		for eRows.Next() {
-			var e rawEntry
-			if err := eRows.Scan(&e.id, &e.bookID, &e.key, &e.position, &e.specJSON,
-				&e.createdAt, &e.updatedAt, &e.revision); err != nil {
-				_ = eRows.Close()
-				return err
-			}
-			list = append(list, e)
-		}
-		if err := eRows.Err(); err != nil {
-			_ = eRows.Close()
-			return err
-		}
-		if err := eRows.Close(); err != nil {
-			return err
-		}
-		entriesByBook[b.id] = list
-	}
-	for _, b := range books {
-		if _, err := dstTx.Exec(ctx,
-			`INSERT INTO chat_lorebook (id, name, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?)`,
-			b.id, b.name, b.createdAt, b.updatedAt, b.revision); err != nil {
-			return err
-		}
-		for _, e := range entriesByBook[b.id] {
-			if _, err := dstTx.Exec(ctx,
-				`INSERT INTO chat_lorebook_entry (id, book_id, entry_key, position, spec_json, created_at, updated_at, revision)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				e.id, e.bookID, e.key, e.position, e.specJSON, e.createdAt, e.updatedAt, e.revision); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
@@ -222,7 +160,7 @@ func cloneStarredTx(ctx context.Context, srcTx, dstTx storage.Tx) error {
 }
 
 // Branch creates a new chat whose database copies the source chat's settings,
-// lorebook books/entries, starred notes, rows up to and including
+// lorebook books/entries, starred entries, rows up to and including
 // (position, id) <= throughRowID, CloneChat hook state, and BranchChat hook
 // state in one destination write transaction (reading source through a source
 // read transaction). After sessions are released, AfterBranch hooks run and
@@ -274,7 +212,7 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 			if err := cloneSettingsTx(ctx, srcTx, dstTx); err != nil {
 				return err
 			}
-			if err := cloneLorebooksTx(ctx, srcTx, dstTx); err != nil {
+			if err := m.cloneLorebookTx(ctx, srcTx, dstTx); err != nil {
 				return err
 			}
 			if err := cloneStarredTx(ctx, srcTx, dstTx); err != nil {

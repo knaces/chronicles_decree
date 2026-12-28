@@ -399,3 +399,43 @@ func TestUniverseNotifierAndAssetCleaner(t *testing.T) {
 		t.Fatalf("cleaned = %q tx=%v", cleaned, cleanerTx != nil)
 	}
 }
+
+func TestUniverseLoreEntryIDs(t *testing.T) {
+	ctx := context.Background()
+	m := newManager(t, universe.Hooks{})
+	entry := func(id, key, text string) universe.LoreEntry {
+		return universe.LoreEntry{ID: id, Key: key, Spec: json.RawMessage(`{"description":"` + text + `"}`)}
+	}
+	card, err := m.Create(ctx, universe.CardInput{Name: "World", Data: universe.CardData{Lorebook: []universe.LoreEntry{
+		entry("Gate", "Gate", "g"), entry("", "Wall", "w"),
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(name string, entries []universe.LoreEntry, want ...string) {
+		t.Helper()
+		before := card.Fingerprint
+		card, err = m.Update(ctx, card.ID, card.Revision, universe.CardInput{Name: card.Name, CreatedDate: card.CreatedDate, Data: universe.CardData{Lorebook: entries}})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if name == "ids only" && card.Fingerprint != before {
+			t.Errorf("ids changed the fingerprint")
+		}
+		for i, id := range want {
+			if card.Data.Lorebook[i].ID != id {
+				t.Errorf("%s: id of %q = %q, want %q", name, card.Data.Lorebook[i].Key, card.Data.Lorebook[i].ID, id)
+			}
+		}
+	}
+	if card.Data.Lorebook[0].ID != "" {
+		t.Errorf("an id that is the name is stored: %q", card.Data.Lorebook[0].ID)
+	}
+	save("renamed", []universe.LoreEntry{entry("Gate", "Door", "d"), entry("", "Wall", "w")}, "Gate", "")
+	save("ids only", []universe.LoreEntry{entry("", "Door", "d"), entry("", "Wall", "w")}, "Gate", "")
+	// A new entry with the first name of another one gets an id of its own.
+	save("name taken", []universe.LoreEntry{entry("Gate", "Door", "d"), entry("", "Gate", "new")}, "Gate", "Gate (2)")
+	save("back to the first name", []universe.LoreEntry{entry("Gate", "Gate", "d"), entry("Gate (2)", "Door", "new")}, "", "Gate (2)")
+	save("id twice", []universe.LoreEntry{entry("Gate", "Gate", "d"), entry("Gate", "Copy", "d")}, "", "")
+	save("id of another card", []universe.LoreEntry{entry("", "Gate", "d"), entry("Tower", "Keep", "k")}, "", "Tower")
+}

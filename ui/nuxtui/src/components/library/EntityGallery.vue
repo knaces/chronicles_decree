@@ -740,12 +740,12 @@ function dismissError(): void {
             {{ uploadTagError }}
           </p>
         </FormField>
-        <FormField label="Note" help="Up to 500 characters." class="min-w-0 max-w-md flex-1 basis-64">
+        <FormField label="Comment" help="Up to 500 characters." class="min-w-0 max-w-md flex-1 basis-64">
           <UTextarea
             data-gallery-upload-note
             :model-value="uploadNote"
             :rows="2"
-            aria-label="Upload note"
+            aria-label="Comment for the new pictures"
             :disabled="uploading"
             class="w-full"
             @update:model-value="setUploadNote"
@@ -947,12 +947,12 @@ function dismissError(): void {
                   @change="setAssetExpression(asset, $event)"
                 />
               </FormField>
-              <FormField label="Note" help="For yourself. Never sent to the AI." class="min-w-0 max-w-sm flex-1 basis-56">
+              <FormField label="Comment" help="For yourself. Never sent to the AI." class="min-w-0 max-w-sm flex-1 basis-56">
                 <UTextarea
                   :data-gallery-asset-note="asset.id"
                   :model-value="assetValue(asset).note"
                   :rows="2"
-                  :aria-label="`Note for picture ${index + 1}`"
+                  :aria-label="`Comment for picture ${index + 1}`"
                   :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
                   class="w-full"
                   @update:model-value="setAssetNote(asset, $event)"

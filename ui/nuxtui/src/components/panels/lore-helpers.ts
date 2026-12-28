@@ -1,22 +1,25 @@
 // Pure selection, sorting, payload, and badge helpers for the chat lore
-// panel (starred notes + chat lorebooks). No store/DOM access so unit tests
+// panel (starred entries + chat lorebooks). No store/DOM access so unit tests
 // can exercise the logic directly; persistence stays in `stores/chatLore.ts`.
 
 import type {
   BookSize,
-  ChatLorebook,
   ChatLorebookEntry,
-  ChatLorebookEntryCreateRequestStrict,
-  ChatLorebookEntryUpdateRequestStrict,
-  StarredNote,
+  EntryRecord,
+  LorebookEntryUpdateRequestStrict,
+  StarredEntry,
   StarredPatchRequestStrict,
 } from '@/contracts/wire.generated';
-import { IGNORE_BUDGET_HELP, IGNORE_BUDGET_LABEL, entryComesAndGoes, normalizeLoreSpec } from '@/composables/entry-form';
-import type { EntryEditorOutput, EntryVariant } from '@/composables/entry-form';
+import {
+  IGNORE_BUDGET_HELP,
+  IGNORE_BUDGET_LABEL,
+  LORE_SURFACES,
+  entryComesAndGoes,
+  normalizeLoreSpec,
+  variantDefaults,
+} from '@/composables/entry-form';
+import type { EntryVariant, LoreSpecValue } from '@/composables/entry-form';
 import { idsAfterMove } from '@/shared/list-order';
-
-/** The chat lorebook the server keeps quick notes in; it is storage, not a book to browse. */
-export const NOTES_BOOK_NAME = 'Notes';
 
 /** What an entry says for itself, wherever it is stored. */
 export interface LoreEntryText {
@@ -30,9 +33,18 @@ export interface EntrySpecFlags {
   enabled: boolean;
 }
 
-/** Shown when an entry that is not transient gets a star, and on its note. */
-export const NOT_TRANSIENT_HINT =
-  "This entry isn't transient. Each change adds an updated copy to the chat's prompt, and many copies can confuse the model. Best for text you rarely change.";
+/** Said once for a profile, when its first normal entry gets a star. */
+export const NORMAL_ENTRY_HINT =
+  "It isn't meant for constant edits: each one adds another updated copy to the prompt. Switch it to transient if you plan to edit it often.";
+/** What the "Not transient" label of a starred entry says. */
+const NOT_TRANSIENT_HELP = 'Each edit adds another updated copy to the prompt. Transient is better for text you edit often.';
+const NOT_TRANSIENT_LABEL = 'Not transient';
+
+/** Whether the entry joins the part of the prompt that stays: neither transient nor by chance. */
+export function isNormalEntry(entry: LoreEntryText): boolean {
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  return !spec.transient && spec.probability === undefined;
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,22 +54,12 @@ function compareIds(a: { id: string }, b: { id: string }): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** Starred notes in deterministic server order `(position, id)`; input untouched. */
-export function sortStarredNotes(notes: readonly StarredNote[]): StarredNote[] {
+/** Starred entries in deterministic server order `(position, id)`; input untouched. */
+export function sortStarredEntries(notes: readonly StarredEntry[]): StarredEntry[] {
   return [...notes].sort((a, b) => a.position - b.position || compareIds(a, b));
 }
 
-/** Entries of one book in deterministic order `(position, id)`; input untouched. */
-export function sortBookEntries(
-  entries: readonly ChatLorebookEntry[],
-  bookId: string,
-): ChatLorebookEntry[] {
-  return entries
-    .filter((entry) => entry.book_id === bookId)
-    .sort((a, b) => a.position - b.position || compareIds(a, b));
-}
-
-/** Next append position for a book: max existing position + 1, or 0 when empty. */
+/** Next append position: max existing position + 1, or 0 when empty. */
 export function nextEntryPosition(entries: readonly ChatLorebookEntry[]): number {
   let max = -1;
   for (const entry of entries) {
@@ -67,18 +69,14 @@ export function nextEntryPosition(entries: readonly ChatLorebookEntry[]): number
 }
 
 export function buildStarredEnabledPatch(
-  note: StarredNote,
+  note: StarredEntry,
   enabled: boolean,
 ): StarredPatchRequestStrict {
   return { expected_revision: note.revision, enabled };
 }
 
-export function buildStarredMovePatch(note: StarredNote, bookId: string): StarredPatchRequestStrict {
-  return { expected_revision: note.revision, to_lorebook: bookId };
-}
-
 export function buildStarredCommentPatch(
-  note: StarredNote,
+  note: StarredEntry,
   comment: string,
 ): StarredPatchRequestStrict {
   return { expected_revision: note.revision, comment: comment.trim() };
@@ -86,11 +84,11 @@ export function buildStarredCommentPatch(
 
 /** Full id list with `noteId` placed before `beforeId` (null = last); null when that changes nothing. */
 export function noteIdsAfterMove(
-  notes: readonly StarredNote[],
+  notes: readonly StarredEntry[],
   noteId: string,
   beforeId: string | null,
 ): string[] | null {
-  return idsAfterMove(sortStarredNotes(notes).map((note) => note.id), noteId, beforeId);
+  return idsAfterMove(sortStarredEntries(notes).map((note) => note.id), noteId, beforeId);
 }
 
 /** Safely read spec flags from unknown JSON (server defaults: enabled true). */
@@ -107,55 +105,17 @@ export function entrySpecFlags(entry: LoreEntryText): EntrySpecFlags {
   return readEntrySpecFlags(entry.spec);
 }
 
-export function findEntry(
-  entries: readonly ChatLorebookEntry[],
-  bookId: string,
-  entryId: string,
-): ChatLorebookEntry | undefined {
-  if (!bookId || !entryId) return undefined;
-  return entries.find((entry) => entry.book_id === bookId && entry.id === entryId);
-}
-
-/** Underlying chat-scope entry for a non-missing pin; undefined otherwise. */
-export function findChatEntryForNote(
-  note: StarredNote,
-  entries: readonly ChatLorebookEntry[],
-): ChatLorebookEntry | undefined {
-  if (note.missing || note.book_scope !== 'chat') return undefined;
-  return findEntry(entries, note.lorebook_id, note.entry_id);
-}
-
-/** A quick note's entry lives only among the notes; any other note is a starred entry. */
-export function isQuickNote(note: StarredNote, books: readonly ChatLorebook[]): boolean {
-  return (
-    note.book_scope === 'chat' &&
-    books.some((book) => book.id === note.lorebook_id && book.name === NOTES_BOOK_NAME)
-  );
-}
-
-export function starredNoteFor(
-  entry: ChatLorebookEntry,
-  notes: readonly StarredNote[],
-): StarredNote | undefined {
-  return notes.find(
-    (note) =>
-      note.book_scope === 'chat' &&
-      note.lorebook_id === entry.book_id &&
-      note.entry_id === entry.id,
-  );
-}
-
-/** Lorebooks to browse. The storage of quick notes shows only if something in it lost its note. */
-export function browsableBooks(
-  books: readonly ChatLorebook[],
-  entries: readonly ChatLorebookEntry[],
-  notes: readonly StarredNote[],
-): ChatLorebook[] {
-  return books.filter(
-    (book) =>
-      book.name !== NOTES_BOOK_NAME ||
-      entries.some((entry) => entry.book_id === book.id && !starredNoteFor(entry, notes)),
-  );
+/**
+ * Library entry body with `enabled` set and everything else as it is, unknown
+ * spec keys included. The stored spec is never mutated.
+ */
+export function buildEntryToggleUpdateBody(
+  entry: Pick<EntryRecord, 'key' | 'position' | 'revision' | 'spec'>,
+  enabled: boolean,
+): LorebookEntryUpdateRequestStrict {
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  spec.enabled = enabled;
+  return { expected_revision: entry.revision, key: entry.key, position: entry.position, spec };
 }
 
 export function filterBookEntries<Entry extends LoreEntryText>(
@@ -171,65 +131,9 @@ export function filterBookEntries<Entry extends LoreEntryText>(
   });
 }
 
-/**
- * Entry enable/disable body: full `{expected_revision, key, position, spec}`
- * with normalized lore spec (unknown extra spec keys preserved) and `enabled`
- * set. The stored spec is never mutated.
- */
-export function buildEntryToggleUpdateBody(
-  entry: ChatLorebookEntry,
-  enabled: boolean,
-): ChatLorebookEntryUpdateRequestStrict {
-  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
-  spec.enabled = enabled;
-  return {
-    expected_revision: entry.revision,
-    key: entry.key,
-    position: entry.position,
-    spec,
-  };
-}
-
-/** Entry save body that makes the entry transient and keeps everything else. */
-export function buildEntryTransientBody(
-  entry: ChatLorebookEntry,
-): ChatLorebookEntryUpdateRequestStrict {
-  const body = buildEntryToggleUpdateBody(entry, entrySpecFlags(entry).enabled);
-  return { ...body, spec: { ...(body.spec as object), transient: true } };
-}
-
 /** Shown when an entry changed while its editor was open; the next save replaces it. */
 export const ENTRY_CONFLICT_MESSAGE =
   'This entry was changed somewhere else. Save again to replace that change with your text, or cancel to keep it.';
-
-/**
- * Entry save body from an EntryEditor output (full PUT shape + revision CAS).
- * `revision` is the one the editor opened with: the live entry follows other
- * windows, and its revision would let a save replace a change nobody saw.
- */
-export function buildEntryUpdateBody(
-  entry: ChatLorebookEntry,
-  output: EntryEditorOutput,
-  revision: number,
-): ChatLorebookEntryUpdateRequestStrict {
-  return {
-    expected_revision: revision,
-    key: output.key,
-    position: entry.position,
-    spec: output.spec,
-  };
-}
-
-export function buildEntryCreateBody(
-  output: EntryEditorOutput,
-  position: number,
-): ChatLorebookEntryCreateRequestStrict {
-  return {
-    key: output.key,
-    position,
-    spec: output.spec,
-  };
-}
 
 export function entryKeywords(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
   return normalizeLoreSpec(entry.spec, variant, entry.key).match.keyword.list;
@@ -253,17 +157,30 @@ function entryTriggers(entry: LoreEntryText, variant: EntryVariant = 'lorebook')
   return labels;
 }
 
+function comesAndGoesLabels(spec: LoreSpecValue): string[] {
+  if (!entryComesAndGoes(spec)) return [];
+  return [...(spec.sticky ? ['Stays a while'] : []), ...(spec.cooldown ? ['Does not repeat at once'] : [])];
+}
+
 /** Tooltip of a label from `entryLabels` or `noteDifferences`. */
 export function entryLabelHelp(label: string): string | undefined {
+  if (label === NOT_TRANSIENT_LABEL) return NOT_TRANSIENT_HELP;
   return label.startsWith(IGNORE_BUDGET_LABEL) ? IGNORE_BUDGET_HELP : undefined;
 }
 
 /** How a starred entry differs from what "Add note" creates; empty for a plain note. */
-export function noteDifferences(entry: ChatLorebookEntry): string[] {
-  const flags = entrySpecFlags(entry);
+export function noteDifferences(entry: LoreEntryText): string[] {
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  const plain = variantDefaults('starred');
+  // None ticked means all of them.
+  const everyReply = [0, LORE_SURFACES.length].includes(spec.surfaces.length);
   return [
     ...entryTriggers(entry),
-    ...(flags.ignoreBudget ? [] : [`${IGNORE_BUDGET_LABEL} off`]),
+    ...comesAndGoesLabels(spec),
+    ...(isNormalEntry(entry) ? [NOT_TRANSIENT_LABEL] : []),
+    ...(spec.ignore_budget ? [] : [`${IGNORE_BUDGET_LABEL} off`]),
+    ...(spec.priority === plain.priority ? [] : [`Priority ${spec.priority}`]),
+    ...(everyReply ? [] : ['Not for every reply']),
   ];
 }
 
@@ -282,12 +199,7 @@ export const ALWAYS_ACTIVE_LABEL = 'Always active';
 /** Every label of an entry for someone who only reads, "Always active" included. */
 export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
   const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
-  const timed = entryComesAndGoes(spec);
-  const triggers = [
-    ...entryTriggers(entry, variant),
-    ...(timed && spec.sticky ? ['Stays a while'] : []),
-    ...(timed && spec.cooldown ? ['Does not repeat at once'] : []),
-  ];
+  const triggers = [...entryTriggers(entry, variant), ...comesAndGoesLabels(spec)];
   const labels = [
     ...(spec.ignore_budget ? [IGNORE_BUDGET_LABEL] : []),
     ...(spec.transient ? ['At the end'] : []),
@@ -351,3 +263,9 @@ export function bookSizeLines(
         : '',
   };
 }
+
+// --- Filters of the chat's entry list, beside the lorebooks themselves ---------
+
+export const ALL_ENTRIES = '*';
+export const CHANGED_ENTRIES = '*changed';
+export const REMOVED_ENTRIES = '*removed';

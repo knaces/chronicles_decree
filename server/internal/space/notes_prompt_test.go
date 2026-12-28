@@ -28,11 +28,7 @@ func TestNotesInPrompt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	book, err := sp.Chat.CreateLorebook(ctx, created.ID, "Places")
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, book.ID, chat.LorebookEntryInput{
+	entry, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, chat.LorebookEntryInput{
 		Key: "gate", Spec: json.RawMessage(`{"description":"GATE-LORE"}`),
 	})
 	if err != nil {
@@ -64,7 +60,7 @@ func TestNotesInPrompt(t *testing.T) {
 			t.Errorf("%s: prompt has %q, want %q", step, got, want)
 		}
 	}
-	must := func(note chat.StarredNote, err error) chat.StarredNote {
+	must := func(note chat.StarredEntry, err error) chat.StarredEntry {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
@@ -78,7 +74,7 @@ func TestNotesInPrompt(t *testing.T) {
 	pull("add note A", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-A1")
 	b := must(sp.Chat.CreateStarred(ctx, created.ID, chat.StarredCreateInput{Title: "Beta", Text: "NOTE-B1"}))
 	pull("add note B", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-A1 NOTE-B1")
-	g := must(sp.Chat.CreateStarred(ctx, created.ID, chat.StarredCreateInput{EntryID: entry.ID, LorebookID: book.ID, BookScope: "chat"}))
+	g := must(sp.Chat.CreateStarred(ctx, created.ID, chat.StarredCreateInput{EntryID: entry.ID, BookScope: "chat"}))
 	pull("star entry", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-A1 NOTE-B1")
 	notes, err := sp.Chat.ReorderStarred(ctx, created.ID, []string{g.ID, b.ID, a.ID})
 	if err != nil {
@@ -105,11 +101,11 @@ func TestNotesInPrompt(t *testing.T) {
 		rev[a.ID] = n.Revision
 	}
 	pull("several saves", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-B1 NOTE-A2")
-	if err := sp.Chat.DeleteStarred(ctx, created.ID, g.ID, rev[g.ID]); err != nil {
+	if err := sp.Chat.DeleteStarred(ctx, created.ID, g.ID, rev[g.ID], false); err != nil {
 		t.Fatal(err)
 	}
 	pull("unstar entry", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-B1 NOTE-A2")
-	if err := sp.Chat.DeleteStarred(ctx, created.ID, b.ID, rev[b.ID]); err != nil {
+	if err := sp.Chat.DeleteStarred(ctx, created.ID, b.ID, rev[b.ID], true); err != nil {
 		t.Fatal(err)
 	}
 	pull("delete note B", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-A2")
@@ -130,11 +126,7 @@ func TestNoteOrderPastNine(t *testing.T) {
 	if _, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "hello"}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := sp.Chat.CreateLorebook(ctx, created.ID, "Places")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, book.ID, chat.LorebookEntryInput{
+	if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, chat.LorebookEntryInput{
 		Key: "gate", Spec: json.RawMessage(`{"description":"GATE-LORE"}`),
 	}); err != nil {
 		t.Fatal(err)

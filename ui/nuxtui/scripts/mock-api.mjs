@@ -106,7 +106,6 @@ import {
   partyDto,
   partyMemberDto,
   chatImageDto,
-  chatLorebookDto,
   chatLorebookEntryDto,
   extensionRecordDto,
   entityMediaAssetDto,
@@ -3509,6 +3508,7 @@ function validateCardData(data) {
       if (seen.has(key)) throw bad('duplicate lore entry key', key);
       seen.add(key);
       entry.key = key;
+      if (!entry.id || entry.id === key) delete entry.id;
       if (!Number.isInteger(entry.position)) entry.position = i;
       entry.spec = validateLoreSpec(key, entry.spec);
     });
@@ -5645,17 +5645,13 @@ handlers['quickReplies.duplicate'] = (ctx) => {
 
 function chatLorebookBundle(ctx) {
   const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
-  const entries = [...(chat.entries?.[book.id] ?? [])]
-    .sort((a, b) => a.position - b.position)
-    .map((e) => ({ key: e.key, position: e.position, spec: cloneJson(e.spec) }));
-  return { format: 'chronicles-decree', version: 1, kind: 'lorebook', items: [{ name: book.name, entries }] };
+  const entries = sortedChatEntries(chat).map((e) => ({ key: e.key, position: e.position, spec: cloneJson(e.spec) }));
+  return { format: 'chronicles-decree', version: 1, kind: 'lorebook', items: [{ name: chat.chat.name, entries }] };
 }
 
-handlers['chats.lorebooks.export'] = (ctx) => ok(chatLorebookBundle(ctx));
+handlers['chats.lorebook.export'] = (ctx) => ok(chatLorebookBundle(ctx));
 
-handlers['chats.lorebooks.copy'] = (ctx) => ok(importJSONBundle(chatLorebookBundle(ctx), 'copy'));
+handlers['chats.lorebook.copy'] = (ctx) => ok(importJSONBundle(chatLorebookBundle(ctx), 'copy'));
 
 handlers['bundles.export'] = (ctx) =>
   ok(buildJSONBundle(ctx.params.kind, ctx.params.id));
@@ -7023,7 +7019,7 @@ function deriveStarred(chat, note) {
   let text = '';
   let missing = false;
   if (note.book_scope === 'chat') {
-    const entry = (chat.entries?.[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
+    const entry = chat.entries.find((e) => e.id === note.entry_id);
     if (entry) {
       title = entry.key;
       text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
@@ -7038,6 +7034,8 @@ function deriveStarred(chat, note) {
     } else {
       missing = true;
     }
+  } else if (note.book_scope === 'universe') {
+    title = note.entry_id;
   } else {
     missing = true;
   }
@@ -7087,8 +7085,19 @@ function nextStarredPosition(chat) {
   return (chat.starred ?? []).reduce((max, n) => Math.max(max, n.position), -1) + 1;
 }
 
-function nextChatEntryPosition(chat, bookId) {
-  return (chat.entries?.[bookId] ?? []).reduce((max, e) => Math.max(max, e.position), -1) + 1;
+function sortedChatEntries(chat) {
+  return [...chat.entries].sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Add an entry to the lorebook of the chat; the name must be free. */
+function addChatEntry(chat, { key, position, spec }) {
+  const existing = chat.entries.find((e) => e.key === key);
+  if (existing) throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(existing));
+  const now = tick();
+  const last = chat.entries.reduce((max, e) => Math.max(max, e.position), -1);
+  const entry = { id: allocId('cen'), key, position: position ?? last + 1, spec, created_at: now, updated_at: now, revision: 1 };
+  chat.entries.push(entry);
+  return entry;
 }
 
 /**
@@ -7269,8 +7278,7 @@ handlers['chats.create'] = (ctx) => {
       revision: 1,
     },
     starred: [],
-    lorebooks: [],
-    entries: {},
+    entries: [],
     extensionRecords: [],
   };
   if (greetings.length > 0) {
@@ -7573,10 +7581,6 @@ handlers['chats.branch'] = (ctx) => {
         (r.position === through.position && r.id <= through.id),
     )
     .map((r) => cloneJson({ ...chatRowDto(r), _summary: r._summary ?? '', _compressed_text: r._compressed_text ?? '', _compressed_at: r._compressed_at ?? 0, _compressed_model: r._compressed_model ?? '' }));
-  const entriesClone = {};
-  for (const [bookId, list] of Object.entries(source.entries ?? {})) {
-    entriesClone[bookId] = cloneJson(list);
-  }
   const branched = {
     id: newId,
     name,
@@ -7592,8 +7596,7 @@ handlers['chats.branch'] = (ctx) => {
     images: [],
     party: cloneJson(source.party),
     starred: cloneJson(source.starred ?? []),
-    lorebooks: cloneJson(source.lorebooks ?? []),
-    entries: entriesClone,
+    entries: cloneJson(source.entries),
     extensionRecords: cloneJson(source.extensionRecords ?? []),
   };
   derivChatRowsOn(branched);
@@ -7741,113 +7744,36 @@ handlers['chats.settings.update'] = (ctx) => {
   return ok({ settings: chatSettingsDto(chat) });
 };
 
-// --- Chat lorebooks -----------------------------------------------------------
+// --- Chat lorebook ------------------------------------------------------------
 
-function chatBookDto(chat, book) {
-  return { ...chatLorebookDto(book), size: bookSize(chat.entries?.[book.id]) };
-}
-
-handlers['chats.lorebooks.list'] = (ctx) => {
+handlers['chats.lorebook.get'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
-  return ok({
-    books: [...(chat.lorebooks ?? [])]
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1))
-      .map((book) => chatBookDto(chat, book)),
-  });
+  return ok({ entries: sortedChatEntries(chat).map(chatLorebookEntryDto), size: bookSize(chat.entries) });
 };
 
-handlers['chats.lorebooks.create'] = (ctx) => {
+handlers['chats.lorebook.entries.create'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
-  const name = String(ctx.body.name ?? '').trim();
-  if (!name) throw bad('chat lorebook name is required', 'name');
-  const existing = (chat.lorebooks ?? []).find((b) => b.name === name);
-  if (existing) throw conflict(`chat lorebook "${name}" already exists`, chatLorebookDto(existing));
-  const now = tick();
-  const book = { id: allocId('cb'), name, created_at: now, updated_at: now, revision: 1 };
-  (chat.lorebooks ??= []).push(book);
-  (chat.entries ??= {})[book.id] = [];
-  return ok({ book: chatBookDto(chat, book) });
-};
-
-handlers['chats.lorebooks.get'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
-  const entries = [...(chat.entries?.[book.id] ?? [])].sort(
-    (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
-  return ok({ book: chatBookDto(chat, book), entries: entries.map(chatLorebookEntryDto) });
-};
-
-handlers['chats.lorebooks.update'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
-  if (ctx.body.expected_revision !== book.revision) {
-    throw conflict('chat lorebook revision conflict', chatLorebookDto(book));
-  }
-  const name = String(ctx.body.name ?? '').trim();
-  if (!name) throw bad('chat lorebook name is required', 'name');
-  const other = (chat.lorebooks ?? []).find((b) => b.id !== book.id && b.name === name);
-  if (other) throw conflict(`chat lorebook "${name}" already exists`, chatLorebookDto(other));
-  book.name = name;
-  book.updated_at = tick();
-  book.revision += 1;
-  return ok({ book: chatBookDto(chat, book) });
-};
-
-handlers['chats.lorebooks.delete'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
-  if (ctx.body.expected_revision !== book.revision) {
-    throw conflict('chat lorebook revision conflict', chatLorebookDto(book));
-  }
-  chat.lorebooks = chat.lorebooks.filter((b) => b.id !== book.id);
-  if (chat.entries) delete chat.entries[book.id];
-  return empty();
-};
-
-handlers['chats.lorebooks.entries.create'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
   const key = String(ctx.body.key ?? '').trim();
   if (!key) throw bad('chat lorebook entry key is required', 'key');
-  const spec = validateLoreSpec(key, ctx.body.spec);
-  const entries = (chat.entries[book.id] ??= []);
-  const existing = entries.find((e) => e.key === key);
-  if (existing) {
-    throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(existing));
-  }
-  const now = tick();
-  const entry = {
-    id: allocId('cen'),
-    book_id: book.id,
-    key,
-    position: ctx.body.position,
-    spec,
-    created_at: now,
-    updated_at: now,
-    revision: 1,
-  };
-  entries.push(entry);
-  return ok({ entry: chatLorebookEntryDto(entry), size: bookSize(entries) });
+  const entry = addChatEntry(chat, { key, position: ctx.body.position, spec: validateLoreSpec(key, ctx.body.spec) });
+  return ok({ entry: chatLorebookEntryDto(entry), size: bookSize(chat.entries) });
 };
 
-handlers['chats.lorebooks.entries.update'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
-  const entries = chat.entries?.[book.id] ?? [];
-  const current = entries.find((e) => e.id === ctx.params.entryID);
+function chatEntryFor(ctx, chat) {
+  const current = chat.entries.find((e) => e.id === ctx.params.entryID);
   if (!current) throw notFound('chat lorebook entry not found');
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('chat lorebook entry revision conflict', chatLorebookEntryDto(current));
   }
+  return current;
+}
+
+handlers['chats.lorebook.entries.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const current = chatEntryFor(ctx, chat);
   const key = String(ctx.body.key ?? '').trim();
   if (!key) throw bad('chat lorebook entry key is required', 'key');
-  const other = entries.find((e) => e.id !== current.id && e.key === key);
+  const other = chat.entries.find((e) => e.id !== current.id && e.key === key);
   if (other) throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(other));
   const spec = validateLoreSpec(key, ctx.body.spec);
   current.key = key;
@@ -7855,33 +7781,26 @@ handlers['chats.lorebooks.entries.update'] = (ctx) => {
   current.spec = spec;
   current.updated_at = tick();
   current.revision += 1;
-  // keep chat-scope starred notes enabled in sync with the entry spec
+  // keep chat-scope starred entries enabled in sync with the entry spec
   const enabled = spec.enabled !== false;
   for (const note of chat.starred ?? []) {
-    if (note.book_scope === 'chat' && note.lorebook_id === book.id && note.entry_id === current.id) {
+    if (note.book_scope === 'chat' && note.entry_id === current.id) {
       note.enabled = enabled;
       note.updated_at = current.updated_at;
       note.revision += 1;
     }
   }
-  return ok({ entry: chatLorebookEntryDto(current), size: bookSize(entries) });
+  return ok({ entry: chatLorebookEntryDto(current), size: bookSize(chat.entries) });
 };
 
-handlers['chats.lorebooks.entries.delete'] = (ctx) => {
+handlers['chats.lorebook.entries.delete'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
-  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
-  if (!book) throw notFound('chat lorebook not found');
-  const entries = chat.entries?.[book.id] ?? [];
-  const current = entries.find((e) => e.id === ctx.params.entryID);
-  if (!current) throw notFound('chat lorebook entry not found');
-  if (ctx.body.expected_revision !== current.revision) {
-    throw conflict('chat lorebook entry revision conflict', chatLorebookEntryDto(current));
-  }
-  chat.entries[book.id] = entries.filter((e) => e.id !== current.id);
-  return ok({ size: bookSize(chat.entries[book.id]) });
+  const current = chatEntryFor(ctx, chat);
+  chat.entries = chat.entries.filter((e) => e !== current);
+  return ok({ size: bookSize(chat.entries) });
 };
 
-// --- Starred notes ------------------------------------------------------------
+// --- Starred entries ------------------------------------------------------------
 
 handlers['chats.starred.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
@@ -7892,53 +7811,35 @@ handlers['chats.starred.create'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const b = ctx.body;
   if (b.position !== undefined && b.position !== null && b.position < 0) {
-    throw bad('invalid starred note', 'position must be >= 0');
+    throw bad('invalid starred entry', 'position must be >= 0');
   }
   const enabled =
     b.enabled !== undefined && b.enabled !== null ? b.enabled : true;
   const entryId = String(b.entry_id ?? '').trim();
-  const bookId = String(b.lorebook_id ?? '').trim();
   const scope = String(b.book_scope ?? '').trim();
+  const bookId = scope === 'profile' ? String(b.lorebook_id ?? '').trim() : '';
   if (entryId === '') {
     const noteId = String(b.id ?? '').trim();
     if (noteId && !/^[A-Za-z0-9-]{8,64}$/.test(noteId)) {
       throw bad('invalid quick note', 'id must be 8 to 64 letters, digits or dashes');
     }
     const sent = (chat.starred ?? []).find((n) => n.id === noteId);
-    if (sent) throw conflict('starred note already exists', deriveStarred(chat, sent));
+    if (sent) throw conflict('starred entry already exists', deriveStarred(chat, sent));
     let title = String(b.title ?? '').trim();
     const unnamed = !title;
     const text = String(b.text ?? '').trim();
     if (!text) throw bad('invalid quick note', 'text is required');
-    let notesBook = (chat.lorebooks ?? []).find((book) => book.name === 'Notes');
-    const now = tick();
-    if (!notesBook) {
-      notesBook = { id: allocId('cb'), name: 'Notes', created_at: now, updated_at: now, revision: 1 };
-      (chat.lorebooks ??= []).push(notesBook);
-      (chat.entries ??= {})[notesBook.id] = [];
-    }
-    const entries = (chat.entries[notesBook.id] ??= []);
     if (unnamed) title = 'Note';
-    for (let n = 2; unnamed && entries.some((e) => e.key === title); n++) title = `Note ${n}`;
-    if (entries.some((e) => e.key === title)) {
-      const existing = entries.find((e) => e.key === title);
-      throw conflict(`chat lorebook entry "${title}" already exists`, chatLorebookEntryDto(existing));
-    }
-    const entry = {
-      id: allocId('cen'),
-      book_id: notesBook.id,
+    for (let n = 2; unnamed && chat.entries.some((e) => e.key === title); n++) title = `Note ${n}`;
+    const entry = addChatEntry(chat, {
       key: title,
-      position: nextChatEntryPosition(chat, notesBook.id),
       spec: { enabled, description: text, transient: true, ignore_budget: true },
-      created_at: now,
-      updated_at: now,
-      revision: 1,
-    };
-    entries.push(entry);
+    });
+    const now = entry.created_at;
     const note = {
       id: noteId || allocId('sn'),
       entry_id: entry.id,
-      lorebook_id: notesBook.id,
+      lorebook_id: '',
       book_scope: 'chat',
       position: b.position !== undefined && b.position !== null ? b.position : nextStarredPosition(chat),
       enabled,
@@ -7953,27 +7854,23 @@ handlers['chats.starred.create'] = (ctx) => {
     chat.starred.push(note);
     return ok({ note: deriveStarred(chat, note) });
   }
-  if (scope !== 'chat' && scope !== 'profile') {
-    throw bad('invalid starred note', 'book_scope must be chat or profile');
+  if (scope !== 'chat' && scope !== 'profile' && scope !== 'universe') {
+    throw bad('invalid starred entry', 'book_scope must be chat, profile or universe');
   }
-  if (!bookId) throw bad('invalid starred note', 'lorebook_id is required');
+  if (scope === 'profile' && !bookId) throw bad('invalid starred entry', 'lorebook_id is required');
   let title = '';
   let text = '';
-  if (scope === 'chat') {
-    const entry = (chat.entries?.[bookId] ?? []).find((e) => e.id === entryId);
-    if (!entry) throw bad('invalid starred note', 'entry not found');
-    title = entry.key;
-    text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
-  } else {
-    const entry = (state.lorebookEntries[bookId] ?? []).find((e) => e.id === entryId);
-    if (!entry) throw bad('invalid starred note', 'entry not found');
+  if (scope === 'universe') title = entryId;
+  else {
+    const entry = (scope === 'chat' ? chat.entries : (state.lorebookEntries[bookId] ?? [])).find((e) => e.id === entryId);
+    if (!entry) throw bad('invalid starred entry', 'entry not found');
     title = entry.key;
     text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
   }
   const dup = (chat.starred ?? []).find(
     (n) => n.book_scope === scope && n.lorebook_id === bookId && n.entry_id === entryId,
   );
-  if (dup) throw conflict('starred note already exists', deriveStarred(chat, dup));
+  if (dup) throw conflict('starred entry already exists', deriveStarred(chat, dup));
   const now = tick();
   const note = {
     id: allocId('sn'),
@@ -7993,51 +7890,36 @@ handlers['chats.starred.create'] = (ctx) => {
   return ok({ note: deriveStarred(chat, note) });
 };
 
-function isQuickNote(chat, note) {
-  return (
-    note.book_scope === 'chat' &&
-    (chat.lorebooks ?? []).some((book) => book.id === note.lorebook_id && book.name === 'Notes')
-  );
-}
-
 handlers['chats.starred.update'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const note = (chat.starred ?? []).find((n) => n.id === ctx.params.noteID);
-  if (!note) throw notFound('starred note not found');
+  if (!note) throw notFound('starred entry not found');
   const derivedCurrent = deriveStarred(chat, note);
   if (ctx.body.expected_revision !== note.revision) {
-    throw conflict('starred note revision conflict', derivedCurrent);
+    throw conflict('starred entry revision conflict', derivedCurrent);
   }
   if (derivedCurrent.missing) {
-    throw bad('invalid starred note', 'missing starred note is remove-only');
+    throw bad('invalid starred entry', 'missing starred entry is remove-only');
   }
   const b = ctx.body;
   if (b.position !== undefined && b.position !== null && b.position < 0) {
-    throw bad('invalid starred note', 'position must be >= 0');
+    throw bad('invalid starred entry', 'position must be >= 0');
   }
   const titlePatch = b.title !== undefined && b.title !== null ? b.title : null;
   const textPatch = b.text !== undefined && b.text !== null ? b.text : null;
   if ((titlePatch !== null || textPatch !== null) && note.book_scope !== 'chat') {
-    throw bad('invalid starred note', 'title/text can only be patched for chat-scope notes');
-  }
-  if (b.to_lorebook) {
-    if (!isQuickNote(chat, note)) throw bad('invalid starred note', 'only a quick note can move to a lorebook');
-    const target = (chat.lorebooks ?? []).find((book) => book.id === b.to_lorebook);
-    if (!target) throw notFound('chat lorebook not found');
-    if (target.name === 'Notes') throw bad('invalid starred note', 'the note is already there');
+    throw bad('invalid starred entry', 'title/text can only be patched for chat-scope notes');
   }
   const now = tick();
   if (note.book_scope === 'chat') {
-    const entry = (chat.entries?.[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
+    const entry = chat.entries.find((e) => e.id === note.entry_id);
     if (!entry) throw notFound('chat lorebook entry not found');
     let entryChanged = false;
     if (titlePatch !== null) {
       const newTitle = titlePatch.trim();
-      if (!newTitle) throw bad('invalid starred note', 'title must not be blank');
+      if (!newTitle) throw bad('invalid starred entry', 'title must not be blank');
       if (newTitle !== entry.key) {
-        const dup = (chat.entries[note.lorebook_id] ?? []).find(
-          (e) => e.id !== entry.id && e.key === newTitle,
-        );
+        const dup = chat.entries.find((e) => e.id !== entry.id && e.key === newTitle);
         if (dup) throw conflict(`chat lorebook entry "${newTitle}" already exists`, chatLorebookEntryDto(dup));
         entry.key = newTitle;
         entryChanged = true;
@@ -8045,7 +7927,7 @@ handlers['chats.starred.update'] = (ctx) => {
     }
     if (textPatch !== null) {
       const newText = textPatch.trim();
-      if (!newText) throw bad('invalid starred note', 'text must not be blank');
+      if (!newText) throw bad('invalid starred entry', 'text must not be blank');
       const spec = cloneJson(entry.spec);
       spec.description = newText;
       entry.spec = validateLoreSpec(entry.key, spec);
@@ -8055,21 +7937,6 @@ handlers['chats.starred.update'] = (ctx) => {
       const spec = cloneJson(entry.spec);
       spec.enabled = b.enabled;
       entry.spec = validateLoreSpec(entry.key, spec);
-      entryChanged = true;
-    }
-    if (b.to_lorebook) {
-      const target = (chat.entries[b.to_lorebook] ??= []);
-      const dup = target.find((e) => e.key === entry.key);
-      if (dup) throw conflict(`chat lorebook entry "${entry.key}" already exists`, chatLorebookEntryDto(dup));
-      const spec = cloneJson(entry.spec);
-      delete spec.transient;
-      delete spec.ignore_budget;
-      entry.spec = validateLoreSpec(entry.key, spec);
-      chat.entries[note.lorebook_id] = chat.entries[note.lorebook_id].filter((e) => e.id !== entry.id);
-      entry.position = target.reduce((max, e) => Math.max(max, e.position), -1) + 1;
-      entry.book_id = b.to_lorebook;
-      target.push(entry);
-      note.lorebook_id = b.to_lorebook;
       entryChanged = true;
     }
     if (entryChanged) {
@@ -8088,12 +7955,13 @@ handlers['chats.starred.update'] = (ctx) => {
 handlers['chats.starred.delete'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const note = (chat.starred ?? []).find((n) => n.id === ctx.params.noteID);
-  if (!note) throw notFound('starred note not found');
+  if (!note) throw notFound('starred entry not found');
   if (ctx.body.expected_revision !== note.revision) {
-    throw conflict('starred note revision conflict', deriveStarred(chat, note));
+    throw conflict('starred entry revision conflict', deriveStarred(chat, note));
   }
-  if (isQuickNote(chat, note)) {
-    chat.entries[note.lorebook_id] = (chat.entries[note.lorebook_id] ?? []).filter((e) => e.id !== note.entry_id);
+  if (ctx.body.with_entry) {
+    if (note.book_scope !== 'chat') throw bad('invalid starred entry', 'only an entry of the chat can be deleted with its note');
+    chat.entries = chat.entries.filter((e) => e.id !== note.entry_id);
   }
   chat.starred = chat.starred.filter((n) => n.id !== note.id);
   return empty();
@@ -8902,12 +8770,14 @@ function buildContextBlocks(chat, mainText) {
   const loreOn = values['toggles.lorebook'] ?? {};
   if (loreOn.universe !== false) {
     for (const entry of universe?.data?.lorebook ?? []) {
-      blocks.push(promptBlock('scroll', 'lorebook-baked', entry.key, 'system', String(entry.spec?.description ?? '')));
+      const change = values['lorebook.changes']?.[`card:${entry.id || entry.key}`];
+      if (change?.removed) continue;
+      const text = change?.spec?.description ?? entry.spec?.description ?? '';
+      blocks.push(promptBlock('scroll', 'lorebook-baked', entry.key, 'system', String(text)));
     }
   }
-  for (const [bookId, entries] of Object.entries(chat.entries ?? {})) {
-    if (loreOn[bookId] === false) continue;
-    for (const entry of entries) {
+  if (loreOn.chat !== false) {
+    for (const entry of sortedChatEntries(chat)) {
       const text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
       if (!text) continue;
       blocks.push(promptBlock('scroll', 'lorebook-baked', entry.key, 'system', text));

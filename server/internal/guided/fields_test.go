@@ -45,7 +45,7 @@ const (
 // is listed here with the reason why not.
 func TestGuidedSchemasFollowTheCards(t *testing.T) {
 	instruction := map[string]string{"default_toggle": switchOn, "required": switchOn}
-	entry := map[string]string{"position": "the app puts new entries at the end"}
+	entry := map[string]string{"id": "the app writes it when an entry is renamed", "position": "the app puts new entries at the end"}
 	spec := map[string]string{
 		"enabled": tuning, "transient": tuning, "priority": tuning, "ignore_budget": tuning, "surfaces": tuning,
 		"scope": tuning, "turn_type": tuning, "on_turn_count": tuning, "probability": tuning,

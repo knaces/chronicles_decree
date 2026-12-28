@@ -1,5 +1,5 @@
 // What a chat's side panels keep in its settings: switches, each a map from a name
-// to on or off, and lists. They share one revision, so they save one at a time.
+// to on or off, lists, and changes to lore entries. They share one revision, so they save one at a time.
 import { ref } from 'vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { JsonObject } from '@/contracts/common';
@@ -17,8 +17,8 @@ export function useChatSettingSaver() {
   const toasts = useOutcomeToasts();
 
   /** `null` clears a setting. `name` is what `saving` holds, `failed` what is said when it fails. */
-  async function store(values: Record<string, unknown>, name: string, failed: string): Promise<void> {
-    if (saving.value) return;
+  async function store(values: Record<string, unknown>, name: string, failed: string): Promise<boolean> {
+    if (saving.value) return false;
     saving.value = name;
     try {
       const entries = Object.entries(values);
@@ -28,6 +28,7 @@ export function useChatSettingSaver() {
         ? await chat.updateSettings(patch, { clear })
         : await chat.updateSettings(patch);
       if (!saved) toasts.failed(chat.error?.message ?? failed);
+      return Boolean(saved);
     } finally {
       saving.value = '';
     }
@@ -46,9 +47,9 @@ export function useChatSwitches(setting: SwitchSetting) {
   const isSaving = (name: string): boolean => saving.value === `${setting}:${name}`;
 
   /** Keep the whole map; an empty one is cleared. `label` names it when that fails. */
-  async function save(next: Record<string, boolean>, name: string, label: string): Promise<void> {
+  async function save(next: Record<string, boolean>, name: string, label: string): Promise<boolean> {
     const kept = Object.keys(next).length > 0 ? next : null;
-    await store({ [setting]: kept }, `${setting}:${name}`, `${label} could not be switched`);
+    return store({ [setting]: kept }, `${setting}:${name}`, `${label} could not be switched`);
   }
 
   return { switches, saving, isSaving, save };

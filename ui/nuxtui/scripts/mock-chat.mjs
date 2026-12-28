@@ -221,20 +221,9 @@ export function chatImageDto(img) {
   };
 }
 
-export function chatLorebookDto(book) {
-  return {
-    id: book.id,
-    name: book.name,
-    created_at: book.created_at,
-    updated_at: book.updated_at,
-    revision: book.revision ?? 1,
-  };
-}
-
 export function chatLorebookEntryDto(entry) {
   return {
     id: entry.id,
-    book_id: entry.book_id,
     key: entry.key,
     position: entry.position,
     spec: cloneJson(entry.spec),
@@ -2437,15 +2426,15 @@ function runEntityImageJob(job, action, spec) {
   const connectionId = resolveImageConnectionId(fields, null);
   const conn = state.connections.find((c) => c.id === connectionId);
   const name = entity.display_name || entity.name || (isUniverse ? 'the world' : 'the subject');
-  const note = isUniverse
-    ? entity.data?.note || 'a world worth exploring'
+  const about = isUniverse
+    ? entity.data?.scenarios?.[0]?.instruction || 'a world worth exploring'
     : entity.data?.description?.content || 'a memorable figure';
   const prompt =
     typeof fields.prompt === 'string' && fields.prompt.trim()
       ? fields.prompt.trim()
       : isUniverse
-        ? `Illustration of ${name}: ${note}`
-        : `Portrait of ${name}: ${note}`;
+        ? `Illustration of ${name}: ${about}`
+        : `Portrait of ${name}: ${about}`;
   const bytes = makePngBuffer();
   job.phase = 'generating';
   scheduleStep(job, 15, () => {

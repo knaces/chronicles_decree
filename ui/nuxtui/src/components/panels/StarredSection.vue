@@ -1,13 +1,15 @@
 <script setup lang="ts">
-// `chat.lore` Notes: everything starred in this chat, the only place notes
-// appear, typed in place and saved as typed. "Add note" makes an entry that is
-// always in the prompt, at its end and outside the lore budget; a starred
-// lorebook entry is a link to that entry and keeps its own settings.
+// `chat.lore` Starred: every starred lorebook entry of this chat, typed in place
+// and saved as typed. The star is quick access only: an entry keeps its settings
+// with and without it, and "Advanced" shows them in the form every entry has.
+// "Add note" makes a starred entry in the chat's lorebook with the defaults of a
+// note: always in the prompt, at its end and outside the lore budget.
 import { computed, ref } from 'vue';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
@@ -15,31 +17,33 @@ import FieldHelp from '@/components/container/FieldHelp.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ChatEntryEditor from './ChatEntryEditor.vue';
 import NoteText from './NoteText.vue';
+import StarredSettings from './StarredSettings.vue';
+import StarToggle from './StarToggle.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useDragOrder } from '@/composables/use-drag-order';
+import { useChatSwitches } from '@/composables/chat-switches';
+import { CHAT_SOURCE, noteRef, useLoreRows } from '@/composables/lore-rows';
+import type { LoreRow } from '@/composables/lore-rows';
 import { icons } from '@/design/icons';
-import { newNote, useChatLoreStore } from '@/stores';
+import { newNote, useChatLoreStore, useCollectionsStore } from '@/stores';
 import type { ChatNote } from '@/stores';
 import { randomToken } from '@/shared/ids';
-import type { ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
+import type { StarredEntry } from '@/contracts/wire.generated';
 import {
-  browsableBooks,
   buildStarredCommentPatch,
   buildStarredEnabledPatch,
-  buildEntryTransientBody,
-  buildStarredMovePatch,
   entryLabelHelp,
-  entrySpecFlags,
-  findChatEntryForNote,
-  isQuickNote,
   noteDifferences,
   noteIdsAfterMove,
-  NOT_TRANSIENT_HINT,
+  isNormalEntry,
 } from './lore-helpers';
 
-const emit = defineEmits<{ 'update:editing': [open: boolean] }>();
+const emit = defineEmits<{ 'update:editing': [open: boolean]; show: [row: LoreRow] }>();
 
 const lore = useChatLoreStore();
+const collections = useCollectionsStore();
+const { rowOf, setOn, makeTransient, restore } = useLoreRows();
+const lorebookOff = useChatSwitches('toggles.lorebook');
 /** A note just added that has no text yet; it exists only here until it has. */
 const blankId = ref<string | null>(null);
 const addedId = ref<string | null>(null);
@@ -60,29 +64,31 @@ async function write<T>(run: () => Promise<T>): Promise<T | null> {
   }
 }
 
-function noteEntry(note: StarredNote): ChatLorebookEntry | undefined {
-  return findChatEntryForNote(note, lore.entries);
+/** The entry a note is; none while a new note is on its way. */
+function noteRow(note: StarredEntry): LoreRow | undefined {
+  return note.entry_id ? rowOf(noteRef(note)) : undefined;
 }
-function isTransient(note: StarredNote): boolean {
-  const entry = noteEntry(note);
-  return !entry || entrySpecFlags(entry).transient;
+const isOwn = (note: StarredEntry): boolean => note.book_scope === 'chat' || note.entry_id === '';
+/** The note as this chat has it; the server knows no text of an entry of the universe. */
+function shownNote(note: ChatNote): ChatNote {
+  const row = isOwn(note) ? undefined : noteRow(note);
+  return row ? { ...note, title: row.key, text: row.spec.description, enabled: row.spec.enabled } : note;
 }
-function isQuick(note: StarredNote): boolean {
-  return note.entry_id === '' || isQuickNote(note, lore.books);
+function isGone(note: StarredEntry): boolean {
+  if (isOwn(note)) return note.missing;
+  return !noteRow(note) && !collections.loading.universes && !collections.loading.lorebooks;
 }
-function differences(note: StarredNote): string[] {
-  const entry = noteEntry(note);
-  return entry ? noteDifferences(entry) : [];
+function differences(note: StarredEntry): string[] {
+  const row = noteRow(note);
+  return row ? noteDifferences(row) : [];
 }
-/** Where a starred entry lives; empty for a quick note. */
-function origin(note: StarredNote): string {
-  if (note.missing || isQuick(note)) return '';
-  if (note.book_scope !== 'chat') return 'From your library';
-  const book = lore.books.find((item) => item.id === note.lorebook_id);
-  return book ? `From ${book.name}` : '';
+/** Where a starred entry of another lorebook comes from. */
+function origin(note: StarredEntry): string {
+  const row = isOwn(note) ? undefined : noteRow(note);
+  return row ? `From ${row.source.name}${row.change?.spec ? ', changed for this chat' : ''}` : '';
 }
-function noteName(note: StarredNote): string {
-  return note.title || 'this note';
+function noteName(note: StarredEntry): string {
+  return note.title || 'this entry';
 }
 
 // --- Add note ----------------------------------------------------------------
@@ -109,15 +115,22 @@ function setEditing(id: string | null): void {
   emit('update:editing', id !== null);
 }
 
+/** The entries whose settings are open. */
+const advanced = ref<string[]>([]);
+
+function toggleAdvanced(id: string): void {
+  advanced.value = advanced.value.includes(id) ? advanced.value.filter((open) => open !== id) : [...advanced.value, id];
+}
+
 const commentId = ref<string | null>(null);
 const comment = ref('');
 
-function editComment(note: StarredNote): void {
+function editComment(note: StarredEntry): void {
   comment.value = note.comment;
   commentId.value = note.id;
 }
 
-async function saveComment(note: StarredNote): Promise<void> {
+async function saveComment(note: StarredEntry): Promise<void> {
   if (comment.value.trim() !== note.comment) {
     const saved = await write(() =>
       lore.updateStarred(note.id, buildStarredCommentPatch(note, comment.value)),
@@ -142,77 +155,54 @@ async function place(id: string, beforeId: string | null): Promise<void> {
 
 const deletion = useConfirmDelete<ChatNote>({
   run: async (note) =>
-    (await lore.deleteNote(note)) || { ok: false, error: lore.error },
+    (await lore.deleteNote(note, true)) || { ok: false, error: lore.error },
   fallbackMessage: 'The note could not be deleted',
 });
 
 function menu(note: ChatNote): DropdownMenuItem[][] {
-  const quick = isQuick(note);
-  const entry = noteEntry(note);
-  const settled = note.edit === undefined;
-  const targets = browsableBooks(lore.books, lore.entries, lore.starred).map((book) => ({
-    label: book.name,
-    onSelect: () => void write(() => lore.updateStarred(note.id, buildStarredMovePatch(note, book.id))),
-  }));
+  const row = noteRow(note);
   return [
     [
-      ...(entry
+      ...(row && !row.own
         ? [
             {
-              label: 'All settings',
-              icon: icons.settings,
-              disabled: !settled || editingId.value !== null,
+              label: 'Edit for this chat',
+              icon: icons.pencil,
+              disabled: editingId.value !== null,
               onSelect: () => setEditing(note.id),
             },
           ]
         : []),
-      ...(isTransient(note) ? [] : [{ label: 'Make transient', icon: icons.pin, onSelect: () => makeTransient(note) }]),
-      { label: 'Comment for yourself', icon: icons.messageSquare, onSelect: () => editComment(note) },
-      ...(quick
-        ? [
-            {
-              label: 'Move to lorebook',
-              icon: icons.book,
-              disabled: targets.length === 0,
-              ...(targets.length > 0 ? { children: targets } : {}),
-            },
-          ]
+      ...(row ? [{ label: 'Show in the lorebook', icon: icons.book, onSelect: () => emit('show', row) }] : []),
+      // The open settings have the switch themselves.
+      ...(row && isNormalEntry(row) && !advanced.value.includes(note.id)
+        ? [{ label: 'Switch to transient', icon: icons.pin, onSelect: () => void write(() => makeTransient(row)) }]
         : []),
+      { label: 'Comment for yourself', icon: icons.messageSquare, onSelect: () => editComment(note) },
     ],
-    [
-      quick
-        ? {
-            label: 'Delete note',
-            icon: icons.trash,
-            color: 'error' as const,
-            onSelect: () => void deletion.request(note),
-          }
-        : { label: 'Remove star', icon: icons.star, onSelect: () => void unstar(note) },
-    ],
+    ...(isOwn(note)
+      ? [[{ label: 'Delete note', icon: icons.trash, color: 'error' as const, onSelect: () => void deletion.request(note) }]]
+      : []),
   ];
-}
-
-function makeTransient(note: StarredNote): void {
-  const entry = noteEntry(note);
-  if (entry) void write(() => lore.updateEntry(entry.book_id, entry.id, buildEntryTransientBody(entry)));
 }
 
 function unstar(note: ChatNote): Promise<boolean | null> {
   return write(() => lore.deleteNote(note));
 }
 
-function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null> {
-  return write(() => lore.updateStarred(note.id, buildStarredEnabledPatch(note, enabled)));
+function toggle(note: StarredEntry, enabled: boolean): Promise<unknown> {
+  const row = isOwn(note) ? undefined : noteRow(note);
+  return write<unknown>(() => (row ? setOn([row], enabled) : lore.updateStarred(note.id, buildStarredEnabledPatch(note, enabled))));
 }
 </script>
 
 <template>
-  <section data-notes-section class="flex min-w-0 flex-col gap-2" aria-labelledby="lore-notes-heading">
+  <section data-starred-section class="flex min-w-0 flex-col gap-2" aria-labelledby="lore-starred-heading">
     <div class="flex min-h-7 items-center gap-1.5">
-      <h2 id="lore-notes-heading" class="m-0 text-sm font-semibold text-highlighted">Notes</h2>
+      <h2 id="lore-starred-heading" class="m-0 text-sm font-semibold text-highlighted">Starred</h2>
       <FieldHelp
-        label="Notes"
-        text="Short texts the AI reads on every turn, outside the lore budget. Star a lorebook entry to keep it here too; it keeps its own settings."
+        label="Starred"
+        text="Lorebook entries with a star, here for quick access. Add note makes a new one that the AI reads on every turn, outside the lore budget; Advanced changes that. A star changes nothing about an entry: take it away and the entry stays in the lorebook."
       />
       <UButton
         data-starred-create-open
@@ -226,8 +216,11 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
       />
     </div>
 
+    <p v-if="lorebookOff.switches()[CHAT_SOURCE] === false && notes.some(isOwn)" data-starred-off class="m-0 text-xs text-warning">
+      The lorebook of this chat is off, so its starred entries are not sent to the AI.
+    </p>
     <p v-if="notes.length === 0" data-starred-empty class="m-0 text-sm text-muted">
-      Nothing noted yet. Add a note for what the AI must not forget, or star an entry of a lorebook.
+      Nothing starred yet. Add a note for what the AI must not forget, or star an entry of a lorebook.
     </p>
     <ul v-if="notes.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
       <li
@@ -242,19 +235,28 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
         <template v-if="editingId === note.id">
           <ChatEntryEditor
             :key="note.id"
-            :book-id="note.lorebook_id"
-            :entry="noteEntry(note)"
-            variant="starred"
+            :row="noteRow(note)"
             @close="setEditing(null)"
           />
         </template>
-        <div v-else-if="note.missing" class="flex min-w-0 flex-wrap items-center gap-2">
+        <div v-else-if="isGone(note) || noteRow(note)?.removed" class="flex min-w-0 flex-wrap items-center gap-2">
           <p class="m-0 min-w-0 flex-1 basis-40 text-sm text-muted">
-            The lorebook entry this pointed to is gone.
+            {{ noteRow(note)?.removed ? `"${noteRow(note)?.key}" is removed from this chat.` : 'The lorebook entry this pointed to is no longer in this chat.' }}
           </p>
           <UButton
+            v-if="noteRow(note)?.removed"
+            data-starred-restore
+            label="Restore"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            class="touch-target"
+            :disabled="busy"
+            @click="write(() => restore(noteRow(note)!))"
+          />
+          <UButton
             data-starred-remove
-            label="Remove"
+            label="Remove star"
             size="xs"
             color="neutral"
             variant="outline"
@@ -265,21 +267,16 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
         </div>
         <template v-else>
           <NoteText
-            :note="note"
-            :named="isQuick(note)"
-            :readonly="note.book_scope !== 'chat'"
+            :note="shownNote(note)"
+            :named="isOwn(note)"
+            :readonly="!isOwn(note)"
             :autofocus="note.id === addedId"
           >
             <template #before>
               <DragGrip v-if="note.entry_id" :order="noteOrder" :id="note.id" :label="noteName(note)" />
             </template>
             <template v-if="note.entry_id" #after>
-              <FieldHelp
-                v-if="!isTransient(note)"
-                :icon="icons.warning"
-                label="changing this note"
-                :text="NOT_TRANSIENT_HINT"
-              />
+              <StarToggle v-if="noteRow(note)" :row="noteRow(note)!" :show="() => emit('show', noteRow(note)!)" />
               <UDropdownMenu :items="menu(note)" :content="{ align: 'end' }">
                 <UButton
                   data-starred-menu
@@ -295,23 +292,36 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
                 />
               </UDropdownMenu>
               <USwitch
-                v-if="note.book_scope === 'chat'"
                 data-starred-toggle
                 size="sm"
                 class="ms-1"
-                :model-value="note.enabled"
+                :model-value="shownNote(note).enabled"
                 :disabled="busy"
-                :title="note.enabled ? 'Triggers enabled' : 'Triggers off: kept here, not sent to the AI'"
+                :title="shownNote(note).enabled ? 'Triggers enabled' : 'Triggers off: kept here, not sent to the AI'"
                 :aria-label="`Triggers of ${noteName(note)}`"
                 @update:model-value="toggle(note, $event)"
               />
             </template>
           </NoteText>
-          <div
-            v-if="origin(note) || differences(note).length > 0"
-            class="mt-1 flex flex-wrap items-center gap-1.5 px-2.5 text-xs text-muted"
-          >
-            <span v-if="origin(note)" data-starred-origin class="min-w-0 line-clamp-2 wrap-anywhere">{{ origin(note) }}</span>
+          <p v-if="origin(note)" data-starred-origin class="m-0 mt-1 px-2.5 text-xs text-muted line-clamp-2 wrap-anywhere">{{ origin(note) }}</p>
+          <div v-if="noteRow(note)" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+            <button
+              type="button"
+              data-starred-advanced
+              class="touch-target flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
+              :aria-expanded="advanced.includes(note.id)"
+              :aria-label="`Advanced settings of ${noteName(note)}`"
+              title="Triggers, budget and the other settings of this lorebook entry"
+              @click="toggleAdvanced(note.id)"
+            >
+              <UIcon
+                :name="icons.chevronRight"
+                class="size-3.5 shrink-0 transition-transform"
+                :class="advanced.includes(note.id) && 'rotate-90'"
+                aria-hidden="true"
+              />
+              Advanced
+            </button>
             <UBadge
               v-for="label in differences(note)"
               :key="label"
@@ -323,6 +333,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
               size="sm"
             />
           </div>
+          <StarredSettings v-if="advanced.includes(note.id) && noteRow(note)" :row="noteRow(note)!" class="mt-1 px-1" />
           <form
             v-if="commentId === note.id"
             data-starred-comment-form
@@ -359,7 +370,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
     <ConfirmDialog
       :open="deletion.open.value"
       title="Delete note"
-      :message="`Delete &quot;${deletion.payload.value?.title ?? ''}&quot;? This cannot be undone.`"
+      :message="`Delete &quot;${deletion.payload.value?.title ?? ''}&quot; and its entry in the lorebook of this chat? This cannot be undone.`"
       confirm-label="Delete note"
       cancel-label="Cancel"
       destructive

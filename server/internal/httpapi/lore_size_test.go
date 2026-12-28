@@ -19,9 +19,13 @@ func TestLorebookSizes(t *testing.T) {
 		ID   string         `json:"id"`
 		Size *lore.BookSize `json:"size"`
 	}
-	for _, tc := range []struct{ name, base, envelope string }{
-		{"library", "/lorebooks", "lorebook"},
-		{"chat", "/chats/" + chat.ID + "/lorebooks", "book"},
+	made := map[string]book{}
+	resp := h.jsonReq(t, client, http.MethodPost, "/lorebooks", map[string]any{"name": "Harbor"})
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &made)
+	for _, tc := range []struct{ name, base string }{
+		{"library", "/lorebooks/" + made["lorebook"].ID},
+		{"chat", "/chats/" + chat.ID + "/lorebook"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			send := func(method, path string, body, out any) {
@@ -38,10 +42,19 @@ func TestLorebookSizes(t *testing.T) {
 				return [3]int{size.Entries, size.AlwaysEntries, size.IgnoreBudgetEntries}
 			}
 
-			created := map[string]book{}
-			send(http.MethodPost, "", map[string]any{"name": "Harbor"}, &created)
-			id := created[tc.envelope].ID
-			if got := groups(created[tc.envelope].Size); got != [3]int{} {
+			read := func() *lore.BookSize {
+				t.Helper()
+				var out struct {
+					Size     *lore.BookSize `json:"size"`
+					Lorebook book           `json:"lorebook"`
+				}
+				send(http.MethodGet, "", nil, &out)
+				if out.Size != nil {
+					return out.Size
+				}
+				return out.Lorebook.Size
+			}
+			if got := groups(read()); got != [3]int{} {
 				t.Fatalf("new book = %v, want empty", got)
 			}
 
@@ -54,7 +67,7 @@ func TestLorebookSizes(t *testing.T) {
 			}
 			add := func(key string, spec map[string]any) {
 				t.Helper()
-				send(http.MethodPost, "/"+id+"/entries", map[string]any{"key": key, "position": 0, "spec": spec}, &saved)
+				send(http.MethodPost, "/entries", map[string]any{"key": key, "position": 0, "spec": spec}, &saved)
 			}
 			add("fog", map[string]any{"description": "Fog hides the harbor every night."})
 			first := *saved.Size
@@ -70,24 +83,11 @@ func TestLorebookSizes(t *testing.T) {
 				t.Fatalf("tokens did not grow: %+v then %+v", first, second)
 			}
 
-			listed := map[string][]book{}
-			resp := h.jsonReq(t, client, http.MethodGet, tc.base, nil)
-			resp.expect(t, http.StatusOK)
-			resp.decode(t, &listed)
-			found := false
-			for _, item := range listed[tc.envelope+"s"] {
-				if item.ID == id {
-					found = true
-					if got := groups(item.Size); got != [3]int{2, 1, 1} {
-						t.Fatalf("listed groups = %v", got)
-					}
-				}
-			}
-			if !found {
-				t.Fatalf("book %s is not listed", id)
+			if got := groups(read()); got != [3]int{2, 1, 1} {
+				t.Fatalf("read groups = %v", got)
 			}
 
-			send(http.MethodPut, "/"+id+"/entries/"+saved.Entry.ID, map[string]any{
+			send(http.MethodPut, "/entries/"+saved.Entry.ID, map[string]any{
 				"expected_revision": saved.Entry.Revision, "key": "curse", "position": 0,
 				"spec": map[string]any{"description": "Nobody leaves the town.", "enabled": false, "ignore_budget": true},
 			}, &saved)
@@ -97,7 +97,7 @@ func TestLorebookSizes(t *testing.T) {
 			var deleted struct {
 				Size *lore.BookSize `json:"size"`
 			}
-			send(http.MethodDelete, "/"+id+"/entries/"+saved.Entry.ID,
+			send(http.MethodDelete, "/entries/"+saved.Entry.ID,
 				map[string]any{"expected_revision": saved.Entry.Revision}, &deleted)
 			if got := groups(deleted.Size); got != [3]int{1, 1, 0} {
 				t.Fatalf("after the delete = %v", got)

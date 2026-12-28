@@ -79,7 +79,7 @@ func RenderBaked(entries []Entry) string {
 }
 
 // RenderTransient renders the late transient block: entries ordered priority
-// -> read order, then the starred notes in the order the user set, each with
+// -> read order, then the starred entries in the order the user set, each with
 // its tag line and rendered text.
 func RenderTransient(entries []Entry) string {
 	if len(entries) == 0 {

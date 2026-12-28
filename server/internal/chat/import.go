@@ -63,20 +63,9 @@ func (m *Manager) Import(ctx context.Context, in Transcript, opts ImportOptions)
 		return Chat{}, nil, err
 	}
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
-		missing, books, err := m.importLoreTx(ctx, tx, in, now)
+		missing, err := m.importLoreTx(ctx, tx, in, now)
 		if err != nil {
 			return err
-		}
-		if toggles, ok := settingBoolMap(settings[SettingTogglesLorebook]); ok {
-			renamed := make(map[string]bool, len(toggles))
-			for key, on := range toggles {
-				if id, ok := books[key]; ok {
-					renamed[id] = on
-				} else if key == LorebookToggleUniverse {
-					renamed[key] = on
-				}
-			}
-			settings[SettingTogglesLorebook] = renamed
 		}
 		if err := insertSettingsRowTx(ctx, tx, settings, now); err != nil {
 			return err
@@ -192,70 +181,54 @@ func (m *Manager) importSettings(ctx context.Context, in map[string]any, keepCon
 	return values, unresolved, nil
 }
 
-// importLoreTx writes the chat lorebooks and the starred notes that point into
-// them or into a lorebook this profile has. It also returns the new book ids by
-// their old ids.
-func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript, now int64) ([]string, map[string]string, error) {
+// importLoreTx writes the entries of the chat's lorebook and the starred entries
+// that point to them or into a lorebook this profile has.
+func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript, now int64) ([]string, error) {
 	var unresolved []string
-	type entryRef struct{ book, entry string }
-	entries := map[entryRef]entryRef{}
-	books := map[string]string{}
-	for _, book := range in.Lorebooks {
-		name := strings.TrimSpace(book.Name)
-		if name == "" {
-			return nil, nil, apperr.Validation("chat lorebook name is required", "name")
+	entries := make(map[string]string, len(in.Lorebook))
+	for _, e := range in.Lorebook {
+		key := strings.TrimSpace(e.Key)
+		if key == "" {
+			return nil, apperr.Validation("chat lorebook entry key is required", "key")
 		}
-		if _, err := m.getBookByNameTx(ctx, tx, name); err == nil {
-			return nil, nil, apperr.Validation("duplicate chat lorebook name", name)
-		} else if !apperr.Is(err, apperr.CodeNotFound) {
-			return nil, nil, err
-		}
-		created, err := m.insertBookTx(ctx, tx, name, now)
+		spec, err := m.normalizeLoreSpec(key, e.Spec)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		books[book.ID] = created.ID
-		for _, e := range book.Entries {
-			key := strings.TrimSpace(e.Key)
-			if key == "" {
-				return nil, nil, apperr.Validation("chat lorebook entry key is required", "key")
-			}
-			spec, err := m.normalizeLoreSpec(key, e.Spec)
-			if err != nil {
-				return nil, nil, err
-			}
-			entry := ChatLorebookEntry{ID: library.NewID(), BookID: created.ID, Key: key, Position: e.Position,
-				Spec: spec, CreatedAt: now, UpdatedAt: now, Revision: 1}
-			if err := m.insertEntryTx(ctx, tx, entry); err != nil {
-				return nil, nil, err
-			}
-			entries[entryRef{book.ID, e.ID}] = entryRef{created.ID, entry.ID}
+		entry := ChatLorebookEntry{ID: library.NewID(), Key: key, Position: e.Position,
+			Spec: spec, CreatedAt: now, UpdatedAt: now, Revision: 1}
+		if err := m.insertEntryTx(ctx, tx, entry); err != nil {
+			return nil, err
 		}
+		entries[e.ID] = entry.ID
 	}
 	for _, n := range in.Starred {
-		ref, found := entryRef{n.LorebookID, n.EntryID}, false
+		book, entry, found := n.LorebookID, n.EntryID, false
 		switch n.BookScope {
 		case "chat":
-			ref, found = entries[ref]
+			book = ""
+			entry, found = entries[n.EntryID]
 		case "profile":
 			var err error
-			if _, _, found, err = m.resolveProfileLoreEntry(ctx, ref.book, ref.entry); err != nil {
-				return nil, nil, err
+			if _, _, found, err = m.resolveProfileLoreEntry(ctx, book, entry); err != nil {
+				return nil, err
 			}
+		case "universe":
+			book, found = "", true
 		default:
-			return nil, nil, apperr.Validation("invalid starred note", "book_scope must be chat or profile")
+			return nil, apperr.Validation("invalid starred entry", noteScopes)
 		}
 		if !found {
-			unresolved = append(unresolved, fmt.Sprintf("starred note %q", n.Title))
+			unresolved = append(unresolved, fmt.Sprintf("starred entry %q", n.Title))
 			continue
 		}
-		if err := m.insertNoteTx(ctx, tx, StarredNote{ID: library.NewID(), EntryID: ref.entry, LorebookID: ref.book,
+		if err := m.insertNoteTx(ctx, tx, StarredEntry{ID: library.NewID(), EntryID: entry, LorebookID: book,
 			BookScope: n.BookScope, Position: max(n.Position, 0), Enabled: n.Enabled, Comment: n.Comment,
 			CreatedAt: now, UpdatedAt: now, Revision: 1}); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	return unresolved, books, nil
+	return unresolved, nil
 }
 
 func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptRow, pictures map[string]bool) (string, error) {

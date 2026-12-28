@@ -111,11 +111,7 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 	// A new lore entry appends behind the sent prompt and drops the response
 	// chain.
 	beforeLore := recordAndVerifyResponse(t, sp, key, "resp-lore", win, connSnap)
-	book, err := sp.Chat.CreateLorebook(ctx, created.ID, "Lore Book")
-	if err != nil {
-		t.Fatalf("CreateLorebook: %v", err)
-	}
-	if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, book.ID, chat.LorebookEntryInput{
+	if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, chat.LorebookEntryInput{
 		Key: "gate", Spec: json.RawMessage(`{"description":"A gate opens."}`),
 	}); err != nil {
 		t.Fatalf("CreateLorebookEntry: %v", err)

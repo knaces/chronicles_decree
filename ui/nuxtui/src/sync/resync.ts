@@ -34,7 +34,6 @@ import { chatChanges } from './chat-changes';
 import { withdrawQueueWithin } from './outbox';
 import { partyMetaKeys } from './party-conductor';
 import type { OutboxRow } from './outbox';
-import { chatScopePrefix } from './records';
 import { parseUiStatePath } from './ui-state';
 
 // Snapshot-first reconciliation: GET /chats/{id}/state replaces the canonical
@@ -324,24 +323,9 @@ export async function removeChatLocal(chatId: string): Promise<void> {
       await db.live.filter((doc) => doc.chatId === chatId || jobIds.has(doc.jobId)).delete();
       await db.drafts.delete(`chat:${chatId}`);
       await db.extensions.filter((doc) => doc.chatId === chatId).delete();
-      for (const kind of ['chat_actions', 'chat_expressions', 'chat_extensions', 'party', 'starred']) {
+      for (const kind of ['chat_actions', 'chat_expressions', 'chat_extensions', 'chat_lorebook', 'party', 'starred']) {
         await db.records.delete([kind, chatId]);
       }
-      // Chat lorebooks/entries are keyed by encoded chat scope, not [kind, chatId].
-      const chatRecordPrefix = chatScopePrefix(chatId);
-      const scopedLorebookDocs = await db.records
-        .filter(
-          (doc) =>
-            (doc.kind === 'chat_lorebook' || doc.kind === 'chat_lorebook_entry') &&
-            doc.id.startsWith(chatRecordPrefix),
-        )
-        .toArray();
-      if (scopedLorebookDocs.length > 0) {
-        await db.records.bulkDelete(
-          scopedLorebookDocs.map((doc) => [doc.kind, doc.id] as [string, string]),
-        );
-      }
-
       const metaKeys = [chatLastSeqKey(chatId), ...partyMetaKeys(chatId)];
       for (const jobId of jobIds) {
         metaKeys.push(jobCursorKey(jobId), jobChatKey(jobId));

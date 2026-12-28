@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Shared entry editor foundation: one form for lorebook entries, character
-// sheet blocks, and starred notes. Pure model/validation lives in
+// sheet blocks, and starred entries. Pure model/validation lives in
 // `composables/entry-form.ts`; this component owns only local draft state,
 // Form/JSON view, inline UX validation, and the minimal dirty guard
 // (Save/Discard/Stay). Parent owns persistence: emits `save` with normalized
@@ -80,6 +80,8 @@ const props = withDefaults(
     embedded?: boolean;
     /** The host names the block itself, so there is no name to type. */
     unnamed?: boolean;
+    /** The host has the name, the text and the switch; only the settings show. */
+    settingsOnly?: boolean;
     /** What the Triggers enabled switch does here, when that is more than for any entry. */
     enabledHelp?: string;
   }>(),
@@ -727,7 +729,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
     @submit.prevent="requestSave"
     @keydown="onKeydown"
   >
-    <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
+    <div v-if="!settingsOnly" class="flex flex-wrap items-end gap-x-4 gap-y-2">
       <FormField v-if="!unnamed" label="Name" name="key" :error="err('key')" :help="HELP.key" class="min-w-48 max-w-md flex-1">
         <UInput
           data-entry-key
@@ -753,6 +755,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
     </div>
 
     <div v-if="mode === 'form'" class="flex min-w-0 flex-col gap-3">
+      <template v-if="!settingsOnly">
       <FormField
         :label="descriptionLabel"
         name="description"
@@ -799,6 +802,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         :disabled="effectiveSpec.description.trim().length === 0"
         @click="compressing = true"
       />
+      </template>
 
       <!-- Texts of the host that are sent as part of this entry. -->
       <slot name="more-text" />
@@ -854,7 +858,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
       <section class="flex min-w-0 flex-col gap-2" aria-label="Triggers" data-entry-triggers>
         <div>
           <h3 class="m-0 text-sm font-semibold text-highlighted">Triggers</h3>
-          <WithHelp label="Triggers enabled" :text="enabledHelp">
+          <WithHelp v-if="!settingsOnly" label="Triggers enabled" :text="enabledHelp">
             <USwitch
               label="Triggers enabled"
               :model-value="effectiveSpec.enabled"

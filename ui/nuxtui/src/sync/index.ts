@@ -50,13 +50,6 @@ export type {
 export {
   RECORD_KINDS,
   SINGLETON_RECORD_ID,
-  chatBookKey,
-  chatEntryRecordId,
-  chatEntryScopePrefix,
-  chatScopeOfRecordId,
-  chatScopePrefix,
-  listScopedRecordDocs,
-  removeScopedRecords,
   replaceScopedRecords,
 } from './records';
 export type { RecordKind, KnownRecordKind } from './records';
@@ -98,7 +91,7 @@ export type {
   CapabilitiesResponse,
   Party,
   StarredListResponse,
-  StarredNote,
+  StarredEntry,
   CommandsResult,
   CompressionClaimResult,
   CompressionWriteResponse,

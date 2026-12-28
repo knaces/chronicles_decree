@@ -599,6 +599,7 @@ export const BundleImportResponseSchema = z.looseObject({
 export type BundleImportResponse = z.infer<typeof BundleImportResponseSchema>;
 
 export const EntryInputSchema = z.looseObject({
+  id: z.string().optional(),
   key: z.string(),
   position: z.number().int().nullable().optional(),
   spec: z.unknown(),
@@ -606,6 +607,7 @@ export const EntryInputSchema = z.looseObject({
 export type EntryInput = z.infer<typeof EntryInputSchema>;
 
 export const EntryInputStrictSchema = z.strictObject({
+  id: z.string().optional(),
   key: z.string(),
   position: z.number().int().nullable().optional(),
   spec: z.unknown(),
@@ -847,6 +849,7 @@ export const ScenarioStrictSchema = z.strictObject({
 export type ScenarioStrict = z.infer<typeof ScenarioStrictSchema>;
 
 export const UniverseLoreEntrySchema = z.looseObject({
+  id: z.string().optional(),
   key: z.string(),
   position: z.number().int(),
   spec: z.unknown(),
@@ -854,6 +857,7 @@ export const UniverseLoreEntrySchema = z.looseObject({
 export type UniverseLoreEntry = z.infer<typeof UniverseLoreEntrySchema>;
 
 export const UniverseLoreEntryStrictSchema = z.strictObject({
+  id: z.string().optional(),
   key: z.string(),
   position: z.number().int(),
   spec: z.unknown(),
@@ -1399,38 +1403,7 @@ export const ChatListResponseSchema = z.looseObject({
 });
 export type ChatListResponse = z.infer<typeof ChatListResponseSchema>;
 
-export const ChatLorebookSchema = z.looseObject({
-  created_at: z.number().int(),
-  id: z.string(),
-  name: z.string(),
-  revision: z.number().int(),
-  size: BookSizeSchema.nullable().optional(),
-  updated_at: z.number().int(),
-});
-export type ChatLorebook = z.infer<typeof ChatLorebookSchema>;
-
-export const ChatLorebookCreateRequestSchema = z.looseObject({
-  name: z.string(),
-});
-export type ChatLorebookCreateRequest = z.infer<typeof ChatLorebookCreateRequestSchema>;
-
-export const ChatLorebookCreateRequestStrictSchema = z.strictObject({
-  name: z.string(),
-});
-export type ChatLorebookCreateRequestStrict = z.infer<typeof ChatLorebookCreateRequestStrictSchema>;
-
-export const ChatLorebookDeleteRequestSchema = z.looseObject({
-  expected_revision: z.number().int(),
-});
-export type ChatLorebookDeleteRequest = z.infer<typeof ChatLorebookDeleteRequestSchema>;
-
-export const ChatLorebookDeleteRequestStrictSchema = z.strictObject({
-  expected_revision: z.number().int(),
-});
-export type ChatLorebookDeleteRequestStrict = z.infer<typeof ChatLorebookDeleteRequestStrictSchema>;
-
 export const ChatLorebookEntrySchema = z.looseObject({
-  book_id: z.string(),
   created_at: z.number().int(),
   id: z.string(),
   key: z.string(),
@@ -1488,27 +1461,10 @@ export const ChatLorebookEntryUpdateRequestStrictSchema = z.strictObject({
 export type ChatLorebookEntryUpdateRequestStrict = z.infer<typeof ChatLorebookEntryUpdateRequestStrictSchema>;
 
 export const ChatLorebookResponseSchema = z.looseObject({
-  book: ChatLorebookSchema,
-  entries: z.array(ChatLorebookEntrySchema).optional(),
+  entries: z.array(ChatLorebookEntrySchema),
+  size: BookSizeSchema.nullable().optional(),
 });
 export type ChatLorebookResponse = z.infer<typeof ChatLorebookResponseSchema>;
-
-export const ChatLorebookUpdateRequestSchema = z.looseObject({
-  expected_revision: z.number().int(),
-  name: z.string(),
-});
-export type ChatLorebookUpdateRequest = z.infer<typeof ChatLorebookUpdateRequestSchema>;
-
-export const ChatLorebookUpdateRequestStrictSchema = z.strictObject({
-  expected_revision: z.number().int(),
-  name: z.string(),
-});
-export type ChatLorebookUpdateRequestStrict = z.infer<typeof ChatLorebookUpdateRequestStrictSchema>;
-
-export const ChatLorebooksResponseSchema = z.looseObject({
-  books: z.array(ChatLorebookSchema),
-});
-export type ChatLorebooksResponse = z.infer<typeof ChatLorebooksResponseSchema>;
 
 export const ChatResponseSchema = z.looseObject({
   chat: ChatSchema,
@@ -3719,15 +3675,17 @@ export type StarredCreateRequestStrict = z.infer<typeof StarredCreateRequestStri
 
 export const StarredDeleteRequestSchema = z.looseObject({
   expected_revision: z.number().int(),
+  with_entry: z.boolean().optional(),
 });
 export type StarredDeleteRequest = z.infer<typeof StarredDeleteRequestSchema>;
 
 export const StarredDeleteRequestStrictSchema = z.strictObject({
   expected_revision: z.number().int(),
+  with_entry: z.boolean().optional(),
 });
 export type StarredDeleteRequestStrict = z.infer<typeof StarredDeleteRequestStrictSchema>;
 
-export const StarredNoteSchema = z.looseObject({
+export const StarredEntrySchema = z.looseObject({
   book_scope: z.string(),
   comment: z.string(),
   created_at: z.number().int(),
@@ -3742,10 +3700,10 @@ export const StarredNoteSchema = z.looseObject({
   title: z.string(),
   updated_at: z.number().int(),
 });
-export type StarredNote = z.infer<typeof StarredNoteSchema>;
+export type StarredEntry = z.infer<typeof StarredEntrySchema>;
 
 export const StarredListResponseSchema = z.looseObject({
-  notes: z.array(StarredNoteSchema),
+  notes: z.array(StarredEntrySchema),
 });
 export type StarredListResponse = z.infer<typeof StarredListResponseSchema>;
 
@@ -3756,7 +3714,6 @@ export const StarredPatchRequestSchema = z.looseObject({
   position: z.number().int().nullable().optional(),
   text: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
-  to_lorebook: z.string().optional(),
 });
 export type StarredPatchRequest = z.infer<typeof StarredPatchRequestSchema>;
 
@@ -3767,7 +3724,6 @@ export const StarredPatchRequestStrictSchema = z.strictObject({
   position: z.number().int().nullable().optional(),
   text: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
-  to_lorebook: z.string().optional(),
 });
 export type StarredPatchRequestStrict = z.infer<typeof StarredPatchRequestStrictSchema>;
 
@@ -3782,7 +3738,7 @@ export const StarredReorderRequestStrictSchema = z.strictObject({
 export type StarredReorderRequestStrict = z.infer<typeof StarredReorderRequestStrictSchema>;
 
 export const StarredResponseSchema = z.looseObject({
-  note: StarredNoteSchema,
+  note: StarredEntrySchema,
 });
 export type StarredResponse = z.infer<typeof StarredResponseSchema>;
 

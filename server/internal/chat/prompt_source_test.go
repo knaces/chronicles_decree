@@ -26,11 +26,7 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 		Role: "assistant", MemberID: "m1", Text: "hello", Origin: "party", Meta: RowMeta{Phase: "party"},
 	})
 
-	book, err := env.mgr.CreateLorebook(ctx, created.ID, "Book")
-	if err != nil {
-		t.Fatalf("CreateLorebook: %v", err)
-	}
-	if _, err := env.mgr.CreateLorebookEntry(ctx, created.ID, book.ID, LorebookEntryInput{
+	if _, err := env.mgr.CreateLorebookEntry(ctx, created.ID, LorebookEntryInput{
 		Key: "dragon", Position: 0, Spec: json.RawMessage(`{"description":"dragons rule"}`),
 	}); err != nil {
 		t.Fatalf("CreateLorebookEntry: %v", err)
@@ -43,19 +39,14 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 	if err := sess.DB.Write(ctx, func(tx storage.Tx) error {
 		now := env.nowMs()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO chat_lorebook (id, name, created_at, updated_at, revision) VALUES ('zbad', 'ZBad', ?, ?, 1)`,
-			now, now); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO chat_lorebook_entry (id, book_id, entry_key, position, spec_json, created_at, updated_at, revision)
-			 VALUES ('bade', 'zbad', 'bad', 0, '{}', ?, ?, 1)`,
+			`INSERT INTO chat_lorebook_entry (id, entry_key, position, spec_json, created_at, updated_at, revision)
+			 VALUES ('bade', 'bad', 1, '{}', ?, ?, 1)`,
 			now, now); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx,
-			`INSERT INTO chat_lorebook_entry (id, book_id, entry_key, position, spec_json, created_at, updated_at, revision)
-			 VALUES ('badj', 'zbad', 'badjson', 1, 'not-json', ?, ?, 1)`,
+			`INSERT INTO chat_lorebook_entry (id, entry_key, position, spec_json, created_at, updated_at, revision)
+			 VALUES ('badj', 'badjson', 2, 'not-json', ?, ?, 1)`,
 			now, now)
 		return err
 	}); err != nil {
@@ -310,11 +301,7 @@ func TestPromptSourceCarriesProfileLorePreservingOrderAndFields(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
 	created := env.createChat(CreateInput{Name: "LoreCarrier"})
-	book, err := env.mgr.CreateLorebook(ctx, created.ID, "ChatBook")
-	if err != nil {
-		t.Fatalf("CreateLorebook: %v", err)
-	}
-	if _, err := env.mgr.CreateLorebookEntry(ctx, created.ID, book.ID, LorebookEntryInput{
+	if _, err := env.mgr.CreateLorebookEntry(ctx, created.ID, LorebookEntryInput{
 		Key: "chat-key", Position: 0, Spec: json.RawMessage(`{"description":"chat entry"}`),
 	}); err != nil {
 		t.Fatalf("CreateLorebookEntry: %v", err)

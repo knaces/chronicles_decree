@@ -157,7 +157,7 @@ export function sheetSizeParts(data: SheetData): ContentSizeParts {
   const sets = [...(data.instructions ?? []), ...(data.post_instructions ?? [])];
   const off = sets.filter((set) => !set.required && !set.default_toggle);
   const chosen: SizePart[] = [
-    part('notes', 'Notes', 'sheet', [...notes.always, ...notes.other]),
+    part('notes', 'Reminders', 'sheet', [...notes.always, ...notes.other]),
     part('description-triggered', DESCRIPTION_PART, 'sheet', description.other.length ? [...description.other, ...joining] : []),
     part('entries', plural(split.other.length, 'entry', 'entries'), 'sheet', split.other),
     part('voice', description.off ? 'Appearance, personality and example' : 'Example dialogue', 'sheet', played),

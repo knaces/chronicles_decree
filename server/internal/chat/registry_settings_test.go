@@ -553,7 +553,7 @@ func TestRegisteredChatWithMissingFileReturnsNotFound(t *testing.T) {
 			return err
 		}},
 		{"SearchChat", func() error { _, err := env.mgr.SearchChat(ctx, chat.ID, "x", 0); return err }},
-		{"ListLorebooks", func() error { _, err := env.mgr.ListLorebooks(ctx, chat.ID); return err }},
+		{"LorebookEntries", func() error { _, err := env.mgr.LorebookEntries(ctx, chat.ID); return err }},
 		{"ListStarred", func() error { _, err := env.mgr.ListStarred(ctx, chat.ID); return err }},
 		{"AppendRow", func() error {
 			_, err := env.mgr.AppendRow(ctx, chat.ID, RowInput{Role: "user", Text: "x"})

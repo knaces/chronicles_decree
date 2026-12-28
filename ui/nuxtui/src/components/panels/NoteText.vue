@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Text (and, for a quick note, name) of one note, typed in place and saved as it
+// Name and text of one note, typed in place and saved as it
 // is typed. Every keystroke goes to the store, which keeps it in this browser at
 // once. While the user types here nothing replaces the text; on leaving, the
 // field shows the stored one again.

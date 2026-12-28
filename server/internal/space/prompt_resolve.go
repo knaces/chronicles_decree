@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -222,11 +224,12 @@ func (r *promptProfileResolver) resolve(
 	}
 
 	chatLoreRefs := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingLorebookRefs]))
-	loreCard := card
+	loreCard, changes := card, chat.LoreChanges(settings)
 	if chat.LorebookOff(settings, chat.LorebookToggleUniverse) {
 		loreCard = nil
+		maps.DeleteFunc(changes, func(_ string, change chat.LoreEntryChange) bool { return change.Book == chat.LorebookToggleUniverse })
 	}
-	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs, chat.LoreEntryToggles(settings))
+	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs, chat.LoreEntryToggles(settings), changes)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -386,12 +389,43 @@ func promptStringMapPath(values map[string]any, path string) map[string]string {
 // An attached entry that repeats a card entry (same key and content) is left
 // out: the card's lorebook has no book id, so a copy of it has refs of its own.
 // toggles are the entries the chat switched, by ref; a card entry that is off
-// leaves the place to its copy. Malformed stored entries are skipped, never
-// break prompts.
-func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string, toggles map[string]bool) ([]lore.Entry, error) {
+// or removed leaves the place to its copy. changes are the entries the chat
+// has values of its own for or removed: a changed one its lorebook lost stays in
+// the chat while that lorebook is part of it. Malformed stored entries are skipped, never break
+// prompts.
+func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string, toggles map[string]bool, changes map[string]chat.LoreEntryChange) ([]lore.Entry, error) {
 	out := []lore.Entry{}
+	found := map[string]bool{}
+	// apply gives an entry the chat's own values and switch.
+	apply := func(entry lore.Entry, ref string, raw json.RawMessage) lore.Entry {
+		found[ref] = true
+		if change, ok := changes[ref]; ok {
+			if changed, err := change.Entry(entry.Name, raw); err == nil {
+				entry = changed
+			}
+		}
+		if on, switched := toggles[ref]; switched {
+			entry.Enabled = on
+		}
+		entry.Ref = ref
+		return entry
+	}
+	// keep adds the changed entries of a lorebook that no longer has them.
+	keep := func(book, home, self string, id int64) {
+		for _, ref := range slices.Sorted(maps.Keys(changes)) {
+			if changes[ref].Book != book || changes[ref].Removed || found[ref] {
+				continue
+			}
+			entry := apply(lore.Entry{}, ref, nil)
+			id++
+			entry.Home, entry.ID, entry.Self = home, strconv.FormatInt(id, 10), self
+			out = append(out, entry)
+		}
+	}
 	fromCard := map[string]lore.Entry{}
+	cardRows := int64(0)
 	if card != nil && len(card.Data.Lorebook) > 0 {
+		cardRows = int64(len(card.Data.Lorebook))
 		rows := append([]universe.LoreEntry(nil), card.Data.Lorebook...)
 		sort.SliceStable(rows, func(i, j int) bool {
 			if rows[i].Position != rows[j].Position {
@@ -412,21 +446,21 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 			if err != nil {
 				continue
 			}
-			ref := "card:" + key
-			on, switched := toggles[ref]
-			if on || !switched {
+			ref := "card:" + row.Ident()
+			if on, switched := toggles[ref]; (on || !switched) && !changes[ref].Removed {
 				fromCard[key] = entry
 			}
-			if switched {
-				entry.Enabled = on
+			entry = apply(entry, ref, row.Spec)
+			if changes[ref].Removed {
+				continue
 			}
 			entry.Home = lore.HomeUniverse
 			entry.ID = strconv.FormatInt(int64(i+1), 10)
-			entry.Ref = ref
 			entry.Self = cardName
 			out = append(out, entry)
 		}
 	}
+	keep(chat.LorebookToggleUniverse, lore.HomeUniverse, cardName, cardRows)
 	views, err := r.lorebooks.BookLoreEntriesByIds(ctx, attachedBooks)
 	if err != nil {
 		return nil, err
@@ -444,17 +478,24 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 		if err != nil {
 			continue
 		}
-		if same, ok := fromCard[key]; ok && reflect.DeepEqual(same, entry) {
+		_, changed := changes[view.Ref]
+		if same, ok := fromCard[key]; ok && !changed && reflect.DeepEqual(same, entry) {
 			continue
 		}
-		if on, switched := toggles[view.Ref]; switched {
-			entry.Enabled = on
+		entry = apply(entry, view.Ref, view.Spec)
+		if changes[view.Ref].Removed {
+			continue
 		}
 		entry.Home = lore.HomeUser
 		entry.ID = strconv.FormatInt(view.ID, 10)
-		entry.Ref = view.Ref
 		entry.Self = ""
 		out = append(out, entry)
+	}
+	next := int64(len(views))
+	for _, book := range attachedBooks {
+		before := len(out)
+		keep(book, lore.HomeUser, "", next)
+		next += int64(len(out) - before)
 	}
 	return out, nil
 }

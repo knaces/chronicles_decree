@@ -9,6 +9,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { EntitySource } from '@/contracts/wire.generated';
+import { sourceText } from './source-text';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
 import { toUiError } from '@/stores/helpers';
@@ -72,22 +73,7 @@ async function check(): Promise<void> {
   }
 }
 
-const text = computed(() => {
-  const from = source.value;
-  if (!from) return '';
-  switch (from.origin) {
-    case 'shipped':
-      return 'Came with the app';
-    case 'file':
-      return `Imported from the file ${from.name}`;
-    case 'link':
-      return 'Imported from';
-    case 'universe':
-      return `Added from the universe ${from.name}`;
-    default:
-      return 'Made here';
-  }
-});
+const text = computed(() => (source.value ? sourceText(source.value) : ''));
 const date = computed(() =>
   source.value?.brought_at ? new Date(source.value.brought_at).toLocaleDateString() : '',
 );

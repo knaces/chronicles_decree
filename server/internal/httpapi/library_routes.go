@@ -152,9 +152,9 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 		"Import a zip archive atomically (?mode=&file=)", AccessSession, h.importArchive)
 
 	// Chat lorebook export and copy to the user library.
-	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/chats/{id}/lorebooks/{bookID}/export",
+	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/chats/{id}/lorebook/export",
 		"Export a chat lorebook as a lorebook JSON bundle", AccessSession, h.exportChatLorebook)
-	Register[NoRequest, BundleImportResponse](reg, http.MethodPost, "/chats/{id}/lorebooks/{bookID}/copy",
+	Register[NoRequest, BundleImportResponse](reg, http.MethodPost, "/chats/{id}/lorebook/copy",
 		"Copy a chat lorebook into the user library", AccessSession, h.copyChatLorebook)
 
 	// Shared drop folders.
@@ -626,7 +626,7 @@ func (h *handlers) exportChatLorebook(c *Call, _ NoRequest) (bundle.JSONBundle, 
 	if err != nil {
 		return bundle.JSONBundle{}, err
 	}
-	out, filename, err := c.Space.Catalog.ExportChatLorebook(c.Context, chatID, c.Params["bookID"])
+	out, filename, err := c.Space.Catalog.ExportChatLorebook(c.Context, chatID)
 	if err != nil {
 		return bundle.JSONBundle{}, err
 	}
@@ -639,7 +639,7 @@ func (h *handlers) copyChatLorebook(c *Call, _ NoRequest) (BundleImportResponse,
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	res, err := c.Space.Catalog.CopyChatLorebook(c.Context, chatID, c.Params["bookID"])
+	res, err := c.Space.Catalog.CopyChatLorebook(c.Context, chatID)
 	if err != nil {
 		return BundleImportResponse{}, err
 	}

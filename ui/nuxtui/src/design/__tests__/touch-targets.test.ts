@@ -15,7 +15,7 @@ describe('touch-target recipe', () => {
     const scoped = themeCss.slice(scopeIndex);
     expect(themeCss).toMatch(/\.touch-target\s*\{\s*min-height:\s*1\.5rem;\s*\}/);
     expect(scoped).toMatch(/\.touch-target\s*\{\s*min-height:\s*2\.75rem;\s*\}/);
-    expect(themeCss).toMatch(/\.touch-square\s*\{\s*min-width:\s*1\.5rem;\s*\}/);
+    expect(themeCss).toMatch(/\.touch-square\s*\{\s*min-width:\s*1\.5rem;\s*justify-content:\s*center;\s*\}/);
     expect(scoped).toMatch(/\.touch-square\s*\{\s*min-width:\s*2\.75rem;\s*\}/);
   });
 

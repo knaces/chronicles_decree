@@ -10,6 +10,7 @@ import { duplicateArrayItem, firstLine, moveArrayItem, uniqueName } from './edit
 import NestedList from './NestedList.vue';
 
 export interface EmbeddedLoreEntry {
+  id?: string;
   key: string;
   position: number;
   spec: unknown;
@@ -26,9 +27,11 @@ const props = withDefaults(
     hint?: string;
     emptyText?: string;
     guided?: boolean;
+    /** Chats know these entries by id, so a renamed one keeps its first name as id. */
+    ids?: boolean;
     landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
-  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false, landed: null },
+  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false, ids: false, landed: null },
 );
 const emit = defineEmits<{ 'update:modelValue': [entries: EmbeddedLoreEntry[]]; guided: [] }>();
 
@@ -44,15 +47,30 @@ function update(next: readonly EmbeddedLoreEntry[]): void {
   emit('update:modelValue', next.map((entry, position) => ({ ...entry, position })));
 }
 
+/** An empty id says that the entry was never saved, so its first name is still open. */
+function asNew(entry: EmbeddedLoreEntry): EmbeddedLoreEntry {
+  return props.ids ? { ...entry, id: '' } : entry;
+}
+
+function duplicate(index: number): void {
+  update(duplicateArrayItem(entries.value, index, 'key').map((entry, at) => (at === index + 1 ? asNew(entry) : entry)));
+}
+
 function addEntry(): void {
   const key = uniqueName('Entry', entries.value.map((entry) => entry.key));
   const spec = variantDefaults(props.variant, key);
   if (spec.description.trim().length === 0) spec.description = 'New entry';
-  update([...entries.value, { key, position: 0, spec }]);
+  update([...entries.value, asNew({ key, position: 0, spec })]);
 }
 
 function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
-  update(entries.value.map((entry, at) => (at === index ? { ...entry, key, spec } : entry)));
+  update(
+    entries.value.map((entry, at) => {
+      if (at !== index) return entry;
+      const id = props.ids && key !== entry.key ? { id: entry.id ?? entry.key } : {};
+      return { ...entry, ...id, key, spec };
+    }),
+  );
 }
 </script>
 
@@ -73,7 +91,7 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
     @add="addEntry"
     @guided="emit('guided')"
     @move="(from, to) => update(moveArrayItem(entries, from, to))"
-    @duplicate="(index) => update(duplicateArrayItem(entries, index, 'key'))"
+    @duplicate="duplicate"
     @remove="(index) => update(entries.filter((_, at) => at !== index))"
   >
     <template #default="{ item: entry, index }">

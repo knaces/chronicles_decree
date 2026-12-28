@@ -2,13 +2,13 @@ import {
   ActionResponseSchema,
   ChatImageResponseSchema,
   ChatLorebookEntrySchema,
-  ChatLorebookSchema,
+  ChatLorebookResponseSchema,
   ChatRowSchema,
   ChatSchema,
   ChatSettingsSchema,
   ChatStateResponseSchema,
   JobResponseSchema,
-  StarredNoteSchema,
+  StarredEntrySchema,
   UIStateEventResponseSchema,
   UIStateRowSchema,
 } from '../../contracts/wire.generated';
@@ -16,13 +16,13 @@ import type {
   ActionResponse,
   Chat,
   ChatImageResponse,
-  ChatLorebook,
+  ChatLorebookResponse,
   ChatLorebookEntry,
   ChatRow,
   ChatSettings,
   ChatStateResponse,
   JobResponse,
-  StarredNote,
+  StarredEntry,
   UIStateEventResponse,
   UIStateRow,
 } from '../../contracts/wire.generated';
@@ -171,21 +171,23 @@ export function makeUiStateEvent(overrides: Record<string, unknown> = {}): UISta
   });
 }
 
-export function makeChatLorebook(overrides: Record<string, unknown> = {}): ChatLorebook {
-  return ChatLorebookSchema.parse({
-    id: 'cb1',
-    name: 'Chat Book',
-    created_at: 1_700_000_000_000,
-    updated_at: 1_700_000_000_000,
-    revision: 1,
-    ...overrides,
-  });
+export const makeSize = (entries: number) => ({
+  entries,
+  tokens: entries * 10,
+  always_entries: 0,
+  always_tokens: 0,
+  ignore_budget_entries: 0,
+  ignore_budget_tokens: 0,
+});
+
+/** The lorebook of a chat, as the server sends it. */
+export function makeChatLorebook(...entries: ChatLorebookEntry[]): ChatLorebookResponse {
+  return ChatLorebookResponseSchema.parse({ entries, size: makeSize(entries.length) });
 }
 
 export function makeChatLorebookEntry(overrides: Record<string, unknown> = {}): ChatLorebookEntry {
   return ChatLorebookEntrySchema.parse({
     id: 'cen1',
-    book_id: 'cb1',
     key: 'entry-key',
     position: 0,
     spec: { enabled: true, description: 'entry text' },
@@ -196,8 +198,8 @@ export function makeChatLorebookEntry(overrides: Record<string, unknown> = {}): 
   });
 }
 
-export function makeStarredNote(overrides: Record<string, unknown> = {}): StarredNote {
-  return StarredNoteSchema.parse({
+export function makeStarredEntry(overrides: Record<string, unknown> = {}): StarredEntry {
+  return StarredEntrySchema.parse({
     id: 'sn1',
     entry_id: 'cen1',
     lorebook_id: 'cb1',

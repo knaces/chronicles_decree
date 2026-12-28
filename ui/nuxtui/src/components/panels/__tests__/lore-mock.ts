@@ -2,24 +2,33 @@
 import { reactive } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { vi } from 'vitest';
-import type { BookSize, ChatLorebook, ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
+import type { BookSize, ChatLorebookEntry, StarredEntry } from '@/contracts/wire.generated';
 import { variantDefaults } from '@/composables/entry-form';
 
-type StoredNote = StarredNote & { edit?: Record<string, unknown> };
+type StoredNote = StarredEntry & { edit?: Record<string, unknown> };
 
 export const chat = reactive({
   activeChatId: 'c1' as string | null,
   contextPreview: null as { budget: { mcw: number; lore_ceiling?: number } } | null,
+  chat: { name: 'Night train' },
+  error: null as { message: string } | null,
   settings: null as { values: Record<string, unknown> } | null,
-  updateSettings: vi.fn(async (_values: Record<string, unknown>) => null),
+  updateSettings: vi.fn(),
 });
-export const collections = reactive({ universes: [] as unknown[], lorebooks: [] as unknown[], ensureLoaded: vi.fn(async () => {}) });
+export const collections = reactive({
+  universes: [] as unknown[],
+  lorebooks: [] as unknown[],
+  loading: { universes: false, lorebooks: false },
+  ensureLoaded: vi.fn(async () => {}),
+});
+/** Entries of library lorebooks, by book. */
+export const libraryEntries = reactive<Record<string, unknown[]>>({});
 export const lore = reactive({
   activeChatId: 'c1' as string | null,
-  starred: [] as StarredNote[],
+  starred: [] as StarredEntry[],
   notes: [] as StoredNote[],
   entries: [] as ChatLorebookEntry[],
-  books: [] as ChatLorebook[],
+  size: undefined as BookSize | undefined,
   loading: false,
   error: null as { message: string; code?: string; requestId?: string } | null,
   load: vi.fn(),
@@ -28,14 +37,25 @@ export const lore = reactive({
   writeNote: vi.fn(),
   deleteNote: vi.fn(),
   reorderStarred: vi.fn(),
-  createBook: vi.fn(),
-  deleteBook: vi.fn(),
-  exportBook: vi.fn(),
+  exportLorebook: vi.fn(),
+  copyToLibrary: vi.fn(),
   createEntry: vi.fn(),
   updateEntry: vi.fn(),
+  patchEntry: vi.fn(),
   deleteEntry: vi.fn(),
   clearError: vi.fn(),
 });
+
+/** Values of the UI state, by key; what a profile has seen. */
+export const uiValues = reactive<Record<string, unknown>>({});
+const uiState = {
+  hydrated: true,
+  getValue: (_namespace: string, key: string) => uiValues[key],
+  setValue: async (_namespace: string, key: string, _scope: string, value: unknown) => {
+    uiValues[key] = value;
+    return true;
+  },
+};
 
 export const guided = { openGuidedLoreEntry: vi.fn() };
 
@@ -46,7 +66,17 @@ export async function storesMock(): Promise<Record<string, unknown>> {
     newNote,
     useManualCompression: () => ({ method: 'preview', hint: '' }),
     useChatLoreStore: () => lore,
+    useUiStateStore: () => uiState,
     useChatStore: () => chat,
+    useChatsStore: () => ({ get: () => undefined }),
+    useLibraryStore: () => ({
+      loadLorebookEntries: async () => {},
+      entriesForBook: (id: string) => libraryEntries[id] ?? [],
+      loadSource: async () => null,
+    }),
+    CHAT_CONNECTION_ROLE: 'chat',
+    useSettingsStore: () => ({ connectionById: () => undefined, chatConnectionFor: () => '' }),
+    useTokenCountsStore: () => ({ count: async (text: string) => ({ count: text.length }) }),
     useCollectionsStore: () => collections,
     useGuidedStore: () => guided,
   };
@@ -54,18 +84,25 @@ export async function storesMock(): Promise<Record<string, unknown>> {
 
 /** Empty the store, then put `data` in; `notes` follows `starred` unless given. */
 export function resetLore(
-  data: Partial<Pick<typeof lore, 'starred' | 'notes' | 'entries' | 'books' | 'loading' | 'error'>> = {},
+  data: Partial<Pick<typeof lore, 'starred' | 'notes' | 'entries' | 'size' | 'loading' | 'error'>> = {},
 ): void {
   setActivePinia(createPinia());
   chat.activeChatId = 'c1';
   chat.contextPreview = null;
   chat.settings = null;
-  chat.updateSettings.mockClear();
+  // As the store does: what is given is kept, `clear` takes keys out.
+  chat.updateSettings.mockReset().mockImplementation(async (patch: Record<string, unknown>, options?: { clear?: string[] }) => {
+    const values: Record<string, unknown> = { ...chat.settings?.values, ...patch };
+    for (const key of options?.clear ?? []) delete values[key];
+    return (chat.settings = { values });
+  });
   collections.universes = [];
+  collections.lorebooks = [];
+  for (const key of Object.keys(uiValues)) delete uiValues[key];
+  for (const id of Object.keys(libraryEntries)) delete libraryEntries[id];
   for (const value of Object.values(lore)) if (vi.isMockFunction(value)) value.mockReset().mockResolvedValue(null);
   lore.writeNote.mockResolvedValue(true);
   lore.deleteNote.mockResolvedValue(true);
-  lore.deleteBook.mockResolvedValue(true);
   lore.deleteEntry.mockResolvedValue(true);
   lore.clearError.mockImplementation(() => {
     lore.error = null;
@@ -74,7 +111,7 @@ export function resetLore(
     starred: [],
     notes: data.starred ?? [],
     entries: [],
-    books: [],
+    size: undefined,
     loading: false,
     error: null,
     ...data,
@@ -85,7 +122,7 @@ export function makeNote(overrides: Partial<StoredNote> = {}): StoredNote {
   return {
     id: 'n1',
     entry_id: 'e1',
-    lorebook_id: 'quick',
+    lorebook_id: '',
     book_scope: 'chat',
     title: 'Note 1',
     text: 'Note body',
@@ -100,10 +137,6 @@ export function makeNote(overrides: Partial<StoredNote> = {}): StoredNote {
   };
 }
 
-export function makeBook(overrides: Partial<ChatLorebook> = {}): ChatLorebook {
-  return { id: 'b1', name: 'World', revision: 1, created_at: 1, updated_at: 2, ...overrides };
-}
-
 export function makeSize(overrides: Partial<BookSize> = {}): BookSize {
   return {
     entries: 0,
@@ -116,8 +149,20 @@ export function makeSize(overrides: Partial<BookSize> = {}): BookSize {
   };
 }
 
-/** The book the server keeps quick notes in. */
-export const QUICK_BOOK = makeBook({ id: 'quick', name: 'Notes' });
+/** A chat with a universe of these entries, and what the chat says about them. */
+export function useUniverse(entries: Record<string, Record<string, unknown>>, values: Record<string, unknown> = {}): void {
+  const lorebook = Object.entries(entries).map(([key, spec], position) => ({ key, position, spec: { description: `About ${key}`, ...spec } }));
+  collections.universes = [{ id: 'u1', name: 'Tidelands', data: { lorebook } }];
+  chat.settings = { values: { universe_id: 'u1', ...values } };
+}
+
+/** A library lorebook attached to the chat. */
+export function attachBook(id: string, name: string, keys: string[]): void {
+  collections.lorebooks = [...collections.lorebooks, { id, name, size: makeSize({ entries: keys.length }) }];
+  libraryEntries[id] = keys.map((key, position) => ({ id: `${id}-${key}`, key, position, spec: { description: `About ${key}` } }));
+  const values = chat.settings?.values ?? {};
+  chat.settings = { values: { ...values, 'lorebook.refs': [...((values['lorebook.refs'] as string[]) ?? []), id] } };
+}
 
 export function makeEntry(
   overrides: Partial<ChatLorebookEntry> = {},
@@ -125,7 +170,6 @@ export function makeEntry(
 ): ChatLorebookEntry {
   return {
     id: 'e1',
-    book_id: 'b1',
     key: 'Harbor',
     position: 0,
     revision: 3,
@@ -138,5 +182,5 @@ export function makeEntry(
 
 /** Entry of a quick note, as "Add note" creates it. */
 export function quickEntry(overrides: Partial<ChatLorebookEntry> = {}): ChatLorebookEntry {
-  return makeEntry({ book_id: 'quick', key: 'Note 1', ...overrides }, { transient: true, ignore_budget: true });
+  return makeEntry({ key: 'Note 1', ...overrides }, { transient: true, ignore_budget: true });
 }

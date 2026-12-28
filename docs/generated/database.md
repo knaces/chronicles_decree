@@ -684,9 +684,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 19
+Schema version: 20
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
 
 ### Tables
 
@@ -777,29 +777,11 @@ No foreign keys.
 
 No foreign keys.
 
-#### chat_lorebook
-
-| Column | Type | Not null | Default | PK |
-|---|---|---|---|---|
-| id | TEXT | no | - | 1 |
-| name | TEXT | yes | - | - |
-| created_at | INTEGER | yes | - | - |
-| updated_at | INTEGER | yes | - | - |
-| revision | INTEGER | yes | 1 | - |
-
-| Index | Unique | Origin | Columns |
-|---|---|---|---|
-| sqlite_autoindex_chat_lorebook_1 | yes | pk | id |
-| sqlite_autoindex_chat_lorebook_2 | yes | u | name |
-
-No foreign keys.
-
 #### chat_lorebook_entry
 
 | Column | Type | Not null | Default | PK |
 |---|---|---|---|---|
 | id | TEXT | no | - | 1 |
-| book_id | TEXT | yes | - | - |
 | entry_key | TEXT | yes | - | - |
 | position | INTEGER | yes | 0 | - |
 | spec_json | TEXT | yes | - | - |
@@ -809,13 +791,11 @@ No foreign keys.
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
-| idx_chat_lorebook_entry_book | no | c | book_id, position |
+| idx_chat_lorebook_entry_position | no | c | position, id |
 | sqlite_autoindex_chat_lorebook_entry_1 | yes | pk | id |
-| sqlite_autoindex_chat_lorebook_entry_2 | yes | u | book_id, entry_key |
+| sqlite_autoindex_chat_lorebook_entry_2 | yes | u | entry_key |
 
-| Foreign key from | References | On update | On delete |
-|---|---|---|---|
-| book_id | chat_lorebook(id) | NO ACTION | CASCADE |
+No foreign keys.
 
 #### chat_row
 

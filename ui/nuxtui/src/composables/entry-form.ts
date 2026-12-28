@@ -1,5 +1,5 @@
 // Pure form model for the shared EntryEditor (lorebook entries, character sheet
-// blocks, starred notes). Mirrors the server lore.Spec JSON shape (server
+// blocks, starred entries). Mirrors the server lore.Spec JSON shape (server
 // internal lore/spec.go + variant defaults in variant.go) with UX-only
 // validation; the server stays authoritative.
 //

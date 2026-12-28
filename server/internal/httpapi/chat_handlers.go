@@ -455,105 +455,20 @@ func (h *handlers) patchChatSettings(c *Call, req ChatSettingsPatchRequest) (Cha
 	return ChatSettingsResponse{Settings: chatSettingsDTO(settings)}, nil
 }
 
-func (h *handlers) listChatLorebooks(c *Call, _ NoRequest) (ChatLorebooksResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatLorebooksResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatLorebooksResponse{}, err
-	}
-	books, err := m.ListLorebooks(c.Context, chatID)
-	if err != nil {
-		return ChatLorebooksResponse{}, err
-	}
-	out := chatLorebooksDTO(books)
-	if err := h.withChatLorebookSizes(c, chatID, out); err != nil {
-		return ChatLorebooksResponse{}, err
-	}
-	return ChatLorebooksResponse{Books: out}, nil
-}
-
-func (h *handlers) createChatLorebook(c *Call, req ChatLorebookCreateRequest) (ChatLorebookResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	book, err := m.CreateLorebook(c.Context, chatID, req.Name)
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	out := chatLorebookDTO(book)
-	out.Size = h.chatLorebookSize(c, chatID, book.ID)
-	return ChatLorebookResponse{Book: out}, nil
-}
-
 func (h *handlers) getChatLorebook(c *Call, _ NoRequest) (ChatLorebookResponse, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
 		return ChatLorebookResponse{}, err
 	}
-	bookID, err := chatParam(c, "bookID", "lorebook id")
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
 	m, err := chatManagerOf(c)
 	if err != nil {
 		return ChatLorebookResponse{}, err
 	}
-	book, entries, err := m.GetLorebook(c.Context, chatID, bookID)
+	entries, err := m.LorebookEntries(c.Context, chatID)
 	if err != nil {
 		return ChatLorebookResponse{}, err
 	}
-	out := chatLorebookDTO(book)
-	out.Size = h.chatLorebookSize(c, chatID, book.ID)
-	return ChatLorebookResponse{Book: out, Entries: chatLorebookEntriesDTO(entries)}, nil
-}
-
-func (h *handlers) updateChatLorebook(c *Call, req ChatLorebookUpdateRequest) (ChatLorebookResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	bookID, err := chatParam(c, "bookID", "lorebook id")
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	book, err := m.UpdateLorebook(c.Context, chatID, bookID, req.ExpectedRevision, req.Name)
-	if err != nil {
-		return ChatLorebookResponse{}, err
-	}
-	out := chatLorebookDTO(book)
-	out.Size = h.chatLorebookSize(c, chatID, book.ID)
-	return ChatLorebookResponse{Book: out}, nil
-}
-
-func (h *handlers) deleteChatLorebook(c *Call, req ChatLorebookDeleteRequest) (Empty, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return Empty{}, err
-	}
-	bookID, err := chatParam(c, "bookID", "lorebook id")
-	if err != nil {
-		return Empty{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return Empty{}, err
-	}
-	if err := m.DeleteLorebook(c.Context, chatID, bookID, req.ExpectedRevision); err != nil {
-		return Empty{}, err
-	}
-	return Empty{}, nil
+	return ChatLorebookResponse{Entries: chatLorebookEntriesDTO(entries), Size: h.chatLorebookSize(c, chatID)}, nil
 }
 
 func (h *handlers) createChatLorebookEntry(c *Call, req ChatLorebookEntryCreateRequest) (ChatLorebookEntryResponse, error) {
@@ -561,15 +476,11 @@ func (h *handlers) createChatLorebookEntry(c *Call, req ChatLorebookEntryCreateR
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
-	bookID, err := chatParam(c, "bookID", "lorebook id")
-	if err != nil {
-		return ChatLorebookEntryResponse{}, err
-	}
 	m, err := chatManagerOf(c)
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
-	entry, err := m.CreateLorebookEntry(c.Context, chatID, bookID, chat.LorebookEntryInput{
+	entry, err := m.CreateLorebookEntry(c.Context, chatID, chat.LorebookEntryInput{
 		Key:      req.Key,
 		Position: req.Position,
 		Spec:     req.Spec,
@@ -578,7 +489,7 @@ func (h *handlers) createChatLorebookEntry(c *Call, req ChatLorebookEntryCreateR
 		return ChatLorebookEntryResponse{}, err
 	}
 	return ChatLorebookEntryResponse{
-		Entry: chatLorebookEntryDTO(entry), Size: h.chatLorebookSize(c, chatID, entry.BookID),
+		Entry: chatLorebookEntryDTO(entry), Size: h.chatLorebookSize(c, chatID),
 	}, nil
 }
 
@@ -587,10 +498,6 @@ func (h *handlers) updateChatLorebookEntry(c *Call, req ChatLorebookEntryUpdateR
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
-	bookID, err := chatParam(c, "bookID", "lorebook id")
-	if err != nil {
-		return ChatLorebookEntryResponse{}, err
-	}
 	entryID, err := chatParam(c, "entryID", "lorebook entry id")
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
@@ -599,13 +506,13 @@ func (h *handlers) updateChatLorebookEntry(c *Call, req ChatLorebookEntryUpdateR
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
-	entry, err := m.UpdateLorebookEntry(c.Context, chatID, bookID, entryID, req.ExpectedRevision,
+	entry, err := m.UpdateLorebookEntry(c.Context, chatID, entryID, req.ExpectedRevision,
 		chat.LorebookEntryInput{Key: req.Key, Position: req.Position, Spec: req.Spec})
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
 	return ChatLorebookEntryResponse{
-		Entry: chatLorebookEntryDTO(entry), Size: h.chatLorebookSize(c, chatID, entry.BookID),
+		Entry: chatLorebookEntryDTO(entry), Size: h.chatLorebookSize(c, chatID),
 	}, nil
 }
 
@@ -614,10 +521,6 @@ func (h *handlers) deleteChatLorebookEntry(c *Call, req ChatLorebookEntryDeleteR
 	if err != nil {
 		return LorebookEntryDeleteResponse{}, err
 	}
-	bookID, err := chatParam(c, "bookID", "lorebook id")
-	if err != nil {
-		return LorebookEntryDeleteResponse{}, err
-	}
 	entryID, err := chatParam(c, "entryID", "lorebook entry id")
 	if err != nil {
 		return LorebookEntryDeleteResponse{}, err
@@ -626,10 +529,10 @@ func (h *handlers) deleteChatLorebookEntry(c *Call, req ChatLorebookEntryDeleteR
 	if err != nil {
 		return LorebookEntryDeleteResponse{}, err
 	}
-	if err := m.DeleteLorebookEntry(c.Context, chatID, bookID, entryID, req.ExpectedRevision); err != nil {
+	if err := m.DeleteLorebookEntry(c.Context, chatID, entryID, req.ExpectedRevision); err != nil {
 		return LorebookEntryDeleteResponse{}, err
 	}
-	return LorebookEntryDeleteResponse{Size: h.chatLorebookSize(c, chatID, bookID)}, nil
+	return LorebookEntryDeleteResponse{Size: h.chatLorebookSize(c, chatID)}, nil
 }
 
 func (h *handlers) listStarred(c *Call, _ NoRequest) (StarredListResponse, error) {
@@ -679,7 +582,7 @@ func (h *handlers) patchStarred(c *Call, req StarredPatchRequest) (StarredRespon
 	if err != nil {
 		return StarredResponse{}, err
 	}
-	noteID, err := chatParam(c, "noteID", "starred note id")
+	noteID, err := chatParam(c, "noteID", "starred entry id")
 	if err != nil {
 		return StarredResponse{}, err
 	}
@@ -688,12 +591,11 @@ func (h *handlers) patchStarred(c *Call, req StarredPatchRequest) (StarredRespon
 		return StarredResponse{}, err
 	}
 	note, err := m.PatchStarred(c.Context, chatID, noteID, req.ExpectedRevision, chat.StarredPatch{
-		Title:      req.Title,
-		Text:       req.Text,
-		Comment:    req.Comment,
-		Position:   req.Position,
-		Enabled:    req.Enabled,
-		ToLorebook: req.ToLorebook,
+		Title:    req.Title,
+		Text:     req.Text,
+		Comment:  req.Comment,
+		Position: req.Position,
+		Enabled:  req.Enabled,
 	})
 	if err != nil {
 		return StarredResponse{}, err
@@ -706,7 +608,7 @@ func (h *handlers) deleteStarred(c *Call, req StarredDeleteRequest) (Empty, erro
 	if err != nil {
 		return Empty{}, err
 	}
-	noteID, err := chatParam(c, "noteID", "starred note id")
+	noteID, err := chatParam(c, "noteID", "starred entry id")
 	if err != nil {
 		return Empty{}, err
 	}
@@ -714,7 +616,7 @@ func (h *handlers) deleteStarred(c *Call, req StarredDeleteRequest) (Empty, erro
 	if err != nil {
 		return Empty{}, err
 	}
-	if err := m.DeleteStarred(c.Context, chatID, noteID, req.ExpectedRevision); err != nil {
+	if err := m.DeleteStarred(c.Context, chatID, noteID, req.ExpectedRevision, req.WithEntry); err != nil {
 		return Empty{}, err
 	}
 	return Empty{}, nil

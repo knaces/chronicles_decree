@@ -48,24 +48,16 @@ func (h *handlers) lorebookSize(c *Call, bookID string) *lore.BookSize {
 	return &size
 }
 
-func (h *handlers) withChatLorebookSizes(c *Call, chatID string, books []ChatLorebook) error {
-	specs, err := c.Space.Chat.LorebookEntrySpecs(c.Context, chatID, "")
-	if err != nil {
-		return err
-	}
-	for i := range books {
-		size := c.Space.LoreSizes.Size(specs[books[i].ID])
-		books[i].Size = &size
-	}
-	return nil
-}
-
-// chatLorebookSize is lorebookSize for a lorebook of a chat.
-func (h *handlers) chatLorebookSize(c *Call, chatID, bookID string) *lore.BookSize {
-	specs, err := c.Space.Chat.LorebookEntrySpecs(c.Context, chatID, bookID)
+// chatLorebookSize is lorebookSize for the lorebook of a chat.
+func (h *handlers) chatLorebookSize(c *Call, chatID string) *lore.BookSize {
+	entries, err := c.Space.Chat.LorebookEntries(c.Context, chatID)
 	if err != nil {
 		return nil
 	}
-	size := c.Space.LoreSizes.Size(specs[bookID])
+	specs := make([]json.RawMessage, len(entries))
+	for i, entry := range entries {
+		specs[i] = entry.Spec
+	}
+	size := c.Space.LoreSizes.Size(specs)
 	return &size
 }

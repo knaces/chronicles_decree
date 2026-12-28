@@ -1718,6 +1718,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['toggles.promptbook', { type: 'bool-map' }],
   ['toggles.lorebook', { type: 'bool-map' }],
   ['toggles.lore_entries', { type: 'bool-map' }],
+  ['lorebook.changes', { type: 'lore-changes' }],
   ['regex.disabled', { type: 'string-array' }],
   ['actions.toggles.db', { type: 'bool' }],
   ['actions.toggles.texts', { type: 'bool' }],
@@ -1835,6 +1836,14 @@ export function parseChatSettingValue(key, value) {
       return { value };
     case 'bool':
       if (typeof value !== 'boolean') return { error: `${key}: must be a boolean` };
+      return { value };
+    case 'lore-changes':
+      for (const [ref, change] of Object.entries(isPlainObject(value) ? value : { '': null })) {
+        const named = isPlainObject(change) && change.name && change.book && isPlainObject(change.base);
+        if (!/^(card|book):/.test(ref) || !named || (!change.spec && !change.removed) || 'enabled' in (change.spec ?? {})) {
+          return { error: `${key}: must be an object of entry changes` };
+        }
+      }
       return { value };
     case 'bool-map': {
       if (!isPlainObject(value)) return { error: `${key}: must be an object of booleans` };

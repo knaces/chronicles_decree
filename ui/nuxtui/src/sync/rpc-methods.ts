@@ -11,11 +11,9 @@ import type {
   ChatExtensionsResponse,
   ChatImageGroupDeleteResponse,
   ChatImageResponse,
-  ChatLorebook,
   ChatLorebookEntry,
   ChatLorebookEntryResponse,
   ChatLorebookResponse,
-  ChatLorebooksResponse,
   ChatRow,
   ChatRowResponse,
   ChatRowCompressedResponse,
@@ -71,7 +69,7 @@ import type {
   SillyTavernImportResponse,
   SillyTavernPreviewResponse,
   StarredListResponse,
-  StarredNote,
+  StarredEntry,
   StarredResponse,
   StepUpResponse,
   TemplatesImportResponse,
@@ -116,17 +114,11 @@ import {
   updateRecord,
 } from './records-api';
 import {
-  chatBookKey,
-  chatEntryRecordId,
-  chatEntryScopePrefix,
-  chatScopePrefix,
   getRecordDoc,
   listRecordDocs,
-  listScopedRecordDocs,
   putRecord,
   putRecords,
   removeRecord,
-  removeScopedRecords,
   replaceRecords,
   replaceScopedRecords,
   SINGLETON_RECORD_ID,
@@ -329,70 +321,43 @@ async function mirrorSingleImage(
 
 // --- Chat lorebook / starred record helpers --------------------------------
 
-function scopedBookRecords(
+/** Read the chat's lorebook, one record per chat, into the mirror. */
+async function loadChatLorebook(chatId: string): Promise<ChatLorebookResponse> {
+  const res = await requestRoute<ChatLorebookResponse>('chats.lorebook.get', { params: { id: chatId } });
+  await putRecord('chat_lorebook', chatId, res);
+  return res;
+}
+
+/** Take over one saved (or, without `entry`, deleted) entry and the size it left. */
+async function mirrorChatEntry(
   chatId: string,
-  books: ChatLorebook[],
-): Array<{ id: string; data: unknown }> {
-  return books.map((book) => ({ id: chatBookKey(chatId, book.id), data: book }));
-}
-
-function scopedEntryRecords(
-  chatId: string,
-  bookId: string,
-  entries: ChatLorebookEntry[],
-): Array<{ id: string; data: unknown }> {
-  return entries.map((entry) => ({ id: chatEntryRecordId(chatId, bookId, entry.id), data: entry }));
-}
-
-/** Authoritative chat book list: replace this chat's books and prune entries of vanished books. */
-async function applyChatLorebookList(chatId: string, books: ChatLorebook[]): Promise<void> {
-  await replaceScopedRecords(
-    'chat_lorebook',
-    chatScopePrefix(chatId),
-    scopedBookRecords(chatId, books),
-  );
-  const bookIds = new Set(books.map((book) => book.id));
-  const entryDocs = await listScopedRecordDocs<ChatLorebookEntry>(
-    'chat_lorebook_entry',
-    chatScopePrefix(chatId),
-  );
-  for (const doc of entryDocs) {
-    const entry = doc.data as Partial<ChatLorebookEntry> | undefined;
-    if (!entry || typeof entry.book_id !== 'string' || !bookIds.has(entry.book_id)) {
-      await removeRecord('chat_lorebook_entry', doc.id);
-    }
-  }
-}
-
-/** Apply one book response: upsert the scoped book and (when present) replace its entries. */
-async function applyChatLorebookDetail(chatId: string, res: ChatLorebookResponse): Promise<void> {
-  const bookId = res.book.id;
-  await putRecord('chat_lorebook', chatBookKey(chatId, bookId), res.book);
-  if (res.entries !== undefined) {
-    await replaceScopedRecords(
-      'chat_lorebook_entry',
-      chatEntryScopePrefix(chatId, bookId),
-      scopedEntryRecords(chatId, bookId, res.entries),
-    );
-  }
+  entryId: string,
+  entry: ChatLorebookEntry | null,
+  size: BookSize | null | undefined,
+): Promise<void> {
+  await db.transaction('rw', db.records, async () => {
+    const doc = await getRecordDoc<ChatLorebookResponse>('chat_lorebook', chatId);
+    if (!doc) return;
+    const others = doc.data.entries.filter((item) => item.id !== entryId);
+    await putRecord('chat_lorebook', chatId, {
+      ...doc.data,
+      entries: entry ? [...others, entry] : others,
+      ...(size ? { size } : {}),
+    });
+  });
 }
 
 /** An entry save answers with its book's new size; the stored book takes it over. */
 async function mirrorBookSize(
-  kind: 'lorebook' | 'chat_lorebook',
+  kind: 'lorebook',
   id: string,
   size: BookSize | null | undefined,
 ): Promise<void> {
   if (!size) return;
   await db.transaction('rw', db.records, async () => {
-    const doc = await getRecordDoc<Book | ChatLorebook>(kind, id);
+    const doc = await getRecordDoc<Book>(kind, id);
     if (doc) await putRecord(kind, id, { ...doc.data, size });
   });
-}
-
-async function removeChatLorebookLocal(chatId: string, bookId: string): Promise<void> {
-  await removeRecord('chat_lorebook', chatBookKey(chatId, bookId));
-  await removeScopedRecords('chat_lorebook_entry', chatEntryScopePrefix(chatId, bookId));
 }
 
 /** Adopt the server's conflict `current` chat summary into the mirror when present. */
@@ -438,13 +403,13 @@ async function runChatDeleteCleanup(ctx: WorkerContext, chatId: string): Promise
   }
 }
 
-function sortStarredNotes(notes: StarredNote[]): StarredNote[] {
+function sortStarredEntries(notes: StarredEntry[]): StarredEntry[] {
   return [...notes].sort(
     (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 }
 
-async function cachedStarredNote(chatId: string, noteId: string): Promise<StarredNote | undefined> {
+async function cachedStarredEntry(chatId: string, noteId: string): Promise<StarredEntry | undefined> {
   const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
   return doc?.data?.notes?.find((note) => note.id === noteId);
 }
@@ -453,23 +418,21 @@ async function cachedStarredNote(chatId: string, noteId: string): Promise<Starre
  * Later saves of a note in the same lane know the revision the earlier ones made,
  * which the window that queued them could not.
  */
-function noteBody(input: unknown, cached: StarredNote | undefined): JsonObject {
+function noteBody(input: unknown, cached: StarredEntry | undefined): JsonObject {
   const body = input as JsonObject;
   const expected = Number(body.expected_revision ?? 0);
   return { ...body, expected_revision: Math.max(expected, cached?.revision ?? 0) };
 }
 
 /** Mirror a note and, for one of the chat's own, the lorebook its entry is in. */
-async function mirrorNote(chatId: string, note: StarredNote, from?: string): Promise<void> {
-  await patchCachedStarredNote(chatId, note);
-  if (note.book_scope !== 'chat' || !note.lorebook_id) return;
+async function mirrorNote(chatId: string, note: StarredEntry): Promise<void> {
+  await patchCachedStarredEntry(chatId, note);
+  if (note.book_scope !== 'chat') return;
   try {
-    await refreshChatLorebookBookFromServer(chatId, note.lorebook_id);
-    // A quick note that moved to a lorebook left its old book.
-    if (from && from !== note.lorebook_id) await refreshChatLorebookBookFromServer(chatId, from);
+    await loadChatLorebook(chatId);
   } catch {
     // Secondary chat-lorebook refresh: keep prior book cache; the
-    // starred note write already committed.
+    // starred entry write already committed.
   }
 }
 
@@ -477,26 +440,25 @@ async function mirrorNote(chatId: string, note: StarredNote, from?: string): Pro
  * Save the typed text of a note, creating the note when it is new. The user is
  * the author of both sides, so the newest typing wins over another change.
  */
-async function writeNoteText(params: JsonObject): Promise<StarredNote> {
+async function writeNoteText(params: JsonObject): Promise<StarredEntry> {
   const chatId = reqString(params, 'chatId');
   const noteId = reqString(params, 'noteId');
   const typed: JsonObject = {};
   for (const field of ['title', 'text'] as const) {
     if (typeof params[field] === 'string' && params[field].trim()) typed[field] = params[field].trim();
   }
-  const noteOf = (err: unknown): StarredNote => {
+  const noteOf = (err: unknown): StarredEntry => {
     const current = err instanceof ApiError && err.status === 409 ? err.current : undefined;
-    if (isPlainJsonObject(current) && current.id === noteId) return current as unknown as StarredNote;
+    if (isPlainJsonObject(current) && current.id === noteId) return current as unknown as StarredEntry;
     throw err;
   };
-  let note = await cachedStarredNote(chatId, noteId);
+  let note = await cachedStarredEntry(chatId, noteId);
   if (!note && params.create === true) {
     try {
       const res = await requestRoute<StarredResponse>('chats.starred.create', {
         params: { id: chatId },
         body: { id: noteId, entry_id: '', lorebook_id: '', book_scope: '', title: '', text: '', comment: '', ...typed },
       });
-      await refreshChatLorebooksFromServer(chatId).catch(() => undefined);
       await mirrorNote(chatId, res.note);
       return res.note;
     } catch (err) {
@@ -508,7 +470,7 @@ async function writeNoteText(params: JsonObject): Promise<StarredNote> {
     note = (res.notes ?? []).find((item) => item.id === noteId);
     if (!note) throw new ApiError({ status: 404, code: 'not_found', message: 'This note was deleted.' });
   }
-  const save = async (current: StarredNote): Promise<StarredNote> => {
+  const save = async (current: StarredEntry): Promise<StarredEntry> => {
     if (holdsUpdate(current, typed)) return current;
     const res = await requestRoute<StarredResponse>('chats.starred.update', {
       params: { id: chatId, noteID: noteId },
@@ -522,14 +484,14 @@ async function writeNoteText(params: JsonObject): Promise<StarredNote> {
 }
 
 /** Patch (or initialize from a list fetch) the cached starred list for one chat. */
-async function patchCachedStarredNote(chatId: string, note: StarredNote): Promise<void> {
+async function patchCachedStarredEntry(chatId: string, note: StarredEntry): Promise<void> {
   const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
   if (!doc) {
     try {
       const res = await requestRoute<StarredListResponse>('chats.starred.list', {
         params: { id: chatId },
       });
-      const notes = sortStarredNotes([
+      const notes = sortStarredEntries([
         ...(res.notes ?? []).filter((existing) => existing.id !== note.id),
         note,
       ]);
@@ -539,14 +501,14 @@ async function patchCachedStarredNote(chatId: string, note: StarredNote): Promis
     }
     return;
   }
-  const notes = sortStarredNotes([
+  const notes = sortStarredEntries([
     ...(doc.data?.notes ?? []).filter((existing) => existing.id !== note.id),
     note,
   ]);
   await putRecord('starred', chatId, { notes });
 }
 
-async function removeCachedStarredNote(chatId: string, noteId: string): Promise<void> {
+async function removeCachedStarredEntry(chatId: string, noteId: string): Promise<void> {
   const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
   if (!doc) {
     try {
@@ -571,20 +533,6 @@ async function reconcileCachedStarred(chatId: string): Promise<void> {
     params: { id: chatId },
   });
   await putRecord('starred', chatId, res);
-}
-
-async function refreshChatLorebooksFromServer(chatId: string): Promise<void> {
-  const res = await requestRoute<ChatLorebooksResponse>('chats.lorebooks.list', {
-    params: { id: chatId },
-  });
-  await applyChatLorebookList(chatId, res.books);
-}
-
-async function refreshChatLorebookBookFromServer(chatId: string, bookId: string): Promise<void> {
-  const res = await requestRoute<ChatLorebookResponse>('chats.lorebooks.get', {
-    params: { id: chatId, bookID: bookId },
-  });
-  await applyChatLorebookDetail(chatId, res);
 }
 
 /** Change one row; `stored` tells whether the current row already is what was asked. */
@@ -936,18 +884,14 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body,
         });
-        await patchCachedStarredNote(chatId, res.note);
-        // Quick notes (`entry_id === ''`) create/reuse the chat's Notes book
-        // and entry server-side; mirror both sides into the chat lorebook cache.
+        await patchCachedStarredEntry(chatId, res.note);
+        // A new note is a new entry of the chat's lorebook too.
         if (isPlainJsonObject(body) && body.entry_id === '') {
           try {
-            await refreshChatLorebooksFromServer(chatId);
-            if (res.note.lorebook_id) {
-              await refreshChatLorebookBookFromServer(chatId, res.note.lorebook_id);
-            }
+            await loadChatLorebook(chatId);
           } catch {
             // Secondary chat-lorebook refresh: keep prior book cache; the
-            // starred note write already committed.
+            // starred entry write already committed.
           }
         }
         return res.note;
@@ -955,14 +899,14 @@ const rpcMethodHandlers = {
       'chats.starred.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const noteId = reqString(p, 'noteId');
-        const before = await cachedStarredNote(chatId, noteId);
+        const before = await cachedStarredEntry(chatId, noteId);
         const body = noteBody(reqBody(p), before);
         const res = await requestSave<StarredResponse>(
           'chats.starred.update',
           { params: { id: chatId, noteID: noteId }, body },
-          (current) => (holdsUpdate(current, body) ? { note: current as StarredNote } : null),
+          (current) => (holdsUpdate(current, body) ? { note: current as StarredEntry } : null),
         );
-        await mirrorNote(chatId, res.note, before?.lorebook_id);
+        await mirrorNote(chatId, res.note);
         return res.note;
       },
       'chats.starred.write': (p) => writeNoteText(p as JsonObject),
@@ -970,16 +914,12 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         const noteId = reqString(p, 'noteId');
         const params = { id: chatId, noteID: noteId };
-        const before = await cachedStarredNote(chatId, noteId);
-        const res = await requestDelete('chats.starred.delete', params, noteBody(reqBody(p), before));
-        await removeCachedStarredNote(chatId, noteId);
-        // Deleting a quick note deletes its entry too.
-        if (before?.book_scope === 'chat') {
-          try {
-            await refreshChatLorebookBookFromServer(chatId, before.lorebook_id);
-          } catch {
-            // Secondary chat-lorebook refresh: the delete already committed.
-          }
+        const before = await cachedStarredEntry(chatId, noteId);
+        const body = noteBody(reqBody(p), before);
+        const res = await requestDelete('chats.starred.delete', params, body);
+        await removeCachedStarredEntry(chatId, noteId);
+        if (before && body.with_entry === true) {
+          await loadChatLorebook(chatId).catch(() => undefined); // the delete already committed
         }
         return res;
       },
@@ -1086,110 +1026,44 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
       },
-      'chats.lorebooks.list': async (p, ctx) => {
+      'chats.lorebook.get': async (p) => loadChatLorebook(reqString(p, 'chatId')),
+      'chats.lorebook.export': async (p) =>
+        requestRoute('chats.lorebook.export', { params: { id: reqString(p, 'chatId') } }),
+      'chats.lorebook.copy': async (p) =>
+        requestRoute('chats.lorebook.copy', { params: { id: reqString(p, 'chatId') }, body: {} }),
+      'chats.lorebook.entries.create': async (p) => {
         const chatId = reqString(p, 'chatId');
-        const res = await requestRoute<ChatLorebooksResponse>('chats.lorebooks.list', {
-          params: { id: chatId },
-        });
-        await applyChatLorebookList(chatId, res.books);
-        return { items: res.books };
-      },
-      'chats.lorebooks.create': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const res = await requestRoute<ChatLorebookResponse>('chats.lorebooks.create', {
+        const res = await requestRoute<ChatLorebookEntryResponse>('chats.lorebook.entries.create', {
           params: { id: chatId },
           body: reqBody(p),
         });
-        await putRecord('chat_lorebook', chatBookKey(chatId, res.book.id), res.book);
-        return res.book;
-      },
-      'chats.lorebooks.export': async (p) => {
-        return requestRoute('chats.lorebooks.export', {
-          params: { id: reqString(p, 'chatId'), bookID: reqString(p, 'bookId') },
-        });
-      },
-      'chats.lorebooks.get': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const bookId = reqString(p, 'bookId');
-        const res = await requestRoute<ChatLorebookResponse>('chats.lorebooks.get', {
-          params: { id: chatId, bookID: bookId },
-        });
-        await applyChatLorebookDetail(chatId, res);
-        return res;
-      },
-      'chats.lorebooks.update': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const bookId = reqString(p, 'bookId');
-        const body = reqBody(p);
-        const res = await requestSave<ChatLorebookResponse>(
-          'chats.lorebooks.update',
-          { params: { id: chatId, bookID: bookId }, body },
-          (current) => (holdsUpdate(current, body) ? { book: current as ChatLorebook } : null),
-        );
-        await putRecord('chat_lorebook', chatBookKey(chatId, res.book.id), res.book);
-        return res.book;
-      },
-      'chats.lorebooks.delete': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const bookId = reqString(p, 'bookId');
-        const params = { id: chatId, bookID: bookId };
-        const res = await requestDelete('chats.lorebooks.delete', params, reqBody(p));
-        await removeChatLorebookLocal(chatId, bookId);
-        return res;
-      },
-      'chats.lorebooks.entries.create': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const bookId = reqString(p, 'bookId');
-        const res = await requestRoute<ChatLorebookEntryResponse>(
-          'chats.lorebooks.entries.create',
-          { params: { id: chatId, bookID: bookId }, body: reqBody(p) },
-        );
-        await putRecord(
-          'chat_lorebook_entry',
-          chatEntryRecordId(chatId, bookId, res.entry.id),
-          res.entry,
-        );
-        await mirrorBookSize('chat_lorebook', chatBookKey(chatId, bookId), res.size);
+        await mirrorChatEntry(chatId, res.entry.id, res.entry, res.size);
         return res.entry;
       },
-      'chats.lorebooks.entries.update': async (p, ctx) => {
+      'chats.lorebook.entries.update': async (p) => {
         const chatId = reqString(p, 'chatId');
-        const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
         const body = reqBody(p);
         const res = await requestSave<ChatLorebookEntryResponse>(
-          'chats.lorebooks.entries.update',
-          { params: { id: chatId, bookID: bookId, entryID: entryId }, body },
+          'chats.lorebook.entries.update',
+          { params: { id: chatId, entryID: entryId }, body },
           (current) => (holdsUpdate(current, body) ? { entry: current as ChatLorebookEntry } : null),
         );
-        await putRecord(
-          'chat_lorebook_entry',
-          chatEntryRecordId(chatId, bookId, res.entry.id),
-          res.entry,
-        );
-        await mirrorBookSize('chat_lorebook', chatBookKey(chatId, bookId), res.size);
-        // Entry spec edits sync chat-scope starred notes server-side; refresh
-        // a cached starred list when one exists.
-        try {
-          await reconcileCachedStarred(chatId);
-        } catch {
-          // Secondary reconciliation: keep prior starred cache; the entry
-          // write above already committed.
-        }
+        await mirrorChatEntry(chatId, res.entry.id, res.entry, res.size);
+        // The server keeps the notes of the chat in step with their entries.
+        await reconcileCachedStarred(chatId).catch(() => undefined);
         return res.entry;
       },
-      'chats.lorebooks.entries.delete': async (p, ctx) => {
+      'chats.lorebook.entries.delete': async (p) => {
         const chatId = reqString(p, 'chatId');
-        const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
-        const params = { id: chatId, bookID: bookId, entryID: entryId };
         const res = (await requestDelete(
-          'chats.lorebooks.entries.delete',
-          params,
+          'chats.lorebook.entries.delete',
+          { id: chatId, entryID: entryId },
           reqBody(p),
         )) as LorebookEntryDeleteResponse;
-        await removeRecord('chat_lorebook_entry', chatEntryRecordId(chatId, bookId, entryId));
-        await mirrorBookSize('chat_lorebook', chatBookKey(chatId, bookId), res.size);
+        await mirrorChatEntry(chatId, entryId, null, res.size);
+        await reconcileCachedStarred(chatId).catch(() => undefined);
         return res;
       },
       'uiState.read': async (p, ctx) => {

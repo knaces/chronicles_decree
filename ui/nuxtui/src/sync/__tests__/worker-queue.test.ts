@@ -609,13 +609,11 @@ describe('a save that waits for its answer', () => {
 
     it('reads the chat again after its refused save is discarded', async () => {
       const read: string[] = [];
-      const book = { id: 'b1', name: 'Notes', created_at: 1, updated_at: 1, revision: 1 };
       const answers = {
         state: { error: 'busy', code: 'unavailable' },
         party: { error: 'busy', code: 'unavailable' },
         starred: { notes: [] },
-        lorebooks: { books: [book] },
-        'lorebooks/b1': { book, entries: [] },
+        lorebook: { entries: [], size: null },
       };
       for (const [path, body] of Object.entries(answers)) {
         routes[`GET /chats/c1/${path}`] = () => {

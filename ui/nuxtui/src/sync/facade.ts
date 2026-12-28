@@ -45,15 +45,12 @@ import type {
   ChatImageResponse,
   ChatImageUpdateRequestStrict,
   ChatImagesResponse,
-  ChatLorebook,
-  ChatLorebookCreateRequestStrict,
-  ChatLorebookDeleteRequestStrict,
   ChatLorebookEntry,
   ChatLorebookEntryCreateRequestStrict,
   ChatLorebookEntryDeleteRequestStrict,
   ChatLorebookEntryUpdateRequestStrict,
   ChatLorebookResponse,
-  ChatLorebookUpdateRequestStrict,
+  LorebookEntryDeleteResponse,
   ChatRow,
   ChatRowDeleteRangeRequestStrict,
   ChatRowDeleteRequestStrict,
@@ -180,7 +177,7 @@ import type {
   StarredCreateRequestStrict,
   StarredDeleteRequestStrict,
   StarredListResponse,
-  StarredNote,
+  StarredEntry,
   StarredPatchRequestStrict,
   StarredReorderRequestStrict,
   StepUpRequestStrict,
@@ -869,48 +866,25 @@ function queryOf(
   return query;
 }
 
-const chatLorebooksApi = {
-  list: (chatId: string): Promise<ChatLorebook[]> =>
-    rpc<{ items: ChatLorebook[] }>('chats.lorebooks.list', { chatId }).then((res) => res.items),
-  get: (chatId: string, bookId: string): Promise<ChatLorebookResponse> =>
-    rpc('chats.lorebooks.get', { chatId, bookId }),
-  export: (chatId: string, bookId: string): Promise<JSONBundle> =>
-    rpc('chats.lorebooks.export', { chatId, bookId }),
-  create: (chatId: string, body: ChatLorebookCreateRequestStrict): Promise<ChatLorebook> =>
-    rpc('chats.lorebooks.create', { chatId, body }),
-  update: (
-    chatId: string,
-    bookId: string,
-    body: ChatLorebookUpdateRequestStrict,
-  ): Promise<ChatLorebook> =>
-    queued('chats.lorebooks.update', { chatId, bookId, body }, inChat(chatId)),
-  delete: (
-    chatId: string,
-    bookId: string,
-    body: ChatLorebookDeleteRequestStrict,
-  ): Promise<EmptyResponse> =>
-    queued('chats.lorebooks.delete', { chatId, bookId, body }, inChat(chatId)),
+const chatLorebookApi = {
+  get: (chatId: string): Promise<ChatLorebookResponse> => rpc('chats.lorebook.get', { chatId }),
+  export: (chatId: string): Promise<JSONBundle> => rpc('chats.lorebook.export', { chatId }),
+  copy: (chatId: string): Promise<BundleImportResponse> => rpc('chats.lorebook.copy', { chatId }),
   entries: {
-    create: (
-      chatId: string,
-      bookId: string,
-      body: ChatLorebookEntryCreateRequestStrict,
-    ): Promise<ChatLorebookEntry> =>
-      rpc('chats.lorebooks.entries.create', { chatId, bookId, body }),
+    create: (chatId: string, body: ChatLorebookEntryCreateRequestStrict): Promise<ChatLorebookEntry> =>
+      rpc('chats.lorebook.entries.create', { chatId, body }),
     update: (
       chatId: string,
-      bookId: string,
       entryId: string,
       body: ChatLorebookEntryUpdateRequestStrict,
     ): Promise<ChatLorebookEntry> =>
-      queued('chats.lorebooks.entries.update', { chatId, bookId, entryId, body }, inChat(chatId)),
+      queued('chats.lorebook.entries.update', { chatId, entryId, body }, inChat(chatId)),
     delete: (
       chatId: string,
-      bookId: string,
       entryId: string,
       body: ChatLorebookEntryDeleteRequestStrict,
-    ): Promise<EmptyResponse> =>
-      queued('chats.lorebooks.entries.delete', { chatId, bookId, entryId, body }, inChat(chatId)),
+    ): Promise<LorebookEntryDeleteResponse> =>
+      queued('chats.lorebook.entries.delete', { chatId, entryId, body }, inChat(chatId)),
   },
 };
 
@@ -991,12 +965,12 @@ const chatsApi = {
   starredCreate: (
     chatId: string,
     body: StarredCreateRequestStrict,
-  ): Promise<StarredNote> => rpc('chats.starred.create', { chatId, body }),
+  ): Promise<StarredEntry> => rpc('chats.starred.create', { chatId, body }),
   starredUpdate: (
     chatId: string,
     noteId: string,
     body: StarredPatchRequestStrict,
-  ): Promise<StarredNote> => queued('chats.starred.update', { chatId, noteId, body }, inChat(chatId)),
+  ): Promise<StarredEntry> => queued('chats.starred.update', { chatId, noteId, body }, inChat(chatId)),
   /** Keep a note's typed text; it is sent once the typing pauses. */
   starredWrite: (chatId: string, noteId: string, typed: NoteText & { create: boolean }): Promise<void> =>
     nudged(queueNoteText(chatId, noteId, typed)),
@@ -1064,7 +1038,7 @@ const chatsApi = {
     imageId: string,
     body: ChatImageAnchorRequestStrict,
   ): Promise<ChatImageResponse> => queued('images.anchor', { chatId, imageId, body }, inChat(chatId)),
-  lorebooks: chatLorebooksApi,
+  lorebook: chatLorebookApi,
 };
 
 // --- Providers / profile / settings / guided / library / admin / account ---
@@ -1493,13 +1467,8 @@ const SAVED_RECORD_READS: Record<string, (id: string) => Promise<unknown>> = {
   connection: () => providersApi.connections.list(),
   profile_config: () => Promise.all([profileApi.config.get(), profileApi.effective.get()]),
   profile_regex: profileApi.regex.get,
-  chat: (id) => Promise.all([chatsApi.open(id), chatsApi.partyGet(id), chatsApi.starredList(id), readChatBooks(id)]),
+  chat: (id) => Promise.all([chatsApi.open(id), chatsApi.partyGet(id), chatsApi.starredList(id), chatLorebookApi.get(id)]),
 };
-
-async function readChatBooks(chatId: string): Promise<void> {
-  const books = await chatLorebooksApi.list(chatId);
-  await Promise.all(books.map((book) => chatLorebooksApi.get(chatId, book.id)));
-}
 
 /** Read what a discarded save was about; `group` is the row's `saveOf` or `inChat` one. */
 async function rereadSaved(group: string): Promise<void> {
@@ -2017,10 +1986,8 @@ export type {
   ChatStateResponse,
   ChatExtensionsResponse,
   ChatListResponse,
-  ChatLorebook,
   ChatLorebookEntry,
   ChatLorebookResponse,
-  ChatLorebooksResponse,
   JobResponse,
   ActionResponse,
   ActionOwner,
@@ -2029,7 +1996,7 @@ export type {
   CapabilitiesResponse,
   Party,
   StarredListResponse,
-  StarredNote,
+  StarredEntry,
   CommandsResult,
   CompressionClaimResult,
   CompressionWriteResponse,

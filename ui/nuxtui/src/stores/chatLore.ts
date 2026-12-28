@@ -2,19 +2,18 @@ import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { BehaviorSubject, of, startWith, switchMap } from 'rxjs';
-import { chatScopePrefix, sync } from '@/sync';
-import type { NoteEdit, NoteText, RecordDoc } from '@/sync';
+import { sync } from '@/sync';
+import type { NoteEdit, NoteText, RecordDoc, RecordKind } from '@/sync';
 import type {
-  ChatLorebook,
   ChatLorebookEntry,
   ChatLorebookEntryCreateRequestStrict,
   ChatLorebookEntryUpdateRequestStrict,
   ChatLorebookResponse,
-  ChatLorebookUpdateRequestStrict,
   StarredCreateRequestStrict,
   StarredListResponse,
+  BundleImportResponse,
   JSONBundle,
-  StarredNote,
+  StarredEntry,
   StarredPatchRequestStrict,
 } from '../contracts/wire.generated';
 import { useChatStore } from './chat';
@@ -23,20 +22,18 @@ import { runStoreMutation } from './mutation';
 import { createLatestRequest } from './resource';
 import type { UiError } from './types';
 
-// Chat-scoped lorebooks/entries/starred store bound to the active chat.
-// Observables read the shared record mirrors: chat books (`chat_lorebook`
-// keyed `<chat>:<book>`), chat entries (`chat_lorebook_entry` keyed
-// `<chat>:<book>:<entry>`), and the cached `starred` record for the active
-// chat. Mutations only call the sync facade RPCs (sync owns response/record
-// mirroring and starred reconciliation); conflicts surface inline and refresh.
+// The lorebook of the open chat and its notes, which are starred entries. Both
+// read the mirrored records of that chat (`chat_lorebook`, `starred`).
+// Mutations only call the sync facade, which mirrors what they changed;
+// conflicts surface inline and refresh.
 
 export interface ChatLore {
-  starred: StarredNote[];
-  books: ChatLorebookResponse[];
+  starred: StarredEntry[];
+  lorebook: ChatLorebookResponse;
 }
 
 /** A note as the chat shows it: the stored one under the text being typed. */
-export type ChatNote = StarredNote & { edit?: NoteEdit };
+export type ChatNote = StarredEntry & { edit?: NoteEdit };
 
 function normalizeChatId(id: string | null | undefined): string | null {
   return typeof id === 'string' && id.length > 0 ? id : null;
@@ -66,7 +63,7 @@ export const useChatLoreStore = defineStore('chatLore', () => {
   const chat = useChatStore();
   const activeChatId = computed<string | null>(() => normalizeChatId(chat.activeChatId));
 
-  // Books, their entries, and starred notes load together as one request; the
+  // Books, their entries, and starred entries load together as one request; the
   // newest one wins. A mutation's error stands over a later load's.
   const request = createLatestRequest();
   const mutationError = ref<UiError | null>(null);
@@ -96,35 +93,26 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     { immediate: true, flush: 'sync' },
   );
 
-  const bookDocsObs = useObservable(sync.observeRecords<ChatLorebook>('chat_lorebook'), {
-    initialValue: [] as RecordDoc<ChatLorebook>[],
-    onError: (err: unknown) => {
-      error.value = toUiError(err);
-    },
-  });
-  const entryDocsObs = useObservable(sync.observeRecords<ChatLorebookEntry>('chat_lorebook_entry'), {
-    initialValue: [] as RecordDoc<ChatLorebookEntry>[],
-    onError: (err: unknown) => {
-      error.value = toUiError(err);
-    },
-  });
-  const starredObs = useObservable(
-    chatId$.pipe(
-      switchMap((id) =>
-        id
-          ? sync
-              .observeRecord<StarredListResponse>('starred', id)
-              .pipe(startWith(undefined as RecordDoc<StarredListResponse> | undefined))
-          : of(undefined as RecordDoc<StarredListResponse> | undefined),
+  /** A record of the open chat, by kind. */
+  function ofChat<T>(kind: RecordKind) {
+    return useObservable(
+      chatId$.pipe(
+        switchMap((id) =>
+          id
+            ? sync.observeRecord<T>(kind, id).pipe(startWith(undefined as RecordDoc<T> | undefined))
+            : of(undefined as RecordDoc<T> | undefined),
+        ),
       ),
-    ),
-    {
-      initialValue: undefined as RecordDoc<StarredListResponse> | undefined,
-      onError: (err: unknown) => {
-        error.value = toUiError(err);
+      {
+        initialValue: undefined as RecordDoc<T> | undefined,
+        onError: (err: unknown) => {
+          error.value = toUiError(err);
+        },
       },
-    },
-  );
+    );
+  }
+  const lorebookObs = ofChat<ChatLorebookResponse>('chat_lorebook');
+  const starredObs = ofChat<StarredListResponse>('starred');
 
   const noteEditsObs = useObservable(
     chatId$.pipe(switchMap((id) => (id ? sync.observeNoteEdits(id).pipe(startWith([])) : of([])))),
@@ -133,41 +121,17 @@ export const useChatLoreStore = defineStore('chatLore', () => {
 
   // --- Derived mirrors -------------------------------------------------------
 
-  /** Chat-scoped lorebooks sorted `(name, id)`. */
-  const books = computed<ChatLorebook[]>(() => {
-    const id = activeChatId.value;
-    if (!id) return [];
-    const prefix = chatScopePrefix(id);
-    const list: ChatLorebook[] = [];
-    for (const doc of bookDocsObs.value ?? []) {
-      if (!doc.id.startsWith(prefix)) continue;
-      if (doc.data && typeof doc.data === 'object') list.push(doc.data);
-    }
-    return list.sort((a, b) => {
-      if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-    });
-  });
+  /** The entries of the chat's lorebook, sorted `(position, id)`. */
+  const entries = computed<ChatLorebookEntry[]>(() =>
+    [...(lorebookObs.value?.data?.entries ?? [])].sort(
+      (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    ),
+  );
+  /** What the chat's lorebook holds, as the server counts it. */
+  const size = computed(() => lorebookObs.value?.data?.size ?? undefined);
 
-  /** Chat-scoped lorebook entries sorted `(book_id, position, id)`. */
-  const entries = computed<ChatLorebookEntry[]>(() => {
-    const id = activeChatId.value;
-    if (!id) return [];
-    const prefix = chatScopePrefix(id);
-    const list: ChatLorebookEntry[] = [];
-    for (const doc of entryDocsObs.value ?? []) {
-      if (!doc.id.startsWith(prefix)) continue;
-      if (doc.data && typeof doc.data === 'object') list.push(doc.data);
-    }
-    return list.sort((a, b) => {
-      if (a.book_id !== b.book_id) return a.book_id < b.book_id ? -1 : 1;
-      if (a.position !== b.position) return a.position - b.position;
-      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-    });
-  });
-
-  /** Starred notes in server order from the cached `starred` record. */
-  const starred = computed<StarredNote[]>(() => {
+  /** Starred entries in server order from the cached `starred` record. */
+  const starred = computed<StarredEntry[]>(() => {
     const notes = starredObs.value?.data?.notes;
     return Array.isArray(notes) ? notes : [];
   });
@@ -191,16 +155,11 @@ export const useChatLoreStore = defineStore('chatLore', () => {
   }
 
   async function read(id: string): Promise<ChatLore> {
-    const [starredRes, listed] = await Promise.all([
+    const [starredRes, lorebook] = await Promise.all([
       sync.chats.starredList(id),
-      sync.chats.lorebooks.list(id),
+      sync.chats.lorebook.get(id),
     ]);
-    const books: ChatLorebookResponse[] = [];
-    for (const book of listed) {
-      if (!isActive(id)) break;
-      books.push(await sync.chats.lorebooks.get(id, book.id));
-    }
-    return { starred: starredRes.notes ?? [], books };
+    return { starred: starredRes.notes ?? [], lorebook };
   }
 
   /** Read the open chat's whole lore; null when it failed or was superseded. */
@@ -247,19 +206,24 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     return result.ok ? result.value : null;
   }
 
-  /** The book as a lorebook bundle; the component downloads it. */
-  async function exportBook(bookId: string): Promise<JSONBundle | null> {
-    return mutate((id) => sync.chats.lorebooks.export(id, bookId));
+  /** The lorebook as a bundle; the component downloads it. */
+  async function exportLorebook(): Promise<JSONBundle | null> {
+    return mutate((id) => sync.chats.lorebook.export(id));
   }
 
-  async function createStarred(input: StarredCreateRequestStrict): Promise<StarredNote | null> {
+  /** A copy of the lorebook in the library, for other chats. */
+  async function copyToLibrary(): Promise<BundleImportResponse | null> {
+    return mutate((id) => sync.chats.lorebook.copy(id));
+  }
+
+  async function createStarred(input: StarredCreateRequestStrict): Promise<StarredEntry | null> {
     return mutate((id) => sync.chats.starredCreate(id, input));
   }
 
   async function updateStarred(
     noteId: string,
     body: StarredPatchRequestStrict,
-  ): Promise<StarredNote | null> {
+  ): Promise<StarredEntry | null> {
     return mutate((id) => sync.chats.starredUpdate(id, noteId, body));
   }
 
@@ -273,70 +237,64 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     return written === true;
   }
 
-  /** Delete a note or remove a star, with whatever was typed and not sent. */
-  async function deleteNote(note: ChatNote): Promise<boolean> {
-    const id = activeChatId.value;
-    if (id) await sync.chats.starredForget(id, note.id);
+  /**
+   * Remove a star, with whatever was typed and not sent; the entry stays.
+   * `withEntry` deletes the entry of the chat's lorebook too.
+   */
+  async function deleteNote(note: ChatNote, withEntry = false): Promise<boolean> {
+    const chatId = activeChatId.value;
+    if (chatId) await sync.chats.starredForget(chatId, note.id);
     if (!starred.value.some((item) => item.id === note.id)) return true;
-    return deleteStarred(note.id, note.revision);
-  }
-
-  async function deleteStarred(noteId: string, expectedRevision: number): Promise<boolean> {
     const res = await mutate(async (id) => {
-      await sync.chats.starredDelete(id, noteId, { expected_revision: expectedRevision });
+      await sync.chats.starredDelete(id, note.id, {
+        expected_revision: note.revision,
+        ...(withEntry ? { with_entry: true } : {}),
+      });
       return true;
     });
     return res === true;
   }
 
-  async function reorderStarred(ids: string[]): Promise<StarredNote[] | null> {
+  async function reorderStarred(ids: string[]): Promise<StarredEntry[] | null> {
     const res = await mutate((id) => sync.chats.starredReorder(id, { ids }));
     return res ? (res.notes ?? []) : null;
   }
 
-  async function createBook(name: string): Promise<ChatLorebook | null> {
-    return mutate((id) => sync.chats.lorebooks.create(id, { name }));
-  }
-
-  async function updateBook(
-    bookId: string,
-    body: ChatLorebookUpdateRequestStrict,
-  ): Promise<ChatLorebook | null> {
-    return mutate((id) => sync.chats.lorebooks.update(id, bookId, body));
-  }
-
-  async function deleteBook(bookId: string, expectedRevision: number): Promise<boolean> {
-    const res = await mutate(async (id) => {
-      await sync.chats.lorebooks.delete(id, bookId, { expected_revision: expectedRevision });
-      return true;
-    });
-    return res === true;
-  }
-
-  async function createEntry(
-    bookId: string,
-    body: ChatLorebookEntryCreateRequestStrict,
-  ): Promise<ChatLorebookEntry | null> {
-    return mutate((id) => sync.chats.lorebooks.entries.create(id, bookId, body));
+  async function createEntry(body: ChatLorebookEntryCreateRequestStrict): Promise<ChatLorebookEntry | null> {
+    return mutate((id) => sync.chats.lorebook.entries.create(id, body));
   }
 
   async function updateEntry(
-    bookId: string,
     entryId: string,
     body: ChatLorebookEntryUpdateRequestStrict,
   ): Promise<ChatLorebookEntry | null> {
-    return mutate((id) => sync.chats.lorebooks.entries.update(id, bookId, entryId, body));
+    return mutate((id) => sync.chats.lorebook.entries.update(id, entryId, body));
   }
 
-  async function deleteEntry(
-    bookId: string,
+  /** Update an entry from what is stored by then: one saved meanwhile is read again and changed. */
+  async function patchEntry(
     entryId: string,
-    expectedRevision: number,
-  ): Promise<boolean> {
+    change: (spec: unknown) => ChatLorebookEntryUpdateRequestStrict['spec'],
+  ): Promise<ChatLorebookEntry | null> {
+    return mutate(async (id) => {
+      const put = (list: readonly ChatLorebookEntry[]): Promise<ChatLorebookEntry> => {
+        const entry = list.find((item) => item.id === entryId);
+        if (!entry) throw new Error('This entry was deleted.');
+        const { key, position, revision, spec } = entry;
+        return sync.chats.lorebook.entries.update(id, entryId, { expected_revision: revision, key, position, spec: change(spec) });
+      };
+      try {
+        return await put(entries.value);
+      } catch (err) {
+        if (toUiError(err).code !== 'conflict') throw err;
+        return put((await sync.chats.lorebook.get(id)).entries ?? []);
+      }
+    });
+  }
+
+  async function deleteEntry(entryId: string, expectedRevision: number): Promise<boolean> {
     const res = await mutate(async (id) => {
-      await sync.chats.lorebooks.entries.delete(id, bookId, entryId, {
-        expected_revision: expectedRevision,
-      });
+      await sync.chats.lorebook.entries.delete(id, entryId, { expected_revision: expectedRevision });
       return true;
     });
     return res === true;
@@ -347,12 +305,13 @@ export const useChatLoreStore = defineStore('chatLore', () => {
   }
 
   return {
-    exportBook,
+    exportLorebook,
+    copyToLibrary,
     // context
     activeChatId,
     // derived
-    books,
     entries,
+    size,
     starred,
     notes,
     loading,
@@ -364,15 +323,11 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     updateStarred,
     writeNote,
     deleteNote,
-    deleteStarred,
     reorderStarred,
-    // book mutations
-    createBook,
-    updateBook,
-    deleteBook,
     // entry mutations
     createEntry,
     updateEntry,
+    patchEntry,
     deleteEntry,
     // errors
     clearError,

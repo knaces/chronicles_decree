@@ -4339,39 +4339,31 @@ async function main() {
   const mediaAfter = await request('GET', '/characters/ch1/media');
   check('entity media delete removes asset', mediaAfter.status === 200 && !mediaAfter.body.assets.some((a) => a.id === mediaId));
 
-  // 7. Chat lorebooks / starred on c2 ----------------------------------------
-  const cbCreate = await request('POST', '/chats/c2/lorebooks', { body: { name: 'Smoke Notes' } });
-  check('POST chat lorebook creates book', cbCreate.status === 200 && cbCreate.body.book.id);
-  assertSchema('ChatLorebookResponseSchema', cbCreate.body);
-  const cbId = cbCreate.body.book.id;
-  const cbEntryCreate = await request('POST', `/chats/c2/lorebooks/${cbId}/entries`, {
+  // 7. Chat lorebook / starred on c2 ------------------------------------------
+  const cbEmpty = await request('GET', '/chats/c2/lorebook');
+  check('GET chat lorebook is there while empty', cbEmpty.status === 200 && cbEmpty.body.entries.length === 0);
+  const cbEntryCreate = await request('POST', '/chats/c2/lorebook/entries', {
     body: { key: 'Alpha', position: 0, spec: { description: 'Alpha text.', enabled: true } },
   });
   check('POST chat lorebook entry creates entry', cbEntryCreate.status === 200 && cbEntryCreate.body.entry.key === 'Alpha');
   assertSchema('ChatLorebookEntryResponseSchema', cbEntryCreate.body);
   const cbEntryId = cbEntryCreate.body.entry.id;
-  const cbEntryDup = await request('POST', `/chats/c2/lorebooks/${cbId}/entries`, {
+  const cbEntryDup = await request('POST', '/chats/c2/lorebook/entries', {
     body: { key: 'Alpha', position: 1, spec: { description: 'Dup.' } },
   });
   expectError('POST chat lorebook duplicate key -> 409', cbEntryDup, 409, 'conflict');
-  const cbEntryUpdate = await request('PUT', `/chats/c2/lorebooks/${cbId}/entries/${cbEntryId}`, {
+  const cbEntryUpdate = await request('PUT', `/chats/c2/lorebook/entries/${cbEntryId}`, {
     body: { expected_revision: 1, key: 'Alpha 2', position: 0, spec: { description: 'Alpha updated.' } },
   });
   check(
     'PUT chat lorebook entry updates',
     cbEntryUpdate.status === 200 && cbEntryUpdate.body.entry.revision === 2 && cbEntryUpdate.body.entry.key === 'Alpha 2',
   );
-  const cbList = await request('GET', '/chats/c2/lorebooks');
-  check('GET chat lorebooks lists book', cbList.status === 200 && cbList.body.books.some((b) => b.id === cbId));
-  assertSchema('ChatLorebooksResponseSchema', cbList.body);
-  const cbGet = await request('GET', `/chats/c2/lorebooks/${cbId}`);
-  check('GET chat lorebook returns entries', cbGet.status === 200 && cbGet.body.book.id === cbId && cbGet.body.entries.length === 1);
-  const cbUpdate = await request('PUT', `/chats/c2/lorebooks/${cbId}`, { body: { expected_revision: 1, name: 'Smoke Notes 2' } });
-  check('PUT chat lorebook renames', cbUpdate.status === 200 && cbUpdate.body.book.name === 'Smoke Notes 2');
-  const cbEntryDel = await request('DELETE', `/chats/c2/lorebooks/${cbId}/entries/${cbEntryId}`, { body: { expected_revision: 2 } });
+  const cbGet = await request('GET', '/chats/c2/lorebook');
+  check('GET chat lorebook returns entries and size', cbGet.status === 200 && cbGet.body.entries.length === 1 && cbGet.body.size.entries === 1);
+  assertSchema('ChatLorebookResponseSchema', cbGet.body);
+  const cbEntryDel = await request('DELETE', `/chats/c2/lorebook/entries/${cbEntryId}`, { body: { expected_revision: 2 } });
   check('DELETE chat lorebook entry ok', cbEntryDel.status === 200);
-  const cbDel = await request('DELETE', `/chats/c2/lorebooks/${cbId}`, { body: { expected_revision: 2 } });
-  check('DELETE chat lorebook ok', cbDel.status === 200);
 
   const star0 = await request('GET', '/chats/c2/starred');
   check('GET chat starred initially empty', star0.status === 200 && star0.body.notes.length === 0);
@@ -4423,12 +4415,6 @@ async function main() {
     body: { expected_revision: 1, text: 'Nope' },
   });
   expectError('PATCH profile starred text -> 400', starPatchProfileText, 400, 'validation');
-  const starTarget = await request('POST', '/chats/c2/lorebooks', { body: { name: 'Kept notes' } });
-  const starTargetId = starTarget.body.book.id;
-  const starPatchProfileMove = await request('PATCH', `/chats/c2/starred/${starRefId}`, {
-    body: { expected_revision: 1, to_lorebook: starTargetId },
-  });
-  expectError('PATCH profile starred to_lorebook -> 400', starPatchProfileMove, 400, 'validation');
   const starPatch = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
     body: { expected_revision: 1, comment: 'updated comment', position: 5 },
   });
@@ -4444,28 +4430,14 @@ async function main() {
   expectError('DELETE chat starred stale -> 409', starDelStale, 409, 'conflict');
   const starDel = await request('DELETE', `/chats/c2/starred/${starRefId}`, { body: { expected_revision: 1 } });
   check('DELETE chat starred ok', starDel.status === 200);
-  const starPromote = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
-    body: { expected_revision: 3, to_lorebook: starTargetId },
-  });
-  check('PATCH chat starred moves a quick note to a lorebook', starPromote.status === 200 && starPromote.body.note.lorebook_id === starTargetId);
-  const starChatBooks = await request('GET', '/chats/c2/lorebooks');
-  const notesBook = starChatBooks.body.books.find((b) => b.name === 'Notes');
-  const notesBookGet = await request('GET', `/chats/c2/lorebooks/${notesBook.id}`);
-  const targetGet = await request('GET', `/chats/c2/lorebooks/${starTargetId}`);
-  check('moved quick note left the Notes book', !notesBookGet.body.entries.some((e) => e.key === 'Quick Note'));
-  const promotedEntry = targetGet.body.entries.find((e) => e.key === 'Quick Note');
-  check(
-    'moved quick note is normal lore (transient/ignore_budget cleared)',
-    !('transient' in promotedEntry.spec) && !('ignore_budget' in promotedEntry.spec),
-  );
   // Dangling pin: delete underlying chat entry then list reports missing (remove-only).
-  const danglingEntry = await request('POST', `/chats/c2/lorebooks/${notesBook.id}/entries`, {
+  const danglingEntry = await request('POST', '/chats/c2/lorebook/entries', {
     body: { key: 'Dangling', position: 5, spec: { description: 'Will be deleted.' } },
   });
   const danglingNote = await request('POST', '/chats/c2/starred', {
-    body: { book_scope: 'chat', entry_id: danglingEntry.body.entry.id, lorebook_id: notesBook.id, title: '', text: '', comment: '' },
+    body: { book_scope: 'chat', entry_id: danglingEntry.body.entry.id, lorebook_id: '', title: '', text: '', comment: '' },
   });
-  await request('DELETE', `/chats/c2/lorebooks/${notesBook.id}/entries/${danglingEntry.body.entry.id}`, {
+  await request('DELETE', `/chats/c2/lorebook/entries/${danglingEntry.body.entry.id}`, {
     body: { expected_revision: 1 },
   });
   const starListDangling = await request('GET', '/chats/c2/starred');
@@ -4474,21 +4446,19 @@ async function main() {
   const starPatchMissing = await request('PATCH', `/chats/c2/starred/${danglingNote.body.note.id}`, {
     body: { expected_revision: 1, comment: 'nope' },
   });
-  expectError('PATCH missing starred note -> 400 remove-only', starPatchMissing, 400, 'validation');
+  expectError('PATCH missing starred entry -> 400 remove-only', starPatchMissing, 400, 'validation');
   const starDelMissing = await request('DELETE', `/chats/c2/starred/${danglingNote.body.note.id}`, {
     body: { expected_revision: 1 },
   });
-  check('DELETE missing starred note ok', starDelMissing.status === 200);
+  check('DELETE missing starred entry ok', starDelMissing.status === 200);
 
   const lsChat = await newFixtureChat('Lore Starred Sync Chat');
   const lsChatId = lsChat.id;
-  const lsBook = await request('POST', `/chats/${lsChatId}/lorebooks`, { body: { name: 'Sync Book' } });
-  const lsBookId = lsBook.body.book.id;
-  const lsEntry = await request('POST', `/chats/${lsChatId}/lorebooks/${lsBookId}/entries`, {
+  const lsEntry = await request('POST', `/chats/${lsChatId}/lorebook/entries`, {
     body: { key: 'Sync Entry', position: 0, spec: { description: 'Initial text.', enabled: true } },
   });
   const lsEntryId = lsEntry.body.entry.id;
-  const lsEntryStale = await request('PUT', `/chats/${lsChatId}/lorebooks/${lsBookId}/entries/${lsEntryId}`, {
+  const lsEntryStale = await request('PUT', `/chats/${lsChatId}/lorebook/entries/${lsEntryId}`, {
     body: { expected_revision: 9, key: 'Sync Entry', position: 0, spec: { description: 'Stale text.' } },
   });
   expectError('PUT chat lorebook entry stale revision -> 409', lsEntryStale, 409, 'conflict');
@@ -4500,16 +4470,16 @@ async function main() {
       lsEntryStale.body.current.spec.description === 'Initial text.',
   );
   const lsStarRef = await request('POST', `/chats/${lsChatId}/starred`, {
-    body: { book_scope: 'chat', entry_id: lsEntryId, lorebook_id: lsBookId, title: '', text: '', comment: 'sync ref' },
+    body: { book_scope: 'chat', entry_id: lsEntryId, lorebook_id: '', title: '', text: '', comment: 'sync ref' },
   });
   const lsStarNoteId = lsStarRef.body.note.id;
-  const lsEntryDisable = await request('PUT', `/chats/${lsChatId}/lorebooks/${lsBookId}/entries/${lsEntryId}`, {
+  const lsEntryDisable = await request('PUT', `/chats/${lsChatId}/lorebook/entries/${lsEntryId}`, {
     body: { expected_revision: 1, key: 'Sync Entry', position: 0, spec: { description: 'Initial text.', enabled: false } },
   });
   const lsStarAfterDisable = await request('GET', `/chats/${lsChatId}/starred`);
   const lsStarNoteDisabled = lsStarAfterDisable.body.notes.find((n) => n.id === lsStarNoteId);
   check(
-    'PUT chat lorebook entry enabled toggle syncs chat-scope starred note',
+    'PUT chat lorebook entry enabled toggle syncs chat-scope starred entry',
     lsEntryDisable.status === 200 &&
       lsEntryDisable.body.entry.revision === 2 &&
       lsEntryDisable.body.entry.spec.enabled === false &&
@@ -4520,7 +4490,7 @@ async function main() {
   const lsStarText = await request('PATCH', `/chats/${lsChatId}/starred/${lsStarNoteId}`, {
     body: { expected_revision: 2, title: 'Renamed Note', text: 'Updated note body.', comment: 'keep' },
   });
-  const lsBookAfterStar = await request('GET', `/chats/${lsChatId}/lorebooks/${lsBookId}`);
+  const lsBookAfterStar = await request('GET', `/chats/${lsChatId}/lorebook`);
   const lsEntryAfterStar = lsBookAfterStar.body.entries.find((e) => e.id === lsEntryId);
   check(
     'PATCH chat-scope starred title/text mutates underlying entry',
@@ -4547,17 +4517,14 @@ async function main() {
       enabled: true,
     },
   });
-  const lsBooksAfterQuick = await request('GET', `/chats/${lsChatId}/lorebooks`);
-  const lsNotesBook = lsBooksAfterQuick.body.books.find((b) => b.name === 'Notes');
-  const lsNotesBookGet = await request('GET', `/chats/${lsChatId}/lorebooks/${lsNotesBook.id}`);
+  const lsNotesBookGet = await request('GET', `/chats/${lsChatId}/lorebook`);
   const lsQuickEntry = lsNotesBookGet.body.entries.find((e) => e.key === 'Quick Sync');
   check(
-    'POST starred quick note creates Notes book entry with transient + ignore_budget',
+    'POST starred quick note creates an entry of the chat with transient + ignore_budget',
     lsQuick.status === 200 &&
       lsQuick.body.note.book_scope === 'chat' &&
       lsQuick.body.note.title === 'Quick Sync' &&
       lsQuick.body.note.text === 'Quick body.' &&
-      Boolean(lsNotesBook) &&
       lsNotesBookGet.status === 200 &&
       lsQuickEntry &&
       lsQuickEntry.spec.description === 'Quick body.' &&
@@ -4575,15 +4542,12 @@ async function main() {
       enabled: true,
     },
   });
-  const lsBooksAfterQuick2 = await request('GET', `/chats/${lsChatId}/lorebooks`);
-  const lsNotesBooks = lsBooksAfterQuick2.body.books.filter((b) => b.name === 'Notes');
-  const lsNotesBook2Get = await request('GET', `/chats/${lsChatId}/lorebooks/${lsNotesBook.id}`);
+  const lsNotesBook2Get = await request('GET', `/chats/${lsChatId}/lorebook`);
   check(
-    'POST starred quick note reuses existing Notes book + entry',
+    'POST starred quick note adds a second entry',
     lsQuick2.status === 200 &&
-      lsNotesBooks.length === 1 &&
       lsNotesBook2Get.status === 200 &&
-      lsNotesBook2Get.body.entries.length === 2 &&
+      lsNotesBook2Get.body.entries.length === 3 &&
       lsNotesBook2Get.body.entries.some(
         (e) => e.key === 'Quick Sync 2' && e.spec.transient === true && e.spec.ignore_budget === true,
       ),
@@ -6109,7 +6073,8 @@ async function main() {
       universeDone.event === 'job_done' &&
       universeDone.data.outcome.entity_kind === 'universe' &&
       universeDone.data.outcome.entity_id === 'u1' &&
-      universeDone.data.outcome.prompt === 'Illustration of The Ember Tavern: Seed demo universe' &&
+      universeDone.data.outcome.prompt.startsWith('Illustration of The Ember Tavern: ') &&
+      !universeDone.data.outcome.prompt.includes('Seed demo universe') &&
       typeof universeDone.data.outcome.asset_id === 'string',
   );
   const universeMediaAfter = await request('GET', '/universes/u1/media');

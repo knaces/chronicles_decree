@@ -129,6 +129,7 @@
         ],
         "lorebook": [
           {
+            "id": "old mill",
             "key": "mill",
             "position": 0,
             "spec": {

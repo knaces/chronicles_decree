@@ -13,6 +13,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 	vals "chronicles-decree/server/internal/values"
@@ -43,8 +44,11 @@ const (
 	// and of attached library lorebooks, by the entry's Ref. An entry of a chat
 	// lorebook has its own switch.
 	SettingTogglesLoreEntries = "toggles.lore_entries"
-	SettingRegexDisabled      = "regex.disabled"
-	SettingActionsDB          = "actions.toggles.db"
+	// SettingLoreChanges holds the chat's own values for single entries of the
+	// card's lorebook and the attached library books, by the same names.
+	SettingLoreChanges   = "lorebook.changes"
+	SettingRegexDisabled = "regex.disabled"
+	SettingActionsDB     = "actions.toggles.db"
 	// SettingActionsTexts lets cards and the model reword replies and set
 	// compressed texts (MayChangeTexts); absent is off.
 	SettingActionsTexts = "actions.toggles.texts"
@@ -54,7 +58,7 @@ const (
 )
 
 // LorebookToggleUniverse is the key of the card's own lorebook in
-// toggles.lorebook; the other keys are chat lorebook ids. A missing key is on.
+// toggles.lorebook; the other key is LorebookToggleChat. A missing key is on.
 const LorebookToggleUniverse = "universe"
 
 // LorebookOff reports whether the chat switched one of its lorebooks off.
@@ -69,6 +73,77 @@ func LorebookOff(values map[string]any, key string) bool {
 func LoreEntryToggles(values map[string]any) map[string]bool {
 	toggles, _ := settingBoolMap(values[SettingTogglesLoreEntries])
 	return toggles
+}
+
+// LoreEntryChange is what one chat says differently about a lorebook entry it
+// does not own: a patch over what the lorebook says now, or that the chat does
+// not have the entry. Name, Book and Base, the entry as it was when the chat
+// changed it, let the chat keep the entry when its lorebook loses it.
+type LoreEntryChange struct {
+	Name string          `json:"name"`
+	Book string          `json:"book"` // LorebookToggleUniverse or a library book id
+	Base json.RawMessage `json:"base"`
+	Spec lore.Changes    `json:"spec,omitempty"`
+	// Removed takes the entry out of the chat until the user brings it back.
+	Removed bool `json:"removed,omitempty"`
+}
+
+// Entry is the changed entry over name and spec, what its lorebook says now. Without one,
+// or when the changes no longer fit it, it is the entry as the chat last had it.
+func (c LoreEntryChange) Entry(name string, spec json.RawMessage) (lore.Entry, error) {
+	if spec != nil {
+		if merged, err := lore.Change(spec, c.Spec); err == nil {
+			if entry, err := lore.Normalize(name, merged); err == nil {
+				return entry, nil
+			}
+		}
+	}
+	merged, err := lore.Change(c.Base, c.Spec)
+	if err != nil {
+		return lore.Entry{}, err
+	}
+	return lore.Normalize(c.Name, merged)
+}
+
+func parseLoreChanges(raw json.RawMessage) (any, error) {
+	var changes map[string]LoreEntryChange
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&changes); err != nil || changes == nil {
+		return nil, errors.New("must be an object of entry changes")
+	}
+	for ref, change := range changes {
+		card := strings.HasPrefix(ref, "card:")
+		if !card && !strings.HasPrefix(ref, "book:") {
+			return nil, fmt.Errorf("%q: must be card:<entry id> or book:<entry id>", ref)
+		}
+		if change.Name == "" || change.Book == "" || card != (change.Book == LorebookToggleUniverse) {
+			return nil, fmt.Errorf("%q: name and book must say which entry it is", ref)
+		}
+		if len(change.Spec) == 0 && !change.Removed {
+			return nil, fmt.Errorf("%q: must change a field or remove the entry", ref)
+		}
+		if err := change.Spec.Validate(); err != nil {
+			return nil, fmt.Errorf("%q: %w", ref, err)
+		}
+		if _, err := change.Entry("", nil); err != nil {
+			return nil, fmt.Errorf("%q: base: %w", ref, err)
+		}
+	}
+	return changes, nil
+}
+
+// LoreChanges are the entries the chat changed or removed, by entry ref.
+func LoreChanges(values map[string]any) map[string]LoreEntryChange {
+	raw, err := json.Marshal(values[SettingLoreChanges])
+	if err != nil {
+		return nil
+	}
+	var changes map[string]LoreEntryChange
+	if err := json.Unmarshal(raw, &changes); err != nil {
+		return nil
+	}
+	return changes
 }
 
 func invalidSetting(key, reason string) error {
@@ -89,8 +164,9 @@ type SettingKey struct {
 	// name an existing profile connection when settings are patched. Empty
 	// values and cleared keys are allowed.
 	ConnectionRef bool
-	// KeepsPrompt marks a key no story, party or reaction prompt reads, or one
-	// that only picks a connection. A change of it does not build the chat's
+	// KeepsPrompt marks a key no story, party or reaction prompt reads, one that
+	// only picks a connection, or one whose effect every pull compares with what
+	// was sent, as it does for lore. A change of it does not build the chat's
 	// prompts anew. Leave it out when unsure: a stale prompt is worse than a
 	// lost cache.
 	KeepsPrompt bool
@@ -213,6 +289,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingTogglesPromptbook:   ParseBoolMapSetting,
 		SettingTogglesLorebook:     ParseBoolMapSetting,
 		SettingTogglesLoreEntries:  ParseBoolMapSetting,
+		SettingLoreChanges:         parseLoreChanges,
 		SettingRegexDisabled:       ParseStringArraySetting,
 		SettingActionsDB:           ParseBoolSetting,
 		SettingActionsTexts:        ParseBoolSetting,

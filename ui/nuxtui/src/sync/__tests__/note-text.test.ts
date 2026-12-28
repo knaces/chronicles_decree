@@ -9,7 +9,7 @@ import { createRpcMethods } from '../rpc-methods';
 import type { WorkerContext } from '../rpc-methods';
 import { ApiError } from '../transport';
 import type { StarredListResponse } from '../../contracts/wire.generated';
-import { jsonResponse, makeStarredNote } from './fixtures';
+import { jsonResponse, makeStarredEntry } from './fixtures';
 
 beforeEach(clearAllTables);
 afterEach(() => {
@@ -96,7 +96,7 @@ describe('queued note text', () => {
 
 describe('chats.starred.write', () => {
   const ctx = { ready: async () => undefined } as unknown as WorkerContext;
-  const stored = makeStarredNote({ id: 'n1', title: 'Weather', text: 'Sun', revision: 4 });
+  const stored = makeStarredEntry({ id: 'n1', title: 'Weather', text: 'Sun', revision: 4 });
   const write = (params: Record<string, unknown>) =>
     createRpcMethods()('chats.starred.write', { chatId: 'c1', noteId: 'n1', ...params }, ctx);
   /** Answers note calls in order and everything else (lorebook re-reads) with an empty list. */

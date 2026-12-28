@@ -57,36 +57,28 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 	Register[ChatSettingsPatchRequest, ChatSettingsResponse](reg, http.MethodPatch, "/chats/{id}/settings",
 		"Patch or clear sparse chat settings with revision CAS", AccessSession, h.patchChatSettings)
 
-	// Chat lorebooks and entries.
-	Register[NoRequest, ChatLorebooksResponse](reg, http.MethodGet, "/chats/{id}/lorebooks",
-		"List chat lorebooks", AccessSession, h.listChatLorebooks)
-	Register[ChatLorebookCreateRequest, ChatLorebookResponse](reg, http.MethodPost, "/chats/{id}/lorebooks",
-		"Create a chat lorebook", AccessSession, h.createChatLorebook)
-	Register[NoRequest, ChatLorebookResponse](reg, http.MethodGet, "/chats/{id}/lorebooks/{bookID}",
-		"Get a chat lorebook with its entries", AccessSession, h.getChatLorebook)
-	Register[ChatLorebookUpdateRequest, ChatLorebookResponse](reg, http.MethodPut, "/chats/{id}/lorebooks/{bookID}",
-		"Rename a chat lorebook with revision CAS", AccessSession, h.updateChatLorebook)
-	Register[ChatLorebookDeleteRequest, Empty](reg, http.MethodDelete, "/chats/{id}/lorebooks/{bookID}",
-		"Delete a chat lorebook and its entries with revision CAS", AccessSession, h.deleteChatLorebook)
+	// The chat's lorebook.
+	Register[NoRequest, ChatLorebookResponse](reg, http.MethodGet, "/chats/{id}/lorebook",
+		"Get the chat's lorebook", AccessSession, h.getChatLorebook)
 	Register[ChatLorebookEntryCreateRequest, ChatLorebookEntryResponse](reg, http.MethodPost,
-		"/chats/{id}/lorebooks/{bookID}/entries",
+		"/chats/{id}/lorebook/entries",
 		"Create a chat lorebook entry", AccessSession, h.createChatLorebookEntry)
 	Register[ChatLorebookEntryUpdateRequest, ChatLorebookEntryResponse](reg, http.MethodPut,
-		"/chats/{id}/lorebooks/{bookID}/entries/{entryID}",
+		"/chats/{id}/lorebook/entries/{entryID}",
 		"Update a chat lorebook entry with revision CAS", AccessSession, h.updateChatLorebookEntry)
 	Register[ChatLorebookEntryDeleteRequest, LorebookEntryDeleteResponse](reg, http.MethodDelete,
-		"/chats/{id}/lorebooks/{bookID}/entries/{entryID}",
+		"/chats/{id}/lorebook/entries/{entryID}",
 		"Delete a chat lorebook entry with revision CAS", AccessSession, h.deleteChatLorebookEntry)
 
-	// Starred notes.
+	// Starred entries.
 	Register[NoRequest, StarredListResponse](reg, http.MethodGet, "/chats/{id}/starred",
-		"List starred notes ordered by position", AccessSession, h.listStarred)
+		"List starred entries ordered by position", AccessSession, h.listStarred)
 	Register[StarredCreateRequest, StarredResponse](reg, http.MethodPost, "/chats/{id}/starred",
 		"Create a starred quick note or reference an existing entry", AccessSession, h.createStarred)
 	Register[StarredPatchRequest, StarredResponse](reg, http.MethodPatch, "/chats/{id}/starred/{noteID}",
-		"Patch a starred note with revision CAS", AccessSession, h.patchStarred)
+		"Patch a starred entry with revision CAS", AccessSession, h.patchStarred)
 	Register[StarredDeleteRequest, Empty](reg, http.MethodDelete, "/chats/{id}/starred/{noteID}",
-		"Delete a starred note reference with revision CAS", AccessSession, h.deleteStarred)
+		"Delete a starred entry reference with revision CAS", AccessSession, h.deleteStarred)
 	Register[StarredReorderRequest, StarredListResponse](reg, http.MethodPost, "/chats/{id}/starred/reorder",
-		"Reorder starred notes (listed first, unlisted keep relative order)", AccessSession, h.reorderStarred)
+		"Reorder starred entries (listed first, unlisted keep relative order)", AccessSession, h.reorderStarred)
 }

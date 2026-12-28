@@ -156,7 +156,7 @@ function setInstructionScope(section: Section, index: number, scope: string[]): 
                 @update:model-value="setInstructionField(section, index, 'name', $event)"
               />
             </FormField>
-            <FormField label="Note" help="For yourself. Never sent to the AI." name="instruction_note">
+            <FormField label="Creator's notes" help="What it is for, so you know without reading it. Never sent to the AI." name="instruction_note">
               <UTextarea
                 :data-universe-instruction-note="`${section}:${index}`"
                 :model-value="item.note ?? ''"

@@ -139,7 +139,7 @@ type Entry struct {
 	// Order is the entry's place in the lists as read; it orders entries of
 	// one group and priority.
 	Order int
-	// Note is the entry's place among the starred notes, from 1; 0 is none.
+	// Note is the entry's place among the starred entries, from 1; 0 is none.
 	Note int
 	// Name is the entry name/display label; Self is the owning card or
 	// character name used to expand {{self}}; Character is the character

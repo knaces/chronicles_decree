@@ -1471,7 +1471,7 @@ export const useGuidedStore = defineStore('guided', () => {
     const present =
       book.chatId === null
         ? library.entriesForBook(book.id)
-        : chatLore.entries.filter((item) => item.book_id === book.id);
+        : chatLore.entries;
     const taken = new Set(present.map((item) => item.key.toLowerCase()));
     let position = present.reduce((max, item) => Math.max(max, item.position), -1);
     let id = '';
@@ -1483,7 +1483,7 @@ export const useGuidedStore = defineStore('guided', () => {
       const made =
         book.chatId === null
           ? await library.createLorebookEntry(book.id, body)
-          : await chatLore.createEntry(book.id, body);
+          : await chatLore.createEntry(body);
       if (!made) {
         const error = book.chatId === null ? library.error : chatLore.error;
         return { reason: error?.message ?? 'The entry could not be added.' };

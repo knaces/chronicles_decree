@@ -46,6 +46,8 @@ let loadSeq = 0;
 // Panel-default surfaces are natural-flow panel bodies (no internal scroll):
 // they grow to content in any scrolling host (panel body, popout container
 // body, overlay dialog body) instead of clipping inside a fixed flex wrapper.
+// A list pane is the exception: it fills the host and scrolls its own rows, so a
+// long list draws only the rows in view.
 const contentFlow = computed<boolean>(
   () => props.flow || getSurface(props.surfaceId)?.defaultHost === 'panel',
 );
@@ -135,7 +137,7 @@ watch(
     data-surface-host
     :data-surface-flow="contentFlow ? 'content' : 'fill'"
     class="flex min-w-0 flex-col"
-    :class="contentFlow ? 'flex-none' : 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto'"
+    :class="contentFlow ? 'flex-none has-[>[data-list-pane]]:min-h-96 has-[>[data-list-pane]]:flex-1 has-[>[data-list-pane]]:basis-0' : 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto'"
   >
     <div
       v-if="loading"

@@ -2617,7 +2617,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain(
-      'Delete "The Tavern"? Its messages, pictures and notes go with it. This cannot be undone.',
+      'Delete "The Tavern"? Its messages, pictures and lorebook go with it. This cannot be undone.',
     );
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')?.click();
     await flushPromises();

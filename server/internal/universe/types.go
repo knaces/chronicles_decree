@@ -17,9 +17,20 @@ import (
 
 // LoreEntry is one embedded universe lore entry (home G2).
 type LoreEntry struct {
+	// ID is what chats know the entry by. It is the first name the entry had, so
+	// it is left out until the entry is renamed.
+	ID       string          `json:"id,omitempty"`
 	Key      string          `json:"key"`
 	Position int             `json:"position"`
 	Spec     json.RawMessage `json:"spec"`
+}
+
+// Ident is the entry's id, which is its name until it is renamed.
+func (e LoreEntry) Ident() string {
+	if e.ID != "" {
+		return e.ID
+	}
+	return e.Key
 }
 
 // The parts a universe shares with a character.

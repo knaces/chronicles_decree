@@ -109,8 +109,12 @@ func (p chatExportPort) ImportChat(ctx context.Context, document []byte, files [
 	return created.ID, created.Name, append(unresolved, missing...), nil
 }
 
-func (p chatExportPort) ChatLorebook(ctx context.Context, chatID, bookID string) (lorebook.BundleItem, error) {
-	book, records, err := p.chat.GetLorebook(ctx, chatID, bookID)
+func (p chatExportPort) ChatLorebook(ctx context.Context, chatID string) (lorebook.BundleItem, error) {
+	found, err := p.chat.Get(ctx, chatID)
+	if err != nil {
+		return lorebook.BundleItem{}, err
+	}
+	records, err := p.chat.LorebookEntries(ctx, chatID)
 	if err != nil {
 		return lorebook.BundleItem{}, err
 	}
@@ -119,5 +123,5 @@ func (p chatExportPort) ChatLorebook(ctx context.Context, chatID, bookID string)
 		position := record.Position
 		entries[i] = lorebook.EntryInput{Key: record.Key, Position: &position, Spec: record.Spec}
 	}
-	return lorebook.BundleItem{Name: book.Name, Entries: entries}, nil
+	return lorebook.BundleItem{Name: found.Name, Entries: entries}, nil
 }

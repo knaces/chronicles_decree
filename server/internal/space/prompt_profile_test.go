@@ -64,11 +64,7 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat.Create: %v", err)
 	}
-	chatBook, err := sp.Chat.CreateLorebook(ctx, created.ID, "Chat Book")
-	if err != nil {
-		t.Fatalf("Chat.CreateLorebook: %v", err)
-	}
-	if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, chatBook.ID, chat.LorebookEntryInput{
+	if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, chat.LorebookEntryInput{
 		Key: "g1a", Spec: json.RawMessage(`{"description":"Chat lore G1"}`),
 	}); err != nil {
 		t.Fatalf("Chat.CreateLorebookEntry: %v", err)
@@ -263,7 +259,7 @@ func TestInternalPromptResolverProfileLoreSkipsMalformed(t *testing.T) {
 			},
 		},
 	}
-	entries, err := r.profileLore(ctx, card, "Malformed World", []string{}, nil)
+	entries, err := r.profileLore(ctx, card, "Malformed World", []string{}, nil, nil)
 	if err != nil {
 		t.Fatalf("profileLore: %v", err)
 	}

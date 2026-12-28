@@ -158,7 +158,7 @@ export function useChatPrompts(chatId: () => string) {
   );
   const instructionsDiffer = computed(() => instructions.value.some(isChanged));
 
-  function place(ref: string, beforeRef: string | null): Promise<void> {
+  function place(ref: string, beforeRef: string | null): Promise<boolean> {
     return store({ [REFS]: placeBefore(refs.value, ref, beforeRef) }, `order:${ref}`, 'The order could not be saved');
   }
   function add(id: string | undefined): void {

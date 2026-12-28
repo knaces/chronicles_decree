@@ -110,16 +110,12 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/chats/{id}/images/{imageID}/gallery` | session | Copy a chat image into the gallery of a character or universe |
 | POST | `/chats/{id}/images/{imageID}/group-delete` | session | Delete a chat image variant group with target revision CAS |
 | POST | `/chats/{id}/images/{imageID}/move` | session | Move a chat image row before or after a row/image neighbor with revision CAS |
-| GET | `/chats/{id}/lorebooks` | session | List chat lorebooks |
-| POST | `/chats/{id}/lorebooks` | session | Create a chat lorebook |
-| DELETE | `/chats/{id}/lorebooks/{bookID}` | session | Delete a chat lorebook and its entries with revision CAS |
-| GET | `/chats/{id}/lorebooks/{bookID}` | session | Get a chat lorebook with its entries |
-| PUT | `/chats/{id}/lorebooks/{bookID}` | session | Rename a chat lorebook with revision CAS |
-| POST | `/chats/{id}/lorebooks/{bookID}/copy` | session | Copy a chat lorebook into the user library |
-| POST | `/chats/{id}/lorebooks/{bookID}/entries` | session | Create a chat lorebook entry |
-| DELETE | `/chats/{id}/lorebooks/{bookID}/entries/{entryID}` | session | Delete a chat lorebook entry with revision CAS |
-| PUT | `/chats/{id}/lorebooks/{bookID}/entries/{entryID}` | session | Update a chat lorebook entry with revision CAS |
-| GET | `/chats/{id}/lorebooks/{bookID}/export` | session | Export a chat lorebook as a lorebook JSON bundle |
+| GET | `/chats/{id}/lorebook` | session | Get the chat's lorebook |
+| POST | `/chats/{id}/lorebook/copy` | session | Copy a chat lorebook into the user library |
+| POST | `/chats/{id}/lorebook/entries` | session | Create a chat lorebook entry |
+| DELETE | `/chats/{id}/lorebook/entries/{entryID}` | session | Delete a chat lorebook entry with revision CAS |
+| PUT | `/chats/{id}/lorebook/entries/{entryID}` | session | Update a chat lorebook entry with revision CAS |
+| GET | `/chats/{id}/lorebook/export` | session | Export a chat lorebook as a lorebook JSON bundle |
 | GET | `/chats/{id}/party` | session | Get the chat party roster and settings |
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
 | POST | `/chats/{id}/party/next` | session | Pick who writes next in a party chat, without asking them |
@@ -137,11 +133,11 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}/search` | session | Search one chat by relevance; empty q browses newest first (?q, ?limit, ?cursor) |
 | GET | `/chats/{id}/settings` | session | Get sparse chat settings values and revision |
 | PATCH | `/chats/{id}/settings` | session | Patch or clear sparse chat settings with revision CAS |
-| GET | `/chats/{id}/starred` | session | List starred notes ordered by position |
+| GET | `/chats/{id}/starred` | session | List starred entries ordered by position |
 | POST | `/chats/{id}/starred` | session | Create a starred quick note or reference an existing entry |
-| POST | `/chats/{id}/starred/reorder` | session | Reorder starred notes (listed first, unlisted keep relative order) |
-| DELETE | `/chats/{id}/starred/{noteID}` | session | Delete a starred note reference with revision CAS |
-| PATCH | `/chats/{id}/starred/{noteID}` | session | Patch a starred note with revision CAS |
+| POST | `/chats/{id}/starred/reorder` | session | Reorder starred entries (listed first, unlisted keep relative order) |
+| DELETE | `/chats/{id}/starred/{noteID}` | session | Delete a starred entry reference with revision CAS |
+| PATCH | `/chats/{id}/starred/{noteID}` | session | Patch a starred entry with revision CAS |
 | GET | `/chats/{id}/state` | session | Get chat state: registry row, settings, newest rows, newest image page, active actions and jobs (?limit) |
 | GET | `/chats/{id}/usage` | session | Get one chat's model call usage overview and calls |
 | GET | `/chats/{id}/usage/{call}` | session | Get one recorded model call with the request that was sent |

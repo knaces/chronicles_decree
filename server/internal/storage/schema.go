@@ -407,7 +407,7 @@ const createChatLorebookEntry = `CREATE TABLE chat_lorebook_entry (
 
 const createChatLorebookEntryBookIndex = `CREATE INDEX idx_chat_lorebook_entry_book ON chat_lorebook_entry(book_id, position)`
 
-const createStarredNote = `CREATE TABLE starred_note (
+const createStarredEntry = `CREATE TABLE starred_note (
     id TEXT PRIMARY KEY,
     entry_id TEXT NOT NULL,
     book_id TEXT NOT NULL DEFAULT '',
@@ -421,7 +421,7 @@ const createStarredNote = `CREATE TABLE starred_note (
     UNIQUE (book_scope, book_id, entry_id)
 )`
 
-const createStarredNotePositionIndex = `CREATE INDEX idx_starred_note_position ON starred_note(position, id)`
+const createStarredEntryPositionIndex = `CREATE INDEX idx_starred_note_position ON starred_note(position, id)`
 
 const createPartyState = `CREATE TABLE party_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -609,6 +609,9 @@ func cleanupTrigger(rows, what, kind, table string) string {
 	return `CREATE TRIGGER trg_` + table + `_` + what + ` AFTER DELETE ON ` + table + `
 BEGIN DELETE FROM ` + rows + ` WHERE kind = '` + kind + `' AND entity_id = OLD.id; END`
 }
+
+// chatBooksOff selects the lorebooks a chat of v18 had switched off.
+const chatBooksOff = `SELECT t.key FROM chat_settings, json_each(chat_settings.data_json, '$."toggles.lorebook"') AS t WHERE t.value = 0`
 
 var tierMigrations = map[Tier][]migration{
 	System: {
@@ -933,8 +936,8 @@ var tierMigrations = map[Tier][]migration{
 				createChatLorebook,
 				createChatLorebookEntry,
 				createChatLorebookEntryBookIndex,
-				createStarredNote,
-				createStarredNotePositionIndex,
+				createStarredEntry,
+				createStarredEntryPositionIndex,
 				createPartyState,
 				createPartyMember,
 				createPartyMemberPositionIndex,
@@ -1124,6 +1127,62 @@ FROM party_state_v11`,
 			version: 19,
 			statements: []string{
 				`UPDATE chat_settings SET data_json = json_remove(data_json, '$."context.settings.max_tokens"', '$."context.settings.rebuild_turns"')`,
+			},
+		},
+		{
+			// v20: a chat has exactly one lorebook, so its entries need no other
+			// table. Those of earlier ones, quick notes included, keep their old
+			// order; a name used twice gets its lorebook's name added, and the
+			// entries of a lorebook that was off are off.
+			version: 20,
+			statements: []string{
+				`UPDATE chat_lorebook_entry SET spec_json = json_set(spec_json, '$.enabled', json('false')) WHERE book_id IN (` + chatBooksOff + `)`,
+				`UPDATE starred_note SET enabled = 0 WHERE book_scope = 'chat' AND book_id IN (` + chatBooksOff + `)`,
+				`UPDATE chat_settings SET data_json = json_set(data_json, '$."toggles.lorebook"', json((
+					SELECT json_group_object(t.key, json(CASE t.value WHEN 0 THEN 'false' ELSE 'true' END))
+					FROM json_each(chat_settings.data_json, '$."toggles.lorebook"') AS t WHERE t.key NOT IN (SELECT id FROM chat_lorebook))))
+				WHERE json_type(data_json, '$."toggles.lorebook"') = 'object'`,
+				`CREATE TABLE chat_lorebook_entry_v20 (
+    id TEXT PRIMARY KEY,
+    entry_key TEXT NOT NULL UNIQUE,
+    position INTEGER NOT NULL DEFAULT 0,
+    spec_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`,
+				`INSERT INTO chat_lorebook_entry_v20 (id, entry_key, position, spec_json, created_at, updated_at, revision)
+SELECT e.id, CASE
+        WHEN e.nth = 1 THEN e.entry_key
+        WHEN EXISTS (SELECT 1 FROM chat_lorebook_entry AS o WHERE o.entry_key = e.longer) THEN e.longer || ' ' || e.id
+        ELSE e.longer END, e.at, e.spec_json, e.created_at, e.updated_at, e.revision
+FROM (
+    SELECT e.*, e.entry_key || ' (' || b.name || ')' AS longer,
+        ROW_NUMBER() OVER (ORDER BY b.name, b.id, e.position, e.id) - 1 AS at,
+        ROW_NUMBER() OVER (PARTITION BY e.entry_key ORDER BY b.name = 'Notes', b.name, b.id) AS nth
+    FROM chat_lorebook_entry AS e JOIN chat_lorebook AS b ON b.id = e.book_id) AS e`,
+				`DROP TABLE chat_lorebook_entry`,
+				`DROP TABLE chat_lorebook`,
+				`ALTER TABLE chat_lorebook_entry_v20 RENAME TO chat_lorebook_entry`,
+				`CREATE INDEX idx_chat_lorebook_entry_position ON chat_lorebook_entry(position, id)`,
+				`CREATE TABLE starred_note_v20 (
+    id TEXT PRIMARY KEY,
+    entry_id TEXT NOT NULL,
+    book_id TEXT NOT NULL DEFAULT '',
+    book_scope TEXT NOT NULL DEFAULT 'chat' CHECK (book_scope IN ('chat', 'profile', 'universe')),
+    position INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    comment TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (book_scope, book_id, entry_id)
+)`,
+				`INSERT INTO starred_note_v20 (id, entry_id, book_id, book_scope, position, enabled, comment, created_at, updated_at, revision)
+SELECT id, entry_id, CASE book_scope WHEN 'chat' THEN '' ELSE book_id END, book_scope, position, enabled, comment, created_at, updated_at, revision FROM starred_note`,
+				`DROP TABLE starred_note`,
+				`ALTER TABLE starred_note_v20 RENAME TO starred_note`,
+				createStarredEntryPositionIndex,
 			},
 		},
 	},

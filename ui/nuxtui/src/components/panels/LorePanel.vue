@@ -1,15 +1,17 @@
 <script setup lang="ts">
-// `chat.lore` panel body: loads the open chat's notes, lorebooks and entries,
-// then shows Notes above the list of lorebooks, or one open lorebook in their
-// place. Library lorebooks are not edited here.
+// `chat.lore` panel body: loads the open chat's lorebook and its stars, then
+// shows Starred above the lorebooks the chat uses, or their entries in place of
+// both. Everything done here counts for this chat only.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ChatLorebookView from './ChatLorebookView.vue';
-import ChatLorebooksSection from './ChatLorebooksSection.vue';
-import NotesSection from './NotesSection.vue';
+import ChatLorebookSection from './ChatLorebookSection.vue';
+import StarredSection from './StarredSection.vue';
+import { CHAT_SOURCE } from '@/composables/lore-rows';
+import type { LoreRow } from '@/composables/lore-rows';
 import { useChatLoreStore, useChatStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
@@ -23,13 +25,15 @@ const chatId = computed<string | null>(() => {
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
 });
 
-const openBookId = ref<string | null>(null);
+/** The open entry list: what it shows, and the entry to start with (`null` adds one). */
+const list = ref<{ filter: string; start?: string | null } | null>(null);
+const show = (row: LoreRow): void => void (list.value = { filter: row.source.id, start: row.ref });
 
 watch(
   chatId,
   (id, previous) => {
     if (id === previous) return;
-    openBookId.value = null;
+    list.value = null;
     if (!id) return;
     void lore.load(id);
   },
@@ -39,9 +43,7 @@ watch(
 const loading = computed(() => lore.loading === true);
 const hasData = computed(
   () =>
-    (lore.starred?.length ?? 0) > 0 ||
-    (lore.books?.length ?? 0) > 0 ||
-    (lore.entries?.length ?? 0) > 0,
+    (lore.starred?.length ?? 0) > 0 || (lore.entries?.length ?? 0) > 0,
 );
 
 const errorInfo = computed<{ title: string; description: string | undefined } | null>(() => {
@@ -66,12 +68,11 @@ function dismissError(): void {
 
 useOutcomeToasts({ failed: () => errorInfo.value?.title });
 
-const noteEditing = ref(false);
-const openBook = computed(() => lore.books.find((book) => book.id === openBookId.value) ?? null);
+const entryEditing = ref(false);
 </script>
 
 <template>
-  <ChatLorebookView v-if="openBook" :key="openBook.id" :book="openBook" @back="openBookId = null" />
+  <ChatLorebookView v-if="list" v-bind="list" @back="list = null" />
   <div v-else data-lore-panel class="flex min-w-0 flex-col gap-4 p-3">
     <UAlert
       v-if="!chatId"
@@ -79,7 +80,7 @@ const openBook = computed(() => lore.books.find((book) => book.id === openBookId
       color="info"
       variant="subtle"
       title="No chat selected"
-      description="Open a chat to see its notes and lorebooks."
+      description="Open a chat to see its starred entries and lorebook."
       role="status"
     />
     <template v-else>
@@ -127,11 +128,12 @@ const openBook = computed(() => lore.books.find((book) => book.id === openBookId
           <USkeleton class="h-3 w-28" />
         </div>
         <div class="flex min-w-0 flex-wrap items-start gap-x-8 gap-y-6">
-          <NotesSection class="max-w-2xl flex-1 basis-72" @update:editing="noteEditing = $event" />
-          <ChatLorebooksSection
+          <StarredSection class="max-w-2xl flex-1 basis-72" @update:editing="entryEditing = $event" @show="show" />
+          <ChatLorebookSection
             class="max-w-2xl flex-1 basis-72"
-            :locked="noteEditing"
-            @open="openBookId = $event"
+            :locked="entryEditing"
+            @open="list = { filter: $event }"
+            @add="list = { filter: CHAT_SOURCE, start: null }"
           />
         </div>
       </template>

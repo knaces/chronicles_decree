@@ -495,7 +495,7 @@ async function submitImport(): Promise<void> {
         </div>
         <div v-if="previewSummary.universe.note || previewSummary.universe.example" class="flex min-w-0 flex-col gap-1">
           <p v-if="previewSummary.universe.note" data-st-universe-note class="m-0 whitespace-pre-wrap break-words text-xs text-toned">
-            <span class="font-semibold text-muted">Note: </span>{{ previewSummary.universe.note }}
+            <span class="font-semibold text-muted">Creator's notes: </span>{{ previewSummary.universe.note }}
           </p>
           <p v-if="previewSummary.universe.example" data-st-universe-example class="m-0 whitespace-pre-wrap break-words text-xs text-toned">
             <span class="font-semibold text-muted">Example: </span>{{ previewSummary.universe.example }}

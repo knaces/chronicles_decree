@@ -267,7 +267,7 @@ function onOlderThan(value: unknown): void {
             @update:model-value="onNameInput"
           />
         </FormField>
-        <FormField label="Note" help="For yourself. Never sent to the AI." name="note" orientation="horizontal" :ui="FIELD_UI">
+        <FormField label="Creator's notes" help="What it is for, so you know without reading it. Never sent to the AI." name="note" orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-note-input
             :model-value="props.rule.note ?? ''"

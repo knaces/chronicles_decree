@@ -82,6 +82,7 @@
         // Lore entries. The fields of "spec" are explained in character.jsonc.
         "lorebook": [
           {
+            "id": "old mill", // [optional] [app] written when an entry is renamed: its first name, by which chats still know it
             "key": "mill",  // [required] [app] unique in the card
             "position": 0,
             "spec": {

@@ -218,7 +218,7 @@ const rowKey = (row: unknown) => asItem(row).chat.id;
 const deleteMessage = computed(() => {
   const chat = pendingDelete.value;
   if (!chat) return '';
-  return `Delete "${chatLabel(chat)}"? Its messages, pictures and notes go with it. This cannot be undone.`;
+  return `Delete "${chatLabel(chat)}"? Its messages, pictures and lorebook go with it. This cannot be undone.`;
 });
 
 function refreshChats(): void {

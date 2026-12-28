@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/httpapi"
-	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/space"
 )
 
@@ -45,14 +45,10 @@ func TestChatRouteRegistrationMetadata(t *testing.T) {
 		{http.MethodGet, "/search", noReq, reflect.TypeOf(httpapi.ChatSearchResponse{})},
 		{http.MethodGet, "/chats/{id}/settings", noReq, reflect.TypeOf(httpapi.ChatSettingsResponse{})},
 		{http.MethodPatch, "/chats/{id}/settings", reflect.TypeOf(httpapi.ChatSettingsPatchRequest{}), reflect.TypeOf(httpapi.ChatSettingsResponse{})},
-		{http.MethodGet, "/chats/{id}/lorebooks", noReq, reflect.TypeOf(httpapi.ChatLorebooksResponse{})},
-		{http.MethodPost, "/chats/{id}/lorebooks", reflect.TypeOf(httpapi.ChatLorebookCreateRequest{}), reflect.TypeOf(httpapi.ChatLorebookResponse{})},
-		{http.MethodGet, "/chats/{id}/lorebooks/{bookID}", noReq, reflect.TypeOf(httpapi.ChatLorebookResponse{})},
-		{http.MethodPut, "/chats/{id}/lorebooks/{bookID}", reflect.TypeOf(httpapi.ChatLorebookUpdateRequest{}), reflect.TypeOf(httpapi.ChatLorebookResponse{})},
-		{http.MethodDelete, "/chats/{id}/lorebooks/{bookID}", reflect.TypeOf(httpapi.ChatLorebookDeleteRequest{}), empty},
-		{http.MethodPost, "/chats/{id}/lorebooks/{bookID}/entries", reflect.TypeOf(httpapi.ChatLorebookEntryCreateRequest{}), reflect.TypeOf(httpapi.ChatLorebookEntryResponse{})},
-		{http.MethodPut, "/chats/{id}/lorebooks/{bookID}/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryUpdateRequest{}), reflect.TypeOf(httpapi.ChatLorebookEntryResponse{})},
-		{http.MethodDelete, "/chats/{id}/lorebooks/{bookID}/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryDeleteRequest{}), reflect.TypeOf(httpapi.LorebookEntryDeleteResponse{})},
+		{http.MethodGet, "/chats/{id}/lorebook", noReq, reflect.TypeOf(httpapi.ChatLorebookResponse{})},
+		{http.MethodPost, "/chats/{id}/lorebook/entries", reflect.TypeOf(httpapi.ChatLorebookEntryCreateRequest{}), reflect.TypeOf(httpapi.ChatLorebookEntryResponse{})},
+		{http.MethodPut, "/chats/{id}/lorebook/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryUpdateRequest{}), reflect.TypeOf(httpapi.ChatLorebookEntryResponse{})},
+		{http.MethodDelete, "/chats/{id}/lorebook/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryDeleteRequest{}), reflect.TypeOf(httpapi.LorebookEntryDeleteResponse{})},
 		{http.MethodGet, "/chats/{id}/starred", noReq, reflect.TypeOf(httpapi.StarredListResponse{})},
 		{http.MethodPost, "/chats/{id}/starred", reflect.TypeOf(httpapi.StarredCreateRequest{}), reflect.TypeOf(httpapi.StarredResponse{})},
 		{http.MethodPatch, "/chats/{id}/starred/{noteID}", reflect.TypeOf(httpapi.StarredPatchRequest{}), reflect.TypeOf(httpapi.StarredResponse{})},
@@ -184,7 +180,7 @@ func TestChatStrictDecodeAndErrorEnvelopes(t *testing.T) {
 	}
 	for _, path := range []string{
 		"/chats/missing/state", "/chats/missing/rows", "/chats/missing/settings",
-		"/chats/missing/lorebooks", "/chats/missing/starred", "/chats/missing/search?q=hello",
+		"/chats/missing/lorebook", "/chats/missing/starred", "/chats/missing/search?q=hello",
 	} {
 		resp = h.jsonReq(t, client, http.MethodGet, path, nil)
 		resp.expect(t, http.StatusNotFound)
@@ -848,44 +844,14 @@ func TestChatLorebookRoutes(t *testing.T) {
 	created := createChatForTest(t, h, client, "Lorebook Chat")
 	chatID := created.ID
 
-	resp := h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks", nil)
-	resp.expect(t, http.StatusOK)
-	if !strings.Contains(string(resp.Body), `"books":[]`) {
-		t.Fatalf("initial lorebooks body = %s", string(resp.Body))
-	}
+	base := "/chats/" + chatID + "/lorebook"
 
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks", map[string]any{"name": "   "})
-	resp.expect(t, http.StatusBadRequest)
-	if e := resp.errorBody(t); e.Code != "validation" {
-		t.Fatalf("blank book name code = %q", e.Code)
-	}
-
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks", map[string]any{"name": "World"})
-	resp.expect(t, http.StatusOK)
-	var bookResp httpapi.ChatLorebookResponse
-	resp.decode(t, &bookResp)
-	book := bookResp.Book
-	if book.ID == "" || book.Name != "World" || book.Revision != 1 ||
-		book.CreatedAt <= 0 || book.UpdatedAt < book.CreatedAt {
-		t.Fatalf("created book = %+v", book)
-	}
-	if len(bookResp.Entries) != 0 || strings.Contains(string(resp.Body), `"entries":[`) {
-		t.Fatalf("book create should omit entries: %s", string(resp.Body))
-	}
-
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks", map[string]any{"name": "World"})
-	resp.expect(t, http.StatusConflict)
-	if e := resp.errorBody(t); e.Code != "conflict" {
-		t.Fatalf("duplicate book code = %q", e.Code)
-	}
-	assertCurrentKeys(t, resp, "id", "name", "revision")
-
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+book.ID, nil)
+	resp := h.jsonReq(t, client, http.MethodGet, base, nil)
 	resp.expect(t, http.StatusOK)
 	var bookGet httpapi.ChatLorebookResponse
 	resp.decode(t, &bookGet)
-	if !reflect.DeepEqual(bookGet.Book, book) || len(bookGet.Entries) != 0 {
-		t.Fatalf("book get = %+v", bookGet)
+	if !strings.Contains(string(resp.Body), `"entries":[]`) || bookGet.Size == nil {
+		t.Fatalf("lorebook of a new chat = %s", resp.Body)
 	}
 
 	// Entry validation and CRUD.
@@ -893,41 +859,41 @@ func TestChatLorebookRoutes(t *testing.T) {
 		{"key": "", "position": 0, "spec": map[string]any{"description": "x"}},
 		{"key": "bad", "position": 0, "spec": map[string]any{"description": ""}},
 	} {
-		resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries", body)
+		resp = h.jsonReq(t, client, http.MethodPost, base+"/entries", body)
 		resp.expect(t, http.StatusBadRequest)
 		if e := resp.errorBody(t); e.Code != "validation" {
 			t.Fatalf("entry validation %v code = %q", body, e.Code)
 		}
 	}
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries", map[string]any{
+	resp = h.jsonReq(t, client, http.MethodPost, base+"/entries", map[string]any{
 		"key": "dragon", "position": 0, "spec": map[string]any{"description": "a dragon appears"},
 	})
 	resp.expect(t, http.StatusOK)
 	var entryResp httpapi.ChatLorebookEntryResponse
 	resp.decode(t, &entryResp)
 	entry := entryResp.Entry
-	if entry.ID == "" || entry.BookID != book.ID || entry.Key != "dragon" ||
+	if entry.ID == "" || entry.Key != "dragon" ||
 		entry.Position != 0 || entry.Revision != 1 || entry.CreatedAt <= 0 ||
 		!strings.Contains(string(entry.Spec), "a dragon appears") {
 		t.Fatalf("created entry = %+v", entry)
 	}
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries", map[string]any{
+	resp = h.jsonReq(t, client, http.MethodPost, base+"/entries", map[string]any{
 		"key": "dragon", "position": 1, "spec": map[string]any{"description": "duplicate"},
 	})
 	resp.expect(t, http.StatusConflict)
 	if e := resp.errorBody(t); e.Code != "conflict" {
 		t.Fatalf("duplicate entry code = %q", e.Code)
 	}
-	assertCurrentKeys(t, resp, "id", "book_id", "key", "position", "spec", "revision")
+	assertCurrentKeys(t, resp, "id", "key", "position", "spec", "revision")
 
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+book.ID, nil)
+	resp = h.jsonReq(t, client, http.MethodGet, base, nil)
 	resp.expect(t, http.StatusOK)
 	resp.decode(t, &bookGet)
 	if len(bookGet.Entries) != 1 || bookGet.Entries[0].ID != entry.ID || bookGet.Entries[0].Key != "dragon" {
 		t.Fatalf("book with entries = %+v", bookGet)
 	}
 
-	resp = h.jsonReq(t, client, http.MethodPut, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries/"+entry.ID, map[string]any{
+	resp = h.jsonReq(t, client, http.MethodPut, base+"/entries/"+entry.ID, map[string]any{
 		"expected_revision": 1, "key": "wyrm", "position": 3,
 		"spec": map[string]any{"description": "a wyrm appears"},
 	})
@@ -938,78 +904,30 @@ func TestChatLorebookRoutes(t *testing.T) {
 		updatedEntry.Entry.Revision != 2 || !strings.Contains(string(updatedEntry.Entry.Spec), "a wyrm appears") {
 		t.Fatalf("updated entry = %+v", updatedEntry.Entry)
 	}
-	resp = h.jsonReq(t, client, http.MethodPut, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries/"+entry.ID, map[string]any{
+	resp = h.jsonReq(t, client, http.MethodPut, base+"/entries/"+entry.ID, map[string]any{
 		"expected_revision": 1, "key": "stale", "position": 0,
 		"spec": map[string]any{"description": "stale"},
 	})
 	resp.expect(t, http.StatusConflict)
-	assertCurrentKeys(t, resp, "id", "book_id", "key", "revision")
+	assertCurrentKeys(t, resp, "id", "key", "revision")
 
-	// Book rename with CAS and listing order.
-	resp = h.jsonReq(t, client, http.MethodPut, "/chats/"+chatID+"/lorebooks/"+book.ID, map[string]any{
-		"expected_revision": 1, "name": "World Updated",
-	})
-	resp.expect(t, http.StatusOK)
-	var renamed httpapi.ChatLorebookResponse
-	resp.decode(t, &renamed)
-	if renamed.Book.Name != "World Updated" || renamed.Book.Revision != 2 {
-		t.Fatalf("renamed book = %+v", renamed.Book)
-	}
-	resp = h.jsonReq(t, client, http.MethodPut, "/chats/"+chatID+"/lorebooks/"+book.ID, map[string]any{
-		"expected_revision": 1, "name": "Stale",
-	})
-	resp.expect(t, http.StatusConflict)
-	assertCurrentKeys(t, resp, "id", "name", "revision")
-
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks", map[string]any{"name": "Other"})
-	resp.expect(t, http.StatusOK)
-	var otherResp httpapi.ChatLorebookResponse
-	resp.decode(t, &otherResp)
-	other := otherResp.Book
-
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks", nil)
-	resp.expect(t, http.StatusOK)
-	var listed httpapi.ChatLorebooksResponse
-	resp.decode(t, &listed)
-	if len(listed.Books) != 2 || listed.Books[0].Name != "Other" || listed.Books[1].Name != "World Updated" {
-		t.Fatalf("listed books = %+v", listed.Books)
-	}
-
-	// Entry delete with CAS leaves the book intact.
-	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries/"+entry.ID, map[string]any{
+	// Entry delete with CAS .
+	resp = h.jsonReq(t, client, http.MethodDelete, base+"/entries/"+entry.ID, map[string]any{
 		"expected_revision": 1,
 	})
 	resp.expect(t, http.StatusConflict)
-	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/lorebooks/"+book.ID+"/entries/"+entry.ID, map[string]any{
+	resp = h.jsonReq(t, client, http.MethodDelete, base+"/entries/"+entry.ID, map[string]any{
 		"expected_revision": 2,
 	})
 	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+book.ID, nil)
+	resp = h.jsonReq(t, client, http.MethodGet, base, nil)
 	resp.expect(t, http.StatusOK)
 	var bookAfterDelete httpapi.ChatLorebookResponse
 	resp.decode(t, &bookAfterDelete)
-	if len(bookAfterDelete.Entries) != 0 || bookAfterDelete.Book.ID != book.ID {
+	if len(bookAfterDelete.Entries) != 0 {
 		t.Fatalf("entries after delete = %+v", bookAfterDelete)
 	}
 
-	// Book delete with CAS.
-	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/lorebooks/"+other.ID, map[string]any{
-		"expected_revision": 0,
-	})
-	resp.expect(t, http.StatusConflict)
-	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/lorebooks/"+other.ID, map[string]any{
-		"expected_revision": other.Revision,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/lorebooks/"+book.ID, map[string]any{
-		"expected_revision": 2,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks", nil)
-	resp.expect(t, http.StatusOK)
-	if !strings.Contains(string(resp.Body), `"books":[]`) {
-		t.Fatalf("lorebooks after deletes = %s", string(resp.Body))
-	}
 }
 
 func TestChatStarredRoutes(t *testing.T) {
@@ -1045,7 +963,7 @@ func TestChatStarredRoutes(t *testing.T) {
 	var note1Resp httpapi.StarredResponse
 	resp.decode(t, &note1Resp)
 	n1 := note1Resp.Note
-	if n1.ID == "" || n1.EntryID == "" || n1.LorebookID == "" || n1.BookScope != "chat" ||
+	if n1.ID == "" || n1.EntryID == "" || n1.LorebookID != "" || n1.BookScope != "chat" ||
 		n1.Position != 0 || !n1.Enabled || n1.Comment != "first" || n1.Missing ||
 		n1.Title != "Rules" || n1.Text != "Always roll dice" || n1.Revision != 1 ||
 		n1.CreatedAt <= 0 || n1.UpdatedAt < n1.CreatedAt {
@@ -1063,25 +981,21 @@ func TestChatStarredRoutes(t *testing.T) {
 	}
 
 	// Attach an existing chat lorebook entry as a reference only.
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks", map[string]any{"name": "Cast"})
-	resp.expect(t, http.StatusOK)
-	var bookResp httpapi.ChatLorebookResponse
-	resp.decode(t, &bookResp)
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebooks/"+bookResp.Book.ID+"/entries", map[string]any{
+	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/lorebook/entries", map[string]any{
 		"key": "Knight", "position": 0, "spec": map[string]any{"description": "A knight"},
 	})
 	resp.expect(t, http.StatusOK)
 	var entryResp httpapi.ChatLorebookEntryResponse
 	resp.decode(t, &entryResp)
 	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/starred", map[string]any{
-		"entry_id": entryResp.Entry.ID, "lorebook_id": bookResp.Book.ID,
+		"entry_id":   entryResp.Entry.ID,
 		"book_scope": "chat", "comment": "attach",
 	})
 	resp.expect(t, http.StatusOK)
 	var attachResp httpapi.StarredResponse
 	resp.decode(t, &attachResp)
 	attach := attachResp.Note
-	if attach.EntryID != entryResp.Entry.ID || attach.LorebookID != bookResp.Book.ID ||
+	if attach.EntryID != entryResp.Entry.ID ||
 		attach.BookScope != "chat" || attach.Position != 2 || !attach.Enabled ||
 		attach.Title != "Knight" || attach.Text != "A knight" || attach.Comment != "attach" ||
 		attach.Revision != 1 {
@@ -1114,7 +1028,7 @@ func TestChatStarredRoutes(t *testing.T) {
 		p1.Position != 5 || p1.Enabled || p1.Revision != 2 || p1.ID != n1.ID {
 		t.Fatalf("patched note = %+v", p1)
 	}
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+n1.LorebookID, nil)
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebook", nil)
 	resp.expect(t, http.StatusOK)
 	var notesBook httpapi.ChatLorebookResponse
 	resp.decode(t, &notesBook)
@@ -1141,9 +1055,9 @@ func TestChatStarredRoutes(t *testing.T) {
 	}
 	assertCurrentKeys(t, resp, "id", "entry_id", "lorebook_id", "book_scope", "position",
 		"enabled", "comment", "title", "text", "missing", "created_at", "updated_at", "revision")
-	var current httpapi.StarredNote
+	var current httpapi.StarredEntry
 	if err := json.Unmarshal(resp.errorBody(t).Current, &current); err != nil {
-		t.Fatalf("decode current starred note: %v", err)
+		t.Fatalf("decode current starred entry: %v", err)
 	}
 	if current.Comment != "updated" || current.Revision != 2 || current.Title != "Rules v2" {
 		t.Fatalf("starred conflict current = %+v", current)
@@ -1191,45 +1105,12 @@ func TestChatStarredRoutes(t *testing.T) {
 	if len(list.Notes) != 2 || list.Notes[0].ID != n2.ID || list.Notes[1].ID != n1.ID {
 		t.Fatalf("notes after reference delete = %+v", list.Notes)
 	}
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+bookResp.Book.ID, nil)
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebook", nil)
 	resp.expect(t, http.StatusOK)
 	var castAfter httpapi.ChatLorebookResponse
 	resp.decode(t, &castAfter)
-	if len(castAfter.Entries) != 1 || castAfter.Entries[0].ID != entryResp.Entry.ID {
+	if !slices.ContainsFunc(castAfter.Entries, func(e httpapi.ChatLorebookEntry) bool { return e.ID == entryResp.Entry.ID }) {
 		t.Fatalf("entry removed with starred delete: %+v", castAfter.Entries)
-	}
-
-	// Move a quick note into a lorebook, which clears transient/ignore-budget
-	// overrides; the underlying entry becomes baked normal lore.
-	resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/starred/"+n2.ID, map[string]any{
-		"expected_revision": 2,
-		"to_lorebook":       bookResp.Book.ID,
-	})
-	resp.expect(t, http.StatusOK)
-	var promoted httpapi.StarredResponse
-	resp.decode(t, &promoted)
-	if promoted.Note.ID != n2.ID || promoted.Note.Revision != 3 || promoted.Note.Missing {
-		t.Fatalf("promoted note = %+v", promoted.Note)
-	}
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+bookResp.Book.ID, nil)
-	resp.expect(t, http.StatusOK)
-	var promotedBook httpapi.ChatLorebookResponse
-	resp.decode(t, &promotedBook)
-	foundPromoted := false
-	for _, e := range promotedBook.Entries {
-		if e.ID == n2.EntryID {
-			var spec lore.Spec
-			if err := json.Unmarshal(e.Spec, &spec); err != nil {
-				t.Fatalf("decode promoted spec: %v", err)
-			}
-			if spec.Transient != nil || spec.IgnoreBudget != nil {
-				t.Fatalf("promoted entry spec kept overrides = %+v", spec)
-			}
-			foundPromoted = true
-		}
-	}
-	if !foundPromoted {
-		t.Fatalf("promoted entry missing from %+v", promotedBook.Entries)
 	}
 
 	// Stale delete conflict, then delete remaining notes.
@@ -1239,7 +1120,7 @@ func TestChatStarredRoutes(t *testing.T) {
 	resp.expect(t, http.StatusConflict)
 	assertCurrentKeys(t, resp, "id", "revision", "title", "text", "missing")
 	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/starred/"+n2.ID, map[string]any{
-		"expected_revision": 3,
+		"expected_revision": 2, "with_entry": true,
 	})
 	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/starred/"+n1.ID, map[string]any{
@@ -1250,6 +1131,13 @@ func TestChatStarredRoutes(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	if !strings.Contains(string(resp.Body), `"notes":[]`) {
 		t.Fatalf("starred after deletes = %s", string(resp.Body))
+	}
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebook", nil)
+	resp.expect(t, http.StatusOK)
+	var left httpapi.ChatLorebookResponse
+	resp.decode(t, &left)
+	if len(left.Entries) != 2 || slices.ContainsFunc(left.Entries, func(e httpapi.ChatLorebookEntry) bool { return e.ID == n2.EntryID }) {
+		t.Fatalf("entries after deletes = %+v, want all but the one deleted with its note", left.Entries)
 	}
 }
 

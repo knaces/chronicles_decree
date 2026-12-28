@@ -1507,19 +1507,16 @@ test('guided rewrite replaces one greeting, and a guided entry joins a library a
     expect(await keys(bookPath)).toEqual(['Lighthouse']);
     await expect(page.getByText('Lighthouse', { exact: true }).first()).toBeVisible();
 
-    const chatBook = await apiOk<{ book: { id: string } }>(page, 'POST', `/chats/${world.chatId}/lorebooks`, {
-      body: { name: 'Rumors' },
-    });
     await gotoChat(page, origin, world.chatId);
     await page.getByRole('button', { name: 'Open Lore' }).click();
-    await page.getByRole('button', { name: /Rumors/ }).first().click();
+    await page.locator('[data-lorebooks-select="chat"]').click();
     await page.locator('[data-lorebooks-guided-add]').click();
     const chatSent = await generate('a drowned bell', entry('Drowned bell'));
-    expect(chatSent).toContain('Rumors');
+    expect(chatSent).toContain('the lorebook of this chat');
     await page.locator('[data-guided-finish]').click();
     await expect(dialog).toHaveCount(0);
     await expect
-      .poll(() => keys(`/chats/${world.chatId}/lorebooks/${chatBook.book.id}`))
+      .poll(() => keys(`/chats/${world.chatId}/lorebook`))
       .toEqual(['Drowned bell']);
   });
 });

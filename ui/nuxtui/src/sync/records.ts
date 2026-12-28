@@ -60,51 +60,6 @@ export async function replaceRecords(
   });
 }
 
-// --- Chat-scoped records -----------------------------------------------------
-// Chat lorebook wire payloads carry no chat id, so chat scope lives in the
-// record document key: `<chat>:<book>` for books and `<chat>:<book>:<entry>`
-// for entries (each segment URI-encoded; a chat prefix is `<chat>:`).
-
-/** `<encoded chatId>:` key prefix shared by every chat-scoped record kind. */
-export function chatScopePrefix(chatId: string): string {
-  return `${encodeURIComponent(chatId)}:`;
-}
-
-/** Scoped record key for one chat-owned lorebook (`<chat>:<book>`). */
-export function chatBookKey(chatId: string, bookId: string): string {
-  return chatScopePrefix(chatId) + encodeURIComponent(bookId);
-}
-
-/** `<chat>:<book>:` key prefix shared by entries of one chat lorebook. */
-export function chatEntryScopePrefix(chatId: string, bookId: string): string {
-  return `${chatBookKey(chatId, bookId)}:`;
-}
-
-/** Scoped record key for one entry of a chat lorebook (`<chat>:<book>:<entry>`). */
-export function chatEntryRecordId(chatId: string, bookId: string, entryId: string): string {
-  return chatEntryScopePrefix(chatId, bookId) + encodeURIComponent(entryId);
-}
-
-/** Decoded chat id from a scoped record key, or null when absent/invalid. */
-export function chatScopeOfRecordId(id: string): string | null {
-  const index = id.indexOf(':');
-  if (index <= 0) return null;
-  try {
-    return decodeURIComponent(id.slice(0, index));
-  } catch {
-    return null;
-  }
-}
-
-/** Records of one kind whose key starts with `scopePrefix` (one chat/book scope). */
-export async function listScopedRecordDocs<T = unknown>(
-  kind: RecordKind,
-  scopePrefix: string,
-): Promise<RecordDoc<T>[]> {
-  const docs = (await db.records.where('kind').equals(kind).toArray()) as RecordDoc<T>[];
-  return docs.filter((doc) => doc.id.startsWith(scopePrefix));
-}
-
 /** Replace only the records of `kind` whose key starts with `scopePrefix`. */
 export async function replaceScopedRecords(
   kind: RecordKind,
@@ -127,17 +82,6 @@ export async function replaceScopedRecords(
       }));
       await db.records.bulkPut(docs);
     }
-  });
-}
-
-/** Delete only the records of `kind` whose key starts with `scopePrefix`. */
-export async function removeScopedRecords(kind: RecordKind, scopePrefix: string): Promise<void> {
-  await db.transaction('rw', db.records, async () => {
-    const existing = await db.records.where('kind').equals(kind).toArray();
-    const keys = existing
-      .filter((doc) => doc.id.startsWith(scopePrefix))
-      .map((doc) => [kind, doc.id] as [string, string]);
-    if (keys.length > 0) await db.records.bulkDelete(keys);
   });
 }
 

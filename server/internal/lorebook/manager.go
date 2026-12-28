@@ -68,6 +68,9 @@ type EntryRecord struct {
 
 // EntryInput is the create/import surface for one entry.
 type EntryInput struct {
+	// ID is there in an export, so that the entry is still the same one when the
+	// file replaces the lorebook under another entry name. A new entry ignores it.
+	ID       string          `json:"id,omitempty"`
 	Key      string          `json:"key"`
 	Position *int            `json:"position,omitempty"`
 	Spec     json.RawMessage `json:"spec"`
@@ -485,6 +488,22 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 		}
 		return Book{}, nil, apperr.Conflict("lorebook revision conflict", fresh)
 	}
+	// An entry that is still there keeps its id, also under a new name: chats
+	// switch, change and remove entries by it.
+	before, err := m.ListEntriesTx(ctx, tx, current.ID)
+	if err != nil {
+		return Book{}, nil, err
+	}
+	kept := make(map[string]EntryRecord, len(before))
+	stored, incoming := make([]lore.Named, len(before)), make([]lore.Named, len(item.Entries))
+	for i, entry := range before {
+		kept[entry.ID] = entry
+		stored[i] = lore.Named{ID: entry.ID, Key: entry.Key, Spec: entry.Spec}
+	}
+	for i, entry := range item.Entries {
+		incoming[i] = lore.Named{ID: entry.ID, Key: entry.Key, Spec: entry.Spec}
+	}
+	same := lore.SameEntries(stored, incoming)
 	if _, err := tx.Exec(ctx, `DELETE FROM lorebook_entry WHERE book_id = ?`, current.ID); err != nil {
 		return Book{}, nil, err
 	}
@@ -497,6 +516,9 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 		record := EntryRecord{
 			ID: library.NewID(), BookID: current.ID, Key: entry.Key, Position: position,
 			Spec: entry.Spec, CreatedAt: now, UpdatedAt: now, Revision: 1,
+		}
+		if old, ok := kept[same[i]]; ok {
+			record.ID, record.CreatedAt, record.Revision = old.ID, old.CreatedAt, old.Revision+1
 		}
 		if err := m.insertEntryRowTx(ctx, tx, record); err != nil {
 			return Book{}, nil, err

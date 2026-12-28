@@ -1,17 +1,41 @@
 # Lore: entries, triggers, budgets, placement
 
-**Purpose.** Inject relevant insertion entries into a prompt by trigger evaluation, placement, and budgets, without breaking on imperfect stored data. One insertion spec serves lorebook entries, character sheet blocks, and author/starred notes; evaluation is deterministic per pull and surface-aware from the start.
+**Purpose.** Inject relevant insertion entries into a prompt by trigger evaluation, placement, and budgets, without breaking on imperfect stored data. One insertion spec serves lorebook entries, character sheet blocks, and author/starred entries; evaluation is deterministic per pull and surface-aware from the start.
+
+## The lorebook of a chat, and what it takes from others
+
+The user's words: "Chat existing as it's own lorebook make it easier to add/change entries with purposeful temporary scope. Notes exist on top of this as a simple system using starred entries." "Universe lore locked means they can't adjust it to the chat if they wanted to when user choice should always be king." "Starring itself is just a quick access." On the name: "let's rename Notes as 'Starred' since it is clearer. Keep the button as 'Add note' however since it is just a lore entry with defaults that make sense for a note system."
+
+- **Every chat has exactly one lorebook of its own**, from its creation on, also while it is empty. What is added in a chat goes there.
+- **Starred is a view, not a system.** It lists the lorebook entries with a star. The star is quick access and nothing else: it copies nothing and changes no setting, and an entry stays where it is when its star goes. "Add note" makes an entry of the chat's lorebook that is transient, ignores the budget and is always active, and stars it. All its settings can be changed like those of any entry, so it can join by a chance or a keyword.
+- **A normal entry is not meant for constant edits,** since each edit adds another updated copy to the prompt. The interface says so the first time a profile stars one, offers to switch it to transient, and never says it again.
+- **The universe's lorebook and attached library lorebooks are referenced, not copied.** The chat lays its own changes over them (`lorebook.changes`, by `card:<entry id>` or `book:<entry id>`), by four rules:
+  1. A change is a patch: only the fields changed in the chat, laid over the entry as its lorebook has it now. The rest follows the lorebook.
+  2. An entry removed in the chat stays removed, whatever happens to its lorebook: an edit, an update, a reset or a new import. Only the user brings it back.
+  3. A change lives in the chat and never reaches the card or the library.
+  4. The interface says which of the two is edited. The panels of a chat change only that chat; the Library and Settings change the definition for every chat. A panel links there and has no second editor for it.
+- **A changed entry never disappears without a word.** The change keeps the entry as it was when it was changed (`base`):
+
+| What happens to the source | Unchanged in the chat | Changed in the chat |
+|---|---|---|
+| An entry is edited, or the card or lorebook updated, reset or imported again | follows it | the changed fields stay, the others follow it |
+| An entry is deleted | gone | stays as the chat last had it, marked as only in this chat, until the user resets it |
+| An entry is renamed | follows it | stays with it, and a removed one stays removed: chats know an entry by its id, not its name |
+| The whole card or lorebook | cannot be deleted while a chat uses it | the same |
+| The chat stops using the lorebook | not sent | not sent; the change is kept for when it is attached again |
+
+**Which entry is which** (`lore.SameEntries`): the id of a card's entry is its first name, stored as `id` once the entry is renamed, so cards and files from before need nothing. Library entries have generated ids, which an export carries. When a card or lorebook is saved or replaced, an entry keeps the id of the stored one with the same `id`, else the same name, else, when the text is there once on both sides, the same text. A new entry never takes the id of one the lorebook has or just lost. One case remains: a file without ids whose entry has both a new name and a new text is a new entry; a changed old one then stays as only in this chat.
 
 ## Insertion foundation
 
-- One insertion spec shared by lorebook entries, character sheet blocks, and author/starred notes: description, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults with hidden advanced overrides. Instruction sets are structural instructions, never insertion entries ([prompting-blocks.md](prompting-blocks.md)).
-- Lore entries live in books owned by a home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order: G1 snapshot chat lore -> G2 active card embedded lore -> G4 user books, then G5 character sheet entries.
+- One insertion spec shared by lorebook entries, character sheet blocks, and author/starred entries: description, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults with hidden advanced overrides. Instruction sets are structural instructions, never insertion entries ([prompting-blocks.md](prompting-blocks.md)).
+- Lore entries live in books owned by a home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order: G1 the chat's own lorebook -> G2 active card embedded lore -> G4 user books, then G5 character sheet entries.
 - Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from the user books attached to the chat (`lorebook.refs` creation snapshot, in attachment order, sequential ordinal view ids) with literal `{{self}}`; missing attached books are skipped and malformed stored entries are skipped.
 - Entry fields: description, keywords, trigger methods/scope, turn type (user|universe|any), probability, probability gate, sticky, cooldown, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces, relevance.
 - Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=any` (the AI's messages count too), `transient=false`, `ignore_budget=false`, `probability_gate=false`, `word_order=any_order`, `relevance=false`, `sticky=0`, `cooldown=0`; probability `0..100`; invalid values rejected at write.
 - Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, joined lore), limited to the last `match_turns` messages, or further back until `match_token_window` tokens are read; `surfaces` selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
 - An entry of an attached book that repeats an entry of the card's lorebook (same key and content) is left out, so a copy of that lorebook is not sent twice. A character that came with the universe has lore only through its library sheet, once per sheet.
-- `toggles.lorebook` leaves out chat books and the G2 lorebook that the chat switched off, `toggles.lore_entries` single G2 and G4 entries ([chat.md](chat.md)). G5 covers every attached party member, muted or not ([party.md](party.md)).
+- `toggles.lorebook` leaves out the chat's own (`chat`) and the G2 lorebook (`universe`) when the chat switched them off, `toggles.lore_entries` single G2 and G4 entries ([chat.md](chat.md)). G5 covers every attached party member, muted or not ([party.md](party.md)).
 - Malformed stored entries are skipped, never break prompt assembly. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
 
 ### Variant defaults
@@ -19,11 +43,11 @@
 | Variant | Defaults | Notes |
 |---|---|---|
 | Character `description` | enabled, every turn, chat + active party | G5 block synthesized into the same lore pipeline; its entry also carries `appearance` and `personality` |
-| Character `notes` | transient, fuzzy `{{self}}`, chat-only | G5 block; advanced overrides available |
+| Character `notes` ("Reminders" in the interface) | transient, fuzzy `{{self}}`, chat-only | G5 block; advanced overrides available |
 | Character extra entries | same lore pipeline | G5 advanced defaults per entry |
 | Character `appearance`/`personality` | part of the `description` entry (`CharacterSheet.LoreText`), under its triggers, switch and edits, also when the description itself is empty | Sent again when the AI writes the character (party call, universe reaction to it), and `appearance` in picture prompts, also while the description is off. The repeat is on purpose: close to the end it reinforces who the character is, in short and long contexts alike, always with the current text. The longer description is never repeated ([decision](../../docs/DESIGN.md)). `CharacterSheet.ScopedTexts` holds the scopes, without a user setting |
 | Character `example` | party calls only | Never lore; profile `prompting.party.example` owns party example (`party_example` dropped) |
-| Author/starred notes | pins over chat G1 lorebook entries for easy access (no fixed cap; no second content store) | Quick-create makes a transient, ignore-budget, every-turn G1 entry placed in the tail (editable scratchpad; edits never affect prefix cache); promote to normal lore by clearing transient/always-on overrides; dangling pins resolve `missing` (remove-only) |
+| Starred entries | entries of any lorebook the chat uses (no fixed cap; no second content store) | Add note makes a transient, ignore-budget, every-turn G1 entry placed in the tail (edits never affect the prefix cache); it becomes normal lore by changing those settings; a star whose entry is gone resolves `missing` (remove-only) |
 
 ## Trigger evaluation
 
@@ -64,7 +88,7 @@ For English lore the English model is clearly better. The set is small and made 
 ## Placement and rendering
 
 - An entry renders as its tag line (`[G1,R4]`) then its text, so an update can name the entry it replaces. Character entries carry no tag line: the `Character / Name:` heading identifies them, and their tag is a storage id.
-- Static/baked entries render once at rebuild (grouped references section, order group -> priority -> read order, so entry 10 follows entry 9; the transient block orders priority -> group -> read order, then starred entries in the order of the notes panel); living entries append or update on later turns, each placed after the last history turn at the pull that triggered it and kept there until the next rebuild (if that turn is deleted, the append moves to the end of the history once); transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
+- Static/baked entries render once at rebuild (grouped references section, order group -> priority -> read order, so entry 10 follows entry 9; the transient block orders priority -> group -> read order, then starred entries in the order of the Starred section); living entries append or update on later turns, each placed after the last history turn at the pull that triggered it and kept there until the next rebuild (if that turn is deleted, the append moves to the end of the history once); transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
 - Tags (`[G#,R#]`) identify entries; baked/appended entries never repeat in transient. Rendering and trigger matching both use the description.
 - **Compression:** lore is instructions and reference text, so nothing compresses it on its own and an entry holds one text. To shorten an entry, `POST /compression/preview` returns the server engine's compression of a text and stores nothing; the editor shows it for correction and saves it through the ordinary entry update. There is no version history to restore the longer text from.
 - Surfaces: each entry declares which prompt surfaces it participates in; evaluation and budget state are per surface.
@@ -91,14 +115,14 @@ For English lore the English model is clearly better. The set is small and made 
 
 | Concern | Owner | Rule |
 |---|---|---|
-| Entry storage, homes, resolution | lorebook manager + character/chat managers | books/entries and chat book lifecycle; sheet/starred rows resolved through one lore pipeline |
+| Entry storage, homes, resolution | lorebook manager + character/chat managers | books/entries and the lorebook of each chat; sheet/starred rows resolved through one lore pipeline |
 | Trigger evaluation, selection, placement, budgets | prompting | read-only per pull |
 | Token accounting | scroll | ceiling derived from scroll budget |
 | Import/export/copy | lorebook manager + library | bundle/shared formats; chat-to-user copy |
 
 ## Invariants
 
-- One insertion spec and per-variant defaults; character description/notes/extra entries and starred notes never fork insertion logic.
+- One insertion spec and per-variant defaults; character description/notes/extra entries and starred entries never fork insertion logic.
 - Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
 - Probability (trigger or gate) rolls at most once per pull and never in recursion; transient rerolls per pull.
 - An entry stands in one place at a time (baked, appended or transient), by stored identity; trigger matching uses original text; rendering uses effective text.

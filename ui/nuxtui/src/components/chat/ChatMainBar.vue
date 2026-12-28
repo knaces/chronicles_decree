@@ -145,7 +145,7 @@ function waitForChatIdle(id: string, timeoutMs = DELETE_CANCEL_SETTLE_TIMEOUT_MS
 
 const deleteMessage = computed(() => {
   if (!chatId.value) return '';
-  const base = `Delete "${deleteLabel.value}"? Its messages, pictures and notes go with it. This cannot be undone.`;
+  const base = `Delete "${deleteLabel.value}"? Its messages, pictures and lorebook go with it. This cannot be undone.`;
   if (deleteLive.value) {
     return `${base}\n\nA reply is being written. Deleting stops it first.`;
   }

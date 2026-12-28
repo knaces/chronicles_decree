@@ -1772,60 +1772,9 @@
     },
     {
       "method": "GET",
-      "path": "/chats/{id}/lorebooks",
+      "path": "/chats/{id}/lorebook",
       "access": "session",
-      "summary": "List chat lorebooks",
-      "stream": false,
-      "request": {
-        "kind": "none",
-        "type": "NoRequest",
-        "shape": null
-      },
-      "response": {
-        "kind": "json",
-        "type": "ChatLorebooksResponse",
-        "shape": "ChatLorebooksResponse"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/chats/{id}/lorebooks",
-      "access": "session",
-      "summary": "Create a chat lorebook",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "ChatLorebookCreateRequest",
-        "shape": "ChatLorebookCreateRequest"
-      },
-      "response": {
-        "kind": "json",
-        "type": "ChatLorebookResponse",
-        "shape": "ChatLorebookResponse"
-      }
-    },
-    {
-      "method": "DELETE",
-      "path": "/chats/{id}/lorebooks/{bookID}",
-      "access": "session",
-      "summary": "Delete a chat lorebook and its entries with revision CAS",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "ChatLorebookDeleteRequest",
-        "shape": "ChatLorebookDeleteRequest"
-      },
-      "response": {
-        "kind": "empty",
-        "type": "Empty",
-        "shape": null
-      }
-    },
-    {
-      "method": "GET",
-      "path": "/chats/{id}/lorebooks/{bookID}",
-      "access": "session",
-      "summary": "Get a chat lorebook with its entries",
+      "summary": "Get the chat's lorebook",
       "stream": false,
       "request": {
         "kind": "none",
@@ -1839,25 +1788,8 @@
       }
     },
     {
-      "method": "PUT",
-      "path": "/chats/{id}/lorebooks/{bookID}",
-      "access": "session",
-      "summary": "Rename a chat lorebook with revision CAS",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "ChatLorebookUpdateRequest",
-        "shape": "ChatLorebookUpdateRequest"
-      },
-      "response": {
-        "kind": "json",
-        "type": "ChatLorebookResponse",
-        "shape": "ChatLorebookResponse"
-      }
-    },
-    {
       "method": "POST",
-      "path": "/chats/{id}/lorebooks/{bookID}/copy",
+      "path": "/chats/{id}/lorebook/copy",
       "access": "session",
       "summary": "Copy a chat lorebook into the user library",
       "stream": false,
@@ -1874,7 +1806,7 @@
     },
     {
       "method": "POST",
-      "path": "/chats/{id}/lorebooks/{bookID}/entries",
+      "path": "/chats/{id}/lorebook/entries",
       "access": "session",
       "summary": "Create a chat lorebook entry",
       "stream": false,
@@ -1891,7 +1823,7 @@
     },
     {
       "method": "DELETE",
-      "path": "/chats/{id}/lorebooks/{bookID}/entries/{entryID}",
+      "path": "/chats/{id}/lorebook/entries/{entryID}",
       "access": "session",
       "summary": "Delete a chat lorebook entry with revision CAS",
       "stream": false,
@@ -1908,7 +1840,7 @@
     },
     {
       "method": "PUT",
-      "path": "/chats/{id}/lorebooks/{bookID}/entries/{entryID}",
+      "path": "/chats/{id}/lorebook/entries/{entryID}",
       "access": "session",
       "summary": "Update a chat lorebook entry with revision CAS",
       "stream": false,
@@ -1925,7 +1857,7 @@
     },
     {
       "method": "GET",
-      "path": "/chats/{id}/lorebooks/{bookID}/export",
+      "path": "/chats/{id}/lorebook/export",
       "access": "session",
       "summary": "Export a chat lorebook as a lorebook JSON bundle",
       "stream": false,
@@ -2233,7 +2165,7 @@
       "method": "GET",
       "path": "/chats/{id}/starred",
       "access": "session",
-      "summary": "List starred notes ordered by position",
+      "summary": "List starred entries ordered by position",
       "stream": false,
       "request": {
         "kind": "none",
@@ -2267,7 +2199,7 @@
       "method": "POST",
       "path": "/chats/{id}/starred/reorder",
       "access": "session",
-      "summary": "Reorder starred notes (listed first, unlisted keep relative order)",
+      "summary": "Reorder starred entries (listed first, unlisted keep relative order)",
       "stream": false,
       "request": {
         "kind": "json",
@@ -2284,7 +2216,7 @@
       "method": "DELETE",
       "path": "/chats/{id}/starred/{noteID}",
       "access": "session",
-      "summary": "Delete a starred note reference with revision CAS",
+      "summary": "Delete a starred entry reference with revision CAS",
       "stream": false,
       "request": {
         "kind": "json",
@@ -2301,7 +2233,7 @@
       "method": "PATCH",
       "path": "/chats/{id}/starred/{noteID}",
       "access": "session",
-      "summary": "Patch a starred note with revision CAS",
+      "summary": "Patch a starred entry with revision CAS",
       "stream": false,
       "request": {
         "kind": "json",
@@ -6523,93 +6455,10 @@
         }
       ]
     },
-    "ChatLorebook": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "created_at",
-          "go": "CreatedAt",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "id",
-          "go": "ID",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "name",
-          "go": "Name",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "revision",
-          "go": "Revision",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "size",
-          "go": "Size",
-          "type": "*lore.BookSize",
-          "required": false,
-          "nested": [
-            "lore.BookSize"
-          ]
-        },
-        {
-          "json": "updated_at",
-          "go": "UpdatedAt",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "ChatLorebookCreateRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "name",
-          "go": "Name",
-          "type": "string",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "ChatLorebookDeleteRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "expected_revision",
-          "go": "ExpectedRevision",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
     "ChatLorebookEntry": {
       "custom": false,
       "empty": false,
       "fields": [
-        {
-          "json": "book_id",
-          "go": "BookID",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
         {
           "json": "created_at",
           "go": "CreatedAt",
@@ -6764,56 +6613,21 @@
       "empty": false,
       "fields": [
         {
-          "json": "book",
-          "go": "Book",
-          "type": "ChatLorebook",
-          "required": true,
-          "nested": [
-            "ChatLorebook"
-          ]
-        },
-        {
           "json": "entries",
           "go": "Entries",
           "type": "[]ChatLorebookEntry",
-          "required": false,
+          "required": true,
           "nested": [
             "ChatLorebookEntry"
           ]
-        }
-      ]
-    },
-    "ChatLorebookUpdateRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "expected_revision",
-          "go": "ExpectedRevision",
-          "type": "int64",
-          "required": true,
-          "nested": []
         },
         {
-          "json": "name",
-          "go": "Name",
-          "type": "string",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "ChatLorebooksResponse": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "books",
-          "go": "Books",
-          "type": "[]ChatLorebook",
-          "required": true,
+          "json": "size",
+          "go": "Size",
+          "type": "*lore.BookSize",
+          "required": false,
           "nested": [
-            "ChatLorebook"
+            "lore.BookSize"
           ]
         }
       ]
@@ -12631,25 +12445,17 @@
           "type": "int64",
           "required": true,
           "nested": []
-        }
-      ]
-    },
-    "StarredListResponse": {
-      "custom": false,
-      "empty": false,
-      "fields": [
+        },
         {
-          "json": "notes",
-          "go": "Notes",
-          "type": "[]StarredNote",
-          "required": true,
-          "nested": [
-            "StarredNote"
-          ]
+          "json": "with_entry",
+          "go": "WithEntry",
+          "type": "bool",
+          "required": false,
+          "nested": []
         }
       ]
     },
-    "StarredNote": {
+    "StarredEntry": {
       "custom": false,
       "empty": false,
       "fields": [
@@ -12746,6 +12552,21 @@
         }
       ]
     },
+    "StarredListResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "notes",
+          "go": "Notes",
+          "type": "[]StarredEntry",
+          "required": true,
+          "nested": [
+            "StarredEntry"
+          ]
+        }
+      ]
+    },
     "StarredPatchRequest": {
       "custom": false,
       "empty": false,
@@ -12791,13 +12612,6 @@
           "type": "*string",
           "required": false,
           "nested": []
-        },
-        {
-          "json": "to_lorebook",
-          "go": "ToLorebook",
-          "type": "string",
-          "required": false,
-          "nested": []
         }
       ]
     },
@@ -12821,10 +12635,10 @@
         {
           "json": "note",
           "go": "Note",
-          "type": "StarredNote",
+          "type": "StarredEntry",
           "required": true,
           "nested": [
-            "StarredNote"
+            "StarredEntry"
           ]
         }
       ]
@@ -15560,6 +15374,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "key",
           "go": "Key",
           "type": "string",
@@ -18071,6 +17892,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "key",
           "go": "Key",

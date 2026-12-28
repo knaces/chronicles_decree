@@ -127,9 +127,9 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 		if err != nil {
 			return err
 		}
-		loreViews = slices.DeleteFunc(loreViews, func(view LoreEntryView) bool {
-			return LorebookOff(settingsValues, view.BookID)
-		})
+		if LorebookOff(settingsValues, LorebookToggleChat) {
+			loreViews = nil
+		}
 		notes, err := s.manager.listNotesTx(ctx, tx)
 		if err != nil {
 			return err
@@ -343,12 +343,15 @@ func promptUserDisplayName(roster scroll.PartyRoster, characters map[string]scro
 
 // numberNotes gives each starred entry its place among the notes, so the
 // prompt lists them in the order the user set.
-func numberNotes(entries []lore.Entry, notes []StarredNote) {
+func numberNotes(entries []lore.Entry, notes []StarredEntry) {
 	places := make(map[string]int, len(notes))
 	for i, n := range notes {
 		prefix := "chat:"
-		if n.BookScope == "profile" {
+		switch n.BookScope {
+		case "profile":
 			prefix = "book:"
+		case "universe":
+			prefix = "card:"
 		}
 		places[prefix+n.EntryID] = i + 1
 	}

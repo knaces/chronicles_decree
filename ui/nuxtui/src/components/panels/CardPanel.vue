@@ -1,20 +1,24 @@
 <script setup lang="ts">
 // `chat.card` panel body: the universe card and scenario this chat plays, to
-// read while playing. It is edited in the library; what the chat can switch is
-// in the Prompts, Lore and Party panels.
+// read while playing. It is edited in the library. Its instructions are at home
+// in the Prompts panel and its lore in the Lore panel; here is one line to each.
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useOpenInApp } from '@/app/open-in-app';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
-import ChatLoreReader from './ChatLoreReader.vue';
+import CardAbout from './CardAbout.vue';
+import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
+import ReaderDialog from '@/components/library/ReaderDialog.vue';
 import type { ToRead } from '@/components/library/ReaderDialog.vue';
 import ScenarioCover from '@/components/media/ScenarioCover.vue';
 import ReadingRow from '@/components/library/ReadingRow.vue';
 import { universeCharacterItems } from '@/components/library/universe-character-items';
 import { useChatCard } from '@/composables/chat-card';
+import { onText, useLoreRows } from '@/composables/lore-rows';
 import { icons } from '@/design/icons';
-import { useChatStore, useCollectionsStore } from '@/stores';
+import { useChatLoreStore, useChatStore, useCollectionsStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -36,7 +40,6 @@ watch(
 const scene = computed(() => card.value?.data?.scenarios?.find((entry) => entry.name === scenario.value));
 const texts = computed(() =>
   [
-    { name: 'Note of the card', text: card.value?.data?.note ?? '' },
     { name: 'Scenario', text: scene.value?.instruction ?? '' },
     { name: 'Scenario, after the messages', text: scene.value?.post_instruction ?? '' },
     { name: 'Example', text: card.value?.data?.example ?? '' },
@@ -44,7 +47,22 @@ const texts = computed(() =>
 );
 const openTexts = ref<Record<string, boolean>>({});
 const characters = computed(() => universeCharacterItems(card.value));
-const entries = computed(() => card.value?.data?.lorebook?.length ?? 0);
+
+const lore = useChatLoreStore();
+const { rows } = useLoreRows();
+watch(chatId, (id) => id && void lore.load(id), { immediate: true });
+const instructionText = computed(() => {
+  const sets = [...(card.value?.data?.instructions ?? []), ...(card.value?.data?.post_instructions ?? [])];
+  const optional = sets.filter((set) => set.required !== true).length;
+  const count = sets.length === 1 ? '1 instruction' : `${sets.length} instructions`;
+  return optional > 0 ? `${count}, ${optional} optional` : count;
+});
+const panel = useChatPanelToggle();
+/** The other homes of what the chat plays. */
+const elsewhere = computed(() => [
+  { surface: 'chat.prompts', icon: icons.list, label: instructionText.value, title: 'Read and switch them in Prompts' },
+  { surface: 'chat.lore', icon: icons.book, label: `Lorebook for this chat (${onText(rows.value)})`, title: 'Read, change and switch entries in Lore' },
+]);
 const reading = ref<ToRead | null>(null);
 
 function editCard(): void {
@@ -73,16 +91,6 @@ function editCard(): void {
           <h2 data-card-name class="m-0 text-sm font-semibold wrap-anywhere text-highlighted">{{ cardName }}</h2>
           <p v-if="scenarioName" data-card-scenario class="m-0 text-sm wrap-anywhere text-muted">{{ scenarioName }}</p>
         </div>
-        <UButton
-          :icon="icons.pencil"
-          label="Edit card"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          class="touch-target"
-          data-card-edit
-          @click="editCard"
-        />
       </div>
 
       <ScenarioCover :universe-id="universeId" :scenario="scenario" :label="scenarioName" />
@@ -117,18 +125,37 @@ function editCard(): void {
         </ul>
       </section>
 
-      <UButton
-        v-if="entries > 0"
-        :icon="icons.book"
-        :label="`Read its lorebook (${entries === 1 ? '1 entry' : `${entries} entries`})`"
-        color="neutral"
-        variant="outline"
-        size="sm"
-        class="touch-target self-start"
-        data-card-lorebook
-        @click="reading = { kind: 'universe', id: universeId }"
-      />
+      <ul data-card-elsewhere class="m-0 list-none divide-y divide-default rounded-lg border border-default p-0">
+        <li v-for="line in elsewhere" :key="line.surface">
+          <button
+            type="button"
+            class="touch-target flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
+            :title="line.title"
+            :data-card-open="line.surface"
+            @click="panel.showPanel(chatId, line.surface)"
+          >
+            <UIcon :name="line.icon" class="size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span class="min-w-0 flex-1 wrap-anywhere text-default">{{ line.label }}</span>
+            <UIcon :name="icons.chevronRight" class="size-4 shrink-0 text-dimmed" aria-hidden="true" />
+          </button>
+        </li>
+      </ul>
+
+      <CardAbout :key="card.id" :card="card" />
+
+      <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted">
+        <UButton
+          label="Edit in library"
+          size="sm"
+          color="neutral"
+          variant="link"
+          class="touch-target px-0"
+          data-card-edit
+          @click="editCard"
+        />
+        <span>Changes the card for every chat that uses it.</span>
+      </div>
     </template>
-    <ChatLoreReader v-model="reading" :chat-id="chatId" />
+    <ReaderDialog v-model="reading" />
   </section>
 </template>

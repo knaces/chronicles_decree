@@ -14,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -233,7 +234,6 @@ func TestLorebookSwitch(t *testing.T) {
 		}
 	}
 
-	var book chat.ChatLorebook
 	p := newPromptProbe(t, sp, func(connID string) string {
 		created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Lore", UniverseID: card.ID, ConnectionID: connID}, nil)
 		if err != nil {
@@ -242,10 +242,7 @@ func TestLorebookSwitch(t *testing.T) {
 		if _, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "hello"}); err != nil {
 			t.Fatal(err)
 		}
-		if book, err = sp.Chat.CreateLorebook(ctx, created.ID, "Places"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, book.ID, chat.LorebookEntryInput{
+		if _, err := sp.Chat.CreateLorebookEntry(ctx, created.ID, chat.LorebookEntryInput{
 			Key: "inn", Spec: json.RawMessage(`{"description":"CHAT-LORE"}`),
 		}); err != nil {
 			t.Fatal(err)
@@ -267,10 +264,10 @@ func TestLorebookSwitch(t *testing.T) {
 	set(p.chat, map[string]any{"universe": false})
 	p.want("universe lore off", true, "WORLD-RULES", "!WORLD-LORE", "CHAT-LORE")
 	p.want("off, next turn", false, "!WORLD-LORE")
-	set(p.chat, map[string]any{"universe": true, book.ID: false})
-	p.want("chat book off", true, "WORLD-LORE", "!CHAT-LORE")
+	set(p.chat, map[string]any{"universe": true, chat.LorebookToggleChat: false})
+	p.want("chat lore off", true, "WORLD-LORE", "!CHAT-LORE")
 
-	// An imported chat gets new book ids and keeps its choices, but the file
+	// An imported chat keeps its choices, but the file
 	// cannot bring the permission to load pictures from outside.
 	own, err := sp.Chat.GetSettings(ctx, p.chat)
 	if err != nil {
@@ -287,12 +284,12 @@ func TestLorebookSwitch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	books, err := sp.Chat.ListLorebooks(ctx, imported.ID)
-	if err != nil || len(books) != 1 {
-		t.Fatalf("imported books = %+v, %v", books, err)
+	entries, err := sp.Chat.LorebookEntries(ctx, imported.ID)
+	if err != nil || len(entries) != 1 || entries[0].Key != "inn" {
+		t.Fatalf("imported entries = %+v, %v", entries, err)
 	}
 	settings, err := sp.Chat.GetSettings(ctx, imported.ID)
-	if err != nil || books[0].ID == book.ID || !chat.LorebookOff(settings.Values, books[0].ID) {
+	if err != nil || !chat.LorebookOff(settings.Values, chat.LorebookToggleChat) {
 		t.Fatalf("imported toggles = %+v, %v", settings.Values[chat.SettingTogglesLorebook], err)
 	}
 	if got := settings.Values[chat.SettingInternetPictures]; got != "ask" {
@@ -444,5 +441,252 @@ func TestEntryAndInstructionSwitches(t *testing.T) {
 	if _, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Bad", UniverseID: card.ID,
 		Settings: map[string]any{chat.SettingGreetingIndex: 0}}, nil); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("setting that is not chosen here err = %v", err)
+	}
+}
+
+// An entry the user took out of a chat never comes back by itself: not with an
+// update of the card, a new import, or a lorebook that loses and regains it.
+func TestRemovedLoreEntryStaysRemoved(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	data := func(gate string) universe.CardData {
+		return universe.CardData{Lorebook: []universe.LoreEntry{
+			{Key: "gate", Spec: json.RawMessage(`{"description":"` + gate + `"}`)},
+			{Key: "wall", Spec: json.RawMessage(`{"description":"WALL-LORE"}`)},
+		}}
+	}
+	card, err := sp.Universes.Create(ctx, universe.CardInput{Name: "World", Data: data("GATE-LORE")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	town := func(inn string) lorebook.BundleItem {
+		return lorebook.BundleItem{Name: "Town", Entries: []lorebook.EntryInput{
+			{Key: "inn", Spec: json.RawMessage(`{"description":"` + inn + `"}`)},
+			{Key: "well", Spec: json.RawMessage(`{"description":"WELL-LORE"}`)},
+		}}
+	}
+	var book lorebook.Book
+	var entries []lorebook.EntryRecord
+	must(sp.DB.Write(ctx, func(tx storage.Tx) error {
+		var err error
+		book, entries, err = sp.Lorebooks.CreateBookWithEntriesTx(ctx, tx, town("INN-LORE"))
+		return err
+	}))
+	p := newPromptProbe(t, sp, func(connID string) string {
+		created, err := sp.CreateChat(ctx, chat.CreateInput{
+			Name: "Removed", UniverseID: card.ID, ConnectionID: connID, LorebookRefs: []string{book.ID},
+		}, nil)
+		must(err)
+		_, err = sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "hello"})
+		must(err)
+		return created.ID
+	})
+	patch := func(changes map[string]any) {
+		t.Helper()
+		settings, err := sp.Chat.GetSettings(ctx, p.chat)
+		must(err)
+		_, err = sp.Chat.PatchSettings(ctx, p.chat, settings.Revision, map[string]any{chat.SettingLoreChanges: changes}, nil)
+		must(err)
+	}
+	p.want("first", true, "GATE-LORE", "WALL-LORE", "INN-LORE", "WELL-LORE")
+	patch(map[string]any{
+		"card:gate":             map[string]any{"name": "gate", "book": "universe", "base": map[string]any{"description": "GATE-LORE"}, "removed": true},
+		"book:" + entries[0].ID: map[string]any{"name": "inn", "book": book.ID, "base": map[string]any{"description": "INN-LORE"}, "removed": true},
+		"book:" + entries[1].ID: map[string]any{"name": "well", "book": book.ID, "base": map[string]any{"description": "WELL-LORE"}, "spec": map[string]any{"description": "MY-WELL"}},
+	})
+	p.want("removed", true, "!GATE-LORE", "WALL-LORE", "!INN-LORE", "MY-WELL")
+
+	update := func(next universe.CardData) {
+		t.Helper()
+		stored, err := sp.Universes.Get(ctx, card.ID)
+		must(err)
+		_, err = sp.Universes.Update(ctx, card.ID, stored.Revision, universe.CardInput{Name: stored.Name, CreatedDate: stored.CreatedDate, Data: next})
+		must(err)
+	}
+	update(data("GATE-TWO"))
+	p.want("card update", false, "!GATE-", "WALL-LORE")
+	without := data("")
+	without.Lorebook = without.Lorebook[1:]
+	update(without)
+	p.want("card lost it", false, "!GATE-")
+	update(data("GATE-THREE"))
+	p.want("card has it again", false, "!GATE-")
+
+	// A new name does not bring it back: given in the editor, which sends the id,
+	// or in a file without ids whose text is the same.
+	renamed := data("GATE-FOUR")
+	renamed.Lorebook[0].ID, renamed.Lorebook[0].Key = "gate", "Great gate"
+	update(renamed)
+	p.want("renamed in the editor", false, "!GATE-", "WALL-LORE")
+	renamed.Lorebook[0].ID, renamed.Lorebook[0].Key = "", "Iron gate"
+	update(renamed)
+	p.want("renamed in a file", false, "!GATE-")
+	update(data("GATE-THREE"))
+	p.want("an older file", false, "!GATE-")
+
+	// The import that replaces a lorebook keeps the ids of its entries.
+	must(sp.DB.Write(ctx, func(tx storage.Tx) error {
+		current, err := sp.Lorebooks.GetBookTx(ctx, tx, book.ID)
+		if err != nil {
+			return err
+		}
+		_, _, err = sp.Lorebooks.ReplaceBookWithEntriesTx(ctx, tx, book.ID, current.Revision, town("INN-TWO"))
+		return err
+	}))
+	p.want("lorebook imported again", false, "!INN-", "MY-WELL", "!WELL-LORE")
+	other := town("INN-THREE")
+	other.Entries[0].ID, other.Entries[0].Key = entries[0].ID, "tavern"
+	other.Entries[1].Key = "old well"
+	must(sp.DB.Write(ctx, func(tx storage.Tx) error {
+		current, err := sp.Lorebooks.GetBookTx(ctx, tx, book.ID)
+		if err != nil {
+			return err
+		}
+		_, _, err = sp.Lorebooks.ReplaceBookWithEntriesTx(ctx, tx, book.ID, current.Revision, other)
+		return err
+	}))
+	p.want("lorebook imported with new names", false, "!INN-", "MY-WELL", "!WELL-LORE")
+
+	// Only the user brings them back, as their lorebooks say now.
+	patch(map[string]any{})
+	p.want("brought back", false, "GATE-THREE", "INN-THREE", "(Updated) WELL-LORE")
+}
+
+func TestLoreEntryChanges(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	lores := func(gate string) universe.CardData {
+		return universe.CardData{Lorebook: []universe.LoreEntry{
+			{Key: "gate", Spec: json.RawMessage(gate)},
+			{Key: "well", Spec: json.RawMessage(`{"description":"WELL-LORE","match":{"keyword":{"list":["bucket"],"fuzzy":true}}}`)},
+			{Key: "wall", Spec: json.RawMessage(`{"description":"WALL-LORE"}`)},
+		}}
+	}
+	card, err := sp.Universes.Create(ctx, universe.CardInput{Name: "World", Data: lores(`{"description":"GATE-LORE"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Town"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inn, err := sp.Lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{Key: "inn", Spec: json.RawMessage(`{"description":"INN-LORE"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPromptProbe(t, sp, func(connID string) string {
+		created, err := sp.CreateChat(ctx, chat.CreateInput{
+			Name: "Changed", UniverseID: card.ID, ConnectionID: connID, LorebookRefs: []string{book.ID},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "hello"}); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	})
+	patch := func(changes map[string]any) error {
+		t.Helper()
+		settings, err := sp.Chat.GetSettings(ctx, p.chat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = sp.Chat.PatchSettings(ctx, p.chat, settings.Revision, map[string]any{chat.SettingLoreChanges: changes}, nil)
+		return err
+	}
+	change := func(name string, spec map[string]any) map[string]any {
+		return map[string]any{"name": name, "book": "universe", "base": map[string]any{"description": "OLD-" + strings.ToUpper(name)}, "spec": spec}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.want("first", true, "GATE-LORE", "WALL-LORE", "INN-LORE", "!WELL-LORE")
+
+	// Values the sent text does not depend on leave the prompt as it is.
+	changes := map[string]any{"card:gate": change("gate", map[string]any{"priority": 5})}
+	must(patch(changes))
+	p.want("priority", false, "GATE-LORE")
+
+	// A changed keyword and a changed text join behind what was sent.
+	changes["card:well"] = change("well", map[string]any{"match": map[string]any{"keyword": map[string]any{"list": []string{"hello"}}}})
+	changes["card:wall"] = change("wall", map[string]any{"description": "MY-WALL"})
+	changes["book:"+inn.ID] = map[string]any{"name": "inn", "book": book.ID, "base": map[string]any{"description": "INN-LORE"}, "spec": map[string]any{"description": "MY-INN"}}
+	must(patch(changes))
+	p.want("keyword and texts", false, "WELL-LORE", "MY-WALL", "MY-INN")
+
+	// The card itself is as it was, and its later changes still arrive.
+	stored, err := sp.Universes.Get(ctx, card.ID)
+	must(err)
+	if strings.Contains(string(stored.Data.Lorebook[2].Spec), "MY-WALL") {
+		t.Fatal("the change reached the card")
+	}
+	_, err = sp.Universes.Update(ctx, card.ID, stored.Revision, universe.CardInput{Name: stored.Name, CreatedDate: stored.CreatedDate,
+		Data: lores(`{"description":"NEW-GATE"}`)})
+	must(err)
+	p.want("card update", false, "NEW-GATE", "MY-WALL")
+
+	// An exported chat takes its changes along.
+	transcript, err := sp.Chat.Export(ctx, p.chat, false, nil)
+	must(err)
+	imported, _, err := sp.Chat.Import(ctx, transcript, chat.ImportOptions{})
+	must(err)
+	settings, err := sp.Chat.GetSettings(ctx, imported.ID)
+	must(err)
+	if got := chat.LoreChanges(settings.Values); len(got) != 4 || got["card:wall"].Spec["description"] != "MY-WALL" {
+		t.Fatalf("imported changes = %v", got)
+	}
+
+	// A change that no longer fits what the card says now keeps the entry as the
+	// chat last had it, and one whose entry the card lost keeps that entry.
+	delete(changes, "card:gate")
+	changes["card:gate"] = change("gate", map[string]any{"probability_gate": true})
+	changes["card:gate"].(map[string]any)["base"] = map[string]any{"description": "OLD-GATE", "probability": 100, "match": map[string]any{"keyword": map[string]any{"list": []string{"hello"}}}}
+	changes["card:gone"] = change("gone", map[string]any{"priority": 5})
+	must(patch(changes))
+	p.want("no fit and gone", true, "OLD-GATE", "OLD-GONE", "MY-WALL", "MY-INN")
+
+	// Its own switch works for it too.
+	settings, err = sp.Chat.GetSettings(ctx, p.chat)
+	must(err)
+	_, err = sp.Chat.PatchSettings(ctx, p.chat, settings.Revision, map[string]any{chat.SettingTogglesLoreEntries: map[string]any{"card:gone": false}}, nil)
+	must(err)
+	p.want("gone, switched off", true, "!OLD-GONE", "MY-WALL")
+
+	// An entry deleted in the library stays as well; the lorebook and the card
+	// themselves cannot go while a chat uses them.
+	must(sp.Lorebooks.DeleteEntry(ctx, book.ID, inn.ID, inn.Revision))
+	p.want("library entry deleted", false, "MY-INN")
+	town, err := sp.Lorebooks.GetBook(ctx, book.ID)
+	must(err)
+	if err := sp.Lorebooks.DeleteBook(ctx, book.ID, town.Revision); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("delete a lorebook a chat uses: %v, want conflict", err)
+	}
+	if err := sp.Universes.Delete(ctx, card.ID, stored.Revision+1); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("delete a card a chat uses: %v, want conflict", err)
+	}
+
+	for name, bad := range map[string]map[string]any{
+		"no fields":     {"card:gate": change("gate", map[string]any{})},
+		"enabled":       {"card:gate": change("gate", map[string]any{"enabled": false})},
+		"empty text":    {"card:gate": change("gate", map[string]any{"description": nil})},
+		"unknown field": {"card:gate": change("gate", map[string]any{"color": "red"})},
+		"wrong type":    {"card:gate": change("gate", map[string]any{"priority": "high"})},
+		"wrong book":    {"book:x": change("gate", map[string]any{"priority": 1})},
+		"no base":       {"card:gate": map[string]any{"name": "gate", "book": "universe", "spec": map[string]any{"priority": 1}}},
+		"wrong ref":     {"gate": change("gate", map[string]any{"priority": 1})},
+	} {
+		if err := patch(bad); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }

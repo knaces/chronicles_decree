@@ -31,7 +31,7 @@ const labels = (row: PromptRow): string[] => [
   ...(prompts.isChanged(row) ? ['Changed'] : []),
 ];
 const facts = (row: PromptRow): { label: string; value: string }[] => [
-  ...(row.note ? [{ label: 'About', value: row.note }] : []),
+  ...(row.note ? [{ label: "Creator's notes", value: row.note }] : []),
   { label: 'From', value: row.source },
   { label: 'Place', value: row.place },
   { label: 'For', value: row.audience || 'Everyone' },

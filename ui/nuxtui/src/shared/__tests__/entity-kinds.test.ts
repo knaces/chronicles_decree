@@ -105,7 +105,6 @@ describe('entity kind vocabulary', () => {
       'chat_extensions',
       'starred',
       'chat_lorebook',
-      'chat_lorebook_entry',
     ]) {
       expect(WIRE_RECORD_KINDS).toContain(kind);
     }

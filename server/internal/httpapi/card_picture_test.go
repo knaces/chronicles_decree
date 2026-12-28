@@ -126,6 +126,7 @@ func TestPicturePromptOfAnUnsavedCard(t *testing.T) {
 	}
 
 	world := universe.CardInput{Name: "Harbor", Data: universe.CardData{
+		Note:         "Turn the temperature down for this card.",
 		Instructions: []universe.InstructionSet{{Name: "narrator", Instructions: "You narrate."}},
 		Scenarios: []universe.Scenario{{
 			Name: "Dawn", ImageStyle: "Ink drawing.", Greetings: []string{"Hello."},
@@ -139,7 +140,7 @@ func TestPicturePromptOfAnUnsavedCard(t *testing.T) {
 			t.Fatalf("universe prompt lacks %q: %q", want, got.Prompt)
 		}
 	}
-	if len(got.Prompt) > 700 || strings.Contains(got.Prompt, "comma-separated") || strings.Contains(got.Prompt, "You narrate") {
+	if len(got.Prompt) > 700 || strings.Contains(got.Prompt, "comma-separated") || strings.Contains(got.Prompt, "You narrate") || strings.Contains(got.Prompt, "temperature") {
 		t.Fatalf("universe prompt = %q", got.Prompt)
 	}
 	world.Data.Scenarios = nil

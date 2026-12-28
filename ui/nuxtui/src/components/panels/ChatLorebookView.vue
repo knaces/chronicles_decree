@@ -1,205 +1,207 @@
 <script setup lang="ts">
-// One lorebook of the chat, open in place of the panel's lists: back, search and
-// the entries in a list that scrolls by itself, however many there are. An entry
-// opens its editor in the same place. The star links an entry into Notes and
-// never changes the entry.
+// The lorebook entries of the chat in one list, open in place of the panel's
+// sections: its own ones, those of its universe and of the attached library
+// lorebooks. All of them are changed here for this chat only. The list scrolls
+// by itself, however many there are; an entry opens its editor in the same place.
 import { computed, ref, watch } from 'vue';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { useToast } from '@nuxt/ui/composables/useToast';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import { useOpenInApp } from '@/app/open-in-app';
 import ChatEntryEditor from './ChatEntryEditor.vue';
 import LorebookSize from './LorebookSize.vue';
+import StarToggle from './StarToggle.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
-import { useToast } from '@nuxt/ui/composables/useToast';
+import { CHAT_SOURCE, onText, useLoreRows } from '@/composables/lore-rows';
+import type { LoreRow } from '@/composables/lore-rows';
+import { useLoreSize } from '@/composables/lore-size';
 import { icons } from '@/design/icons';
 import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
 import { useChatLoreStore, useChatStore, useGuidedStore } from '@/stores';
-import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated';
-import {
-  buildEntryToggleUpdateBody,
-  entryDescription,
-  entryLabelHelp,
-  entryLabels,
-  entrySpecFlags,
-  filterBookEntries,
-  sortBookEntries,
-  starredNoteFor,
-  buildEntryTransientBody,
-  findEntry,
-  NOT_TRANSIENT_HINT,
-} from './lore-helpers';
+import { ALL_ENTRIES, CHANGED_ENTRIES, entryDescription, entryLabelHelp, entryLabels, filterBookEntries, REMOVED_ENTRIES } from './lore-helpers';
 
-const props = defineProps<{ book: ChatLorebook }>();
+const props = defineProps<{
+  /** What is shown first: a source, or one of the other filters. */
+  filter: string;
+  /** Start in the editor: an entry by its ref, or `null` to add one. */
+  start?: string | null;
+}>();
 const emit = defineEmits<{ back: [] }>();
 
 const lore = useChatLoreStore();
 const chat = useChatStore();
 const guided = useGuidedStore();
+const openInApp = useOpenInApp();
+const toast = useToast();
+const { rows, rowOf, sources, saving, setOn, reset, remove, restore, libraryPath } = useLoreRows();
 /** Limits of the chat's last prompt preview; absent until it has one. */
 const budget = computed(() => chat.contextPreview?.budget ?? null);
+
+const filter = ref(props.filter);
 const search = ref('');
-const entries = computed(() => sortBookEntries(lore.entries, props.book.id));
-const shown = computed(() => filterBookEntries(entries.value, search.value));
+const matches = (row: LoreRow, by: string): boolean => {
+  if (by === REMOVED_ENTRIES) return row.removed;
+  if (row.removed) return false;
+  if (by === CHANGED_ENTRIES) return row.change !== undefined;
+  return by === ALL_ENTRIES || row.source.id === by;
+};
+const filters = computed(() => {
+  const option = (value: string, label: string) => ({
+    value,
+    name: label,
+    label: `${label} (${rows.value.filter((row) => matches(row, value)).length})`,
+  });
+  const own = option(CHAT_SOURCE, 'Lorebook of this chat');
+  const shared = sources.value.map((source) => option(source.id, source.name));
+  const extra = [option(CHANGED_ENTRIES, 'Changed for this chat'), option(REMOVED_ENTRIES, 'Removed from this chat')];
+  return [
+    ...(shared.length > 0 ? [option(ALL_ENTRIES, 'All entries')] : []),
+    own,
+    ...shared,
+    ...extra.filter(({ value }) => value === filter.value || rows.value.some((row) => matches(row, value))),
+  ];
+});
+const title = computed(() => filters.value.find(({ value }) => value === filter.value)?.name ?? 'Lorebook');
+// A lorebook can be detached in another window while it is open here.
+watch(filters, (list) => {
+  if (!list.some(({ value }) => value === filter.value)) filter.value = CHAT_SOURCE;
+});
+
+const listed = computed(() => rows.value.filter((row) => matches(row, filter.value)));
+const shown = computed(() => filterBookEntries(listed.value, search.value));
+const isSource = computed(() => ![ALL_ENTRIES, CHANGED_ENTRIES, REMOVED_ENTRIES].includes(filter.value));
+const removedHere = computed(() =>
+  rows.value.filter((row) => row.removed && (filter.value === ALL_ENTRIES || row.source.id === filter.value)).length,
+);
+/** The switches of one shared lorebook are saved together; own entries each have theirs. */
+const inBulk = computed(() => isSource.value && filter.value !== CHAT_SOURCE && listed.value.length > 1);
+
+const { sizeOf, contextSize } = useLoreSize(() => listed.value);
+const size = computed(() => {
+  const used = sizeOf(listed.value.filter((row) => row.spec.enabled));
+  return used && used.entries > 0 ? used : undefined;
+});
 
 function guidedAdd(): void {
-  if (!lore.activeChatId) return;
+  const chatId = lore.activeChatId;
+  if (!chatId) return;
   void guided.openGuidedLoreEntry({
-    chatId: lore.activeChatId,
-    id: props.book.id,
-    name: props.book.name,
-    entries: entries.value.map((entry) => entry.key),
+    chatId,
+    id: chatId,
+    name: 'the lorebook of this chat',
+    entries: rows.value.filter((row) => !row.removed).map((row) => row.key),
   });
 }
 
 /** Entry whose editor is open; `null` adds a new one. */
-const editing = ref<ChatLorebookEntry | null | undefined>(undefined);
+const editing = ref<LoreRow | null | undefined>(typeof props.start === 'string' ? rowOf(props.start) : props.start);
 
 // The kept draft opens, unless another entry is being edited.
 watch(
   () => guided.landed,
   (now) => {
-    const book = now?.host.book;
-    if (!now?.entryId || book?.id !== props.book.id || book.chatId !== lore.activeChatId) return;
+    if (!now?.entryId || !lore.activeChatId || now.host.book?.chatId !== lore.activeChatId) return;
     guided.landed = null;
-    const entry = findEntry(lore.entries, book.id, now.entryId);
-    if (entry && editing.value === undefined) editing.value = entry;
+    if (editing.value === undefined) editing.value = rowOf(`chat:${now.entryId}`);
   },
 );
 
-const writingId = ref<string | null>(null);
-async function write(entry: ChatLorebookEntry, run: () => Promise<unknown>): Promise<void> {
-  if (writingId.value !== null) return;
-  writingId.value = entry.id;
+const switching = ref(false);
+async function toggle(list: readonly LoreRow[], on: boolean): Promise<void> {
+  if (switching.value) return;
+  switching.value = true;
   try {
-    await run();
+    await setOn(list, on);
   } finally {
-    writingId.value = null;
+    switching.value = false;
   }
 }
+const busy = computed(() => switching.value || saving.value !== '');
 
-function toggle(entry: ChatLorebookEntry, enabled: boolean): void {
-  void write(entry, () =>
-    lore.updateEntry(entry.book_id, entry.id, buildEntryToggleUpdateBody(entry, enabled)),
-  );
-}
-const toast = useToast();
+const deletion = useConfirmDelete<LoreRow>({
+  run: async ({ own }) => (own && (await lore.deleteEntry(own.id, own.revision))) || { ok: false, error: lore.error },
+  fallbackMessage: 'The entry could not be deleted',
+});
 
-async function toggleStar(entry: ChatLorebookEntry): Promise<void> {
-  const note = starredNoteFor(entry, lore.starred);
-  await write(entry, async () => {
-    if (note) return lore.deleteNote(note);
-    const starred = await lore.createStarred({
-      book_scope: 'chat',
-      lorebook_id: entry.book_id,
-      entry_id: entry.id,
-      title: '',
-      text: '',
-      comment: '',
-    });
-    if (starred && !entrySpecFlags(entry).transient) hintNotTransient(entry);
-  });
-}
-/** A hint only: the star stays, and the entry changes when the user says so. */
-function hintNotTransient(entry: ChatLorebookEntry): void {
+const menu = computed<DropdownMenuItem[]>(() => [
+  {
+    label: 'Save as library lorebook',
+    icon: icons.book,
+    disabled: lore.entries.length === 0,
+    onSelect: () => void saveToLibrary(),
+  },
+  { label: 'Export lorebook of this chat', icon: icons.download, onSelect: () => void exportBook() },
+]);
+async function saveToLibrary(): Promise<void> {
+  const saved = (await lore.copyToLibrary())?.results[0];
+  if (!saved) return;
   toast.add({
-    title: `"${entry.key}" is in your notes`,
-    description: NOT_TRANSIENT_HINT,
-    color: 'neutral',
-    icon: icons.warning,
+    title: 'The lorebook of this chat is saved in your library',
+    description: `It is there as "${saved.name}". This chat keeps its own.`,
+    color: 'success',
     actions: [
       {
-        label: 'Make transient',
+        label: 'Open in library',
         color: 'neutral',
         variant: 'outline',
-        onClick: () => {
-          const current = findEntry(lore.entries, entry.book_id, entry.id) ?? entry;
-          void write(current, () => lore.updateEntry(current.book_id, current.id, buildEntryTransientBody(current)));
-        },
+        onClick: () => void openInApp(`/library/lorebooks/${encodeURIComponent(saved.id ?? '')}`),
       },
     ],
   });
 }
+async function exportBook(): Promise<void> {
+  const bundle = await lore.exportLorebook();
+  if (bundle) downloadJson(bundle, `${safeExportSlug(chat.chat?.name ?? '', 'lorebook')}.json`);
+}
 
-const entryDeletion = useConfirmDelete<ChatLorebookEntry>({
-  run: async (entry) =>
-    (await lore.deleteEntry(entry.book_id, entry.id, entry.revision)) || { ok: false, error: lore.error },
-  fallbackMessage: 'The entry could not be deleted',
-});
-const bookDeletion = useConfirmDelete({
-  run: async () =>
-    (await lore.deleteBook(props.book.id, props.book.revision)) || { ok: false, error: lore.error },
-  onSuccess: () => emit('back'),
-  fallbackMessage: 'The lorebook could not be deleted',
-});
-
-const menu = computed<DropdownMenuItem[][]>(() => [
-  [{ label: 'Export', icon: icons.download, onSelect: () => void exportBook() }],
-  [
-    {
-      label: 'Delete lorebook',
-      icon: icons.trash,
-      color: 'error',
-      onSelect: () => void bookDeletion.request(),
-    },
-  ],
-]);
-
-function entryMenu(entry: ChatLorebookEntry): DropdownMenuItem[] {
+function entryMenu(row: LoreRow): DropdownMenuItem[][] {
+  const edit = { label: row.own ? 'Edit' : 'Edit for this chat', icon: icons.pencil, onSelect: () => (editing.value = row) };
+  if (row.own) {
+    return [[edit], [{ label: 'Delete entry', icon: icons.trash, color: 'error', onSelect: () => void deletion.request(row) }]];
+  }
+  const back = { label: 'Reset', icon: icons.rotateCcw, disabled: busy.value, onSelect: () => void reset(row) };
+  if (row.gone) return [[edit, back]];
   return [
-    { label: 'Edit', icon: icons.pencil, onSelect: () => (editing.value = entry) },
-    {
-      label: 'Delete entry',
-      icon: icons.trash,
-      color: 'error',
-      onSelect: () => void entryDeletion.request(entry),
-    },
+    [
+      edit,
+      ...(row.change ? [back] : []),
+      { label: 'Remove from this chat', icon: icons.close, disabled: busy.value, onSelect: () => void remove(row) },
+    ],
+    [{ label: 'Open in library', icon: icons.book, onSelect: () => void openInApp(libraryPath(row.source)) }],
   ];
 }
 
-async function exportBook(): Promise<void> {
-  const bundle = await lore.exportBook(props.book.id);
-  if (bundle) downloadJson(bundle, `${safeExportSlug(props.book.name, 'lorebook')}.json`);
-}
-
-function asEntry(item: unknown): ChatLorebookEntry {
-  return item as ChatLorebookEntry;
-}
-function isStarred(item: unknown): boolean {
-  return starredNoteFor(asEntry(item), lore.starred) !== undefined;
-}
-function entryKey(item: unknown): string {
-  return asEntry(item).id;
-}
+const emptyText = computed(() => {
+  if (listed.value.length > 0) return 'No entry matches.';
+  if (filter.value === CHAT_SOURCE) return 'Empty so far. Add an entry for each fact that matters in this story.';
+  return 'Nothing here.';
+});
+const asRow = (item: unknown): LoreRow => item as LoreRow;
+const rowKey = (item: unknown): string => asRow(item).ref;
 </script>
 
 <template>
-  <div v-if="editing !== undefined" data-lorebooks-editor class="flex min-w-0 flex-col gap-2 p-3">
-    <h2 class="m-0 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted" :title="book.name">
-      {{ editing ? 'Edit entry' : 'New entry' }} in {{ book.name }}
-    </h2>
-    <ChatEntryEditor
-      :book-id="book.id"
-      :entry="editing"
-      variant="lorebook"
-      @close="editing = undefined"
-    />
+  <div v-if="editing !== undefined" data-lorebooks-editor class="p-3">
+    <ChatEntryEditor :row="editing" @close="editing = undefined" />
   </div>
   <ListPane
     v-else
-    :data-lorebooks-selected="book.id"
-    :title="book.name"
+    :data-lorebooks-selected="filter"
+    :title="title"
     full-width
     :rows="shown.length > 0 ? shown : undefined"
-    :row-key="entryKey"
+    :row-key="rowKey"
     :row-height="64"
     :column-width="340"
-    :scroll-reset-key="search"
+    :scroll-reset-key="`${filter} ${search}`"
   >
     <template #leading>
       <UButton
@@ -210,8 +212,8 @@ function entryKey(item: unknown): string {
         color="neutral"
         variant="soft"
         class="touch-target touch-square -ms-1"
-        title="Back to notes and lorebooks"
-        aria-label="Back to notes and lorebooks"
+        title="Back to starred and lorebook"
+        aria-label="Back to starred and lorebook"
         @click="emit('back')"
       />
     </template>
@@ -220,6 +222,7 @@ function entryKey(item: unknown): string {
         data-lorebooks-add-entry
         :icon="icons.plus"
         label="Add entry"
+        title="Add an entry to the lorebook of this chat"
         size="xs"
         color="neutral"
         variant="outline"
@@ -236,86 +239,155 @@ function entryKey(item: unknown): string {
           variant="ghost"
           class="touch-target touch-square"
           title="More"
-          :aria-label="`More for ${book.name}`"
+          aria-label="More for the lorebook"
         />
       </UDropdownMenu>
     </template>
     <template #search>
-      <div class="flex flex-wrap items-center gap-2">
-        <UInput
-          v-if="entries.length > 0"
-          v-model="search"
-          data-lorebooks-search
-          type="search"
-          :icon="icons.search"
-          placeholder="Search all entries"
-          aria-label="Search entries"
-          class="min-w-0 max-w-md flex-1 basis-32"
-        />
-        <GuidedAddButton data-lorebooks-guided-add @click="guidedAdd" />
-      </div>
-      <LorebookSize
-        v-if="book.size && book.size.entries > 0"
-        class="mt-2"
-        :size="book.size"
-        :context-size="budget?.mcw"
-        :lore-limit="budget?.lore_ceiling"
-      />
-    </template>
-    <template #row="{ item }">
-      <div :data-lorebook-entry="asEntry(item).id" class="relative min-w-0 rounded-md px-1.5 py-1.5 hover:bg-accented/75">
-        <div class="flex min-w-0 items-center gap-1">
-          <!-- The whole row opens the entry; its controls stay above it. -->
-          <button
-            type="button"
-            class="min-w-0 flex-1 cursor-pointer line-clamp-2 wrap-anywhere text-left text-sm font-medium after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-primary"
-            :class="entrySpecFlags(asEntry(item)).enabled ? 'text-highlighted' : 'text-muted'"
-            :data-entry-edit="asEntry(item).id"
-            :title="asEntry(item).key"
-            @click="editing = asEntry(item)"
-          >{{ asEntry(item).key }}</button>
-          <UButton
-            :data-entry-star="asEntry(item).id"
-            :icon="icons.star"
-            size="xs"
-            square
-            :color="isStarred(item) ? 'primary' : 'neutral'"
-            :variant="isStarred(item) ? 'soft' : 'ghost'"
-            class="touch-target touch-square relative z-10"
-            :aria-pressed="isStarred(item)"
-            :disabled="writingId !== null"
-            :title="isStarred(item) ? 'Remove from Notes' : 'Show in Notes'"
-            :aria-label="`${isStarred(item) ? 'Remove from Notes' : 'Show in Notes'}: ${asEntry(item).key}`"
-            @click="toggleStar(asEntry(item))"
+      <div class="flex min-w-0 flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <USelect
+            v-model="filter"
+            data-lorebooks-filter
+            :items="filters"
+            value-key="value"
+            aria-label="Which entries to show"
+            class="min-w-0 max-w-md flex-1 basis-40"
           />
-          <UDropdownMenu :items="entryMenu(asEntry(item))" :content="{ align: 'end' }">
-            <UButton
-              :data-entry-menu="asEntry(item).id"
-              :icon="icons.ellipsis"
-              size="xs"
-              square
-              color="neutral"
-              variant="ghost"
-              class="touch-target touch-square relative z-10"
-              title="More"
-              :aria-label="`More for ${asEntry(item).key}`"
-            />
-          </UDropdownMenu>
-          <USwitch
-            size="sm"
-            class="relative z-10"
-            :data-entry-toggle="asEntry(item).id"
-            :model-value="entrySpecFlags(asEntry(item)).enabled"
-            :disabled="writingId !== null"
-            :aria-label="`Triggers of ${asEntry(item).key}`"
-            :title="entrySpecFlags(asEntry(item)).enabled ? 'Triggers enabled' : 'Triggers off'"
-            @update:model-value="toggle(asEntry(item), $event)"
+          <UInput
+            v-if="listed.length > 0 || search"
+            v-model="search"
+            data-lorebooks-search
+            type="search"
+            :icon="icons.search"
+            placeholder="Search"
+            aria-label="Search entries"
+            class="min-w-0 max-w-md flex-1 basis-32"
+          />
+          <GuidedAddButton v-if="filter === CHAT_SOURCE" data-lorebooks-guided-add @click="guidedAdd" />
+        </div>
+        <LorebookSize
+          v-if="size"
+          :size="size"
+          title="The entries that are on"
+          :context-size="budget?.mcw ?? contextSize"
+          :lore-limit="budget?.lore_ceiling"
+        />
+        <div v-if="inBulk || removedHere > 0" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          <template v-if="inBulk">
+            <span data-lorebooks-on class="font-medium text-default">{{ onText(listed) }}</span>
+            <span class="flex gap-1">
+              <UButton
+                v-for="on in [true, false]"
+                :key="String(on)"
+                :data-lorebooks-all="on ? 'on' : 'off'"
+                :label="`${search.trim() ? 'Found' : 'All'} ${on ? 'on' : 'off'}`"
+                :title="`Switch ${search.trim() ? 'the entries found' : 'all entries'} ${on ? 'on' : 'off'} for this chat`"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                class="touch-target"
+                :disabled="busy || shown.every((row) => row.spec.enabled === on)"
+                @click="toggle(shown, on)"
+              />
+            </span>
+          </template>
+          <UButton
+            v-if="removedHere > 0"
+            data-lorebooks-show-removed
+            :label="`${removedHere} removed from this chat: show`"
+            size="xs"
+            color="neutral"
+            variant="link"
+            class="touch-target px-0"
+            @click="filter = REMOVED_ENTRIES"
           />
         </div>
-        <p class="m-0 line-clamp-2 break-words text-xs text-muted">{{ entryDescription(asEntry(item)) }}</p>
-        <div v-if="entryLabels(asEntry(item)).length > 0" class="mt-1 flex flex-wrap gap-1">
+      </div>
+    </template>
+    <template #row="{ item }">
+      <div :data-lorebook-entry="asRow(item).ref" class="relative min-w-0 rounded-md px-1.5 py-1.5 hover:bg-accented/75">
+        <div class="flex min-w-0 items-center gap-1">
+          <template v-if="asRow(item).removed">
+            <span class="min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm font-medium text-muted">{{ asRow(item).key }}</span>
+            <UButton
+              :data-entry-restore="asRow(item).ref"
+              :icon="icons.rotateCcw"
+              label="Restore"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              class="touch-target"
+              :disabled="busy"
+              @click="restore(asRow(item))"
+            />
+          </template>
+          <template v-else>
+            <!-- The whole row opens the entry; its controls stay above it. -->
+            <button
+              type="button"
+              class="min-w-0 flex-1 cursor-pointer line-clamp-2 wrap-anywhere text-left text-sm font-medium after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-primary"
+              :class="asRow(item).spec.enabled ? 'text-highlighted' : 'text-muted'"
+              :data-entry-edit="asRow(item).ref"
+              :title="asRow(item).key"
+              @click="editing = asRow(item)"
+            >{{ asRow(item).key }}</button>
+            <StarToggle :row="asRow(item)" class="relative z-10" />
+            <UDropdownMenu :items="entryMenu(asRow(item))" :content="{ align: 'end' }">
+              <UButton
+                :data-entry-menu="asRow(item).ref"
+                :icon="icons.ellipsis"
+                size="xs"
+                square
+                color="neutral"
+                variant="ghost"
+                class="touch-target touch-square relative z-10"
+                title="More"
+                :aria-label="`More for ${asRow(item).key}`"
+              />
+            </UDropdownMenu>
+            <USwitch
+              size="sm"
+              class="relative z-10"
+              :data-entry-toggle="asRow(item).ref"
+              :model-value="asRow(item).spec.enabled"
+              :disabled="busy"
+              :aria-label="`Use ${asRow(item).key} in this chat`"
+              :title="asRow(item).spec.enabled ? 'On in this chat' : 'Off in this chat'"
+              @update:model-value="toggle([asRow(item)], $event)"
+            />
+          </template>
+        </div>
+        <p class="m-0 line-clamp-2 break-words text-xs text-muted">{{ entryDescription(asRow(item)) }}</p>
+        <div class="mt-1 flex flex-wrap gap-1 empty:hidden">
           <UBadge
-            v-for="label in entryLabels(asEntry(item))"
+            v-if="!isSource && !asRow(item).own"
+            data-entry-source
+            :label="asRow(item).source.name"
+            title="The lorebook it comes from"
+            color="neutral"
+            variant="outline"
+            size="sm"
+          />
+          <UBadge
+            v-if="asRow(item).gone"
+            data-entry-gone
+            label="Only in this chat now"
+            :title="`${asRow(item).source.name} no longer has this entry. This chat keeps it as you changed it.`"
+            color="warning"
+            variant="subtle"
+            size="sm"
+          />
+          <UBadge
+            v-else-if="asRow(item).change?.spec"
+            data-entry-changed
+            label="Changed for this chat"
+            color="primary"
+            variant="subtle"
+            size="sm"
+          />
+          <UBadge
+            v-for="label in entryLabels(asRow(item))"
             :key="label"
             :label="label"
             :title="entryLabelHelp(label)"
@@ -327,36 +399,21 @@ function entryKey(item: unknown): string {
       </div>
     </template>
     <template #rows>
-      <p data-lorebooks-entries-empty class="m-0 p-3 text-sm text-muted">
-        {{ entries.length === 0 ? 'Empty so far. Add an entry for each fact the AI should know.' : 'No entry matches.' }}
-      </p>
+      <p data-lorebooks-entries-empty class="m-0 p-3 text-sm text-muted">{{ emptyText }}</p>
     </template>
   </ListPane>
 
   <ConfirmDialog
-    :open="entryDeletion.open.value"
+    :open="deletion.open.value"
     title="Delete entry"
-    :message="`Delete &quot;${entryDeletion.payload.value?.key ?? ''}&quot; from ${book.name}? This cannot be undone.`"
+    :message="`Delete &quot;${deletion.payload.value?.key ?? ''}&quot; from the lorebook of this chat? This cannot be undone.`"
     confirm-label="Delete entry"
     cancel-label="Cancel"
     destructive
-    :busy="entryDeletion.busy.value"
-    :error="entryDeletion.error.value"
-    @confirm="entryDeletion.confirm"
-    @cancel="entryDeletion.cancel"
-    @update:open="entryDeletion.onOpen"
-  />
-  <ConfirmDialog
-    :open="bookDeletion.open.value"
-    title="Delete lorebook"
-    :message="`Delete &quot;${book.name}&quot; and its entries (${entries.length})? This cannot be undone.`"
-    confirm-label="Delete lorebook"
-    cancel-label="Cancel"
-    destructive
-    :busy="bookDeletion.busy.value"
-    :error="bookDeletion.error.value"
-    @confirm="bookDeletion.confirm"
-    @cancel="bookDeletion.cancel"
-    @update:open="bookDeletion.onOpen"
+    :busy="deletion.busy.value"
+    :error="deletion.error.value"
+    @confirm="deletion.confirm"
+    @cancel="deletion.cancel"
+    @update:open="deletion.onOpen"
   />
 </template>

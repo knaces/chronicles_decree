@@ -873,7 +873,7 @@ func (s *Service) exportEntityItemTx(ctx context.Context, tx storage.Tx, kind, i
 		entries := make([]lorebook.EntryInput, len(records))
 		for i, record := range records {
 			pos := record.Position
-			entries[i] = lorebook.EntryInput{Key: record.Key, Position: &pos, Spec: record.Spec}
+			entries[i] = lorebook.EntryInput{ID: record.ID, Key: record.Key, Position: &pos, Spec: record.Spec}
 		}
 		return lorebook.BundleItem{
 			Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Entries: entries,

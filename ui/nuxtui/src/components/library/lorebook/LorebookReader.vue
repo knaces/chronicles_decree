@@ -16,21 +16,16 @@ import {
   bookSizeLines,
   entryDescription,
   entryKeywords,
-  ALWAYS_ACTIVE_LABEL,
   entryReadingLabels,
   entrySpecFlags,
   filterBookEntries,
 } from '@/components/panels/lore-helpers';
-import type { BookSize, EntryRecord, UniverseLoreEntry } from '@/contracts/wire.generated';
+import type { EntryRecord, UniverseLoreEntry } from '@/contracts/wire.generated';
+import { useLoreSize } from '@/composables/lore-size';
+import { loreEntryId } from '@/composables/lore-changes';
 import { icons } from '@/design/icons';
 import { entityDisplayName } from '@/shared/entities';
-import {
-  CHAT_CONNECTION_ROLE,
-  useCollectionsStore,
-  useLibraryStore,
-  useSettingsStore,
-  useTokenCountsStore,
-} from '@/stores';
+import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
 type ReadEntry = EntryRecord | UniverseLoreEntry;
@@ -67,8 +62,6 @@ const title = computed(() => {
   return ofUniverse.value ? `Lorebook of ${name}` : name;
 });
 const size = computed(() => universe.value?.lorebook_size ?? book.value?.size);
-const connection = computed(() => settings.connectionById(settings.chatConnectionFor(CHAT_CONNECTION_ROLE)));
-const contextSize = computed(() => connection.value?.context_size);
 
 const entries = computed<ReadEntry[]>(() => {
   const list: ReadEntry[] = ofUniverse.value
@@ -82,7 +75,7 @@ const shown = computed(() => filterBookEntries(entries.value, search.value));
 /** The names of the entries for `toggles.lore_entries`, with what the lorebook says. */
 function switchOf(entry: ReadEntry): { name: string; initial: boolean } {
   return {
-    name: 'id' in entry ? `book:${entry.id}` : `card:${entry.key}`,
+    name: ofUniverse.value ? `card:${loreEntryId(entry)}` : `book:${entry.id}`,
     initial: entrySpecFlags(entry).enabled,
   };
 }
@@ -94,51 +87,13 @@ function set(list: readonly ReadEntry[], on: boolean): void {
   emit('update:switches', withToggles(props.switches, list.map(switchOf), on));
 }
 const onCount = computed(() => entries.value.filter(isOn).length);
-/** Tokens of each text, for the size of what a chat has on; the server sizes whole lorebooks. */
-const counts = useTokenCountsStore();
-const tokens = ref<ReadonlyMap<string, number>>(new Map());
-let counting = 0;
-watch(
-  [
-    () => (props.switches ? entries.value.map(entryDescription) : []),
-    () => [connection.value?.id, connection.value?.model, connection.value?.tokenizer].join('|'),
-  ],
-  async ([texts]) => {
-    const turn = ++counting;
-    try {
-      const counted = await Promise.all(
-        [...new Set(texts)].map(async (text): Promise<[string, number]> => [
-          text,
-          text.trim() ? (await counts.count(text, connection.value?.id ?? null)).count : 0,
-        ]),
-      );
-      if (turn === counting) tokens.value = new Map(counted);
-    } catch {
-      if (turn === counting) tokens.value = new Map();
-    }
-  },
-  { immediate: true },
-);
-function sizeOf(list: readonly ReadEntry[]): BookSize {
-  const sum = (part: readonly ReadEntry[]) =>
-    part.reduce((total, entry) => total + (tokens.value.get(entryDescription(entry)) ?? 0), 0);
-  const always = list.filter((entry) => labels(entry).includes(ALWAYS_ACTIVE_LABEL));
-  const ignoring = list.filter((entry) => entrySpecFlags(entry).ignoreBudget);
-  return {
-    entries: list.length,
-    tokens: sum(list),
-    always_entries: always.length,
-    always_tokens: sum(always),
-    ignore_budget_entries: ignoring.length,
-    ignore_budget_tokens: sum(ignoring),
-  };
-}
+const { sizeOf, contextSize } = useLoreSize(() => (props.switches ? entries.value : []));
 /** For a chat, what it has on; the whole lorebook is in the tooltip. */
-const chatSize = computed(() =>
-  props.switches && entries.value.every((entry) => tokens.value.has(entryDescription(entry)))
-    ? { on: sizeOf(entries.value.filter(isOn)), whole: `Whole lorebook: ${bookSizeLines(sizeOf(entries.value)).total}` }
-    : undefined,
-);
+const chatSize = computed(() => {
+  const on = props.switches && sizeOf(entries.value.filter(isOn));
+  const whole = on && sizeOf(entries.value);
+  return whole ? { on, whole: `Whole lorebook: ${bookSizeLines(whole).total}` } : undefined;
+});
 
 /** The switch says that an entry is off, so its labels say the rest. */
 function labels(entry: ReadEntry): string[] {
@@ -178,7 +133,7 @@ function asEntry(item: unknown): ReadEntry {
 }
 function entryKey(item: unknown): string {
   const entry = asEntry(item);
-  return 'id' in entry ? String(entry.id) : entry.key;
+  return loreEntryId(entry);
 }
 </script>
 

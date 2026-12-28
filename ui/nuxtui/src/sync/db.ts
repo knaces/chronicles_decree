@@ -213,6 +213,15 @@ export class ChroniclesDb extends Dexie {
       extensions: '[chatId+extUid+namespace+entry]',
     });
     this.version(4).stores({ documentRuns: 'key' });
+    // A chat has one lorebook now, in one record; its entries kept their ids.
+    this.version(5).upgrade(async (tx) => {
+      await tx.table('records').where('kind').anyOf('chat_lorebook', 'chat_lorebook_entry').delete();
+      const saves = tx.table('outbox').filter((row: OutboxRow) => row.actionType?.startsWith('chats.lorebooks.') === true);
+      await saves.modify((row: OutboxRow, ref: { value?: OutboxRow }) => {
+        if (row.actionType!.startsWith('chats.lorebooks.entries.')) row.actionType = row.actionType!.replace('lorebooks', 'lorebook');
+        else delete ref.value; // the name or removal of a book
+      });
+    });
   }
 }
 

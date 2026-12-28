@@ -4,7 +4,7 @@ import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { SurfaceContext } from '@/surfaces/types';
-import { chat, lore, makeBook, makeEntry, makeNote, QUICK_BOOK, quickEntry, resetLore } from './lore-mock';
+import { chat, lore, makeEntry, makeNote, quickEntry, resetLore, useUniverse } from './lore-mock';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
 
@@ -54,40 +54,55 @@ describe('LorePanel', () => {
     expect(pinned.find('[data-lore-unavailable]').exists()).toBe(false);
   });
 
-  it('shows notes above the lorebooks and opens one lorebook in their place', async () => {
+  it('shows the starred entries above the lorebook and opens its entries in their place', async () => {
     resetLore({
       starred: [makeNote()],
-      books: [QUICK_BOOK, makeBook()],
       entries: [quickEntry(), makeEntry({ id: 'e2' })],
     });
     const wrapper = mountPanel();
     await flush();
-    expect(wrapper.findAll('h2').map((heading) => heading.text())).toEqual(['Notes', 'Lorebooks']);
+    expect(wrapper.findAll('h2').map((heading) => heading.text())).toEqual(['Starred', 'Lorebook']);
 
-    await wrapper.find('[data-lorebooks-select="b1"]').trigger('click');
+    await wrapper.find('[data-lorebooks-select="chat"]').trigger('click');
     await flush();
-    expect(wrapper.find('[data-lorebooks-selected="b1"]').exists()).toBe(true);
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(false);
+    expect(wrapper.find('[data-lorebooks-selected="chat"]').exists()).toBe(true);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(false);
 
     await wrapper.find('[data-lorebooks-back]').trigger('click');
     await flush();
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(true);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(true);
   });
 
-  it('locks the lorebooks while a note is open in its editor', async () => {
-    resetLore({ starred: [makeNote()], books: [QUICK_BOOK, makeBook()], entries: [quickEntry()] });
+  it('adds an entry in one click, and leads from a note to its entry', async () => {
+    resetLore({ starred: [makeNote()], entries: [quickEntry()] });
+    const wrapper = mountPanel();
+    await flush();
+    await wrapper.find('[data-lorebooks-new-entry]').trigger('click');
+    await flush();
+    expect(wrapper.find('[data-chat-entry-editor]').text()).toContain('New entry for this chat');
+    await wrapper.find('[data-footer-cancel]').trigger('click');
+    await wrapper.find('[data-lorebooks-back]').trigger('click');
+    await flush();
+    await openMenu(wrapper.find('[data-starred-menu]'));
+    await chooseItem('Show in the lorebook');
+    expect(wrapper.find('[data-chat-entry-editor]').text()).toContain('Note 1');
+  });
+
+  it('locks the lorebook while a starred entry is open in its editor', async () => {
+    resetLore({ starred: [makeNote({ entry_id: 'Reef', book_scope: 'universe' })] });
+    useUniverse({ Reef: {} });
     const wrapper = mountPanel();
     await flush();
     await openMenu(wrapper.find('[data-starred-menu]'));
-    await chooseItem('All settings');
+    await chooseItem('Edit for this chat');
     await flush();
     expect(wrapper.find('[data-chat-entry-editor]').exists()).toBe(true);
-    expect(wrapper.find('[data-lorebooks-select="b1"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[data-lorebooks-select="chat"]').attributes('disabled')).toBeDefined();
 
     await wrapper.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-chat-entry-editor]').exists()).toBe(false);
-    expect(wrapper.find('[data-lorebooks-select="b1"]').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('[data-lorebooks-select="chat"]').attributes('disabled')).toBeUndefined();
   });
 
   it('shows the loading skeleton with no data and a busy strip when refreshing existing data', async () => {
@@ -96,22 +111,21 @@ describe('LorePanel', () => {
     await flush();
     expect(wrapper.find('[data-lore-loading]').exists()).toBe(true);
     expect(wrapper.find('[data-lore-loading]').attributes('aria-busy')).toBe('true');
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(false);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(false);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(false);
 
     lore.loading = false;
     lore.starred = [makeNote()];
-    lore.books = [makeBook()];
     lore.entries = [makeEntry()];
     await flush();
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(true);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(true);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(true);
     expect(wrapper.find('[data-lore-loading]').exists()).toBe(false);
 
     lore.loading = true;
     await flush();
     expect(wrapper.find('[data-lore-loading]').exists()).toBe(true);
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(true);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(true);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(true);
   });
 
@@ -152,7 +166,7 @@ describe('LorePanel', () => {
     expect(alert.exists()).toBe(true);
     expect(alert.text()).toContain('No chat selected');
     expect(lore.load).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(false);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(false);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(false);
 
     chat.activeChatId = 'c9';
@@ -160,7 +174,7 @@ describe('LorePanel', () => {
     expect(lore.load).toHaveBeenCalledTimes(1);
     expect(lore.load).toHaveBeenCalledWith('c9');
     expect(wrapper.find('[data-lore-unavailable]').exists()).toBe(false);
-    expect(wrapper.find('[data-notes-section]').exists()).toBe(true);
+    expect(wrapper.find('[data-starred-section]').exists()).toBe(true);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(true);
   });
 });

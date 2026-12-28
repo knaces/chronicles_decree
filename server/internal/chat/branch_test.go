@@ -35,8 +35,7 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("PatchSettings source: %v", err)
 	}
-	book := env.appendLorebook(t, src.ID, "Lore Book")
-	entry, err := env.mgr.CreateLorebookEntry(ctx, src.ID, book.ID, LorebookEntryInput{
+	entry, err := env.mgr.CreateLorebookEntry(ctx, src.ID, LorebookEntryInput{
 		Key: "Entry1", Position: 3, Spec: json.RawMessage(`{"description":"Entry body","transient":true}`),
 	})
 	if err != nil {
@@ -46,7 +45,7 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attach, err := env.mgr.CreateStarred(ctx, src.ID, StarredCreateInput{EntryID: entry.ID, LorebookID: book.ID, BookScope: "chat", Comment: "ref"})
+	attach, err := env.mgr.CreateStarred(ctx, src.ID, StarredCreateInput{EntryID: entry.ID, BookScope: "chat", Comment: "ref"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +56,7 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srcBooksBefore, err := env.mgr.ListLorebooks(ctx, src.ID)
+	srcEntriesBefore, err := env.mgr.LorebookEntries(ctx, src.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,11 +66,11 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 	}
 
 	var (
-		hookCalls    int
-		hookSrcRows  int
-		hookDstRows  int
-		hookDstBooks int
-		initCalls    int
+		hookCalls      int
+		hookSrcRows    int
+		hookDstRows    int
+		hookDstEntries int
+		initCalls      int
 	)
 	env.mgr.hooks.InitChat = append(env.mgr.hooks.InitChat, func(ctx context.Context, tx storage.Tx) error {
 		initCalls++
@@ -85,7 +84,7 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 		if err := dstTx.QueryRow(ctx, `SELECT COUNT(*) FROM chat_row`).Scan(&hookDstRows); err != nil {
 			return err
 		}
-		if err := dstTx.QueryRow(ctx, `SELECT COUNT(*) FROM chat_lorebook`).Scan(&hookDstBooks); err != nil {
+		if err := dstTx.QueryRow(ctx, `SELECT COUNT(*) FROM chat_lorebook_entry`).Scan(&hookDstEntries); err != nil {
 			return err
 		}
 		return nil
@@ -102,9 +101,9 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 		branch.CreatedAt != env.nowMs() || branch.UpdatedAt != env.nowMs() {
 		t.Fatalf("branch chat = %+v", branch)
 	}
-	if hookCalls != 1 || hookSrcRows != 6 || hookDstRows != 4 || hookDstBooks != 2 {
-		t.Fatalf("clone hook calls=%d srcRows=%d dstRows=%d dstBooks=%d, want 1/6/4/2",
-			hookCalls, hookSrcRows, hookDstRows, hookDstBooks)
+	if hookCalls != 1 || hookSrcRows != 6 || hookDstRows != 4 || hookDstEntries != 2 {
+		t.Fatalf("clone hook calls=%d srcRows=%d dstRows=%d dstEntries=%d, want 1/6/4/2",
+			hookCalls, hookSrcRows, hookDstRows, hookDstEntries)
 	}
 	if initCalls != 0 {
 		t.Fatalf("branch ran InitChat hooks %d times", initCalls)
@@ -149,16 +148,9 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 		t.Fatalf("branch settings = %+v, want %+v", branchSettings, srcSettingsBefore)
 	}
 	// Lorebooks/entries/starred copied preserving ids/revisions/spec.
-	branchBooks, _ := env.mgr.ListLorebooks(ctx, branch.ID)
-	if !reflect.DeepEqual(branchBooks, srcBooksBefore) {
-		t.Fatalf("branch books = %+v, want %+v", branchBooks, srcBooksBefore)
-	}
-	for _, b := range srcBooksBefore {
-		_, srcEntries, _ := env.mgr.GetLorebook(ctx, src.ID, b.ID)
-		_, dstEntries, err := env.mgr.GetLorebook(ctx, branch.ID, b.ID)
-		if err != nil || !reflect.DeepEqual(dstEntries, srcEntries) {
-			t.Fatalf("branch book %s entries = %+v, err %v; want %+v", b.Name, dstEntries, err, srcEntries)
-		}
+	branchEntries, err := env.mgr.LorebookEntries(ctx, branch.ID)
+	if err != nil || len(branchEntries) == 0 || !reflect.DeepEqual(branchEntries, srcEntriesBefore) {
+		t.Fatalf("branch entries = %+v, %v; want %+v", branchEntries, err, srcEntriesBefore)
 	}
 	branchNotes, _ := env.mgr.ListStarred(ctx, branch.ID)
 	if !reflect.DeepEqual(branchNotes, srcNotesBefore) {
@@ -176,7 +168,7 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 	}
 	afterNotes, _ := env.mgr.ListStarred(ctx, src.ID)
 	if !reflect.DeepEqual(afterNotes, srcNotesBefore) {
-		t.Fatalf("branch mutated source starred notes")
+		t.Fatalf("branch mutated source starred entries")
 	}
 }
 

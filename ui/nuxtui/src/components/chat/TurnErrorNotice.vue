@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
       />
       <UButton
         label="Dismiss"
-        aria-label="Dismiss the note about the interrupted reply"
+        aria-label="Dismiss the message about the interrupted reply"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -290,7 +290,7 @@ onBeforeUnmount(() => {
       />
       <UButton
         label="Dismiss"
-        aria-label="Dismiss the note about a silent reply"
+        aria-label="Dismiss the message about a silent reply"
         size="xs"
         color="neutral"
         variant="ghost"

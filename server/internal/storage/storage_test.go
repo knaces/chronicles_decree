@@ -53,9 +53,9 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 	want := map[Tier][]string{
 		System:  {"account", "auth_audit", "home_access", "invitation", "public_link", "schema_migration", "secret", "session_family", "signing_key", "system_config"},
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_favorite", "entity_media", "entity_source", "image_day", "llm_call", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
-		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
+		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 8, Profile: 24, Chat: 19}
+	wantMaxVersion := map[Tier]int64{System: 8, Profile: 24, Chat: 20}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -877,10 +877,10 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	chat := SchemaSQL(Chat)
-	if len(chat) != 19 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
+	if len(chat) != 20 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
 		t.Fatalf("Chat baseline = %v", chat)
 	}
-	for _, want := range []string{"chat_settings", "chat_row", "compression_lease", "chat_lorebook", "chat_lorebook_entry", "starred_note", "party_state", "party_member", "extension_store"} {
+	for _, want := range []string{"chat_settings", "chat_row", "compression_lease", "chat_lorebook_entry", "starred_note", "party_state", "party_member", "extension_store"} {
 		if !strings.Contains(chat[1], "CREATE TABLE "+want) {
 			t.Errorf("Chat migration 2 missing table %s", want)
 		}
@@ -918,6 +918,62 @@ func TestSchemaSQL(t *testing.T) {
 			if !strings.HasSuffix(strings.TrimSpace(versionDDL), ";") {
 				t.Errorf("%s DDL does not end with semicolon", tierName)
 			}
+		}
+	}
+}
+
+// A chat of v18 could have any number of lorebooks, one of them for notes. All
+// of their entries end up in the one lorebook, none of them lost or renamed
+// without need, and what was off stays off.
+func TestChatLorebooksBecomeOne(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "chat.db")
+	old, err := newSQLDB(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, old, tierMigrations[Chat][:18]); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO chat_settings (id, data_json, created_at, updated_at) VALUES (1, '{"name":"x","toggles.lorebook":{"universe":false,"b-cast":false,"n-notes":true}}', 1, 1)`,
+		`INSERT INTO chat_lorebook (id, name, created_at, updated_at) VALUES ('n-notes', 'Notes', 1, 1), ('a-town', 'Town', 1, 1), ('b-cast', 'Cast', 1, 1)`,
+		`INSERT INTO chat_lorebook_entry (id, book_id, entry_key, position, spec_json, created_at, updated_at, revision) VALUES
+			('n1', 'n-notes', 'Gate', 0, '{"enabled":true,"description":"note gate","transient":true}', 2, 3, 4),
+			('n2', 'n-notes', 'Rain', 1, '{"enabled":true,"description":"note rain"}', 2, 3, 4),
+			('t1', 'a-town', 'Gate', 1, '{"description":"town gate"}', 2, 3, 4),
+			('t2', 'a-town', 'Inn', 0, '{"description":"town inn"}', 2, 3, 4),
+			('c1', 'b-cast', 'Mira', 0, '{"description":"cast mira"}', 2, 3, 4)`,
+		`INSERT INTO starred_note (id, entry_id, book_id, book_scope, position, enabled, created_at, updated_at) VALUES
+			('s1', 'n1', 'n-notes', 'chat', 0, 1, 1, 1), ('s2', 'c1', 'b-cast', 'chat', 1, 1, 1, 1), ('s3', 'p1', 'lib', 'profile', 2, 1, 1, 1)`,
+	} {
+		if _, err := old.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%v in %s", err, stmt)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, path, Chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	list := func(query string) string {
+		var out string
+		if err := db.Read(ctx, func(tx Tx) error { return tx.QueryRow(ctx, query).Scan(&out) }); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	for query, want := range map[string]string{
+		`SELECT group_concat(id || '=' || entry_key || '@' || position || '/' || revision, ', ') FROM (SELECT * FROM chat_lorebook_entry ORDER BY position)`: "c1=Mira@0/4, n1=Gate (Notes)@1/4, n2=Rain@2/4, t2=Inn@3/4, t1=Gate@4/4",
+		`SELECT group_concat(id, ',') FROM chat_lorebook_entry WHERE json_extract(spec_json, '$.enabled') = 0`:                                               "c1",
+		`SELECT group_concat(id || '=' || entry_id || '/' || book_id || '/' || enabled, ', ') FROM (SELECT * FROM starred_note ORDER BY position)`:           "s1=n1//1, s2=c1//0, s3=p1/lib/1",
+		`SELECT data_json FROM chat_settings`: `{"name":"x","toggles.lorebook":{"universe":false}}`,
+	} {
+		if got := list(query); got != want {
+			t.Errorf("%s\n got %s\nwant %s", query, got, want)
 		}
 	}
 }
