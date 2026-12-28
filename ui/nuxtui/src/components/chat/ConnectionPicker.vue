@@ -122,7 +122,7 @@ onMounted(() => {
       :model-value="modelValue"
       value-key="value"
       :items="selectItems"
-      :filter-fields="['label', 'temperature', 'description']"
+      :filter-fields="['label', 'description']"
       :disabled="selectDisabled"
       :loading="changing"
       :aria-label="props.compact ? 'Chat connection quick switch' : 'Chat connection'"
@@ -149,10 +149,6 @@ onMounted(() => {
         <span v-else class="truncate text-dimmed" :class="props.compact ? 'max-[400px]:sr-only' : ''">
           {{ placeholder }}
         </span>
-      </template>
-      <template #item-label="{ item }">
-        {{ item.label }}
-        <span v-if="item.temperature" class="ms-1 font-medium" title="Temperature">{{ item.temperature }}</span>
       </template>
     </USelectMenu>
 

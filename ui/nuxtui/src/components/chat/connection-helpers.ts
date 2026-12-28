@@ -170,9 +170,7 @@ function traitText(key: string, value: string | undefined): string {
 export interface QuickSwitchItem {
   type?: 'label';
   label: string;
-  /** T1, T.95: stands beside the name. */
-  temperature?: string;
-  /** Model, and what sets it apart from others with the same temperature too. */
+  /** Temperature, model, and what sets it apart from others with both the same. */
   description?: string;
   value?: string;
 }
@@ -213,9 +211,8 @@ export function quickSwitchItems(input: {
       cache,
       item: {
         label: connectionName(connection),
-        description: [model || 'No model', ...apart].join(' · '),
+        description: [temperature, model || 'No model', ...apart].filter(Boolean).join(' · '),
         value: connection.id,
-        ...(temperature ? { temperature } : {}),
       },
     };
   });

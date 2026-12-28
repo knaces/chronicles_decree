@@ -128,7 +128,7 @@ describe('chat connection quick switch helpers', () => {
     expect(chatConnectionLabel({ id: 'x', name: '  ', model: '', context_size: 0 })).toBe('x - no model');
   });
 
-  it('lists chat connections by name, with model and temperature', () => {
+  it('lists chat connections by name, with temperature and model', () => {
     const [items] = quickSwitchItems({
       connections: [
         connection({ id: 'calm', name: 'Calm', model: 'glm', options: { temperature: 0.6, top_p: 0.9 } }),
@@ -140,8 +140,8 @@ describe('chat connection quick switch helpers', () => {
       cacheGroups: true,
     });
     expect(items).toEqual([
-      { label: 'Calm', value: 'calm', temperature: 'T.6', description: 'glm' },
-      { label: 'Wild', value: 'wild', temperature: 'T1.2', description: 'glm' },
+      { label: 'Calm', value: 'calm', description: 'T.6 · glm' },
+      { label: 'Wild', value: 'wild', description: 'T1.2 · glm' },
       { label: 'solo', value: 'other', description: 'solo' },
     ]);
   });

@@ -200,7 +200,8 @@ function rowMeta(item: unknown): string {
   const apiLabel = api ? apiDisplayName(api) : connection.api_id.trim() || 'No API';
   const model = connection.model.trim() || 'No model';
   const type = connection.type.trim();
-  const parts = [model, apiLabel];
+  const temperature = shortTemperature(connection);
+  const parts = temperature ? [temperature, model, apiLabel] : [model, apiLabel];
   if (type && type !== 'chat') parts.push(connectionTypeWord(type));
   const effective = effectiveConcurrency(
     api?.max_concurrency ?? null,
@@ -430,7 +431,6 @@ function retry(): void {
           <span class="flex min-w-0 flex-col items-start gap-0.5">
             <span class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">
               {{ rowLabel(item) }}
-              <span v-if="shortTemperature(connectionOf(item))" class="ms-1" title="Temperature">{{ shortTemperature(connectionOf(item)) }}</span>
             </span>
             <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
           </span>
