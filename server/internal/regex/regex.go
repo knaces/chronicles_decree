@@ -324,6 +324,8 @@ type Command struct {
 	Match string
 	// Owner is the character whose rule gave the command, see Rule.Owner.
 	Owner string
+	// Own says the rule is the user's, see Rule.Own.
+	Own bool
 }
 
 // ApplyRequest applies matching request-side rules to one prompt block in rule
@@ -587,6 +589,7 @@ func (cr compiledRule) commands(text string) []Command {
 		out = append(out, Command{
 			Rule:  cr.label,
 			Owner: cr.rule.Owner,
+			Own:   cr.rule.Own,
 			Text:  cr.commandText(text, match),
 			Match: text[match[0]:match[1]],
 		})

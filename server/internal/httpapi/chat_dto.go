@@ -175,6 +175,18 @@ type ChatRowHiddenRequest struct {
 	Hidden           bool  `json:"hidden"`
 }
 
+// ChatRowCompressedRequest is PUT /chats/{id}/rows/{rowID}/compressed.
+type ChatRowCompressedRequest struct {
+	Text string `json:"text"`
+}
+
+// ChatRowCompressedResponse is the compressed text of a row, empty when it has
+// none. Model names what wrote it; "command" is the user or a command.
+type ChatRowCompressedResponse struct {
+	Text  string `json:"text"`
+	Model string `json:"model"`
+}
+
 // ChatRowVariantRequest is POST /chats/{id}/rows/{rowID}/variants/select and
 // remove.
 type ChatRowVariantRequest struct {

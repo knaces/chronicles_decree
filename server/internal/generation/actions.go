@@ -28,7 +28,7 @@ type actionSpecInfo struct {
 
 func priorityForKind(kind JobKind) int {
 	switch kind {
-	case KindReply, KindContinue, KindRegenerate, KindDraft:
+	case KindReply, KindContinue, KindRegenerate, KindDraft, KindReword:
 		return 0
 	case KindTTS, KindGuided:
 		return 1
@@ -352,6 +352,21 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 		return actionSpecInfo{
 			Kind: KindDraft, Priority: priorityForKind(KindDraft),
 			TargetLock: TargetLock{ChatID: owner.ID, Type: "draft"},
+		}, nil
+	case "reword":
+		var p rewordPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if strings.TrimSpace(p.RowID) == "" {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "row_id is required")
+		}
+		if len(p.Direction) > maxActionTextBytes {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "direction is too long")
+		}
+		return actionSpecInfo{
+			Kind: KindReword, Priority: priorityForKind(KindReword),
+			TargetLock: TargetLock{ChatID: owner.ID, Turn: p.RowID, Type: "reword"},
 		}, nil
 	case "speech":
 		var p SpeechPayload

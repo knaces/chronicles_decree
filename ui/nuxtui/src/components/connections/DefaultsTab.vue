@@ -260,7 +260,7 @@ function retryCharacters(): void {
         form
       >
         <NewChatsNote
-          text="New chats start with these. A chat you already have keeps its own. Guided add is not part of a chat."
+          text="New chats start with these. A chat you already have keeps its own. Guided add and Rewording are not part of a chat: a change there counts at once."
         />
         <RoleDefaultRow
           v-for="def in roleDefs"

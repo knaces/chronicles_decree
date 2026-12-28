@@ -34,6 +34,10 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 		"Delete an inclusive row range within one turn, or over any turns up to the last row", AccessSession, h.deleteChatRowRange)
 	Register[ChatRowMoveRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/move",
 		"Move a row relative to a neighbor row", AccessSession, h.moveChatRow)
+	Register[NoRequest, ChatRowCompressedResponse](reg, http.MethodGet, "/chats/{id}/rows/{rowID}/compressed",
+		"The compressed text older history may send instead of a row", AccessSession, h.getChatRowCompressed)
+	Register[ChatRowCompressedRequest, ChatRowCompressedResponse](reg, http.MethodPut, "/chats/{id}/rows/{rowID}/compressed",
+		"Set the compressed text of a row; empty clears it", AccessSession, h.setChatRowCompressed)
 	Register[ChatRowVariantRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/variants/select",
 		"Select one variant of a reply row with revision CAS", AccessSession, h.selectChatRowVariant)
 	Register[ChatRowVariantRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/variants/remove",

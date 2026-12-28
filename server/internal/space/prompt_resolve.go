@@ -73,6 +73,9 @@ func effectiveRules(effective, settings map[string]any, cardRegex regex.RuleSet,
 	if err != nil {
 		return regex.RuleSet{}, regex.RuleSet{}, err
 	}
+	for i := range profileRegex.Response {
+		profileRegex.Response[i].Own = true
+	}
 	for _, id := range roster.CharacterIDs() {
 		if sheet, ok := sheets[id]; ok && sheet.Regex.Len() > 0 {
 			own, general := sheet.Regex.OwnedBy(id, sheet.Name)

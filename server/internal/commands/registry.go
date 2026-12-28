@@ -103,6 +103,11 @@ func NewRegistry() *Registry {
 		Contexts: allContexts, Handler: submit("party"),
 	})
 	must(Command{
+		Name: "reword", Summary: "Word a reply anew, as another swipe",
+		Usage: "/reword [turn=<id>] [<what to change>]", Contexts: allContexts,
+		Handler: submit("reword"),
+	})
+	must(Command{
 		Name: "db", Summary: "Generic data command on committed records",
 		Usage:    "/db <scope> <target> <entry> [field] <value...> | /db ext <store command>",
 		Contexts: allContexts, Handler: dbHandler,
@@ -300,7 +305,7 @@ func (r *Registry) SetDataExecutor(executor DataExecutor) {
 	r.mu.Unlock()
 }
 
-// SetActionQueue wires the owner-action queue used by /image and /party.
+// SetActionQueue wires the owner-action queue used by /image, /party and /reword.
 func (r *Registry) SetActionQueue(queue ActionQueue) {
 	r.mu.Lock()
 	r.actions = queue

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-// Single host for durable row-level confirm dialogs (move destination and
-// delete confirmation). Lives beside the timeline list (not inside rows), so
+// Single host for durable row-level confirm dialogs (move destination, delete
+// confirmation, what to change in a rewording). Lives beside the timeline list (not inside rows), so
 // virtualization/remount and row unmounts never drop an open dialog or its
 // busy/error state; the store owns open/payload/busy/error and row components
 // only trigger store actions. Busy blocks dismiss/cancel; failures keep the
 // dialog open with an inline error; success clears the store state.
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -31,7 +32,12 @@ const moveTarget = computed(() =>
   active.value && active.value.state.kind === 'move' ? active.value : null,
 );
 const deleteTarget = computed(() =>
-  active.value && active.value.state.kind !== 'move' ? active.value : null,
+  active.value && (active.value.state.kind === 'delete' || active.value.state.kind === 'deleteAfter')
+    ? active.value
+    : null,
+);
+const rewordTarget = computed(() =>
+  active.value && active.value.state.kind === 'reword' ? active.value : null,
 );
 // Both keep their value while the delete runs and the dialog closes.
 const goesBack = computed<boolean>((last) =>
@@ -155,9 +161,67 @@ async function confirmDelete(): Promise<void> {
     );
   }
 }
+// --- Rewording ---------------------------------------------------------------
+
+/** What to change this once; the instruction of the profile holds the rest. */
+const direction = ref('');
+watch(
+  () => rewordTarget.value?.rowId,
+  () => {
+    direction.value = '';
+  },
+);
+
+function closeReword(): void {
+  const target = rewordTarget.value;
+  if (!target || target.state.busy) return;
+  rowUi.clearRowConfirm(chatId.value, target.rowId);
+}
+
+async function confirmReword(): Promise<void> {
+  const target = rewordTarget.value;
+  if (!target || target.state.busy) return;
+  const id = chatId.value;
+  rowUi.setRowConfirmBusy(id, target.rowId, true);
+  rowUi.setRowConfirmError(id, target.rowId, null);
+  const failed = await chat.rewordRow(target.rowId, direction.value);
+  rowUi.setRowConfirmBusy(id, target.rowId, false);
+  if (failed) rowUi.setRowConfirmError(id, target.rowId, failed);
+  else rowUi.clearRowConfirm(id, target.rowId);
+}
 </script>
 
 <template>
+  <ConfirmDialog
+    :open="rewordTarget !== null"
+    title="Reword this reply"
+    message="The rewording model writes the same events in other words. The text you have now stays as another swipe."
+    confirm-label="Reword"
+    :busy="rewordTarget?.state.busy === true"
+    :error="rewordTarget?.state.error ?? null"
+    @update:open="(open) => !open && closeReword()"
+    @confirm="confirmReword"
+    @cancel="closeReword"
+  >
+    <FormField
+      label="What to change (optional)"
+      help="Only for this reply. The standing instruction is in Connections > Defaults > Prompt defaults."
+    >
+      <UTextarea
+        v-model="direction"
+        data-reword-direction
+        class="w-full"
+        :rows="2"
+        autoresize
+        :maxrows="8"
+        placeholder="Less purple, shorter sentences"
+        :disabled="rewordTarget?.state.busy === true"
+        @keydown.ctrl.enter.prevent="confirmReword"
+        @keydown.meta.enter.prevent="confirmReword"
+      />
+    </FormField>
+  </ConfirmDialog>
+
   <DialogContainer
     mode="modal"
     :open="moveTarget !== null"

@@ -16,6 +16,7 @@ export const CONNECTION_ROLE_KEYS = [
   'image.connection_id',
   'image.text_connection_id',
   'guided.connection_id',
+  'reword.connection_id',
   'speech.connection_id',
   'vectors.connection_id',
 ] as const;
@@ -28,6 +29,7 @@ export const EDITABLE_ROLE_KINDS = [
   'image',
   'image.text',
   'guided',
+  'reword',
   'speech',
   'vectors',
 ] as const;
@@ -92,6 +94,14 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
     key: 'guided.connection_id',
     label: 'Guided add',
     description: 'The model that drafts cards, scenarios and greetings.',
+    connectionType: 'chat',
+  },
+  {
+    kind: 'reword',
+    key: 'reword.connection_id',
+    label: 'Rewording',
+    description:
+      'The model that writes a finished reply again in better words. Pick one, then use "Reword this reply" in the menu of the last reply, or switch on the rule "Reword every reply" in Settings > Regex.',
     connectionType: 'chat',
   },
   {

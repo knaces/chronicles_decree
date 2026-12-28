@@ -27,7 +27,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/defaults` | internal/cachekeep, internal/guided/grammar, internal/identity, internal/jsonschema, internal/library, internal/promptbook, internal/promptscope, internal/values |
 | `internal/expression` | internal/apperr, internal/chat, internal/commands, internal/images, internal/media, internal/party, internal/pictures |
 | `internal/extensions` | internal/apperr, internal/commands, internal/library, internal/lore, internal/pictures, internal/promptscope, internal/script, internal/scroll, internal/storage |
-| `internal/generation` | internal/api, internal/apperr, internal/chat, internal/commands, internal/library, internal/lore, internal/macros, internal/party, internal/promptscope, internal/provider, internal/regex, internal/scroll, internal/storage |
+| `internal/generation` | internal/api, internal/apperr, internal/chat, internal/commands, internal/library, internal/lore, internal/macros, internal/party, internal/promptscope, internal/provider, internal/regex, internal/scroll, internal/storage, internal/values |
 | `internal/guided` | internal/api, internal/apperr, internal/config, internal/defaults, internal/generation, internal/guided/grammar, internal/jsonschema, internal/lore, internal/promptscope, internal/provider, internal/webfetch |
 | `internal/guided/grammar` | internal/api, internal/jsonschema |
 | `internal/homeaccess` | internal/apperr, internal/secrets, internal/storage |

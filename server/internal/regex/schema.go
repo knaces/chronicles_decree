@@ -164,6 +164,9 @@ type Rule struct {
 	// Owner is the character whose rule this is, set when a chat puts its rules
 	// together; empty for universe and profile rules.
 	Owner string `json:"-"`
+	// Own is set when a chat puts its rules together and the rule is one of the
+	// user's profile, not of a card or a character.
+	Own bool `json:"-"`
 }
 
 const (

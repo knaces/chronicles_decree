@@ -518,6 +518,24 @@ describe('TurnMessage accessibility', () => {
     expect(h_mocks.chat.setRowHidden).toHaveBeenLastCalledWith('row-hide', false);
   });
 
+  it('offers a rewording where one is possible, and says while it runs', async () => {
+    const row = makeRow({ id: 'row-reword', position: 1, author: 'Aria' });
+    Object.assign(h_mocks.chat, { canReword: () => true, hasRewordingModel: false, rewordingRows: new Set() });
+    const { child } = mountInAppReactive(TurnMessage, { row });
+    await openMessageOverflow(child);
+    const entry = menuItems().find((item) => item.textContent?.includes('Reword this reply'));
+    expect(entry?.textContent).toContain('Pick a model for Rewording');
+    expect(entry?.hasAttribute('data-disabled')).toBe(true);
+    expect(child.find('[data-rewording]').exists()).toBe(false);
+
+    h_mocks.chat.rewordingRows = new Set(['row-reword']);
+    const running = mountInAppReactive(TurnMessage, { row });
+    await flushPromises();
+    expect(running.child.find('[data-rewording]').exists()).toBe(true);
+    expect(running.child.text()).toContain(row.text);
+    Object.assign(h_mocks.chat, { canReword: undefined, hasRewordingModel: undefined, rewordingRows: undefined });
+  });
+
   it('opens the turn info surface anchored to the row from Message info', async () => {
     const row = makeRow({ id: 'row-info', position: 2, author: 'Aria', turn_ordinal: 2 });
     const { child } = mountInAppReactive(TurnMessage, { row });

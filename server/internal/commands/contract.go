@@ -65,13 +65,23 @@ type RequestMeta struct {
 	// Character is the id of the character whose rule gave the command; names of
 	// stored values and declared commands mean its own first.
 	Character string
+	// OwnRule says a rule of the user's profile gave the command. What a card or
+	// the model gave needs more permission (RequestMeta.ByUser).
+	OwnRule bool
+	// Unfinished says the reply was stopped or failed on the way.
+	Unfinished bool
 }
+
+// ByUser reports whether the user typed the command or wrote the rule for it.
+func (m RequestMeta) ByUser() bool { return m.Context == ContextComposer || m.OwnRule }
 
 // GeneratedCommand is one command a reply carried. Character is set when it
 // came from a character's rule.
 type GeneratedCommand struct {
 	Text      string
 	Character string
+	// OwnRule is set when it came from a rule of the user's profile.
+	OwnRule bool
 }
 
 // Invocation is one parsed command ready for execution.
@@ -148,7 +158,7 @@ type DataExecutor interface {
 	ExecuteData(ctx context.Context, cmd DataCommand, inv Invocation) (Result, error)
 }
 
-// ActionQueue is the owner-action queue seam used by /image and /party.
+// ActionQueue is the owner-action queue seam used by /image, /party and /reword.
 type ActionQueue interface {
 	SubmitAction(ctx context.Context, kind string, inv Invocation) (Result, error)
 }

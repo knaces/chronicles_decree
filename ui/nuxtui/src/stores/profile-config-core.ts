@@ -482,6 +482,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'textarea',
   },
   {
+    path: 'reword.instruction',
+    tab: 'defaults',
+    section: 'Scene prompt',
+    subgroup: 'Other texts',
+    label: 'Rewording instruction',
+    control: 'textarea',
+  },
+  {
     path: 'prompting.scene.expression_writer',
     tab: 'defaults',
     section: 'Scene prompt',

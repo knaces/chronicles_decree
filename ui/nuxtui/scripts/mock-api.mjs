@@ -1401,6 +1401,7 @@ const PROFILE_CONNECTION_KEYS = [
   'party.role.response_connection_id',
   'party.role.generation_connection_id',
   'guided.connection_id',
+  'reword.connection_id',
   'compression.llm.connection_id',
 ];
 const MEMBER_CONNECTION_KEYS = ['response_connection_id', 'generation_connection_id'];
@@ -7309,6 +7310,29 @@ function writeRowText(chat, row, text) {
   return ok({ row: chatRowDto(row) });
 }
 
+function compressedRow(ctx) {
+  const chat = requireChat(ctx.params.id);
+  const row = findRow(chat, chatParamsRow(ctx));
+  if (!row) throw notFound('chat row not found');
+  return row;
+}
+
+const compressedDto = (row) => ({ text: row._compressed_text ?? '', model: row._compressed_model ?? '' });
+
+handlers['chats.rows.compressed.get'] = (ctx) => ok(compressedDto(compressedRow(ctx)));
+
+handlers['chats.rows.compressed.set'] = (ctx) => {
+  const row = compressedRow(ctx);
+  const { text } = ctx.body;
+  if (text !== '' && text.length >= row.text.length) {
+    throw bad('the compressed text must be shorter than the message', 'text');
+  }
+  row._compressed_text = text;
+  row._compressed_model = text ? 'command' : '';
+  row._compressed_at = text ? tick() : 0;
+  return ok(compressedDto(row));
+};
+
 handlers['chats.rows.hidden'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const row = findRow(chat, chatParamsRow(ctx));
@@ -9582,6 +9606,13 @@ handlers['chats.commands.run'] = (ctx) => {
     case 'background':
     case 'scene':
       return ok(executeBackgroundCommand(chat, cmd.args));
+    case 'reword': {
+      const target = cmd.args[0]?.startsWith('turn=') ? cmd.args[0].slice(5) : '';
+      const reply = chat.rows.findLast((row) => row.role === 'assistant' && row.origin !== 'greeting' && (!target || row.id === target));
+      if (!reply) throw notFound('there is no reply yet');
+      const direction = cmd.args.slice(target ? 1 : 0).join(' ');
+      return ok(submitCommandAction(chat.id, 'reword', { row_id: reply.id, ...(direction ? { direction } : {}) }));
+    }
     case 'choices':
       return ok(executeChoicesCommand(chat, cmd.argText));
     case 'store':

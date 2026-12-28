@@ -13,12 +13,12 @@ import (
 var _ commands.DataExecutor = (*Manager)(nil)
 
 // ExecuteData implements commands.DataExecutor for committed chat-row turn
-// data commands (scope chat, target turn, field summary).
+// data commands (scope chat, target turn, field summary or compressed).
 // It holds the chat session, enforces the live-action guard (owner context
 // bypass preserved), and reads committed rows
 // without ever targeting the uncommitted tail. Writes go through the rows-owner
 // editRowSummaryTx (revision CAS/bump, no FTS or compression changes).
-// Compressed text has no command: only the compression engines write it.
+// Compressed text goes through SetCompressed, under MayChangeTexts.
 func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv commands.Invocation) (commands.Result, error) {
 	if cmd.Scope != commands.ScopeChat {
 		return commands.Result{}, apperr.Validation("unsupported data command", "scope must be chat")
@@ -29,8 +29,9 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 	if !cmd.HasField {
 		return commands.Result{}, apperr.Validation("invalid data command", "field is required")
 	}
-	if strings.TrimSpace(cmd.Field) != "summary" {
-		return commands.Result{}, apperr.Validation("unsupported data field", "field must be summary")
+	field := strings.TrimSpace(cmd.Field)
+	if field != "summary" && field != "compressed" {
+		return commands.Result{}, apperr.Validation("unsupported data field", "field must be summary or compressed")
 	}
 
 	chatID := strings.TrimSpace(inv.Meta.ChatID)
@@ -54,6 +55,28 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 		if owner == "" {
 			return commands.Result{}, apperr.Validation("invalid turn selector", "reply owner is required")
 		}
+	}
+
+	if field == "compressed" {
+		if err := m.MayChangeTexts(ctx, chatID, inv.Meta); err != nil {
+			return commands.Result{}, err
+		}
+		rows, err := m.AllRows(ctx, chatID)
+		if err != nil {
+			return commands.Result{}, err
+		}
+		selected, err := selectCommittedTurnRow(rows, cmd)
+		if err != nil {
+			return commands.Result{}, err
+		}
+		if err := m.SetCompressed(ctx, chatID, selected.ID, cmd.Value); err != nil {
+			return commands.Result{}, err
+		}
+		return commands.Result{
+			Kind:    commands.ResultSummaryWrite,
+			Message: "compressed text updated",
+			Data:    map[string]any{"row_id": selected.ID, "field": "compressed"},
+		}, nil
 	}
 
 	sess, err := m.acquireExisting(ctx, chatID)

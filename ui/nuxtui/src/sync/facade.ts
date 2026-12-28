@@ -58,6 +58,8 @@ import type {
   ChatRowDeleteRangeRequestStrict,
   ChatRowDeleteRequestStrict,
   ChatRowEditRequestStrict,
+  ChatRowCompressedRequestStrict,
+  ChatRowCompressedResponse,
   ChatRowHiddenRequestStrict,
   ChatRowVariantRequestStrict,
   ChatRowMoveRequestStrict,
@@ -740,6 +742,11 @@ function speakRow(chatId: string, rowId: string): Promise<ActionSubmitResult> {
   return submitChatAction(chatId, 'speech', { row_id: rowId });
 }
 
+/** Let the rewording model write one reply again; the text joins it as a swipe. */
+function rewordRow(chatId: string, rowId: string, direction: string): Promise<ActionSubmitResult> {
+  return submitChatAction(chatId, 'reword', { row_id: rowId, ...(direction ? { direction } : {}) });
+}
+
 /** Draft the user's next message; the text arrives as the job's `draft` artifact. */
 function draftMessage(chatId: string, text: string): Promise<ActionSubmitResult> {
   return submitChatAction(chatId, 'draft', { text });
@@ -951,6 +958,11 @@ const chatsApi = {
     rowId: string,
     body: ChatRowHiddenRequestStrict,
   ): Promise<ChatRow> => queued('rows.hidden', { chatId, rowId, body }, inChat(chatId)),
+  /** The short text older history sends in place of a message; "" when it has none. */
+  compressedText: (chatId: string, rowId: string): Promise<ChatRowCompressedResponse> =>
+    rpc('rows.compressed.get', { chatId, rowId }),
+  setCompressedText: (chatId: string, rowId: string, text: string): Promise<ChatRowCompressedResponse> =>
+    rpc('rows.compressed.set', { chatId, rowId, body: { text } satisfies ChatRowCompressedRequestStrict }),
   selectVariant: (
     chatId: string,
     rowId: string,
@@ -1889,6 +1901,7 @@ export const sync = {
   partyChat,
   imageChat,
   speakRow,
+  rewordRow,
   draftMessage,
   stopAction,
   previewVoice,

@@ -911,6 +911,7 @@ export const PROFILE_CONNECTION_REFS = [
   { key: 'party.role.response_connection_id', want: 'chat' },
   { key: 'party.role.generation_connection_id', want: 'chat' },
   { key: 'guided.connection_id', want: 'chat' },
+  { key: 'reword.connection_id', want: 'chat' },
   { key: 'compression.llm.connection_id', want: 'chat' },
 ];
 
@@ -1713,6 +1714,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['toggles.lorebook', { type: 'bool-map' }],
   ['regex.disabled', { type: 'string-array' }],
   ['actions.toggles.db', { type: 'bool' }],
+  ['actions.toggles.texts', { type: 'bool' }],
   ['party.enabled', { type: 'bool' }],
   ['chat_type', { type: 'string', values: ['story', 'party'] }],
   ['party.chat.pace', { type: 'float' }],

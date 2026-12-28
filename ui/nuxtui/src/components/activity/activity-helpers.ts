@@ -90,6 +90,7 @@ const JOB_TITLES = new Map<string, string>([
   ['guided', 'Guided'],
   ['tts', 'Speech'],
   ['draft', 'Message draft'],
+  ['reword', 'Rewording'],
   ['cancel', 'Cancel'],
 ]);
 
@@ -109,6 +110,7 @@ const ACTION_TITLES = new Map<string, string>([
   ['guided', 'Guided'],
   ['speech', 'Speech'],
   ['draft', 'Message draft'],
+  ['reword', 'Rewording'],
   ['speech.preview', 'Speech'],
   ['tts', 'Speech'],
   ['cancel', 'Cancel'],

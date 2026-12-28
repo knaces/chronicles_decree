@@ -18,6 +18,7 @@ import type {
   ChatLorebooksResponse,
   ChatRow,
   ChatRowResponse,
+  ChatRowCompressedResponse,
   ChatRowHiddenRequestStrict,
   ChatRowVariantRequestStrict,
   ChatSearchResponse,
@@ -828,6 +829,15 @@ const rpcMethodHandlers = {
             (isRecord(current.meta) && current.meta.hidden === true) ===
               (reqBody(p) as ChatRowHiddenRequestStrict).hidden,
         ),
+      'rows.compressed.get': async (p) =>
+        requestRoute<ChatRowCompressedResponse>('chats.rows.compressed.get', {
+          params: { id: reqString(p, 'chatId'), rowID: reqString(p, 'rowId') },
+        }),
+      'rows.compressed.set': async (p) =>
+        requestRoute<ChatRowCompressedResponse>('chats.rows.compressed.set', {
+          params: { id: reqString(p, 'chatId'), rowID: reqString(p, 'rowId') },
+          body: reqBody(p),
+        }),
       'rows.variants.select': async (p) => {
         const row = await saveRow(
           'chats.rows.variants.select',

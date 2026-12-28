@@ -21,6 +21,7 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
   'image.generate': 'entity_image',
   speech: 'tts',
   draft: 'draft',
+  reword: 'reword',
   'speech.preview': 'tts',
   card: 'guided',
 };
@@ -33,7 +34,7 @@ export function isTextAction(type: string | null | undefined): boolean {
 }
 
 /** Work with a queue lane of its own: it never counts as the chat being busy. */
-const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft']);
+const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft', 'reword']);
 
 export function isSideJobKind(kind: string | null | undefined): boolean {
   return kind != null && SIDE_JOB_KINDS.has(kind);

@@ -1547,6 +1547,22 @@ export const ChatRowSchema = z.looseObject({
 });
 export type ChatRow = z.infer<typeof ChatRowSchema>;
 
+export const ChatRowCompressedRequestSchema = z.looseObject({
+  text: z.string(),
+});
+export type ChatRowCompressedRequest = z.infer<typeof ChatRowCompressedRequestSchema>;
+
+export const ChatRowCompressedRequestStrictSchema = z.strictObject({
+  text: z.string(),
+});
+export type ChatRowCompressedRequestStrict = z.infer<typeof ChatRowCompressedRequestStrictSchema>;
+
+export const ChatRowCompressedResponseSchema = z.looseObject({
+  model: z.string(),
+  text: z.string(),
+});
+export type ChatRowCompressedResponse = z.infer<typeof ChatRowCompressedResponseSchema>;
+
 export const ChatRowDeleteRangeRequestSchema = z.looseObject({
   end_row_id: z.string(),
   start_row_id: z.string(),

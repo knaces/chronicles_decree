@@ -214,6 +214,8 @@ export const RPC_METHOD_IDS = [
   'publicLinks.create',
   'publicLinks.list',
   'publicLinks.revoke',
+  'rows.compressed.get',
+  'rows.compressed.set',
   'rows.delete',
   'rows.deleteRange',
   'rows.hidden',

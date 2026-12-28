@@ -171,6 +171,7 @@ export function totalsLine(totals: UsageTotals): string {
 const PURPOSE_LABELS: Record<string, string> = {
   reply: 'Reply',
   draft: 'Message draft',
+  reword: 'Rewording',
   party: 'Party',
   universe: 'Universe',
   keepalive: 'Cache keepalive',

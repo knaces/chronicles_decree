@@ -22,6 +22,9 @@ type profileConnectionRef struct {
 // (new-chat preselection and cleared chat connection override inheritance).
 const profileChatConnectionKey = "chat.connection_id"
 
+// rewordConnectionKey is the model that words finished replies anew.
+const rewordConnectionKey = "reword.connection_id"
+
 // profileConnectionRefs is the single list of profile connection reference
 // leaves validated on profile patch and scanned by the connection delete guard.
 var profileConnectionRefs = []profileConnectionRef{
@@ -33,6 +36,7 @@ var profileConnectionRefs = []profileConnectionRef{
 	{key: "party.role.generation_connection_id", wantType: "chat"},
 	{key: "guided.connection_id", wantType: "chat"},
 	{key: "compression.llm.connection_id", wantType: "chat"},
+	{key: rewordConnectionKey, wantType: "chat"},
 	{key: vectorsConnectionID, wantType: "embedding"},
 }
 

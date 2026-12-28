@@ -29,7 +29,7 @@ func (r *Registry) handleExpression(ctx context.Context, inv Invocation) (Result
 	if executor == nil {
 		return Result{}, apperr.NotConfigured("/expression is not available")
 	}
-	rowID, text, err := replyTarget(inv)
+	rowID, text, err := ReplyTarget(inv)
 	if err != nil {
 		return Result{}, err
 	}

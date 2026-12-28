@@ -35,7 +35,7 @@ func (r *Registry) handleBackground(ctx context.Context, inv Invocation) (Result
 	if executor == nil {
 		return Result{}, apperr.NotConfigured("/background is not available")
 	}
-	rowID, text, err := replyTarget(inv)
+	rowID, text, err := ReplyTarget(inv)
 	if err != nil {
 		return Result{}, err
 	}

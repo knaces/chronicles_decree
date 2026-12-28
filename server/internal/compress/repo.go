@@ -72,6 +72,19 @@ func WriteCompressed(ctx context.Context, db *storage.DB, turnID, source, text, 
 	return written, nil
 }
 
+// SetTx stores the compressed form of a row as given, in place of any it has,
+// and revokes its lease: for a text the user or a command chose.
+func SetTx(ctx context.Context, tx storage.Tx, turnID, text, model string, nowMs int64) error {
+	if _, err := tx.Exec(ctx,
+		`UPDATE chat_row
+		 SET compressed_text = ?, compressed_at = ?, compressed_model = ?,
+		     revision = revision + 1, updated_at = ?
+		 WHERE id = ?`, text, nowMs, model, nowMs, turnID); err != nil {
+		return err
+	}
+	return RevokeLeaseTx(ctx, tx, turnID)
+}
+
 // ClearCompressed clears a row's compressed columns and revokes its lease in
 // one transaction. It reports whether any row compression state or lease
 // changed; absent rows, empty compressed rows, and absent leases are no-ops

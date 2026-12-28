@@ -34,6 +34,8 @@ vi.mock('@/stores', async () => {
     contextLoading: false,
     contextError: null as Record<string, unknown> | null,
     loadContextPreview: vi.fn(async () => null),
+    readCompressed: vi.fn(async () => ({ value: { text: '', model: '' } })),
+    writeCompressed: vi.fn(),
   });
   return { useChatStore: () => mocks.chat };
 });
@@ -414,12 +416,12 @@ describe('TurnInfoPanel context contribution', () => {
       '1 of 2 turn prompt blocks compressed.',
     );
     const note = compression.find('[data-turn-info-compression-note]').text();
-    expect(note).toContain('server-owned');
-    expect(note).toContain('editing a turn clears its compressed state');
+    expect(note).toContain('with each message');
+    expect(note).toContain('Editing a message clears its compressed text');
     expect(compression.findAll('button')).toHaveLength(0);
     expect(
       app.findAll('button').some((button) =>
-        /force|regenerate|compress/i.test(
+        /force|regenerate|compress (now|turn)/i.test(
           `${button.attributes('aria-label') ?? ''} ${button.text()}`,
         ),
       ),

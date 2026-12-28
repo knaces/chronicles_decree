@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac",
+  "catalog_hash": "465ecdce7e4e600e84c9f430777bec4ee7154ad43052b40da789fafff55cfb9d",
   "catalogs": [
     {
       "id": "app",
@@ -429,7 +429,7 @@
     },
     {
       "id": "profile",
-      "version": "25",
+      "version": "26",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -1309,6 +1309,18 @@
             },
             "type": "object"
           },
+          "reword": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": {
+                "type": "string"
+              },
+              "instruction": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "speech": {
             "additionalProperties": false,
             "properties": {
@@ -1374,7 +1386,7 @@
             "context_rows": 6,
             "min_chars": 400,
             "mode": "trim",
-            "summary_prompt": "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary.",
+            "summary_prompt": "Summarize the story turn inside \u003cturn\u003e in a dense, concise form that can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nRemove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use full names, and spell a point out in more words where the short form could be misread. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.\n\nWrite only the summary. It must be shorter than the turn.",
             "trim_prompt": "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text."
           },
           "min_chars": 80,
@@ -1701,6 +1713,21 @@
                   "to_party_response",
                   "to_party_generation"
                 ]
+              },
+              {
+                "capture_once": true,
+                "command": "/reword",
+                "enabled": false,
+                "find": "\\S",
+                "id": "reword_replies",
+                "name": "Reword every reply",
+                "note": "Lets a second model write each finished reply in better words. Pick its connection in Connections \u003e Defaults first. Each reply then costs one more call. Text after /reword in the command says what to change.",
+                "replace": "$0",
+                "targets": [
+                  "to_user_response",
+                  "to_party_response",
+                  "to_party_generation"
+                ]
               }
             ]
           },
@@ -1726,6 +1753,10 @@
             "party_post_name": "party",
             "reactions": ""
           }
+        },
+        "reword": {
+          "connection_id": "",
+          "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text."
         },
         "speech": {
           "connection_id": "",
@@ -3598,6 +3629,18 @@
         },
         "type": "object"
       },
+      "reword": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "instruction": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "scroll": {
         "additionalProperties": false,
         "properties": {
@@ -4000,7 +4043,7 @@
         "context_rows": 6,
         "min_chars": 400,
         "mode": "trim",
-        "summary_prompt": "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary.",
+        "summary_prompt": "Summarize the story turn inside \u003cturn\u003e in a dense, concise form that can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nRemove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use full names, and spell a point out in more words where the short form could be misread. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.\n\nWrite only the summary. It must be shorter than the turn.",
         "trim_prompt": "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text."
       },
       "min_chars": 80,
@@ -4327,6 +4370,21 @@
               "to_party_response",
               "to_party_generation"
             ]
+          },
+          {
+            "capture_once": true,
+            "command": "/reword",
+            "enabled": false,
+            "find": "\\S",
+            "id": "reword_replies",
+            "name": "Reword every reply",
+            "note": "Lets a second model write each finished reply in better words. Pick its connection in Connections \u003e Defaults first. Each reply then costs one more call. Text after /reword in the command says what to change.",
+            "replace": "$0",
+            "targets": [
+              "to_user_response",
+              "to_party_response",
+              "to_party_generation"
+            ]
           }
         ]
       },
@@ -4352,6 +4410,10 @@
         "party_post_name": "party",
         "reactions": ""
       }
+    },
+    "reword": {
+      "connection_id": "",
+      "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text."
     },
     "scroll": {
       "connection": {
@@ -4403,7 +4465,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "25",
+      "version": "26",
       "values": {
         "connection_id": "",
         "internet_pictures": "ask",
@@ -4437,7 +4499,7 @@
     },
     {
       "id": "compression",
-      "version": "25",
+      "version": "26",
       "values": {
         "engines": [
           {
@@ -4455,7 +4517,7 @@
           "context_rows": 6,
           "min_chars": 400,
           "mode": "trim",
-          "summary_prompt": "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary.",
+          "summary_prompt": "Summarize the story turn inside \u003cturn\u003e in a dense, concise form that can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nRemove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use full names, and spell a point out in more words where the short form could be misread. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.\n\nWrite only the summary. It must be shorter than the turn.",
           "trim_prompt": "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text."
         },
         "min_chars": 80,
@@ -4549,7 +4611,7 @@
     },
     {
       "id": "expressions",
-      "version": "25",
+      "version": "26",
       "values": {
         "keywords": [
           {
@@ -4752,7 +4814,7 @@
     },
     {
       "id": "generation",
-      "version": "25",
+      "version": "26",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4831,7 +4893,7 @@
     },
     {
       "id": "guided",
-      "version": "25",
+      "version": "26",
       "values": {
         "character": {
           "schema": "",
@@ -4959,7 +5021,7 @@
     },
     {
       "id": "history",
-      "version": "25",
+      "version": "26",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4991,7 +5053,7 @@
     },
     {
       "id": "image",
-      "version": "25",
+      "version": "26",
       "values": {
         "auto_every": 0,
         "auto_max": 0,
@@ -5069,7 +5131,7 @@
     },
     {
       "id": "party",
-      "version": "25",
+      "version": "26",
       "values": {
         "chat": {
           "world": false,
@@ -5133,7 +5195,7 @@
     },
     {
       "id": "prompting",
-      "version": "25",
+      "version": "26",
       "values": {
         "advance": {
           "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
@@ -5206,6 +5268,21 @@
               "name": "preplan_summary",
               "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
               "replace": "",
+              "targets": [
+                "to_user_response",
+                "to_party_response",
+                "to_party_generation"
+              ]
+            },
+            {
+              "capture_once": true,
+              "command": "/reword",
+              "enabled": false,
+              "find": "\\S",
+              "id": "reword_replies",
+              "name": "Reword every reply",
+              "note": "Lets a second model write each finished reply in better words. Pick its connection in Connections \u003e Defaults first. Each reply then costs one more call. Text after /reword in the command says what to change.",
+              "replace": "$0",
               "targets": [
                 "to_user_response",
                 "to_party_response",
@@ -5687,8 +5764,28 @@
       }
     },
     {
+      "id": "reword",
+      "version": "26",
+      "values": {
+        "connection_id": "",
+        "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text."
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "instruction": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "id": "speech",
-      "version": "25",
+      "version": "26",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5716,7 +5813,7 @@
     },
     {
       "id": "usage",
-      "version": "25",
+      "version": "26",
       "values": {
         "details_days": 14
       },
@@ -5734,7 +5831,7 @@
     },
     {
       "id": "vectors",
-      "version": "25",
+      "version": "26",
       "values": {
         "connection_id": ""
       },

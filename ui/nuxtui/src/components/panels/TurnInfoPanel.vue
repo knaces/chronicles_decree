@@ -6,8 +6,9 @@
 // variants) and context contribution (turn prompt blocks,
 // budget, main blocks, warnings, derived compression state). Calls the existing
 // loadContextPreview when the chat preview is not loaded; explicit Refresh
-// always reloads. Compression is server-owned and contextual (editing a turn
-// clears its compressed state); no manual compression control.
+// always reloads. Compression runs on the server (editing a turn clears its
+// compressed text); each message shows its compressed text, which the user can
+// write, correct or clear (CompressedText).
 import { computed, nextTick, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -22,6 +23,7 @@ import MetaList from '@/components/context/MetaList.vue';
 import { contextMetaRows, partyMemberName } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
+import CompressedText from './CompressedText.vue';
 import UsageCallList from '@/components/context/UsageCallList.vue';
 import { turnBuildLine } from '@/components/context/usage-helpers';
 import { useUsageStore } from '@/stores/usage';
@@ -318,6 +320,7 @@ watch(
                 />
               </div>
               <MetaList :rows="view.metaRows" />
+              <CompressedText :chat-id="chatId" :row="view.row" />
               </UCard>
             </li>
           </ol>
@@ -409,9 +412,9 @@ watch(
                 data-turn-info-compression-note
               >
                 Turn compression state is derived from prompt block flags; budget compression usage
-                and targets are shown in the budget report below. Compression is server-owned and
-                contextual: editing a turn clears its compressed state, and eligible older turns
-                are recompressed by the server scan policy.
+                and targets are shown in the budget report below. The text itself is with each message
+                above. Editing a message clears its compressed text, and older messages are shortened
+                again by the server.
               </p>
             </section>
 

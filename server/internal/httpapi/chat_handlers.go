@@ -248,6 +248,42 @@ func (h *handlers) hideChatRow(c *Call, req ChatRowHiddenRequest) (ChatRowRespon
 	})
 }
 
+func (h *handlers) getChatRowCompressed(c *Call, _ NoRequest) (ChatRowCompressedResponse, error) {
+	return chatRowCompressed(c, nil)
+}
+
+func (h *handlers) setChatRowCompressed(c *Call, req ChatRowCompressedRequest) (ChatRowCompressedResponse, error) {
+	text := strings.TrimSpace(req.Text)
+	return chatRowCompressed(c, &text)
+}
+
+// chatRowCompressed answers with the compressed text of a row, after setting it
+// when set is given.
+func chatRowCompressed(c *Call, set *string) (ChatRowCompressedResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return ChatRowCompressedResponse{}, err
+	}
+	rowID, err := chatParam(c, "rowID", "row id")
+	if err != nil {
+		return ChatRowCompressedResponse{}, err
+	}
+	m, err := chatManagerOf(c)
+	if err != nil {
+		return ChatRowCompressedResponse{}, err
+	}
+	if set != nil {
+		if err := m.SetCompressed(c.Context, chatID, rowID, *set); err != nil {
+			return ChatRowCompressedResponse{}, err
+		}
+	}
+	row, err := m.GetRow(c.Context, chatID, rowID)
+	if err != nil {
+		return ChatRowCompressedResponse{}, err
+	}
+	return ChatRowCompressedResponse{Text: row.CompressedText, Model: row.CompressedModel}, nil
+}
+
 func (h *handlers) selectChatRowVariant(c *Call, req ChatRowVariantRequest) (ChatRowResponse, error) {
 	return changeChatRow(c, func(m *chat.Manager, chatID, rowID string) (chat.Row, error) {
 		return m.SelectVariant(c.Context, chatID, rowID, req.ExpectedRevision, req.Index)

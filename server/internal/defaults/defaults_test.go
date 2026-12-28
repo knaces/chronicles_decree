@@ -309,7 +309,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "10", "profile": "25", "scroll": "8", "cache": "4"}[cat.ID]
+		wantVersion := map[string]string{"app": "10", "profile": "26", "scroll": "8", "cache": "4"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -389,8 +389,11 @@ func TestLoadShippedDefaults(t *testing.T) {
 	}
 	catalog, _ := m.Catalog("profile")
 	responseRules := responseRegexRules(t, catalog)
-	if len(responseRules) != 2 {
-		t.Fatalf("response regex rules = %d, want 2", len(responseRules))
+	if len(responseRules) != 3 {
+		t.Fatalf("response regex rules = %d, want 3", len(responseRules))
+	}
+	if reword := responseRules[2]; reword.ID != "reword_replies" || reword.Command != "/reword" || reword.IsEnabled() {
+		t.Errorf("reword rule = %#v, want it shipped off", reword)
 	}
 	imageRule, preplanRule := responseRules[0], responseRules[1]
 	if imageRule.ID != "image_tag" || imageRule.Name != "image_tag" || imageRule.Flags != "i" ||
@@ -411,7 +414,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if preplanRule.Note == "" {
 		t.Error("preplan_summary note is empty")
 	}
-	assertForgivingTags(t, responseRules)
+	assertForgivingTags(t, responseRules[:2])
 	wantImageTargets := []string{"to_user_response"}
 	if !slices.Equal(imageRule.Targets, wantImageTargets) {
 		t.Errorf("image_tag targets = %v, want %v", imageRule.Targets, wantImageTargets)
@@ -509,7 +512,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, app.Values, "compression.server.timeout_secs", float64(60))
 
 	units := m.ProfileUnits()
-	wantUnitIDs := []string{"chat", "compression", "expressions", "generation", "guided", "history", "image", "party", "prompting", "speech", "usage", "vectors", "scroll"}
+	wantUnitIDs := []string{"chat", "compression", "expressions", "generation", "guided", "history", "image", "party", "prompting", "reword", "speech", "usage", "vectors", "scroll"}
 	if len(units) != len(wantUnitIDs) {
 		t.Fatalf("ProfileUnits len = %d, want %d: %#v", len(units), len(wantUnitIDs), unitIDs(units))
 	}
@@ -517,7 +520,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "25"
+		wantVersion := "26"
 		if u.ID == "scroll" {
 			wantVersion = "8"
 		}

@@ -851,12 +851,16 @@ No test functions.
 - TestGenerationE2ERegenerateKeepsAskedReplies
 - TestGenerationE2ERegenerateWithoutCommitRestoresReply
 - TestGenerationE2EResponseIDCacheHints
+- TestGenerationE2ERewordEveryReply
+- TestGenerationE2ERewordGivesWay
+- TestGenerationE2ERewordPartyReplies
 - TestGenerationE2ERewritePartyReply
 - TestGenerationE2ESendFlow
 - TestGenerationE2ESilentPartySkipsReaction
 - TestGenerationE2EStageProgressInStream
 - TestGenerationE2ESuppressedPhaseOutputRunsCommands
 - TestGenerationE2ESuppressedReplyKeepsPreviousSummary
+- TestGenerationE2ETextCommandsNeedPermission
 - TestGenerationE2ETransformsAndCommands
 - TestGenerationE2EUncommittedMainStartsNoReactions
 - TestGenerationE2EVariantsSelectAndRemove

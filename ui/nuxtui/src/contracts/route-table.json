@@ -125,6 +125,8 @@
   { "id": "chats.rows.deleteRange", "method": "POST", "path": "/chats/{id}/rows/delete-range", "request": "ChatRowDeleteRangeRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "chats.rows.delete", "method": "DELETE", "path": "/chats/{id}/rows/{rowID}", "request": "ChatRowDeleteRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "chats.rows.update", "method": "PUT", "path": "/chats/{id}/rows/{rowID}", "request": "ChatRowEditRequestStrictSchema", "response": "ChatRowResponseSchema" },
+  { "id": "chats.rows.compressed.get", "method": "GET", "path": "/chats/{id}/rows/{rowID}/compressed", "response": "ChatRowCompressedResponseSchema" },
+  { "id": "chats.rows.compressed.set", "method": "PUT", "path": "/chats/{id}/rows/{rowID}/compressed", "request": "ChatRowCompressedRequestStrictSchema", "response": "ChatRowCompressedResponseSchema" },
   { "id": "chats.rows.hidden", "method": "PUT", "path": "/chats/{id}/rows/{rowID}/hidden", "request": "ChatRowHiddenRequestStrictSchema", "response": "ChatRowResponseSchema" },
   { "id": "chats.rows.move", "method": "POST", "path": "/chats/{id}/rows/{rowID}/move", "request": "ChatRowMoveRequestStrictSchema", "response": "ChatRowResponseSchema" },
   { "id": "chats.rows.variants.select", "method": "POST", "path": "/chats/{id}/rows/{rowID}/variants/select", "request": "ChatRowVariantRequestStrictSchema", "response": "ChatRowResponseSchema" },

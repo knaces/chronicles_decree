@@ -18,7 +18,7 @@ export type { SpeechState } from './speech';
 export { useSoundStore } from './sound';
 export { useBrowserVoicesStore } from './browserVoices';
 export type { VoiceOwner } from './browserVoices';
-export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
+export type { ComposerPhase, CompressedTextView, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { newNote, useChatLoreStore } from './chatLore';
 export type { ChatNote } from './chatLore';
 export { useProblemReportStore } from './problemReport';

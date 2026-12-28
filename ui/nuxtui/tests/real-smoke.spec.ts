@@ -2229,3 +2229,63 @@ test('the status button counts a running and a failed guided add until Activity 
     await expect(running).toContainText('1');
   });
 });
+
+test('a second model rewords each reply after it was shown, and compressed text is editable', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    const picture = async (name: string): Promise<void> => {
+      if (process.env.PICTURES) await page.screenshot({ path: join(process.env.PICTURES, `${name}.png`) });
+    };
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const profile = await apiOk<{ revision: number }>(page, 'GET', '/profile/config');
+    await apiOk(page, 'PATCH', '/profile/config', {
+      body: { expected_revision: profile.revision, patch: { 'reword.connection_id': world.connectionId } },
+    });
+    const regex = await apiOk<{ revision: number; rules: { response: Array<{ id: string; enabled?: boolean }> } }>(
+      page, 'GET', '/profile/regex',
+    );
+    for (const rule of regex.rules.response) if (rule.id === 'reword_replies') rule.enabled = true;
+    await apiOk(page, 'PUT', '/profile/regex', { body: { expected_revision: regex.revision, rules: regex.rules } });
+
+    const log = page.getByRole('log', { name: 'Chat history' });
+    await gotoChat(page, origin, world.chatId);
+    stub.enqueue(
+      { steps: [{ kind: 'text', text: 'A shiver ran down her spine as the door creaked open.' }, { kind: 'done' }] },
+      { steps: [{ kind: 'text', text: 'Her neck' }, { kind: 'hold' }, { kind: 'text', text: ' prickled. The door swung open.' }, { kind: 'done' }] },
+    );
+    await sendChatMessage(page, 'I open the door.');
+    await expect(page.locator('[data-rewording]')).toBeVisible();
+    await expect(log).toContainText('A shiver ran down her spine');
+    await picture('rewording');
+    stub.releaseAll();
+    await expect(log).toContainText('Her neck prickled. The door swung open.');
+    await expect(page.locator('[data-rewording]')).toHaveCount(0);
+    await picture('reworded');
+
+    // By hand, with a direction; the reply was reworded already, so this is a third text.
+    stub.enqueue({ steps: [{ kind: 'text', text: 'The door opened.' }, { kind: 'done' }] });
+    const reply = page.locator('[data-row-id]').last();
+    await reply.getByRole('button', { name: 'More message actions' }).click();
+    await picture('menu');
+    await page.getByRole('menuitem', { name: 'Reword this reply' }).click();
+    await page.locator('[data-reword-direction]').fill('Shorter');
+    await picture('dialog');
+    await page.getByRole('button', { name: 'Reword', exact: true }).click();
+    await expect(log).toContainText('The door opened.');
+    expect(JSON.stringify(stub.requests.at(-1)?.body?.messages)).toContain('What to change this time: Shorter');
+
+    await reply.getByRole('button', { name: 'More message actions' }).click();
+    await page.getByRole('menuitem', { name: 'Message info' }).click();
+    const compressed = page.locator('[data-compressed-text]').last();
+    await compressed.getByRole('button', { name: 'Write one' }).click();
+    await compressed.locator('textarea').fill('Door open.');
+    await compressed.getByRole('button', { name: 'Save' }).click();
+    await expect(compressed.locator('[data-compressed-value]')).toHaveText('Door open.');
+    await picture('compressed');
+    if (process.env.PICTURES) {
+      await page.goto(`${origin}/connections/defaults`);
+      await page.getByText('Rewording', { exact: true }).first().scrollIntoViewIfNeeded();
+      await picture('defaults');
+    }
+  });
+});

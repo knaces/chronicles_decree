@@ -152,6 +152,19 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 			Scroll:       sc,
 			Profile:      scroll.ProfileScene,
 		}, nil
+	case generation.CallReword:
+		id := strings.TrimSpace(promptStringPath(effective, rewordConnectionKey))
+		if id == "" {
+			return generation.ResolvedConnection{}, apperr.NotConfigured("no connection is picked for rewording (Connections > Defaults)")
+		}
+		snap, sc, err := r.resolveSnapshot(ctx, id)
+		if err != nil {
+			return generation.ResolvedConnection{}, err
+		}
+		return generation.ResolvedConnection{
+			ConnectionID: id, Snapshot: snap, Scroll: sc,
+			Instruction: promptStringPath(effective, "reword.instruction"),
+		}, nil
 	case generation.CallPartyMember, generation.CallPartyGroup,
 		generation.CallUniverseIndividual, generation.CallUniverseGrouped, generation.CallUniverseUser:
 	default:

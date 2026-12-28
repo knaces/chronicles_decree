@@ -26,7 +26,7 @@ func (r *Registry) handleScene(ctx context.Context, inv Invocation) (Result, err
 	if executor == nil {
 		return Result{}, apperr.NotConfigured("/scene is not available")
 	}
-	rowID, text, err := replyTarget(inv)
+	rowID, text, err := ReplyTarget(inv)
 	if err != nil {
 		return Result{}, err
 	}

@@ -2882,6 +2882,50 @@ Type: `ChatRowResponse`
 |---|---|---|---|---|
 | `row` | Row | `ChatRow` | yes | nested shape: ChatRow |
 
+## GET /chats/{id}/rows/{rowID}/compressed
+
+- Access: `session`
+- Summary: The compressed text older history may send instead of a row
+- Request type: `NoRequest`
+- Response type: `ChatRowCompressedResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ChatRowCompressedResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `model` | Model | `string` | yes | - |
+| `text` | Text | `string` | yes | - |
+
+## PUT /chats/{id}/rows/{rowID}/compressed
+
+- Access: `session`
+- Summary: Set the compressed text of a row; empty clears it
+- Request type: `ChatRowCompressedRequest`
+- Response type: `ChatRowCompressedResponse`
+
+### Request
+
+Type: `ChatRowCompressedRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `text` | Text | `string` | yes | - |
+
+### Response
+
+Type: `ChatRowCompressedResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `model` | Model | `string` | yes | - |
+| `text` | Text | `string` | yes | - |
+
 ## PUT /chats/{id}/rows/{rowID}/hidden
 
 - Access: `session`

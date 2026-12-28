@@ -37,6 +37,8 @@ func TestChatRouteRegistrationMetadata(t *testing.T) {
 		{http.MethodPost, "/chats/{id}/rows/delete-range", reflect.TypeOf(httpapi.ChatRowDeleteRangeRequest{}), empty},
 		{http.MethodPost, "/chats/{id}/rows/{rowID}/move", reflect.TypeOf(httpapi.ChatRowMoveRequest{}), reflect.TypeOf(httpapi.ChatRowResponse{})},
 		{http.MethodPost, "/chats/{id}/branch", reflect.TypeOf(httpapi.ChatBranchRequest{}), reflect.TypeOf(httpapi.ChatResponse{})},
+		{http.MethodGet, "/chats/{id}/rows/{rowID}/compressed", noReq, reflect.TypeOf(httpapi.ChatRowCompressedResponse{})},
+		{http.MethodPut, "/chats/{id}/rows/{rowID}/compressed", reflect.TypeOf(httpapi.ChatRowCompressedRequest{}), reflect.TypeOf(httpapi.ChatRowCompressedResponse{})},
 		{http.MethodPost, "/chats/{id}/rows/{rowID}/variants/select", reflect.TypeOf(httpapi.ChatRowVariantRequest{}), reflect.TypeOf(httpapi.ChatRowResponse{})},
 		{http.MethodPost, "/chats/{id}/rows/{rowID}/variants/remove", reflect.TypeOf(httpapi.ChatRowVariantRequest{}), reflect.TypeOf(httpapi.ChatRowResponse{})},
 		{http.MethodGet, "/chats/{id}/search", noReq, reflect.TypeOf(httpapi.ChatSearchResponse{})},

@@ -166,6 +166,7 @@ func New(opts Options) (*Manager, error) {
 	}
 
 	m.executors[KindDraft] = draftExecutor{m}
+	m.executors[KindReword] = rewordExecutor{m}
 	m.wg.Add(1)
 	go m.schedulerLoop()
 	return m, nil
@@ -492,6 +493,9 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 	}
 	m.mu.Unlock()
 
+	if spec.TextAction {
+		m.stopRewordings(owner)
+	}
 	m.scheduleLocked(ctx)
 	m.wake()
 
@@ -580,7 +584,7 @@ func (m *Manager) checkTextGuard(rows []Action) error {
 	}
 	var textRows []Action
 	// Side lanes are never ahead of a text action.
-	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool { return r.Type == "speech" || r.Type == "draft" })
+	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool { return r.Type == "speech" || r.Type == "draft" || r.Type == "reword" })
 	for _, r := range rows {
 		if isText(r.Type) {
 			textRows = append(textRows, r)

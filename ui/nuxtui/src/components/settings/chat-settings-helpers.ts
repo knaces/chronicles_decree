@@ -156,6 +156,13 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     label: 'Let the AI change records',
     hint: 'Lets /db commands in replies change what this chat keeps, such as summaries.',
   },
+  {
+    key: 'actions.toggles.texts',
+    section: 'general',
+    type: 'bool',
+    label: 'Let cards and the AI reword or shorten messages',
+    hint: 'For /reword and compressed texts that a card or a reply asks for. What you type and your own rules always work.',
+  },
 
   // History (no branch settings exist; branch creation starts in the timeline).
   {

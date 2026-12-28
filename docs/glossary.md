@@ -20,7 +20,7 @@
 | Promptbook | Profile-owned named prompt supplements referenced from profile/chat settings, never from cards; profile default promptbook and default lorebook attachments preselect new chats. |
 | Quick reply | Profile snippet with a `/` shortcut, optionally categorized, ordered, and limited to one chat style. |
 | API row / connection | API row: endpoint, protocol, auth, concurrency. Connection: model, options, routing, tokenizer, context size, limits. |
-| Connection role | Capability-level profile default connection slot: normal chat (`chat.connection_id`), party text (response + generation pair), universe reaction (optional; uses the generation role), image (`image.connection_id`), image text (`image.text_connection_id`), guided (`guided.connection_id`). |
+| Connection role | Capability-level profile default connection slot: normal chat (`chat.connection_id`), party text (response + generation pair), universe reaction (optional; uses the generation role), rewording (`reword.connection_id`), image (`image.connection_id`), image text (`image.text_connection_id`), guided (`guided.connection_id`). |
 | Creation default | A profile setting that a new chat or connection copies and then holds; later changes in Settings reach only what is made after them ([configuration](../server/docs/configuration.md#creation-defaults)). |
 | Chat connection | `connection_id` of the chat, copied from the default when it is made; none blocks with an inline warning, never a silent substitute; quick switch locks during an active text job. |
 | Cache identity | Base URL + secret account + model + cache-affecting variant; never connection row id, sampling/limits, or connection scroll. Same identity shares a cache; different identity is a separate cache. |

@@ -30,7 +30,7 @@ func (m *Manager) QueuedImages(ctx context.Context, chatID string) ([]ImagePaylo
 	return out, err
 }
 
-// SubmitAction implements commands.ActionQueue for /image and /party. The chat
+// SubmitAction implements commands.ActionQueue for /image, /party and /reword. The chat
 // id comes from inv.Meta.ChatID; a fresh server idempotency key is assigned
 // per accepted invocation.
 func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.Invocation) (commands.Result, error) {
@@ -70,6 +70,8 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 			}
 		}
 		return m.SubmitImage(ctx, chatID, payload, newCommandKey())
+	case "reword":
+		return m.submitReword(ctx, chatID, inv)
 	case "party":
 		res, err := m.SubmitFollowUp(ctx, SubmitRequest{
 			Owner:          owner,

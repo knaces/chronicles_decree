@@ -286,14 +286,15 @@ func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutpu
 	if execCtx.Err() != nil {
 		execCtx = context.WithoutCancel(r.ctx)
 	}
-	meta := commands.RequestMeta{ChatID: r.chatID, Context: commands.ContextGenerated, Reply: reply}
+	meta := commands.RequestMeta{ChatID: r.chatID, Context: commands.ContextGenerated, Reply: reply,
+		Unfinished: execCtx != r.ctx || (main && r.st.mainErr != nil)}
 	if r.m.commands != nil {
 		for _, command := range out.Commands {
 			cmdText := strings.TrimSpace(command.Text)
 			if cmdText == "" {
 				continue
 			}
-			meta.Character = command.Character
+			meta.Character, meta.OwnRule = command.Character, command.OwnRule
 			if _, err := r.m.commands.Execute(execCtx, cmdText, meta); err != nil {
 				r.recordAttempt(stage, err)
 			}

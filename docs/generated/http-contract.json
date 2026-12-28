@@ -2077,6 +2077,40 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/chats/{id}/rows/{rowID}/compressed",
+      "access": "session",
+      "summary": "The compressed text older history may send instead of a row",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatRowCompressedResponse",
+        "shape": "ChatRowCompressedResponse"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/chats/{id}/rows/{rowID}/compressed",
+      "access": "session",
+      "summary": "Set the compressed text of a row; empty clears it",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatRowCompressedRequest",
+        "shape": "ChatRowCompressedRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatRowCompressedResponse",
+        "shape": "ChatRowCompressedResponse"
+      }
+    },
+    {
       "method": "PUT",
       "path": "/chats/{id}/rows/{rowID}/hidden",
       "access": "session",
@@ -6890,6 +6924,39 @@
           "json": "variants",
           "go": "Variants",
           "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatRowCompressedRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatRowCompressedResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "model",
+          "go": "Model",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
           "required": true,
           "nested": []
         }

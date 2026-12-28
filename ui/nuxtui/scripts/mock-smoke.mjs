@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '25' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '26' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 9 &&
@@ -6574,6 +6574,12 @@ async function main() {
   }), 409, 'conflict');
   const shownRes = await request('PUT', hiddenPath, { body: { expected_revision: hiddenRes.body.row.revision, hidden: false } });
   check('PUT row hidden false shows it again', shownRes.status === 200 && !shownRes.body.row.meta?.hidden);
+  const compressedPath = `/chats/${draftChat.id}/rows/${hideRow.id}/compressed`;
+  const compressedSet = await request('PUT', compressedPath, { body: { text: 'Hi.' } });
+  assertSchema('ChatRowCompressedResponseSchema', compressedSet.body, 'compressed text');
+  check('compressed text is kept until cleared',
+    (await request('GET', compressedPath)).body.text === 'Hi.' &&
+      (await request('PUT', compressedPath, { body: { text: '' } })).body.text === '');
   const draftRows = draftChat.rows.length;
   const draftSse = await fetchSse(`/chats/${draftChat.id}/actions`, {
     method: 'POST', headers: { 'Idempotency-Key': 'smoke-draft-1' }, body: { type: 'draft', payload: { text: 'hello' } },

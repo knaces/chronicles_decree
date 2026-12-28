@@ -41,6 +41,7 @@ const ALL_KEYS = [
   'toggles.instructions',
   'toggles.promptbook',
   'actions.toggles.db',
+  'actions.toggles.texts',
   'history.main_turns',
   'history.older_turns',
   'history.main_images',
@@ -86,6 +87,7 @@ describe('chat-settings-helpers registry', () => {
       'toggles.instructions',
       'toggles.promptbook',
       'actions.toggles.db',
+      'actions.toggles.texts',
       'expressions.mode',
       'chat.internet_pictures',
     ]);

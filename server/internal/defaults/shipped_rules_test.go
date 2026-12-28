@@ -18,8 +18,8 @@ func TestShippedRegexRulesCompileAndCommandsParse(t *testing.T) {
 	}
 	cat, _ := m.Catalog("profile")
 	rules := defaults.ResponseRegexRules(t, cat)
-	if len(rules) != 2 {
-		t.Fatalf("response rules = %d, want 2", len(rules))
+	if len(rules) != 3 {
+		t.Fatalf("response rules = %d, want 3", len(rules))
 	}
 	set := regex.RuleSet{Response: rules}
 	if errs := regex.ValidateRuleSet(set); len(errs) != 0 {

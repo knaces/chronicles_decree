@@ -1022,13 +1022,17 @@ func (m *Manager) executeJob(j *job, rec actionRecord) {
 		if exec == nil {
 			res = jobResult{Err: apperr.NotConfigured("no executor registered for job kind " + string(rec.Kind))}
 		} else {
-			j.emitStart(StartPayload{
+			start := StartPayload{
 				JobID:     j.id,
 				ActionID:  j.actionIDValue,
 				ChatID:    j.chatIDValue,
 				Operation: string(j.kindValue),
 				Stages:    []StageSpec{},
-			})
+			}
+			if j.kindValue == KindReword {
+				start.RewriteRowID = rec.TargetLock.Turn
+			}
+			j.emitStart(start)
 			out, err := exec.Run(j.context(), j.handle)
 			res = jobResult{Outcome: out, Err: err}
 		}

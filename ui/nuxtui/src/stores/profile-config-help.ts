@@ -23,6 +23,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Sent as your message when you continue a reply.',
   'prompting.scene.draft_instruction':
     'Asks the model for "Draft my next message" in the composer.',
+  'reword.instruction':
+    'What the rewording model is asked to do with a finished reply. It sees the reply, not the story. Say here which style you want.',
   'prompting.scene.expression_writer':
     'Added when a speaker has expression pictures. {{expressions}} lists what each one can show.',
   'chat.new_type':
@@ -218,7 +220,7 @@ export const PROFILE_HELP: Record<string, string> = {
   'compression.llm.trim_prompt':
     'What the model is asked to do with a turn.',
   'compression.llm.summary_prompt':
-    'What the model is asked to do with a turn and the messages before it.',
+    'What the model is asked to do with a turn and the messages before it. Say here what must never be lost.',
   'compression.keep_turns':
     'They stay verbatim. More keeps detail longer and shortens later.',
   'compression.min_chars':

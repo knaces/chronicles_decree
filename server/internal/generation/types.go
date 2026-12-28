@@ -89,6 +89,7 @@ const (
 	KindGuided      JobKind = "guided"
 	KindTTS         JobKind = "tts"
 	KindDraft       JobKind = "draft"
+	KindReword      JobKind = "reword"
 )
 
 // What a job does where its kind alone would be misleading; empty otherwise.
@@ -200,6 +201,7 @@ const (
 	CallUniverseIndividual CallKind = "universe_individual"
 	CallUniverseGrouped    CallKind = "universe_grouped"
 	CallUniverseUser       CallKind = "universe_user"
+	CallReword             CallKind = "reword"
 )
 
 // ConnectionQuery is the admission connection hint query.
@@ -212,6 +214,8 @@ type ConnectionQuery struct {
 
 // ResolvedConnection is the admission connection hint result.
 type ResolvedConnection struct {
+	// Instruction is what the profile asks of the model of a CallReword.
+	Instruction  string
 	ConnectionID string
 	Snapshot     provider.ConnectionSnapshot
 	Scroll       scroll.ConnectionSnapshot
@@ -397,8 +401,9 @@ type StartPayload struct {
 	// ExtendRowID is the committed reply a continue extends: deltas carry only
 	// the new text, and the commit replaces that row.
 	ExtendRowID string `json:"extend_row_id,omitempty"`
-	// RewriteRowID is the committed party reply that gets a new version: the
-	// commit replaces that row, and no other row changes.
+	// RewriteRowID is the committed party reply that gets a new version, or the
+	// reply a rewording is about: the commit replaces that row, and no other
+	// row changes.
 	RewriteRowID string `json:"rewrite_row_id,omitempty"`
 }
 

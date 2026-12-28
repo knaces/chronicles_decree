@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "25",
+  "version": "26",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -208,6 +208,15 @@
               "schema": { "type": "string" }
             }
           }
+        }
+      },
+      "reword": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // The model that words a finished reply anew (/reword).
+          "connection_id": { "type": "string" },
+          "instruction": { "type": "string" }
         }
       },
       "vectors": {
@@ -554,6 +563,16 @@
       "lore_entry": { "template": "", "schema": "" },
       "document": { "template": "", "schema": "" }
     },
+    "reword": {
+      // Empty: no reply is reworded. The model gets the reply and this
+      // instruction, not the story.
+      "connection_id": "",
+      "instruction": <<<Rewrite the text inside <reply>, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.
+
+Keep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.
+
+Write only the rewritten text.>>>
+    },
     "vectors": {
       "connection_id": ""
     },
@@ -585,11 +604,11 @@
         "trim_prompt": <<<Shorten the text inside <turn>. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.
 
 Write only the shortened text.>>>,
-        "summary_prompt": <<<Summarize the story turn inside <turn> so it can replace the original in the story's record. The text inside <before> only explains who and what is meant; do not summarize it.
+        "summary_prompt": <<<Summarize the story turn inside <turn> in a dense, concise form that can replace the original in the story's record. The text inside <before> only explains who and what is meant; do not summarize it.
 
-Keep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.
+Remove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use full names, and spell a point out in more words where the short form could be misread. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.
 
-Write only the summary.>>>
+Write only the summary. It must be shorter than the turn.>>>
       }
     },
     "prompting": {
@@ -628,6 +647,17 @@ Write only the summary.>>>
             "command": "/lastreply self $1",
             "capture_once": true,
             "enabled": true
+          },
+          {
+            "id": "reword_replies",
+            "name": "Reword every reply",
+            "note": "Lets a second model write each finished reply in better words. Pick its connection in Connections > Defaults first. Each reply then costs one more call. Text after /reword in the command says what to change.",
+            "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+            "find": "\\S",
+            "replace": "$0",
+            "command": "/reword",
+            "capture_once": true,
+            "enabled": false
           }
         ],
         "display": []

@@ -41,7 +41,7 @@ func (r *Registry) handleChoices(ctx context.Context, inv Invocation) (Result, e
 	if store == nil {
 		return Result{}, apperr.NotConfigured("/choices is not available")
 	}
-	rowID, text, err := replyTarget(inv)
+	rowID, text, err := ReplyTarget(inv)
 	if err != nil {
 		return Result{}, err
 	}
@@ -60,9 +60,9 @@ func (r *Registry) handleChoices(ctx context.Context, inv Invocation) (Result, e
 
 const usageChoices = "/choices [turn=<id>] <choice> | <choice> ... (or one per line) | none"
 
-// replyTarget splits "[turn=<id>] <text>" of a command about a reply. Outside
+// ReplyTarget splits "[turn=<id>] <text>" of a command about a reply. Outside
 // the composer a command without a target is about the reply it came from.
-func replyTarget(inv Invocation) (rowID, text string, err error) {
+func ReplyTarget(inv Invocation) (rowID, text string, err error) {
 	text = strings.TrimSpace(inv.ArgText)
 	if first, rest := splitToken(text); strings.HasPrefix(first, "turn=") && first != "turn=" {
 		rowID, text = strings.TrimPrefix(first, "turn="), strings.TrimSpace(rest)

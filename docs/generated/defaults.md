@@ -4,14 +4,14 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
+Catalog hash: `465ecdce7e4e600e84c9f430777bec4ee7154ad43052b40da789fafff55cfb9d`
 
 ## Catalogs
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
 | app | 10 | application | configs/app.jsonc |
-| profile | 25 | profile | configs/profile.jsonc |
+| profile | 26 | profile | configs/profile.jsonc |
 | scroll | 8 | profile | configs/scroll.jsonc |
 | cache | 4 | reference | configs/cache.jsonc |
 
@@ -129,7 +129,7 @@ Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 
 ## Catalog: profile
 
-- Version: 25
+- Version: 26
 - Scope: profile
 - Source: configs/profile.jsonc
 
@@ -340,6 +340,9 @@ Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 | prompting.universe.party_post | string | yes | - |
 | prompting.universe.party_post_name | string | yes | - |
 | prompting.universe.reactions | string | yes | - |
+| reword | object | yes | additionalProperties: false |
+| reword.connection_id | string | yes | - |
+| reword.instruction | string | yes | - |
 | speech | object | yes | additionalProperties: false |
 | speech.connection_id | string | yes | - |
 | speech.narrator_voice | string | yes | - |
@@ -362,7 +365,7 @@ Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 | compression.llm.context_rows | 6 |
 | compression.llm.min_chars | 400 |
 | compression.llm.mode | "trim" |
-| compression.llm.summary_prompt | "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary." |
+| compression.llm.summary_prompt | "Summarize the story turn inside \u003cturn\u003e in a dense, concise form that can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nRemove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use full names, and spell a point out in more words where the short form could be misread. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.\n\nWrite only the summary. It must be shorter than the turn." |
 | compression.llm.trim_prompt | "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text." |
 | compression.min_chars | 80 |
 | compression.server_profile | "balanced" |
@@ -455,7 +458,7 @@ Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 | prompting.promptbook | [] |
 | prompting.regex.display | [] |
 | prompting.regex.request | [] |
-| prompting.regex.response | [{"boundary_begin":"\u003cimage","boundary_end":"/image\u003e","capture_once":true,"command":"/image $1","enabled":true,"find":"\u003cimage(?:\\s[^\u003c\u003e\\n]*\u003e\|\u003e\|\\s)([\\s\\S]*?)\u003c?\\s*/image\u003e","flags":"i","id":"image_tag","name":"image_tag","note":"Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.","replace":"","targets":["to_user_response"]},{"boundary_begin":"\u003cpreplan","boundary_end":"/preplan\u003e","capture_once":true,"command":"/lastreply self $1","enabled":true,"find":"\u003cpreplan(?:\\s[^\u003c\u003e\\n]*\u003e\|\u003e\|\\s)([\\s\\S]*?)\u003c?\\s*/preplan\u003e","flags":"i","id":"preplan_summary","name":"preplan_summary","note":"Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).","replace":"","targets":["to_user_response","to_party_response","to_party_generation"]}] |
+| prompting.regex.response | [{"boundary_begin":"\u003cimage","boundary_end":"/image\u003e","capture_once":true,"command":"/image $1","enabled":true,"find":"\u003cimage(?:\\s[^\u003c\u003e\\n]*\u003e\|\u003e\|\\s)([\\s\\S]*?)\u003c?\\s*/image\u003e","flags":"i","id":"image_tag","name":"image_tag","note":"Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.","replace":"","targets":["to_user_response"]},{"boundary_begin":"\u003cpreplan","boundary_end":"/preplan\u003e","capture_once":true,"command":"/lastreply self $1","enabled":true,"find":"\u003cpreplan(?:\\s[^\u003c\u003e\\n]*\u003e\|\u003e\|\\s)([\\s\\S]*?)\u003c?\\s*/preplan\u003e","flags":"i","id":"preplan_summary","name":"preplan_summary","note":"Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).","replace":"","targets":["to_user_response","to_party_response","to_party_generation"]},{"capture_once":true,"command":"/reword","enabled":false,"find":"\\S","id":"reword_replies","name":"Reword every reply","note":"Lets a second model write each finished reply in better words. Pick its connection in Connections \u003e Defaults first. Each reply then costs one more call. Text after /reword in the command says what to change.","replace":"$0","targets":["to_user_response","to_party_response","to_party_generation"]}] |
 | prompting.scene.action_writer | "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe\|user\|party\|\u003cmemberId\u003e, role=user\|assistant\|system, origin=normal\|party\|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe\|party\|\u003cmemberId\u003e, or of the reply holding the command for self. Text must be last; whitespace is normalized." |
 | prompting.scene.action_writer_enabled | false |
 | prompting.scene.continue_instruction | "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]" |
@@ -474,6 +477,8 @@ Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 | prompting.universe.party_post | "Respond to all actions/dialog of {{party}} as {{universe}}." |
 | prompting.universe.party_post_name | "party" |
 | prompting.universe.reactions | "" |
+| reword.connection_id | "" |
+| reword.instruction | "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text." |
 | speech.connection_id | "" |
 | speech.narrator_voice | "" |
 | speech.read | "all" |
@@ -633,18 +638,19 @@ Catalog hash: `a55c3d7f77b00e8a3ef14c733b66248b6286f26720e8c886ef08ca6dc73d96ac`
 
 | Unit | Version | Provenance paths |
 |---|---|---|
-| chat | 25 | chat.connection_id, chat.internet_pictures, chat.new_type |
-| compression | 25 | compression.engines, compression.keep_turns, compression.llm.connection_id, compression.llm.context_rows, compression.llm.min_chars, compression.llm.mode, compression.llm.summary_prompt, compression.llm.trim_prompt, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
-| expressions | 25 | expressions.keywords, expressions.mode, expressions.several |
-| generation | 25 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 25 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
-| history | 25 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 25 | image.auto_every, image.auto_max, image.auto_per_speaker, image.auto_rest, image.auto_turns, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.scene_backgrounds, image.steps, image.text_connection_id, image.width |
-| party | 25 | party.chat.world, party.chat.world_triggers, party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
-| prompting | 25 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.background, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.narrator, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
-| speech | 25 | speech.connection_id, speech.narrator_voice, speech.read |
-| usage | 25 | usage.details_days |
-| vectors | 25 | vectors.connection_id |
+| chat | 26 | chat.connection_id, chat.internet_pictures, chat.new_type |
+| compression | 26 | compression.engines, compression.keep_turns, compression.llm.connection_id, compression.llm.context_rows, compression.llm.min_chars, compression.llm.mode, compression.llm.summary_prompt, compression.llm.trim_prompt, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
+| expressions | 26 | expressions.keywords, expressions.mode, expressions.several |
+| generation | 26 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
+| guided | 26 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| history | 26 | history.main_images, history.main_turns, history.older_images, history.older_turns |
+| image | 26 | image.auto_every, image.auto_max, image.auto_per_speaker, image.auto_rest, image.auto_turns, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.scene_backgrounds, image.steps, image.text_connection_id, image.width |
+| party | 26 | party.chat.world, party.chat.world_triggers, party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
+| prompting | 26 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.background, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.narrator, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| reword | 26 | reword.connection_id, reword.instruction |
+| speech | 26 | speech.connection_id, speech.narrator_voice, speech.read |
+| usage | 26 | usage.details_days |
+| vectors | 26 | vectors.connection_id |
 | scroll | 8 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
 
 ## Defines

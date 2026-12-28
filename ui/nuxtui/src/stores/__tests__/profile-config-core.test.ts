@@ -65,6 +65,7 @@ const DEFAULT_PATHS = [
   'image.connection_id',
   'image.text_connection_id',
   'guided.connection_id',
+  'reword.connection_id',
   'speech.connection_id',
   'speech.read',
   'speech.narrator_voice',
@@ -96,6 +97,7 @@ const DEFAULT_PATHS = [
   'prompting.scene.final_role',
   'prompting.scene.continue_instruction',
   'prompting.scene.draft_instruction',
+  'reword.instruction',
   'prompting.scene.expression_writer',
   'expressions.mode',
   'expressions.several',
@@ -227,7 +229,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(71);
+    expect(defaults).toHaveLength(73);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(26);
@@ -236,7 +238,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(71 + 12 + 23 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(73 + 12 + 23 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

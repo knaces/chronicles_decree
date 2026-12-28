@@ -44,6 +44,7 @@ import type {
   PromptContextResponse,
   PromptPayloadRequestStrict,
   PromptPayloadResponse,
+  ChatRowCompressedResponse,
 } from '../contracts/wire.generated';
 import {
   buildContinuePayload,
@@ -165,6 +166,9 @@ export type ComposerPhase =
 export type MediaErrorOp = 'older' | 'refresh' | 'resync';
 
 export type TurnRef = TurnVM | TurnAnchor | string | null | undefined;
+
+/** `text` is empty when the message has none. */
+export type CompressedTextView = ChatRowCompressedResponse;
 
 export const useChatStore = defineStore('chat', () => {
   const health = useHealthStore();
@@ -1668,6 +1672,21 @@ export const useChatStore = defineStore('chat', () => {
     return !!turn && !!row && canRewriteReply(turn, row, partyMemberIds.value);
   }
 
+  /** Replies a second model is rewording now. */
+  const rewordingRows = computed<ReadonlySet<string>>(
+    () => new Set(liveDocs.value.filter((doc) => doc.kind === 'reword').map((doc) => doc.rewriteRowId ?? '')),
+  );
+
+  const hasRewordingModel = computed(
+    () => Boolean(settingsStore.defaultConnectionForRole('reword.connection_id')),
+  );
+
+  /** A written reply of the last turn; the story did not go on from its words. */
+  function canReword(rowId: string): boolean {
+    const row = turns.value.at(-1)?.tailRows.find((candidate) => candidate.id === rowId);
+    return !!row && row.role === 'assistant' && row.origin !== 'greeting' && row.text.trim() !== '';
+  }
+
   /** Swipe: a new version of a member's reply, or of the turn's main reply. */
   async function swipeVariant(rowId: string): Promise<ActionResult<string>> {
     const rewrite = isRewritableReply(rowId);
@@ -1688,6 +1707,33 @@ export const useChatStore = defineStore('chat', () => {
       swipePending.value = false;
     }
   }
+
+  /** Ask the rewording model for this reply. Returns what went wrong, or null. */
+  async function rewordRow(rowId: string, direction: string): Promise<string | null> {
+    const id = activeChatId.value;
+    if (!id) return 'No chat is open.';
+    try {
+      await sync.rewordRow(id, rowId, direction.trim());
+      return null;
+    } catch (err) {
+      return toUiError(err).message;
+    }
+  }
+
+  async function compressedResult(work: Promise<CompressedTextView>): Promise<{ value?: CompressedTextView; error?: string }> {
+    try {
+      return { value: await work };
+    } catch (err) {
+      return { error: toUiError(err).message };
+    }
+  }
+
+  /** The text older history sends in place of a message. */
+  const readCompressed = (chatId: string, rowId: string) =>
+    compressedResult(sync.chats.compressedText(chatId, rowId));
+  /** Write it by hand; "" clears it. */
+  const writeCompressed = (chatId: string, rowId: string, text: string) =>
+    compressedResult(sync.chats.setCompressedText(chatId, rowId, text));
 
   /** R3: regenerate the party block of a turn. */
   async function regenerateParty(turnRef?: TurnRef): Promise<ActionResult<string>> {
@@ -2306,6 +2352,12 @@ export const useChatStore = defineStore('chat', () => {
     canSwipeVariant,
     swipeVariant,
     isRewritableReply,
+    canReword,
+    hasRewordingModel,
+    rewordingRows,
+    rewordRow,
+    readCompressed,
+    writeCompressed,
     selectVariant,
     removeVariant,
     setRowHidden,

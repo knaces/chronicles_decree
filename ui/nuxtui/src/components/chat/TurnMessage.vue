@@ -190,6 +190,14 @@ const deleteDisabledReason = computed(() => {
   if (saving.value) return 'Saving changes...';
   return 'Delete message';
 });
+/** A second model is writing this reply again; the text on screen stays until it is done. */
+const rewording = computed(() => chat.rewordingRows?.has(props.row.id) === true);
+const rewordDescription = computed(() => {
+  if (!chat.hasRewordingModel) return 'Pick a model for Rewording in Connections > Defaults first';
+  if (rewording.value) return 'Being reworded now';
+  if (busy.value) return 'Unavailable during generation';
+  return 'Better words for the same events; keeps this text as another swipe';
+});
 const branchDisabledReason = computed(() =>
   busy.value ? 'Unavailable during generation' : 'Branch chat from this message',
 );
@@ -294,6 +302,17 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
             ? 'Unavailable during generation'
             : 'Keeps this text as another swipe',
           onSelect: () => void writeVersion(),
+        },
+      ]
+    : []),
+  ...(chat.canReword?.(props.row.id)
+    ? [
+        {
+          label: 'Reword this reply',
+          icon: icons.draftMessage,
+          disabled: deleteDisabled.value || rewording.value || !chat.hasRewordingModel,
+          description: rewordDescription.value,
+          onSelect: () => rowUi.openRowConfirm(chatId.value, props.row.id, 'reword'),
         },
       ]
     : []),
@@ -794,6 +813,13 @@ onBeforeUnmount(() => {
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
           {{ rewriting ? 'Writing another swipe' : 'Continuing' }} &middot; not saved yet
         </span>
+
+        <span
+          v-if="rewording && !props.continuation"
+          class="animate-pulse text-meta text-muted"
+          role="status"
+          data-rewording
+        >Rewording&hellip; this text stays as another swipe</span>
 
         <div
           v-if="cutOff"

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/lore"
+	vals "chronicles-decree/server/internal/values"
 )
 
 // LLMCall sends one instruction and one text to the configured chat model and
@@ -56,13 +57,12 @@ func (p *llmProvider) Compress(ctx context.Context, text string, _ float64) (str
 }
 
 var (
-	llmThinking = regexp.MustCompile(`(?s)^\s*<think(?:ing)?>.*?</think(?:ing)?>`)
-	llmTurnTag  = regexp.MustCompile(`</?turn>`)
+	llmTurnTag = regexp.MustCompile(`</?turn>`)
 )
 
 // cleanLLMAnswer removes a leading thinking block and echoed input tags.
 func cleanLLMAnswer(answer string) string {
-	return strings.TrimSpace(llmTurnTag.ReplaceAllString(llmThinking.ReplaceAllString(answer, ""), ""))
+	return strings.TrimSpace(llmTurnTag.ReplaceAllString(vals.StripThinking(answer), ""))
 }
 
 // checkLLMAnswer rejects answers that cannot stand for the turn: next to

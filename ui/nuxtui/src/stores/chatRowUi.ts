@@ -23,7 +23,7 @@ export interface RowEditState {
   error: string | null;
 }
 
-export type RowConfirmKind = 'move' | 'delete' | 'deleteAfter';
+export type RowConfirmKind = 'move' | 'delete' | 'deleteAfter' | 'reword';
 
 export interface RowConfirmState {
   kind: RowConfirmKind;

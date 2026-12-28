@@ -84,6 +84,7 @@ describe('slash menu items', () => {
       '/image',
       '/party',
       '/expression',
+      '/reword',
       '/background',
       '/scene',
       '/db',

@@ -53,6 +53,7 @@ describe('connection role catalog', () => {
       'image.connection_id',
       'image.text_connection_id',
       'guided.connection_id',
+      'reword.connection_id',
       'speech.connection_id',
       'vectors.connection_id',
     ]);
@@ -63,6 +64,7 @@ describe('connection role catalog', () => {
       'image',
       'image.text',
       'guided',
+      'reword',
       'speech',
       'vectors',
     ]);

@@ -44,17 +44,17 @@ func TransformResponse(rt ResponseTransform, in ResponseInput) ResponseOutput {
 
 	expand := in.ExpandCommandMacros
 	var commands []GeneratedCommand
-	appendCommand := func(text, character string) {
+	appendCommand := func(text, character string, ownRule bool) {
 		if expand != nil {
 			text = expand(text)
 		}
 		text = strings.TrimSpace(text)
 		if text != "" {
-			commands = append(commands, GeneratedCommand{Text: text, Character: character})
+			commands = append(commands, GeneratedCommand{Text: text, Character: character, OwnRule: ownRule})
 		}
 	}
 	for _, cmd := range rawCommands {
-		appendCommand(cmd.Text, cmd.Owner)
+		appendCommand(cmd.Text, cmd.Owner, cmd.Own)
 	}
 	if rt.Actions != nil {
 		tags := rt.Actions.tagMap()
@@ -70,7 +70,7 @@ func TransformResponse(rt ResponseTransform, in ResponseInput) ResponseOutput {
 				if tag.Command != "" {
 					body = "/" + tag.Command + " " + body
 				}
-				appendCommand(body, "")
+				appendCommand(body, "", false)
 			}
 		}
 	}

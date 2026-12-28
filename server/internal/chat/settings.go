@@ -43,6 +43,9 @@ const (
 	SettingTogglesLorebook     = "toggles.lorebook"
 	SettingRegexDisabled       = "regex.disabled"
 	SettingActionsDB           = "actions.toggles.db"
+	// SettingActionsTexts lets cards and the model reword replies and set
+	// compressed texts (MayChangeTexts); absent is off.
+	SettingActionsTexts = "actions.toggles.texts"
 	// SettingInternetPictures says whether pictures in messages that lie
 	// outside this app are loaded: ask, always, or never.
 	SettingInternetPictures = "chat.internet_pictures"
@@ -204,6 +207,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingTogglesLorebook:     ParseBoolMapSetting,
 		SettingRegexDisabled:       ParseStringArraySetting,
 		SettingActionsDB:           ParseBoolSetting,
+		SettingActionsTexts:        ParseBoolSetting,
 		SettingChatType:            parseChatType,
 		SettingInternetPictures:    parseInternetPictures,
 	}

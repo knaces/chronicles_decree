@@ -1,6 +1,6 @@
 # Companion supervision and compression service
 
-**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text` in the background. It also compresses a text on request for the user to review (`POST /compression/preview`), storing nothing; that uses the first method of the profile's list that runs on the server and can work, this sidecar or the [LLM method](#llm-method). Only a real model (this sidecar, the browser engine, or a chat model) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
+**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text` in the background. It also compresses a text on request for the user to review (`POST /compression/preview`), storing nothing; that uses the first method of the profile's list that runs on the server and can work, this sidecar or the [LLM method](#llm-method). Only a real model (this sidecar, the browser engine, or a chat model), a command, or the user by hand writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
 
 ## Sidecar contract (details in [../../companion/docs/protocol.md](../../companion/docs/protocol.md))
 
@@ -30,7 +30,7 @@
 
 An alternative to LLMLingua, off by default, best with a cheap or local model. It is the `llm` entry of `compression.engines` (the shipped list leaves it out) and `compression.llm`: `connection_id` (its own chat connection), `mode`, `min_chars`, `context_rows`, and the two prompts. It needs no sidecar and no administrator switch, writes the same `compressed_text` through the same lease and CAS, and records the connection's model.
 
-- **`trim`** drops filler and keeps the wording; it reads the turn alone. **`summary`** rewrites the turn and also reads the `context_rows` messages before it. One turn at a time, never a range of turns.
+- **`trim`** drops filler and keeps the wording; it reads the turn alone. **`summary`** rewrites the turn and also reads the `context_rows` messages before it. One turn at a time, never a range of turns. Both instructions are texts of the profile (Settings > Compression); the shipped ones keep what they are unsure about.
 - **Paid only when used:** it takes rows that left or will next leave the verbatim part of a prompt built since the start (`ScrollEngine.CompressibleRows`), from `min_chars` on. A chat that fits its window, was not opened, or uses the traditional preset costs nothing. Other rows go to the next engine in the list; a browser engine behind it does not claim.
 - **Checked:** an answer that is empty, cut off, not shorter, too short, or mostly words the model was not given is dropped and the original stays; that text waits a day. Three failures in a row pause the engine as for the sidecar.
 - **Calls** run one at a time as auxiliary calls inside the connection's limits, are dropped while there is no room, and appear in the chat's usage as `compression`.
@@ -44,6 +44,7 @@ The same sidecar embeds text for [lore matching by meaning](prompting-lore.md#ma
 
 - Only chat history is compressed, in the background, never while a message is sent; instructions, cards, and lore are not ([prompting-lore.md](prompting-lore.md)). How a prompt uses the text is decided by [prompting-scroll.md](prompting-scroll.md) alone.
 - **One writer:** `compress` owns the lease protocol and is the only writer of non-empty `compressed_text`, by compare-and-swap on the source text; the model is kept in `compressed_model`. Leases need a committed `chat_row`.
+- **By command or by hand:** `/db chat turn <selector> compressed <text>` and Message info (`GET`/`PUT /chats/{id}/rows/{rowID}/compressed`, "" clears) go through `SetCompressed`: it overwrites the stored text, revokes a lease, and records `command` as the model. A text that is not shorter than its message is refused. Engines skip a message that has one, so they never overwrite it.
 - **Edits clear it:** the chat row owner clears the compressed columns and revokes the lease in the same transaction as a row edit, delete, or version change. A late write is then rejected.
 - **Access** only through the chat manager's session-held wrappers: `ScanCompressed`, `StoredCompressionTurns`, `ClearCompressed`, `AcquireCompressionLease`, `ReleaseCompressionLease`, `WriteCompressed(ctx, chatID, turnID, source, text, leaseToken, model)`. The session is released before a provider call.
 - **Scan:** registered chats oldest-first; missing, locked, leased, empty, newest, and short turns are skipped; an error in one chat does not stop the others.

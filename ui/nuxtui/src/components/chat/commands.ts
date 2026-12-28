@@ -33,6 +33,11 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
     usage: '/expression [turn=<row id>] <name>|none',
   },
   {
+    name: 'reword',
+    summary: 'Let the rewording model write a reply again; the old text stays as a swipe',
+    usage: '/reword [turn=<row id>] [<what to change>]',
+  },
+  {
     name: 'background',
     summary: 'Show a picture behind the chat, by its id or tags',
     usage: '/background <picture> [pick=random|<n>] [opacity=<1-100>] [fit=fill|fit|stretch] | none',

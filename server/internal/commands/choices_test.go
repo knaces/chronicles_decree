@@ -77,7 +77,7 @@ func TestTailTag(t *testing.T) {
 			got = append(got, cmd.Text)
 		}
 		if out.Text != "Story." || !slices.Equal(got, want) {
-			t.Errorf("%q = %q %q, want %q", in, out.Text, out.Commands, want)
+			t.Errorf("%q = %q %+v, want %q", in, out.Text, out.Commands, want)
 		}
 	}
 	if got, hidden := r.StreamGate("Story.<choices>\nA\nB"); got != "Story." || !hidden {

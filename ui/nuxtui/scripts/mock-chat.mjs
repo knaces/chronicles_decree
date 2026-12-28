@@ -499,7 +499,7 @@ function checkPartyMembers(chat, ids) {
 
 const TEXT_ACTION_TYPES = new Set(['send', 'regenerate', 'continue', 'party']);
 const ACTION_TYPES_BY_OWNER = {
-  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech', 'draft']),
+  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech', 'draft', 'reword']),
   character: new Set(['image.generate', 'cancel']),
   universe: new Set(['image.generate', 'cancel']),
   guided: new Set(['card', 'speech.preview', 'cancel']),
@@ -790,6 +790,17 @@ function analyzePayload(owner, type, payload) {
           lock: { chat_id: owner.id, type: 'draft' },
           draft: { text: (payload.text ?? '').trim() },
         };
+      case 'reword': {
+        const rowId = typeof payload.row_id === 'string' ? payload.row_id.trim() : '';
+        if (!rowId) throw badPayload('invalid action payload', 'row_id is required');
+        return {
+          kind: 'reword',
+          priority: 0,
+          textAction: false,
+          lock: { chat_id: owner.id, turn: rowId, type: 'reword' },
+          reword: { row_id: rowId, direction: String(payload.direction ?? '').trim() },
+        };
+      }
       case 'speech': {
         const rowId = typeof payload.row_id === 'string' ? payload.row_id.trim() : '';
         if (!rowId) throw badPayload('invalid action payload', 'row_id is required');
@@ -1189,6 +1200,28 @@ function runDraftJob(job, action, spec) {
         : 'I step closer and look around. "What happened here?"';
       jobEmit(job, 'artifact', { kind: 'draft', row: { text } });
       jobDone(job, {});
+    });
+  });
+}
+
+/** Writes a reply in other words; the old text stays a swipe. */
+function runRewordJob(job, action, spec) {
+  scheduleStep(job, 15, () => {
+    jobEmit(job, 'start', startPayload(job, action, { operation: 'reword', stages: [], rewrite_row_id: spec.reword.row_id }));
+    scheduleStep(job, 400, () => {
+      if (job.cancelRequested) return;
+      const chat = requireChat(job.owner.id);
+      const row = findRow(chat, spec.reword.row_id);
+      if (!row) return failJob(job, new HttpError(404, 'not_found', 'reply not found'));
+      const text = `Reworded${spec.reword.direction ? ` (${spec.reword.direction})` : ''}: ${row.text}`;
+      row.variants = [...(row.variants?.length ? row.variants : [row.text]), text];
+      row.variant_index = row.variants.length - 1;
+      row.text = text;
+      row.updated_at = tick();
+      row.revision += 1;
+      touchChat(chat);
+      jobEmit(job, 'commit', { rows: [eventRow(row)] });
+      jobDone(job, { row_id: row.id });
     });
   });
 }
@@ -2556,11 +2589,11 @@ function runGuidedJob(job, action, spec) {
 }
 
 /** The queue lane of an action: reading aloud and drafts run beside the rest. */
-const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft' };
+const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft', reword: 'reword' };
 const laneOf = (action) => SIDE_LANES[action.type] ?? 'main';
 
 function scheduleOwner(owner) {
-  for (const name of ['main', 'speech', 'draft']) {
+  for (const name of ['main', 'speech', 'draft', 'reword']) {
     const lane = nonTerminalActions(owner).filter((a) => laneOf(a) === name);
     if (lane.some((a) => a.state === 'running')) continue;
     if (lane.length > 0) startAction(lane[0]);
@@ -2633,6 +2666,9 @@ function startAction(action) {
       case 'tts':
         if (spec.preview) runSpeechPreviewJob(job, action, spec);
         else runSpeechJob(job, action, spec);
+        break;
+      case 'reword':
+        runRewordJob(job, action, spec);
         break;
       case 'draft':
         runDraftJob(job, action, spec);
