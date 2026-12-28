@@ -76,3 +76,14 @@ func checkFailure(err error) ([]string, error) {
 	}
 	return nil, fmt.Errorf("storage: quick check: %w", classify(err))
 }
+
+// ReadFile runs fn on a database file no handle has open, without migrating or
+// changing it, as QuickCheckFile does. A missing file returns fs.ErrNotExist.
+func ReadFile(ctx context.Context, path string, fn func(tx Tx) error) error {
+	sqlDB, err := openExisting(ctx, path, "rw", "busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
+	return (&DB{sql: sqlDB, path: path}).Read(ctx, fn)
+}

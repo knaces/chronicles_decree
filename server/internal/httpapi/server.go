@@ -197,6 +197,7 @@ type Server struct {
 	handler       http.Handler
 	apiFirstSegs  map[string]bool
 	staticHandler http.Handler
+	streams       openStreams
 }
 
 // NewServer builds the edge: middleware -> origin check -> router -> static.
@@ -710,6 +711,11 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 	}
 
 	if rt.Stream {
+		if c.Authenticated {
+			ctx, done := s.streams.track(c.Context, c.Auth.Account.ID, c.Auth.FamilyID)
+			defer done()
+			c.Context = ctx
+		}
 		if err := rt.invokeStream(c); err != nil {
 			if c.wroteResponse() {
 				s.logger().Error("http stream handler failed after response started",

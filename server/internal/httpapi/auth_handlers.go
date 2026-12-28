@@ -182,6 +182,7 @@ func (h *handlers) changePassword(c *Call, req ChangePasswordRequest) (Empty, er
 	if err := h.deps.Auth.ChangePassword(c.Context, c.Auth, req.CurrentPassword, req.NewPassword, c.Client); err != nil {
 		return Empty{}, err
 	}
+	c.endRevokedStreams()
 	c.ClearSessionCookies()
 	return Empty{}, nil
 }

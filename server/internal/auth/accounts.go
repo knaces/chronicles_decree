@@ -449,7 +449,8 @@ func (m *Manager) DeleteAccount(ctx context.Context, actor AuthContext, id strin
 		return apperr.NotFound("account not found")
 	}
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		if _, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision); err != nil {
+		target, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision)
+		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM invitation WHERE account_id = ?`, id); err != nil {
@@ -474,6 +475,7 @@ func (m *Manager) DeleteAccount(ctx context.Context, actor AuthContext, id strin
 		}
 		m.auditTx(ctx, tx, id, AuditEventAccountDeleted, map[string]any{
 			"actor_id": actor.Account.ID,
+			"username": target.Username,
 		})
 		return nil
 	})

@@ -103,6 +103,7 @@ func (h *handlers) adminKickAllSessions(c *Call, _ Empty) (KickAllSessionsRespon
 	if err != nil {
 		return KickAllSessionsResponse{}, err
 	}
+	c.endRevokedStreams()
 	return KickAllSessionsResponse{Revoked: revoked}, nil
 }
 
@@ -114,6 +115,7 @@ func (h *handlers) adminRotateSigningKey(c *Call, _ Empty) (RotateSigningKeyResp
 	if err != nil {
 		return RotateSigningKeyResponse{}, err
 	}
+	c.endRevokedStreams()
 	return RotateSigningKeyResponse{Key: AdminSigningKey{
 		ID:        info.ID,
 		CreatedAt: info.CreatedAt,

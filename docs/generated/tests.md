@@ -677,6 +677,7 @@ No test functions.
 - TestSpeechRunsBesideTheReply
 - TestStageNameValidation
 - TestStickyPresenceFollowsCommittedPartyRows
+- TestStopAll
 - TestStreamGateDeltaRetractRuneExact
 - TestStreamGateHidesActionTagsAndPartialMarkup
 - TestStreamGateResponseBoundaryAndWrappers
@@ -755,6 +756,7 @@ No test functions.
 - TestAdminAccountsCRUDLastAdminAndDeleteSpace
 - TestAdminSecurityOperationsAudited
 - TestAdminStatusAndBackupIntegrationFlow
+- TestAdminUsers
 - TestArchiveImportRawBodyRoutes
 - TestAskedMarkSurvivesBranchAndEdit
 - TestAskedReplyWithHiddenMain

@@ -349,8 +349,10 @@ func (t *UsageTotals) Add(c UsageCall) {
 
 // calls reads every recorded call of a chat, newest first.
 func (l *Ledger) calls(ctx context.Context, chatID string) ([]UsageCall, error) {
-	return l.query(ctx, chatID, `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC`)
+	return l.query(ctx, chatID, allCalls)
 }
+
+const allCalls = `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC`
 
 func (l *Ledger) query(ctx context.Context, chatID, query string, args ...any) ([]UsageCall, error) {
 	db, release, err := l.open(ctx, chatID)
@@ -363,25 +365,31 @@ func (l *Ledger) query(ctx context.Context, chatID, query string, args ...any) (
 	defer release()
 	out := []UsageCall{}
 	err = db.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, query, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var data string
-			if err := rows.Scan(&data); err != nil {
-				return err
-			}
-			var c UsageCall
-			if err := json.Unmarshal([]byte(data), &c); err != nil {
-				return err
-			}
-			out = append(out, c)
-		}
-		return rows.Err()
+		out, err = callsTx(ctx, tx, query, args...)
+		return err
 	})
 	return out, err
+}
+
+func callsTx(ctx context.Context, tx storage.Tx, query string, args ...any) ([]UsageCall, error) {
+	out := []UsageCall{}
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return out, err
+		}
+		var c UsageCall
+		if err := json.Unmarshal([]byte(data), &c); err != nil {
+			return out, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // JobDetails returns the newest calls of one job, with their requests, newest
@@ -458,11 +466,21 @@ func groups(m map[string]*UsageTotals) []UsageGroup {
 // Totals sums one chat's calls.
 func (l *Ledger) Totals(ctx context.Context, chatID string) (UsageTotals, error) {
 	calls, err := l.calls(ctx, chatID)
+	return total(calls), err
+}
+
+// TotalsTx sums the calls recorded in one profile or chat database.
+func TotalsTx(ctx context.Context, tx storage.Tx) (UsageTotals, error) {
+	calls, err := callsTx(ctx, tx, allCalls)
+	return total(calls), err
+}
+
+func total(calls []UsageCall) UsageTotals {
 	var out UsageTotals
 	for _, c := range calls {
 		out.Add(c)
 	}
-	return out, err
+	return out
 }
 
 // Detail returns one call with its stored request body.

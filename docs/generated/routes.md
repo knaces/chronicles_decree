@@ -13,11 +13,14 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/account/sessions` | session | List the current account's session families |
 | POST | `/account/sessions/revoke-others` | session | Revoke every other session family of the current account |
 | DELETE | `/account/sessions/{id}` | session | Revoke one of the current account's session families |
+| GET | `/admin/account-stats` | admin | Last activity, signed-in devices, chats and storage of every account |
 | GET | `/admin/accounts` | admin | List all accounts |
 | POST | `/admin/accounts` | admin | Create an active passworded account or an inactive invited account |
 | DELETE | `/admin/accounts/{id}` | admin | Delete an account and its space files |
 | PATCH | `/admin/accounts/{id}` | admin | Update an account (username, admin flag, active flag, password reset/clear) |
 | POST | `/admin/accounts/{id}/invitations` | admin | Create an invitation for an inactive passwordless account |
+| POST | `/admin/accounts/{id}/sign-out` | admin | Sign an account out on every device |
+| GET | `/admin/accounts/{id}/usage` | admin | Totals of the model calls an account has on record |
 | GET | `/admin/audit` | admin | List audit events (newest first; ?account_id=&limit=) |
 | GET | `/admin/backups` | admin | List valid backups, newest first |
 | POST | `/admin/backups` | admin | Create a new data backup snapshot |
@@ -35,6 +38,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/admin/home-access/check` | admin | Look the name up again now |
 | PUT | `/admin/home-access/tailscale` | admin | Turn Tailscale Serve for this server on or off |
 | POST | `/admin/keys/rotate` | admin | Retire the active signing key and activate a new one |
+| GET | `/admin/load` | admin | Running and waiting work per account and what the server uses |
 | POST | `/admin/relisten` | admin | Request a clean re-listen/rebind restart |
 | POST | `/admin/restart` | admin | Request a clean soft restart |
 | POST | `/admin/sessions/kick-all` | admin | Revoke every active session family across accounts |

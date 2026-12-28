@@ -123,6 +123,23 @@
     },
     {
       "method": "GET",
+      "path": "/admin/account-stats",
+      "access": "admin",
+      "summary": "Last activity, signed-in devices, chats and storage of every account",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AccountStatsResponse",
+        "shape": "AccountStatsResponse"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/admin/accounts",
       "access": "admin",
       "summary": "List all accounts",
@@ -204,6 +221,40 @@
         "kind": "json",
         "type": "InvitationResponse",
         "shape": "InvitationResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/admin/accounts/{id}/sign-out",
+      "access": "admin",
+      "summary": "Sign an account out on every device",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "SignOutAccountResponse",
+        "shape": "SignOutAccountResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/admin/accounts/{id}/usage",
+      "access": "admin",
+      "summary": "Totals of the model calls an account has on record",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AccountUsageResponse",
+        "shape": "AccountUsageResponse"
       }
     },
     {
@@ -493,6 +544,23 @@
         "kind": "json",
         "type": "RotateSigningKeyResponse",
         "shape": "RotateSigningKeyResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/admin/load",
+      "access": "admin",
+      "summary": "Running and waiting work per account and what the server uses",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AdminLoadResponse",
+        "shape": "AdminLoadResponse"
       }
     },
     {
@@ -4732,6 +4800,40 @@
         }
       ]
     },
+    "AccountLoad": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "account_id",
+          "go": "AccountID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "online",
+          "go": "Online",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "running",
+          "go": "Running",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "waiting",
+          "go": "Waiting",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "AccountResponse": {
       "custom": false,
       "empty": false,
@@ -4765,6 +4867,77 @@
           "required": true,
           "nested": [
             "SessionInfo"
+          ]
+        }
+      ]
+    },
+    "AccountStats": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "account_id",
+          "go": "AccountID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "bytes",
+          "go": "Bytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "chats",
+          "go": "Chats",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "devices",
+          "go": "Devices",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "last_active_at",
+          "go": "LastActiveAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "AccountStatsResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "accounts",
+          "go": "Accounts",
+          "type": "[]AccountStats",
+          "required": true,
+          "nested": [
+            "AccountStats"
+          ]
+        }
+      ]
+    },
+    "AccountUsageResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "totals",
+          "go": "Totals",
+          "type": "usage.UsageTotals",
+          "required": true,
+          "nested": [
+            "usage.UsageTotals"
           ]
         }
       ]
@@ -4982,6 +5155,37 @@
           "required": true,
           "nested": [
             "AdminAuditEvent"
+          ]
+        }
+      ]
+    },
+    "AdminLoadResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "accounts",
+          "go": "Accounts",
+          "type": "[]AccountLoad",
+          "required": true,
+          "nested": [
+            "AccountLoad"
+          ]
+        },
+        {
+          "json": "at",
+          "go": "At",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "server",
+          "go": "Server",
+          "type": "syscontrol.ServerLoad",
+          "required": true,
+          "nested": [
+            "syscontrol.ServerLoad"
           ]
         }
       ]
@@ -12047,6 +12251,19 @@
         }
       ]
     },
+    "SignOutAccountResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "revoked",
+          "go": "Revoked",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "SillyTavernExisting": {
       "custom": false,
       "empty": false,
@@ -17167,6 +17384,40 @@
           "json": "reason",
           "go": "Reason",
           "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "syscontrol.ServerLoad": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "cpu_ms",
+          "go": "CPUMs",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cpus",
+          "go": "CPUs",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "disk_free_bytes",
+          "go": "DiskFreeBytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "memory_bytes",
+          "go": "MemoryBytes",
+          "type": "int64",
           "required": true,
           "nested": []
         }

@@ -32,27 +32,11 @@ func (m *Manager) CheckDatabase(ctx context.Context, accountID, dbPath string) (
 		}
 	}
 
-	m.mu.Lock()
-	if m.deleting[accountID] {
-		m.mu.Unlock()
-		return nil, apperr.Busy("space is being deleted")
+	entry, release, err := m.pinFiles(accountID)
+	if err != nil {
+		return nil, err
 	}
-	m.checking[accountID]++
-	entry := m.spaces[accountID]
-	if entry != nil {
-		entry.busy++
-	}
-	m.mu.Unlock()
-	defer func() {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if m.checking[accountID]--; m.checking[accountID] == 0 {
-			delete(m.checking, accountID)
-		}
-		if entry != nil && entry.busy > 0 {
-			entry.busy--
-		}
-	}()
+	defer release()
 
 	if entry == nil {
 		return storage.QuickCheckFile(ctx, path)
@@ -65,4 +49,29 @@ func (m *Manager) CheckDatabase(ctx context.Context, accountID, dbPath string) (
 		return nil, apperr.Validation("invalid chat path", "chat database name is not valid")
 	}
 	return entry.space.Chats.QuickCheck(ctx, id)
+}
+
+// pinFiles keeps an account's databases from being closed or deleted until
+// release runs, without opening the space: entry is nil when it is closed.
+func (m *Manager) pinFiles(accountID string) (entry *spaceEntry, release func(), err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.deleting[accountID] {
+		return nil, nil, apperr.Busy("space is being deleted")
+	}
+	m.checking[accountID]++
+	entry = m.spaces[accountID]
+	if entry != nil {
+		entry.busy++
+	}
+	return entry, func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.checking[accountID]--; m.checking[accountID] == 0 {
+			delete(m.checking, accountID)
+		}
+		if entry != nil && entry.busy > 0 {
+			entry.busy--
+		}
+	}, nil
 }

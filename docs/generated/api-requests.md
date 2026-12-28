@@ -145,6 +145,25 @@ Type: `RevokeSessionResponse`
 |---|---|---|---|---|
 | `revoked` | Revoked | `SessionInfo` | yes | nested shape: SessionInfo |
 
+## GET /admin/account-stats
+
+- Access: `admin`
+- Summary: Last activity, signed-in devices, chats and storage of every account
+- Request type: `NoRequest`
+- Response type: `AccountStatsResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `AccountStatsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `accounts` | Accounts | `[]AccountStats` | yes | nested shape: AccountStats |
+
 ## GET /admin/accounts
 
 - Access: `admin`
@@ -259,6 +278,44 @@ Type: `InvitationResponse`
 |---|---|---|---|---|
 | `expires_at` | ExpiresAt | `int64` | yes | - |
 | `token` | Token | `string` | yes | - |
+
+## POST /admin/accounts/{id}/sign-out
+
+- Access: `admin`
+- Summary: Sign an account out on every device
+- Request type: `Empty`
+- Response type: `SignOutAccountResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `SignOutAccountResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `revoked` | Revoked | `int64` | yes | - |
+
+## GET /admin/accounts/{id}/usage
+
+- Access: `admin`
+- Summary: Totals of the model calls an account has on record
+- Request type: `NoRequest`
+- Response type: `AccountUsageResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `AccountUsageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 
 ## GET /admin/audit
 
@@ -650,6 +707,27 @@ Type: `RotateSigningKeyResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `key` | Key | `AdminSigningKey` | yes | nested shape: AdminSigningKey |
+
+## GET /admin/load
+
+- Access: `admin`
+- Summary: Running and waiting work per account and what the server uses
+- Request type: `NoRequest`
+- Response type: `AdminLoadResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `AdminLoadResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `accounts` | Accounts | `[]AccountLoad` | yes | nested shape: AccountLoad |
+| `at` | At | `int64` | yes | - |
+| `server` | Server | `syscontrol.ServerLoad` | yes | nested shape: syscontrol.ServerLoad |
 
 ## POST /admin/relisten
 
@@ -6024,6 +6102,25 @@ Nested struct shapes referenced by route request and response field tables.
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `username` | Username | `string` | yes | - |
 
+### AccountLoad
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `account_id` | AccountID | `string` | yes | - |
+| `online` | Online | `bool` | yes | - |
+| `running` | Running | `int` | yes | - |
+| `waiting` | Waiting | `int` | yes | - |
+
+### AccountStats
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `account_id` | AccountID | `string` | yes | - |
+| `bytes` | Bytes | `int64` | yes | - |
+| `chats` | Chats | `int` | yes | - |
+| `devices` | Devices | `int` | yes | - |
+| `last_active_at` | LastActiveAt | `int64` | yes | - |
+
 ### ActionOwner
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7429,6 +7526,15 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `engines` | Engines | `[]syscontrol.CompressionEngineStatus` | yes | nested shape: syscontrol.CompressionEngineStatus |
 | `ready` | Ready | `bool` | yes | - |
 | `reason` | Reason | `string` | yes | - |
+
+### syscontrol.ServerLoad
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `cpu_ms` | CPUMs | `int64` | yes | - |
+| `cpus` | CPUs | `int` | yes | - |
+| `disk_free_bytes` | DiskFreeBytes | `int64` | yes | - |
+| `memory_bytes` | MemoryBytes | `int64` | yes | - |
 
 ### universe.Card
 

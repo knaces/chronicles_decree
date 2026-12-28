@@ -49,6 +49,7 @@ func (h *handlers) revokeAccountSession(c *Call, _ Empty) (RevokeSessionResponse
 	if familyID == c.Auth.FamilyID {
 		c.ClearSessionCookies()
 	}
+	c.endRevokedStreams()
 	return RevokeSessionResponse{Revoked: sessionInfoFromAuth(revoked)}, nil
 }
 
@@ -60,5 +61,6 @@ func (h *handlers) revokeOtherAccountSessions(c *Call, _ Empty) (RevokeOtherSess
 	if err != nil {
 		return RevokeOtherSessionsResponse{}, err
 	}
+	c.endRevokedStreams()
 	return RevokeOtherSessionsResponse{Revoked: revoked}, nil
 }

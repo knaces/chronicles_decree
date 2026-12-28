@@ -58,6 +58,12 @@ func (h *handlers) updateAccount(c *Call, req UpdateAccountRequest) (AccountResp
 	if err != nil {
 		return AccountResponse{}, err
 	}
+	c.endRevokedStreams()
+	if !acct.Active && h.deps.Spaces != nil {
+		if err := h.deps.Spaces.StopWork(c.Context, acct.ID); err != nil {
+			c.srv.logger().Warn("work of a deactivated account not stopped", "account", acct.ID, "error", err)
+		}
+	}
 	return AccountResponse{Account: accountFromAuth(acct)}, nil
 }
 
@@ -76,11 +82,17 @@ func (h *handlers) deleteAccount(c *Call, req DeleteAccountRequest) (Empty, erro
 	if err := h.deps.Auth.CheckDeleteAccount(c.Context, c.Auth, id, req.ExpectedRevision); err != nil {
 		return Empty{}, err
 	}
+	// An open window or a running reply would keep the space in use.
+	if err := h.endAccountUse(c, id); err != nil {
+		return Empty{}, err
+	}
 	// Ordered/serialized delete: close the space, commit the auth delete, and
 	// only then remove space files. A commit failure keeps files intact; a
 	// space close failure refuses before the auth row is touched.
-	if err := h.deps.Spaces.DeleteWithCommit(c.Context, id, func() error {
-		return h.deps.Auth.DeleteAccount(c.Context, c.Auth, id, req.ExpectedRevision)
+	if err := whenIdle(c, func() error {
+		return h.deps.Spaces.DeleteWithCommit(c.Context, id, func() error {
+			return h.deps.Auth.DeleteAccount(c.Context, c.Auth, id, req.ExpectedRevision)
+		})
 	}); err != nil {
 		return Empty{}, err
 	}
