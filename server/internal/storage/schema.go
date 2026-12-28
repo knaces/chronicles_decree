@@ -926,6 +926,14 @@ var tierMigrations = map[Tier][]migration{
 			version:    24,
 			statements: []string{`ALTER TABLE quick_reply ADD COLUMN scope_json TEXT NOT NULL DEFAULT '[]'`},
 		},
+		{
+			// v25: creator's notes on lorebooks and promptbook entries.
+			version: 25,
+			statements: []string{
+				`ALTER TABLE lorebook ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE promptbook_entry ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
+			},
+		},
 	},
 	Chat: {
 		{

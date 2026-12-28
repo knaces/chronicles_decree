@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/promptscope"
@@ -17,6 +18,8 @@ import (
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/universe"
 )
+
+const creatorsNote = "Only for people"
 
 func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	ctx := context.Background()
@@ -44,6 +47,7 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	sheet, err := sp.Characters.Create(ctx, character.SheetInput{
 		Name: "Mira",
 		Data: character.SheetData{
+			Note:        creatorsNote,
 			Description: character.Entry{Spec: lore.Spec{Description: "{{self}} is a scout."}},
 			Notes:       character.Entry{Spec: lore.Spec{Description: "{{self}} carries an old scar."}},
 			Entries: []character.LoreEntry{{
@@ -55,13 +59,13 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 		t.Fatalf("Characters.Create: %v", err)
 	}
 	pbProfile, err := sp.Promptbook.Create(ctx, promptbook.Input{
-		Name: "Profile PB", Placement: "instruction", Text: "Profile promptbook text",
+		Name: "Profile PB", Placement: "instruction", Text: "Profile promptbook text", Note: creatorsNote,
 	})
 	if err != nil {
 		t.Fatalf("Promptbook.Create profile: %v", err)
 	}
 	pbChat, err := sp.Promptbook.Create(ctx, promptbook.Input{
-		Name: "Chat PB", Placement: "post", Text: "Chat promptbook post",
+		Name: "Chat PB", Placement: "post", Text: "Chat promptbook post", Note: creatorsNote,
 	})
 	if err != nil {
 		t.Fatalf("Promptbook.Create chat: %v", err)
@@ -79,15 +83,16 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	card, err := sp.Universes.Create(ctx, universe.CardInput{
 		Name: "Preview World",
 		Data: universe.CardData{
+			Note:    creatorsNote,
 			Example: "Card example text",
 			Instructions: []universe.InstructionSet{{
-				Name: "core", Instructions: "Card rules {{self}}", DefaultToggle: true,
+				Name: "core", Instructions: "Card rules {{self}}", DefaultToggle: true, Note: creatorsNote,
 			}},
 			PostInstructions: []universe.InstructionSet{{
 				Name: "post", Instructions: "Card post text", DefaultToggle: true,
 			}},
 			Scenarios: []universe.Scenario{{
-				Name: "night", Instruction: "Night scenario {{self}}", PostInstruction: "Night post",
+				Name: "night", Note: creatorsNote, Instruction: "Night scenario {{self}}", PostInstruction: "Night post",
 				Greetings: []string{"Mira opens the door."},
 			}},
 			Regex: json.RawMessage(`{"request":[{"id":"r1","name":"strip","find":"a","replace":"b","targets":["user_message"],"instruction":true}]}`),
@@ -96,9 +101,18 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Universes.Create: %v", err)
 	}
+	book, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Coast", Note: creatorsNote})
+	if err != nil {
+		t.Fatalf("Lorebooks.CreateBook: %v", err)
+	}
+	if _, err := sp.Lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{
+		Key: "reef", Spec: json.RawMessage(`{"description":"The reef glows at night."}`),
+	}); err != nil {
+		t.Fatalf("Lorebooks.CreateEntry: %v", err)
+	}
 	created, err := sp.Chat.Create(ctx, chat.CreateInput{
 		Name: "Preview Chat", UniverseID: card.ID, Scenario: "night",
-		ConnectionID: conn.ID, PromptbookRefs: []string{pbChat.ID},
+		ConnectionID: conn.ID, PromptbookRefs: []string{pbChat.ID}, LorebookRefs: []string{book.ID},
 	})
 	if err != nil {
 		t.Fatalf("Chat.Create: %v", err)
@@ -214,11 +228,15 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	for _, want := range []string{
 		"Card rules Preview World", "Card example text", "Profile promptbook text",
 		"Night scenario Preview World", "Night post", "Chat promptbook post",
-		"Mira opens the door.", "The scar is a map.", "Mira carries an old scar.",
+		"Mira opens the door.", "The scar is a map.", "Mira carries an old scar.", "The reef glows at night.",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("preview blocks missing %q:\n%s", want, joined)
 		}
+	}
+	// Creator's notes are for people: no prompt of a chat has them.
+	if raw, err := json.Marshal(preview); err != nil || strings.Contains(string(raw), creatorsNote) {
+		t.Fatalf("a prompt has the creator's notes (%v):\n%s", err, raw)
 	}
 	if preview.LoreActivation == nil {
 		t.Fatal("preview.LoreActivation is nil")

@@ -82,9 +82,12 @@ func TestPromptbookCRUDAndResolve(t *testing.T) {
 		t.Fatalf("Resolve = %+v, %v", resolved, err)
 	}
 	// Update CAS.
-	updated, err := m.Update(ctx, entry.ID, 1, promptbook.Input{Name: "Style 2", Placement: "post", Text: "Terse."})
+	updated, err := m.Update(ctx, entry.ID, 1, promptbook.Input{Name: "Style 2", Placement: "post", Text: "Terse.", Note: " For short replies. "})
 	if err != nil || updated.Name != "7L7_Style 2" || updated.DisplayName != "Style 2" || updated.Revision != 2 {
 		t.Fatalf("Update = %+v, %v", updated, err)
+	}
+	if stored, err := m.Get(ctx, entry.ID); err != nil || stored.Note != "For short replies." || stored.Fingerprint == entry.Fingerprint {
+		t.Fatalf("stored = %+v, %v", stored, err)
 	}
 	if _, err := m.Update(ctx, entry.ID, 1, promptbook.Input{Name: "X", Placement: "post", Text: "x"}); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("stale update = %v", err)

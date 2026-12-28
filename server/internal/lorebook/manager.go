@@ -38,9 +38,11 @@ type Book struct {
 	CreatedBy   string   `json:"created_by"`
 	Version     string   `json:"version"`
 	Tags        []string `json:"tags"`
-	CreatedAt   int64    `json:"created_at"`
-	UpdatedAt   int64    `json:"updated_at"`
-	Revision    int64    `json:"revision"`
+	// Note is the creator's notes: for people, never in a prompt.
+	Note      string `json:"note"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
 	// Size is filled where a book is shown, never stored or compared.
 	Size *lore.BookSize `json:"size,omitempty"`
 }
@@ -52,6 +54,7 @@ type BookInput struct {
 	CreatedBy   string   `json:"created_by,omitempty"`
 	Version     string   `json:"version,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
+	Note        string   `json:"note,omitempty"`
 }
 
 // EntryRecord is one stored lorebook entry.
@@ -89,6 +92,7 @@ type BundleItem struct {
 	CreatedBy string       `json:"created_by,omitempty"`
 	Version   string       `json:"version,omitempty"`
 	Tags      []string     `json:"tags,omitempty"`
+	Note      string       `json:"note,omitempty"`
 	Entries   []EntryInput `json:"entries,omitempty"`
 }
 
@@ -200,6 +204,7 @@ func (m *Manager) prepareBook(in BookInput) (BookInput, error) {
 	}
 	in.Version = version
 	in.Tags = library.CleanTags(in.Tags)
+	in.Note = strings.TrimSpace(in.Note)
 	return in, nil
 }
 
@@ -221,6 +226,7 @@ type bookFingerprint struct {
 	CreatedBy string       `json:"created_by"`
 	Version   string       `json:"version"`
 	Tags      []string     `json:"tags"`
+	Note      string       `json:"note,omitempty"`
 	Entries   []EntryInput `json:"entries"`
 }
 
@@ -263,13 +269,13 @@ func (m *Manager) FingerprintAs(prepared PreparedBundleItem, name string) (strin
 	item := prepared.Item
 	return identity.Fingerprint(bookFingerprint{
 		Name: name, CreatedBy: item.CreatedBy, Version: item.Version,
-		Tags: item.Tags, Entries: normalizedEntriesForFingerprint(item.Entries),
+		Tags: item.Tags, Note: item.Note, Entries: normalizedEntriesForFingerprint(item.Entries),
 	})
 }
 
 func (m *Manager) prepareBundleNamed(item BundleItem, canonical string) (PreparedBundleItem, error) {
 	book, err := m.prepareBook(BookInput{
-		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
+		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags, Note: item.Note,
 	})
 	if err != nil {
 		return PreparedBundleItem{}, err
@@ -288,11 +294,11 @@ func (m *Manager) prepareBundleNamed(item BundleItem, canonical string) (Prepare
 		entries[i] = entry
 	}
 	normalized := BundleItem{
-		Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Entries: entries,
+		Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Note: book.Note, Entries: entries,
 	}
 	fp, err := identity.Fingerprint(bookFingerprint{
 		Name: normalized.Name, CreatedBy: normalized.CreatedBy, Version: normalized.Version,
-		Tags: normalized.Tags, Entries: normalizedEntriesForFingerprint(entries),
+		Tags: normalized.Tags, Note: normalized.Note, Entries: normalizedEntriesForFingerprint(entries),
 	})
 	if err != nil {
 		return PreparedBundleItem{}, err
@@ -328,9 +334,9 @@ func (m *Manager) FingerprintExisting(ctx context.Context, tx storage.Tx, book B
 		pos := entry.Position
 		inputs[i] = EntryInput{Key: entry.Key, Position: &pos, Spec: entry.Spec}
 	}
-	in := BookInput{Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags}
+	in := BookInput{Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Note: book.Note}
 	return identity.Fingerprint(bookFingerprint{
-		Name: in.Name, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags,
+		Name: in.Name, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Note: in.Note,
 		Entries: normalizedEntriesForFingerprint(inputs),
 	})
 }
@@ -392,7 +398,7 @@ func (m *Manager) insertBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
 		CreatedDate: identity.CreatedDate(in.Name),
 		Home:        Home, CreatedBy: in.CreatedBy, Version: in.Version,
-		Tags: in.Tags, CreatedAt: now, UpdatedAt: now, Revision: 1,
+		Tags: in.Tags, Note: in.Note, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	if book.Tags == nil {
 		book.Tags = []string{}
@@ -402,9 +408,9 @@ func (m *Manager) insertBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 		return Book{}, apperr.Internal(err)
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO lorebook
-		(id, name, display_name, home, created_by, version, tags_json, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		book.ID, book.Name, book.DisplayName, book.Home, book.CreatedBy, book.Version, string(tagsJSON),
+		(id, name, display_name, home, created_by, version, tags_json, note, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		book.ID, book.Name, book.DisplayName, book.Home, book.CreatedBy, book.Version, string(tagsJSON), book.Note,
 		book.CreatedAt, book.UpdatedAt, book.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
@@ -430,7 +436,7 @@ func (m *Manager) CreateBookWithEntriesTx(ctx context.Context, tx storage.Tx, it
 		canonical = identity.Canonical(identity.Prefix(m.clock()), raw)
 	}
 	book, err := m.insertBookTx(ctx, tx, BookInput{
-		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
+		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags, Note: item.Note,
 	})
 	if err != nil {
 		return Book{}, nil, err
@@ -472,9 +478,9 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 	if item.Tags == nil {
 		tagsJSON = []byte("[]")
 	}
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, display_name = ?, created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, display_name = ?, created_by = ?, version = ?, tags_json = ?, note = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		item.Name, identity.DisplayName(item.Name), item.CreatedBy, item.Version, string(tagsJSON), now, current.Revision+1, current.ID, expectedRevision)
+		item.Name, identity.DisplayName(item.Name), item.CreatedBy, item.Version, string(tagsJSON), item.Note, now, current.Revision+1, current.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return Book{}, nil, apperr.Conflict(fmt.Sprintf("lorebook %q already exists", item.Name), nil)
@@ -528,7 +534,7 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 	updated := current
 	updated.Name, updated.DisplayName = item.Name, identity.DisplayName(item.Name)
 	updated.CreatedDate = identity.CreatedDate(item.Name)
-	updated.CreatedBy, updated.Version, updated.Tags = item.CreatedBy, item.Version, item.Tags
+	updated.CreatedBy, updated.Version, updated.Tags, updated.Note = item.CreatedBy, item.Version, item.Tags, item.Note
 	if updated.Tags == nil {
 		updated.Tags = []string{}
 	}
@@ -665,9 +671,9 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	if err != nil {
 		return Book{}, apperr.Internal(err)
 	}
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, display_name = ?, created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, display_name = ?, created_by = ?, version = ?, tags_json = ?, note = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		prepared.Name, identity.DisplayName(prepared.Name), prepared.CreatedBy, prepared.Version, string(tagsJSON), now, current.Revision+1, current.ID, expectedRevision)
+		prepared.Name, identity.DisplayName(prepared.Name), prepared.CreatedBy, prepared.Version, string(tagsJSON), prepared.Note, now, current.Revision+1, current.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return Book{}, apperr.Conflict(fmt.Sprintf("lorebook %q already exists", prepared.Name), nil)
@@ -684,7 +690,7 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	updated := current
 	updated.Name, updated.DisplayName = prepared.Name, identity.DisplayName(prepared.Name)
 	updated.CreatedDate = identity.CreatedDate(prepared.Name)
-	updated.CreatedBy, updated.Version, updated.Tags = prepared.CreatedBy, prepared.Version, prepared.Tags
+	updated.CreatedBy, updated.Version, updated.Tags, updated.Note = prepared.CreatedBy, prepared.Version, prepared.Tags, prepared.Note
 	updated.UpdatedAt, updated.Revision = now, current.Revision+1
 	return updated, nil
 }
@@ -1145,7 +1151,7 @@ func buildLoreViews(book Book, entries []EntryRecord, startID int64) []LoreEntry
 }
 
 const (
-	bookColumns  = `SELECT id, name, display_name, home, created_by, version, tags_json, created_at, updated_at, revision`
+	bookColumns  = `SELECT id, name, display_name, home, created_by, version, tags_json, note, created_at, updated_at, revision`
 	entryColumns = `SELECT id, book_id, entry_key, position, spec_json, created_at, updated_at, revision`
 )
 
@@ -1155,7 +1161,7 @@ func scanBook(row storage.Row) (Book, error) {
 		tagsJSON string
 	)
 	if err := row.Scan(&book.ID, &book.Name, &book.DisplayName, &book.Home, &book.CreatedBy, &book.Version,
-		&tagsJSON, &book.CreatedAt, &book.UpdatedAt, &book.Revision); err != nil {
+		&tagsJSON, &book.Note, &book.CreatedAt, &book.UpdatedAt, &book.Revision); err != nil {
 		return Book{}, err
 	}
 	if strings.TrimSpace(tagsJSON) != "" {

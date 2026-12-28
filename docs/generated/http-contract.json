@@ -9822,6 +9822,13 @@
           "nested": []
         },
         {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "tags",
           "go": "Tags",
           "type": "[]string",
@@ -11361,6 +11368,13 @@
           "go": "Name",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {
@@ -15349,6 +15363,13 @@
           "nested": []
         },
         {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "revision",
           "go": "Revision",
           "type": "int64",
@@ -15413,6 +15434,13 @@
           "nested": []
         },
         {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "tags",
           "go": "Tags",
           "type": "[]string",
@@ -15453,6 +15481,13 @@
           "go": "Name",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {
@@ -15931,6 +15966,13 @@
           "nested": []
         },
         {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "placement",
           "go": "Placement",
           "type": "string",
@@ -15997,6 +16039,13 @@
           "go": "Name",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {

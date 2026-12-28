@@ -3657,6 +3657,7 @@ function bookDto(book) {
     created_by: book.created_by ?? '',
     version: book.version ?? '1.0',
     tags: cleanTags(book.tags),
+    note: book.note ?? '',
     created_at: book.created_at,
     updated_at: book.updated_at,
     revision: book.revision,
@@ -3688,6 +3689,7 @@ function promptbookDto(entry) {
     created_by: entry.created_by ?? '',
     version: entry.version ?? '1.0',
     tags: cleanTags(entry.tags),
+    note: entry.note ?? '',
     fingerprint: entry.fingerprint,
     created_at: entry.created_at,
     updated_at: entry.updated_at,
@@ -3859,6 +3861,7 @@ function prepareBookCreate(ctx, body) {
     created_by: creatorLabel(ctx, body),
     version: normalizedVersion(body.version),
     tags: cleanTags(body.tags),
+    note: String(body.note ?? '').trim(),
   };
 }
 
@@ -3878,6 +3881,7 @@ function prepareBookUpdate(ctx, current, body) {
     created_by: creatorLabel(ctx, body),
     version: normalizedVersion(body.version),
     tags: cleanTags(body.tags),
+    note: String(body.note ?? '').trim(),
   };
 }
 
@@ -4046,6 +4050,7 @@ handlers['lorebooks.update'] = (ctx) => {
   if (ctx.body.created_by !== undefined) current.created_by = prepared.created_by;
   if (ctx.body.version !== undefined) current.version = prepared.version;
   if (ctx.body.tags !== undefined) current.tags = prepared.tags;
+  current.note = prepared.note;
   current.updated_at = tick();
   current.revision += 1;
   return ok({ lorebook: bookDto(current) });
@@ -4204,7 +4209,7 @@ function validatePromptbookInput(ctx, body) {
   const createdBy = String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin';
   const version = String(body.version ?? '1.0').trim() || '1.0';
   const tags = cleanTags(body.tags);
-  return { name, placement, text, scope, created_by: createdBy, version, tags };
+  return { name, placement, text, scope, created_by: createdBy, version, tags, note: String(body.note ?? '').trim() };
 }
 
 handlers['promptbook.list'] = () =>
@@ -5056,6 +5061,7 @@ function normalizeBookImport(raw) {
     created_by: String(raw.created_by ?? '').trim() || 'admin',
     version: normalizedVersion(raw.version),
     tags: cleanTags(raw.tags),
+    note: String(raw.note ?? '').trim(),
     entries,
   };
 }
@@ -5077,14 +5083,14 @@ function normalizeBundleItem(kind, raw) {
     return normalizeSheetImport(raw);
   }
   if (kind === 'lorebook') {
-    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'entries'];
+    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'note', 'entries'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `lorebook item: unknown field "${key}"`);
     }
     return normalizeBookImport(raw);
   }
   if (kind === 'promptbook') {
-    const allowed = ['name', 'created_by', 'version', 'tags', 'placement', 'text', 'scope'];
+    const allowed = ['name', 'created_by', 'version', 'tags', 'note', 'placement', 'text', 'scope'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `promptbook item: unknown field "${key}"`);
     }
@@ -5106,7 +5112,7 @@ function findImportTarget(kind, name) {
     const book = state.lorebooks.find((b) => b.name === name);
     if (!book) return null;
     const entries = state.lorebookEntries[book.id] ?? [];
-    const fp = lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries);
+    const fp = lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries, book.note);
     return { entity: book, id: book.id, name: book.name, fingerprint: fp };
   }
   if (kind === 'promptbook') {
@@ -5126,19 +5132,20 @@ function normalizeLoreEntriesForFingerprint(entries) {
     .sort((a, b) => a.position - b.position || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-function lorebookFingerprint(name, createdBy, version, tags, entries) {
+function lorebookFingerprint(name, createdBy, version, tags, entries, note = '') {
   return simpleFingerprint({
     name,
     created_by: createdBy ?? '',
     version: version || '1.0',
     tags: cleanTags(tags),
+    note,
     entries: normalizeLoreEntriesForFingerprint(entries),
   });
 }
 
 function itemFingerprint(kind, item) {
   if (kind === 'lorebook') {
-    return lorebookFingerprint(item.name, item.created_by, item.version, item.tags, item.entries);
+    return lorebookFingerprint(item.name, item.created_by, item.version, item.tags, item.entries, item.note);
   }
   return simpleFingerprint(item);
 }
@@ -5237,6 +5244,7 @@ function applyImportItem(kind, item, mode, index) {
         created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
+        note: item.note,
         created_at: now,
         updated_at: now,
         revision: 1,
@@ -5264,6 +5272,7 @@ function applyImportItem(kind, item, mode, index) {
         created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
+        note: item.note,
         fingerprint: fp,
         created_at: now,
         updated_at: now,
@@ -5315,6 +5324,7 @@ function applyImportItem(kind, item, mode, index) {
     target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
+    target.note = item.note;
     target.updated_at = now;
     target.revision += 1;
     state.lorebookEntries[target.id] = (item.entries ?? []).map((entry, i) => ({
@@ -5336,6 +5346,7 @@ function applyImportItem(kind, item, mode, index) {
     target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
+    target.note = item.note;
     target.fingerprint = fp;
     target.updated_at = now;
     target.revision += 1;
@@ -5487,6 +5498,7 @@ function exportItemFor(kind, id) {
       created_by: book.created_by ?? '',
       version: book.version ?? '1.0',
       tags: cleanTags(book.tags),
+      note: book.note ?? '',
       entries: (state.lorebookEntries[book.id] ?? []).map((e) => ({
         key: e.key,
         position: e.position,
@@ -5505,6 +5517,7 @@ function exportItemFor(kind, id) {
       created_by: entry.created_by ?? '',
       version: entry.version ?? '1.0',
       tags: cleanTags(entry.tags),
+      note: entry.note ?? '',
     };
   }
   if (kind === 'quick_reply') {
@@ -6835,7 +6848,7 @@ function stFindExisting(kind, item) {
       id: book.id,
       name: book.name,
       revision: book.revision,
-      fingerprint: lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries),
+      fingerprint: lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries, book.note),
       createdBy: book.created_by ?? '',
       version: book.version ?? '1.0',
     };

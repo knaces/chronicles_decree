@@ -2,6 +2,7 @@
 // scenario/greeting extraction and options, the scenario switch effect, greeting index clamping, connection preselection,
 // and the strict create payload with the client default name.
 import { scenarioLabel } from '@/stores/chat-list-core';
+import { creatorsNotes } from '@/shared/entities';
 import type { ChatStyle } from '@/shared/chat-style';
 import type { ChatCreateRequestStrict } from '@/contracts/wire.generated';
 
@@ -10,6 +11,8 @@ export const DEFAULT_CHAT_NAME = 'Untitled chat';
 export interface SelectOption<Value extends string | number = string> {
   label: string;
   value: Value;
+  /** The creator's notes of a scenario. */
+  description?: string;
 }
 
 /** "1 scenario", "3 scenarios"; empty for none. */
@@ -66,9 +69,11 @@ export const NO_SCENARIO_VALUE = '__no_scenario__';
 
 /** Select options for a card's scenarios, led by "No scenario". */
 export function buildScenarioOptions(scenarios: unknown): SelectOption[] {
+  const noteOf = (name: string) =>
+    creatorsNotes(Array.isArray(scenarios) ? scenarios.find((scenario) => scenario?.name === name) : null);
   return [
     { label: 'No scenario', value: NO_SCENARIO_VALUE },
-    ...uniqueScenarioNames(scenarios).map((name) => ({ label: scenarioLabel(name), value: name })),
+    ...uniqueScenarioNames(scenarios).map((name) => ({ label: scenarioLabel(name), value: name, description: noteOf(name) })),
   ];
 }
 

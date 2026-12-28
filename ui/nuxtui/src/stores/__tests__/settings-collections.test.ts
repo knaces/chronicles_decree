@@ -125,6 +125,7 @@ function book(id: string, name: string): Book {
     name,
     revision: 1,
     tags: [],
+    note: '',
     updated_at: 1,
     version: '1.0',
   };
@@ -142,6 +143,7 @@ function promptbookEntry(id: string, name: string): PromptbookEntry {
     revision: 1,
     scope: [],
     tags: [],
+    note: '',
     text: 'Be a careful narrator.',
     updated_at: 1,
     version: '1.0',

@@ -505,7 +505,7 @@ describe('PartyPanel', () => {
     await flush();
 
     expect(selectItems(wrapper, 'data-party-add-character')).toEqual([
-      { label: 'Zel', value: 'char-3' },
+      { label: 'Zel', value: 'char-3', description: '' },
     ]);
     await chooseSelect(wrapper, 'data-party-add-character', 'char-3');
     expect(wrapper.find('[data-party-add-member]').attributes('disabled')).toBeUndefined();

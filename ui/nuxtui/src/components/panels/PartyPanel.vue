@@ -21,6 +21,8 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckboxGroup from '@nuxt/ui/components/CheckboxGroup.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
+import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import FormField from '@/components/container/FormField.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -267,6 +269,7 @@ const addCharacterItems = computed(() =>
   addableRosterCharacters.value.map((character) => ({
     label: characterLabel(character),
     value: character.id,
+    description: creatorsNotes(character),
   })),
 );
 const addCharacterId = ref('');
@@ -657,6 +660,7 @@ onMounted(() => {
             </FormField>
             <FormField label="Your persona" help="The character you play. The AI gets their description." name="party-user-character">
               <USelectMenu
+                :filter-fields="PICKER_FIELDS"
                 data-party-user-character
                 value-key="value"
                 :items="userCharacterItems"
@@ -664,7 +668,9 @@ onMounted(() => {
                 :loading="collections.loading.characters && !collections.loaded.characters"
                 class="w-full"
                 @update:model-value="setUserCharacter"
-              />
+              >
+                <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+              </USelectMenu>
             </FormField>
           </PartyRow>
 
@@ -713,6 +719,7 @@ onMounted(() => {
               "
             >
               <USelectMenu
+                :filter-fields="PICKER_FIELDS"
                 data-party-add-character
                 value-key="value"
                 :items="addCharacterItems"
@@ -722,7 +729,9 @@ onMounted(() => {
                 :disabled="addCharacterItems.length === 0"
                 class="w-full"
                 @update:model-value="setAddCharacter"
-              />
+              >
+                <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+              </USelectMenu>
             </FormField>
             <UAlert
               v-if="charactersError"

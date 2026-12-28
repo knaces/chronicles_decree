@@ -78,6 +78,9 @@ const fields = computed(() => {
       { label: 'Image style', text: text(value.image_style) },
     ].filter((field) => field.text);
   }
+  if (props.kind === 'lorebook') {
+    return [{ label: "Creator's notes", text: text(value.note) }].filter((field) => field.text);
+  }
   if (props.kind !== 'character') return [];
   return [
     { label: "Creator's notes", text: text(value.note) },

@@ -254,6 +254,8 @@ function setMetadata(patch: MetadataPatch): void {
           :tags="value.tags"
           :created-by="value.created_by"
           :version="value.version"
+          :note="value.note"
+          note-help="What it does and when to use it. Shown in the lists you pick from."
           @update="setMetadata"
         >
           <EntitySource

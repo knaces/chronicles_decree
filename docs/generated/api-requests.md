@@ -4126,6 +4126,7 @@ Type: `lorebook.BookInput`
 | `created_by` | CreatedBy | `string` | no | - |
 | `created_date` | CreatedDate | `string` | no | - |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 
@@ -4193,6 +4194,7 @@ Type: `LorebookUpdateRequest`
 | `created_date` | CreatedDate | `string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 
@@ -4828,6 +4830,7 @@ Type: `promptbook.Input`
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
 | `placement` | Placement | `string` | yes | - |
 | `scope` | Scope | `[]string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
@@ -4896,6 +4899,7 @@ Type: `PromptbookUpdateRequest`
 | `created_by` | CreatedBy | `string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
 | `placement` | Placement | `string` | yes | - |
 | `scope` | Scope | `[]string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
@@ -7174,6 +7178,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `home` | Home | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 | `tags` | Tags | `[]string` | yes | - |
@@ -7187,6 +7192,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `created_by` | CreatedBy | `string` | no | - |
 | `entries` | Entries | `[]lorebook.EntryInput` | no | nested shape: lorebook.EntryInput |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 
@@ -7282,6 +7288,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `fingerprint` | Fingerprint | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | yes | - |
 | `placement` | Placement | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `scope` | Scope | `[]string` | yes | - |

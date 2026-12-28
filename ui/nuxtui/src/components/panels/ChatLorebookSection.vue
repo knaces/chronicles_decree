@@ -6,10 +6,11 @@ import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { CHAT_SOURCE, onText, UNIVERSE_SOURCE, useLoreRows } from '@/composables/lore-rows';
 import { icons } from '@/design/icons';
-import { entityDisplayName } from '@/shared/entities';
+import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
 import { useChatLoreStore, useCollectionsStore } from '@/stores';
 import { bookSizeText } from './lore-helpers';
 import LorebookSwitch from './LorebookSwitch.vue';
@@ -36,7 +37,7 @@ const lines = computed(() => [
 const choices = computed(() =>
   (collections.lorebooks ?? [])
     .filter((book) => !attached.value.includes(book.id))
-    .map((book) => ({ value: book.id, label: entityDisplayName(book) || book.id })),
+    .map((book) => ({ value: book.id, label: entityDisplayName(book) || book.id, description: creatorsNotes(book) })),
 );
 function pick(id: unknown): void {
   const book = choices.value.find(({ value }) => value === id);
@@ -100,6 +101,7 @@ function pick(id: unknown): void {
       </li>
     </ul>
     <USelectMenu
+      :filter-fields="PICKER_FIELDS"
       data-lorebooks-attach
       :model-value="undefined"
       :items="choices"
@@ -116,6 +118,7 @@ function pick(id: unknown): void {
       @update:open="$event && void collections.ensureLoaded('lorebooks')"
       @update:model-value="pick"
     >
+      <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
       <template #empty>No other lorebook in your library.</template>
     </USelectMenu>
   </section>

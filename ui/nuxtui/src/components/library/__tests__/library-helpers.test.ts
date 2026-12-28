@@ -205,6 +205,9 @@ describe('library collection adapters', () => {
     const prompt = promptbook('p1', 'Director', { text: 'Keep pacing steady', placement: 'post' });
     expect(libraryMatchesSearch(libraryAdapter('promptbook'), prompt, 'pacing post')).toBe(true);
 
+    const coast = { ...book('b2', 'Coast'), note: 'Harbor towns' };
+    expect(libraryMatchesSearch(libraryAdapter('lorebooks'), coast, 'harbor')).toBe(true);
+
     const reply = quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' });
     expect(libraryMatchesSearch(libraryAdapter('quick-replies'), reply, '/greet actions')).toBe(true);
   });

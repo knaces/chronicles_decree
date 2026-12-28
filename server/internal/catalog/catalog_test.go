@@ -442,12 +442,12 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 		t.Fatalf("character Create: %v", err)
 	}
 	pb, err := src.promptbook.Create(ctx, promptbook.Input{
-		Name: "Style", Placement: "instruction", Text: "Terse.", Scope: []string{"user"}, CreatedBy: "Alice", Version: "1.0", Tags: []string{"t"},
+		Name: "Style", Placement: "instruction", Text: "Terse.", Scope: []string{"user"}, CreatedBy: "Alice", Version: "1.0", Tags: []string{"t"}, Note: "For short replies",
 	})
 	if err != nil {
 		t.Fatalf("promptbook Create: %v", err)
 	}
-	book, err := src.lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Lore", CreatedBy: "Alice", Version: "1.0", Tags: []string{"t"}})
+	book, err := src.lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Lore", CreatedBy: "Alice", Version: "1.0", Tags: []string{"t"}, Note: "The harbor towns"})
 	if err != nil {
 		t.Fatalf("lorebook CreateBook: %v", err)
 	}
@@ -506,12 +506,15 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dst promptbook: %v", err)
 	}
-	if gotPB.Placement != "instruction" || gotPB.Text != "Terse." || len(gotPB.Scope) != 1 || gotPB.Scope[0] != "user" {
+	if gotPB.Placement != "instruction" || gotPB.Text != "Terse." || gotPB.Note != "For short replies" || len(gotPB.Scope) != 1 || gotPB.Scope[0] != "user" {
 		t.Fatalf("dst promptbook = %+v", gotPB)
 	}
 	gotBook, err := dst.lorebooks.GetBookByName(ctx, book.Name)
 	if err != nil {
 		t.Fatalf("dst lorebook: %v", err)
+	}
+	if gotBook.Note != "The harbor towns" {
+		t.Fatalf("dst lorebook note = %q", gotBook.Note)
 	}
 	entries, err := dst.lorebooks.ListEntries(ctx, gotBook.ID)
 	if err != nil || len(entries) != 1 || entries[0].Key != "k" || entries[0].Position != 3 || string(entries[0].Spec) != `{"description":"entry"}` {

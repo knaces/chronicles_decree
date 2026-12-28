@@ -137,6 +137,7 @@ function bookFixture(id: string, label: string): Book {
     created_by: 'admin',
     version: '1.0',
     tags: [],
+    note: '',
     home: 'user',
     created_at: 1,
     updated_at: 1,

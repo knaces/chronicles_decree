@@ -219,6 +219,12 @@ func mapCard(effective jsonObject, source Source, target LorebookTarget, warn *w
 	}, nil
 }
 
+// bookNote is the description of a SillyTavern lorebook, which no prompt gets.
+func bookNote(book map[string]json.RawMessage) string {
+	note, _, _ := stringField(book, "description")
+	return strings.TrimSpace(note)
+}
+
 func mapCharacterBook(raw json.RawMessage, cardDisplay string, target LorebookTarget, warn *warningLog) ([]universe.LoreEntry, *lorebook.BundleItem, error) {
 	book, err := decodeJSONObject(raw, "character_book")
 	if err != nil {
@@ -266,7 +272,7 @@ func mapCharacterBook(raw json.RawMessage, cardDisplay string, target LorebookTa
 	case LorebookEmbedded:
 		return embedded, nil, nil
 	case LorebookUser:
-		return nil, &lorebook.BundleItem{Name: bookName, Entries: entryInputs}, nil
+		return nil, &lorebook.BundleItem{Name: bookName, Note: bookNote(book), Entries: entryInputs}, nil
 	case LorebookNone:
 		warn.add("character_book dropped because lorebook target is none")
 		return nil, nil, nil
@@ -326,7 +332,7 @@ func mapWorldInfo(doc jsonObject, source Source, opts Options, warn *warningLog)
 			pos := entry.Position
 			entries[i] = lorebook.EntryInput{Key: entry.Key, Position: &pos, Spec: entry.Spec}
 		}
-		book = &lorebook.BundleItem{Name: name, Entries: entries}
+		book = &lorebook.BundleItem{Name: name, Note: bookNote(doc), Entries: entries}
 	}
 	return Parsed{
 		Source: source, DisplayName: name, Lorebook: book, Warnings: warn.slice(),

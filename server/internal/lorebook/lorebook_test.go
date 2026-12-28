@@ -44,12 +44,15 @@ func TestBookCRUDAndCascade(t *testing.T) {
 	if err := m.DeleteBook(ctx, slot.ID, 1); err != nil {
 		t.Fatalf("delete slot book: %v", err)
 	}
-	updated, err := m.UpdateBook(ctx, book.ID, 1, lorebook.BookInput{Name: "Lore 2", Version: "2.0"})
+	updated, err := m.UpdateBook(ctx, book.ID, 1, lorebook.BookInput{Name: "Lore 2", Version: "2.0", Note: " The harbor towns. "})
 	if err != nil {
 		t.Fatalf("UpdateBook: %v", err)
 	}
 	if updated.Name != "7L7_Lore 2" || updated.DisplayName != "Lore 2" || updated.Revision != 2 {
 		t.Fatalf("updated = %+v", updated)
+	}
+	if stored, err := m.GetBook(ctx, book.ID); err != nil || updated.Note != "The harbor towns." || stored.Note != updated.Note {
+		t.Fatalf("note = %q, stored %q, %v", updated.Note, stored.Note, err)
 	}
 	if _, err := m.UpdateBook(ctx, book.ID, 1, lorebook.BookInput{Name: "X"}); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("stale update = %v", err)

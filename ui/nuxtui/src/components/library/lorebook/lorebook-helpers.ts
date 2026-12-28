@@ -160,6 +160,7 @@ export interface BookDraftValue {
   created_date: string;
   version: string;
   tags: string[];
+  note: string;
   [extra: string]: unknown;
 }
 
@@ -170,6 +171,7 @@ export function bookDraftValueFromBook(book: Book): BookDraftValue {
     created_date: book.created_date ?? '',
     version: book.version ?? '',
     tags: [...(book.tags ?? [])],
+    note: book.note ?? '',
   };
 }
 
@@ -202,5 +204,6 @@ export function buildBookUpdateBody(
     created_date: value.created_date.trim(),
     version: value.version.trim(),
     tags: [...value.tags],
+    note: value.note.trim(),
   };
 }

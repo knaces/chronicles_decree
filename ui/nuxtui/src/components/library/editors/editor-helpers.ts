@@ -150,6 +150,7 @@ export interface PromptbookDraftValue {
   tags: string[];
   created_by: string;
   version: string;
+  note: string;
 }
 
 export interface QuickReplyDraftValue {
@@ -245,6 +246,7 @@ export function promptbookDraftValueFromEntry(entry: PromptbookEntry): Promptboo
     text: entry.text ?? '',
     scope: [...(entry.scope ?? [])],
     tags: [...(entry.tags ?? [])],
+    note: entry.note ?? '',
     created_by: entry.created_by ?? '',
     version: entry.version ?? '',
   };
@@ -390,6 +392,7 @@ export function buildPromptbookUpdateBody(
     created_by: value.created_by.trim(),
     version: value.version.trim(),
     tags: [...value.tags],
+    note: value.note.trim(),
   };
 }
 

@@ -138,6 +138,7 @@ describe('lorebook helpers', () => {
       created_by: 'admin',
       version: '1.0',
       tags: ['alpha'],
+      note: 'The coast',
       home: 'user',
       created_at: 1,
       updated_at: 1,
@@ -149,6 +150,7 @@ describe('lorebook helpers', () => {
       created_date: '2026-01-01',
       version: '1.0',
       tags: ['alpha'],
+      note: 'The coast',
     });
     expect(bookEchoFromBook(book)).toEqual({
       value: bookDraftValueFromBook(book),
@@ -161,7 +163,7 @@ describe('lorebook helpers', () => {
     expect(bookNameError({ name: 'Renamed' })).toBe('');
     expect(
       buildBookUpdateBody(
-        { name: ' Renamed ', created_by: ' editor ', created_date: ' 2026-02-02 ', version: ' 2.0 ', tags: ['x'] },
+        { name: ' Renamed ', created_by: ' editor ', created_date: ' 2026-02-02 ', version: ' 2.0 ', tags: ['x'], note: ' Inland ' },
         4,
       ),
     ).toEqual({
@@ -171,6 +173,7 @@ describe('lorebook helpers', () => {
       created_date: '2026-02-02',
       version: '2.0',
       tags: ['x'],
+      note: 'Inland',
     });
   });
 });

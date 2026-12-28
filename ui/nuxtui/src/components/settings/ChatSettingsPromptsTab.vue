@@ -7,6 +7,7 @@ import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import ReadingRow from '@/components/library/ReadingRow.vue';
@@ -14,6 +15,7 @@ import { useChatPrompts } from '@/composables/chat-prompts';
 import type { PromptRow } from '@/composables/chat-prompts';
 import { useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
+import { PICKER_FIELDS } from '@/shared/entities';
 import { useCollectionsStore } from '@/stores';
 
 const props = defineProps<{ chatId: string }>();
@@ -110,6 +112,7 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
             />
           </div>
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             data-prompts-add
             :model-value="undefined"
             :items="unused"
@@ -123,7 +126,9 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
             aria-label="Add a promptbook entry to this chat"
             class="mt-3 w-full max-w-80"
             @update:model-value="prompts.add($event as string | undefined)"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
         </template>
         <p class="m-0 mt-3 text-meta text-muted">
           Switched off, an entry stays in this list. A new chat starts with the entries chosen in Connections &gt; Defaults.

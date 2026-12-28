@@ -360,6 +360,8 @@ function onDestructive(id: string): void {
           :tags="value.tags"
           :created-by="value.created_by"
           :version="value.version"
+          :note="value.note"
+          note-help="What it is about. Shown in the lists you pick from."
           :disabled="draft.saving.value || deleting"
           @update="setMetadata"
         >

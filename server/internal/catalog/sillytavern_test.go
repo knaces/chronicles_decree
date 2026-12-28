@@ -222,6 +222,7 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 	ctx := context.Background()
 	cardWithBook := func(name, bookName string) []byte {
 		book := map[string]any{
+			"description": "Places of the coast",
 			"entries": []any{
 				map[string]any{"comment": "Lore", "keys": []any{"key"}, "content": "content"},
 			},
@@ -281,6 +282,9 @@ func TestSillyTavernLorebookTargetsAndResultsOrder(t *testing.T) {
 	storedBook, err := fUser.lorebooks.GetBookByName(ctx, "7L7_User Lorebook")
 	if err != nil {
 		t.Fatalf("user book: %v", err)
+	}
+	if storedBook.Note != "Places of the coast" {
+		t.Fatalf("user book note = %q", storedBook.Note)
 	}
 	entries, err := fUser.lorebooks.ListEntries(ctx, storedBook.ID)
 	if err != nil || len(entries) != 1 || entries[0].Key != "Lore" || entries[0].Position != 0 {

@@ -83,6 +83,7 @@ function promptbook(overrides: Partial<PromptbookEntry> = {}): PromptbookEntry {
     created_by: 'admin',
     version: '1.0',
     tags: ['core'],
+    note: 'Keeps scenes moving',
     fingerprint: 'fp',
     created_at: 1,
     updated_at: 1,
@@ -200,6 +201,7 @@ describe('draft value mapping + strict update bodies', () => {
       text: 'Direct the scene.',
       scope: ['user', 'party'],
       tags: ['core'],
+      note: 'Keeps scenes moving',
       created_by: 'admin',
       version: '1.0',
     });
@@ -217,6 +219,7 @@ describe('draft value mapping + strict update bodies', () => {
       created_by: 'admin',
       version: '1.0',
       tags: ['core'],
+      note: 'Keeps scenes moving',
     });
 
     const qr = quickReplyDraftValueFromEntry(quickReply());

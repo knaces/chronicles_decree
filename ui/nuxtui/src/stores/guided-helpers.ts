@@ -1627,6 +1627,7 @@ export function guidedLorebookBundle(artifact: Record<string, unknown>): JSONBun
     items: [
       {
         name: stringValue(artifact.name).trim(),
+        note: stringValue(artifact.note).trim(),
         tags: stringArrayValue(artifact.tags),
         entries: guidedLoreEntries(artifact).map((entry, position) => ({ ...entry, position })),
       },

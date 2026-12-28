@@ -430,6 +430,7 @@ export const BookSchema = z.looseObject({
   home: z.string(),
   id: z.string(),
   name: z.string(),
+  note: z.string(),
   revision: z.number().int(),
   size: BookSizeSchema.nullable().optional(),
   tags: z.array(z.string()),
@@ -442,6 +443,7 @@ export const BookInputSchema = z.looseObject({
   created_by: z.string().optional(),
   created_date: z.string().optional(),
   name: z.string(),
+  note: z.string().optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });
@@ -451,6 +453,7 @@ export const BookInputStrictSchema = z.strictObject({
   created_by: z.string().optional(),
   created_date: z.string().optional(),
   name: z.string(),
+  note: z.string().optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });
@@ -629,6 +632,7 @@ export const BundleItemSchema = z.looseObject({
   created_by: z.string().optional(),
   entries: z.array(EntryInputSchema).optional(),
   name: z.string(),
+  note: z.string().optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });
@@ -2627,6 +2631,7 @@ export const LorebookUpdateRequestSchema = z.looseObject({
   created_date: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
+  note: z.string().optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });
@@ -2637,6 +2642,7 @@ export const LorebookUpdateRequestStrictSchema = z.strictObject({
   created_date: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
+  note: z.string().optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });
@@ -3259,6 +3265,7 @@ export const PromptbookEntrySchema = z.looseObject({
   fingerprint: z.string(),
   id: z.string(),
   name: z.string(),
+  note: z.string(),
   placement: z.string(),
   revision: z.number().int(),
   scope: z.array(z.string()),
@@ -3283,6 +3290,7 @@ export type PromptbookEntryResponse = z.infer<typeof PromptbookEntryResponseSche
 export const PromptbookInputSchema = z.looseObject({
   created_by: z.string().optional(),
   name: z.string(),
+  note: z.string().optional(),
   placement: z.string(),
   scope: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
@@ -3294,6 +3302,7 @@ export type PromptbookInput = z.infer<typeof PromptbookInputSchema>;
 export const PromptbookInputStrictSchema = z.strictObject({
   created_by: z.string().optional(),
   name: z.string(),
+  note: z.string().optional(),
   placement: z.string(),
   scope: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
@@ -3306,6 +3315,7 @@ export const PromptbookUpdateRequestSchema = z.looseObject({
   created_by: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
+  note: z.string().optional(),
   placement: z.string(),
   scope: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
@@ -3318,6 +3328,7 @@ export const PromptbookUpdateRequestStrictSchema = z.strictObject({
   created_by: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
+  note: z.string().optional(),
   placement: z.string(),
   scope: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),

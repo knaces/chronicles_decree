@@ -210,9 +210,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 24
+Schema version: 25
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25
 
 ### Tables
 
@@ -426,6 +426,7 @@ No foreign keys.
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | display_name | TEXT | yes | '' | - |
+| note | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
@@ -516,6 +517,7 @@ No foreign keys.
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | display_name | TEXT | yes | '' | - |
+| note | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

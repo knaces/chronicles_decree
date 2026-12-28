@@ -55,7 +55,7 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_favorite", "entity_media", "entity_source", "image_day", "llm_call", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 9, Profile: 24, Chat: 20}
+	wantMaxVersion := map[Tier]int64{System: 9, Profile: 25, Chat: 20}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -836,8 +836,8 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 24 {
-		t.Fatalf("Profile SchemaSQL len = %d, want 24", len(prof))
+	if len(prof) != 25 {
+		t.Fatalf("Profile SchemaSQL len = %d, want 25", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
 		if !strings.Contains(prof[0], "CREATE TABLE "+want) {

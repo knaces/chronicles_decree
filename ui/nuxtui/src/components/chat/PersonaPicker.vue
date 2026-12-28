@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import LibraryCreateDialog from '@/components/library/LibraryCreateDialog.vue';
 import { libraryEntityId } from '@/components/library/library-helpers';
 import type { LibraryEntity } from '@/components/library/library-helpers';
@@ -14,10 +15,11 @@ import {
   characterValueFromSelect,
 } from '@/components/panels/party-helpers';
 import { icons } from '@/design/icons';
+import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import { useCollectionsStore } from '@/stores';
 
 /** A heading, or a character to pick. */
-type PersonaItem = { type?: 'label'; label: string; value?: string };
+type PersonaItem = { type?: 'label'; label: string; value?: string; description?: string };
 
 const props = withDefaults(defineProps<{ loading?: boolean; disabled?: boolean }>(), {
   loading: false,
@@ -32,6 +34,7 @@ const groups = computed<PersonaItem[][]>(() => {
   const option = (sheet: (typeof collections.characters)[number]) => ({
     label: characterLabel(sheet),
     value: sheet.id,
+    description: creatorsNotes(sheet),
   });
   const personas = collections.characters.filter((sheet) => sheet.persona === true).map(option);
   const others = collections.characters.filter((sheet) => sheet.persona !== true).map(option);
@@ -51,6 +54,7 @@ function onCreated(entity: LibraryEntity): void {
 <template>
   <div class="flex min-w-0 items-center gap-2">
     <USelectMenu
+      :filter-fields="PICKER_FIELDS"
       data-new-chat-persona
       :model-value="characterSelectValue(persona)"
       :items="groups"
@@ -59,7 +63,9 @@ function onCreated(entity: LibraryEntity): void {
       :disabled="props.disabled"
       class="min-w-0 flex-1"
       @update:model-value="persona = characterValueFromSelect($event)"
-    />
+    >
+      <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+    </USelectMenu>
     <UButton
       data-new-chat-persona-create
       type="button"

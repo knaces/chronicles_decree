@@ -15,6 +15,8 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import type { DragOrder } from '@/composables/use-drag-order';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
+import { PICKER_FIELDS } from '@/shared/entities';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
@@ -274,6 +276,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
     <FormSection title="Character" row closed :summary="props.character?.display_name || 'None'" body-class="flex min-w-0 flex-col gap-3">
       <FormField label="Character" help="The character sheet this member plays. The AI gets its description." :name="`party-member-${props.member.key}-character`">
         <USelectMenu
+          :filter-fields="PICKER_FIELDS"
           data-party-member-character
           value-key="value"
           :items="characterSelectItems(collections.characters, 'No character', props.member.characterId)"
@@ -281,7 +284,9 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           :loading="collections.loading.characters && !collections.loaded.characters"
           class="w-full"
           @update:model-value="props.member.characterId = characterValueFromSelect($event)"
-        />
+        >
+          <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+        </USelectMenu>
       </FormField>
       <FormField label="Name" help="What the story calls them. Empty takes the character's name." :name="`party-member-${props.member.key}-name`">
         <UInput

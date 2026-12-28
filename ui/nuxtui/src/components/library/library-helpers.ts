@@ -31,7 +31,7 @@ import type {
   LibraryViewKind,
 } from '@/shared/entity-kinds';
 import { bookSizeText } from '@/components/panels/lore-helpers';
-import { entityDisplayName } from '@/shared/entities';
+import { creatorsNotes, entityDisplayName } from '@/shared/entities';
 import { scopeSummary } from '@/shared/instruction-scope';
 
 export type LibraryRouteKind = LibraryViewKind;
@@ -48,6 +48,8 @@ export interface LibraryEntityBase {
   updated_at: number;
   created_by: string;
   version: string;
+  note?: string;
+  data?: unknown;
   revision: number;
 }
 
@@ -224,11 +226,12 @@ function searchTextFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
     record.id,
     record.created_by,
     record.version,
+    creatorsNotes(record),
     ...(record.tags ?? []),
   ];
   if (kind === 'universe') {
     const data = (entity as Card).data ?? {};
-    parts.push(stringField(data.note), stringField(data.example));
+    parts.push(stringField(data.example));
     for (const scenario of data.scenarios ?? []) parts.push(scenario.name ?? '');
   } else if (kind === 'character') {
     const sheet = entity as Sheet;

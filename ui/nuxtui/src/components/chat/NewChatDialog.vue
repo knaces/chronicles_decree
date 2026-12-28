@@ -12,6 +12,7 @@ import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import FormField from '@/components/container/FormField.vue';
 import PickedList from '@/components/container/PickedList.vue';
 import ScrollPane from '@/components/container/ScrollPane.vue';
@@ -49,7 +50,7 @@ import { getByPath } from '@/stores/helpers';
 import type { Card } from '@/contracts/wire.generated';
 import { CHAT_STYLE_TAGS, fixedChatStyle, taggedStyles } from '@/shared/chat-style';
 import type { ChatStyle } from '@/shared/chat-style';
-import { entityDisplayName } from '@/shared/entities';
+import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
 import { WORLD_SETTINGS } from '@/shared/party-run';
 import {
   NO_SCENARIO_VALUE,
@@ -167,6 +168,7 @@ const characterOptions = computed(() =>
   collections.characters.filter((sheet) => sheet.id !== personaId.value).map((sheet) => ({ label: entityDisplayName(sheet) || sheet.id,
     value: sheet.id,
     text: sheet.data?.description?.description ?? '',
+    description: creatorsNotes(sheet),
   })),
 );
 
@@ -253,12 +255,14 @@ const promptbookOptions = computed(() =>
     label: entry.name || entry.display_name || entry.id,
     value: entry.id,
     text: entry.text,
+    description: creatorsNotes(entry),
   })),
 );
 const lorebookOptions = computed(() =>
   collections.lorebooks.map((book) => ({
     label: book.display_name || book.name || book.id,
     value: book.id,
+    description: creatorsNotes(book),
   })),
 );
 
@@ -583,6 +587,7 @@ onMounted(() => {
           <div class="min-w-0 flex-1 basis-56">
             <p class="m-0 font-semibold wrap-anywhere text-highlighted">{{ LIBRARY_ADAPTERS.universes.label(selectedUniverse) }}</p>
             <p class="m-0 text-xs wrap-anywhere text-muted">{{ LIBRARY_ADAPTERS.universes.metaText(selectedUniverse) }}</p>
+            <CreatorsNotes class="text-xs text-muted" :text="creatorsNotes(selectedUniverse)" />
           </div>
           <UButton
             ref="changeButton"
@@ -626,6 +631,7 @@ onMounted(() => {
 
         <FormField label="Scenario" help="One way to start this card, with its own rules and greetings." name="scenario">
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             :model-value="scenarioValue"
             value-key="value"
             :items="scenarioOptions"
@@ -633,7 +639,9 @@ onMounted(() => {
             :disabled="creating"
             class="w-full"
             @update:model-value="pickScenario"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
           <p
             v-if="scenarioNote"
             data-new-chat-scenario-note
@@ -740,6 +748,7 @@ onMounted(() => {
           <legend class="px-1 text-sm font-semibold text-toned">Add from your library</legend>
           <FormField label="Promptbook entries" name="promptbook" :help="promptbookHelp">
             <USelectMenu
+              :filter-fields="PICKER_FIELDS"
               v-model="selectedPromptbookRefs"
               :items="promptbookOptions"
               multiple
@@ -751,7 +760,9 @@ onMounted(() => {
               :loading="promptbookLoading"
               :disabled="creating || promptbookLoading || !promptbookLoaded"
               class="w-full"
-            />
+            >
+              <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+            </USelectMenu>
             <PickedList
               v-model="selectedPromptbookRefs"
               :items="promptbookOptions"
@@ -777,6 +788,7 @@ onMounted(() => {
 
           <FormField label="Lorebooks" name="lorebooks" :help="lorebookHelp">
             <USelectMenu
+              :filter-fields="PICKER_FIELDS"
               v-model="selectedLorebookRefs"
               :items="lorebookOptions"
               multiple
@@ -788,7 +800,9 @@ onMounted(() => {
               :loading="lorebooksLoading"
               :disabled="creating || lorebooksLoading || !lorebooksLoaded"
               class="w-full"
-            />
+            >
+              <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+            </USelectMenu>
             <ul v-if="pickedLorebooks.length > 0" data-new-chat-lorebooks class="mt-2 mb-0 flex list-none flex-col gap-1 p-0">
               <li v-for="book in pickedLorebooks" :key="book.id" class="flex min-w-0 items-center gap-2 text-xs">
                 <span class="min-w-0 flex-1 wrap-anywhere text-muted">
@@ -830,6 +844,7 @@ onMounted(() => {
 
           <FormField label="Your characters" name="characters" help="Characters of your library that join the party and speak for themselves.">
             <USelectMenu
+              :filter-fields="PICKER_FIELDS"
               v-model="selectedCharacterIds"
               data-new-chat-characters
               :items="characterOptions"
@@ -842,7 +857,9 @@ onMounted(() => {
               :loading="charactersLoading"
               :disabled="creating || charactersLoading || !charactersLoaded"
               class="w-full"
-            />
+            >
+              <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+            </USelectMenu>
             <PickedList
               v-model="selectedCharacterIds"
               :items="characterOptions"

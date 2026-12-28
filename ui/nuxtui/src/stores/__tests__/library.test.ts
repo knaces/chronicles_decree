@@ -143,6 +143,7 @@ function book(revision = 1, id = 'b1'): Book {
     name: 'lore',
     revision,
     tags: [],
+    note: '',
     updated_at: 1,
     version: '1.0',
   };
@@ -160,6 +161,7 @@ function promptbook(revision = 1, id = 'pb1'): PromptbookEntry {
     revision,
     scope: [],
     tags: [],
+    note: '',
     text: 'text',
     updated_at: 1,
     version: '1.0',
