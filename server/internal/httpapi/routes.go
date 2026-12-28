@@ -44,7 +44,6 @@ func RegisterRoutes(reg *Registry, deps Deps) {
 	Register[NoRequest, AccountResponse](reg, http.MethodGet, "/account",
 		"Current authenticated account", AccessSession, h.account)
 
-
 	Register[StepUpRequest, StepUpResponse](reg, http.MethodPost, "/auth/step-up",
 		"Re-verify the account password and rebind session signals", AccessSession, h.stepUp)
 
