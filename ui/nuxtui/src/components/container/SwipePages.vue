@@ -215,9 +215,9 @@ function passKeys(event: KeyboardEvent): void {
 // The carousel's own box steps aside (`contents`), so that pages, arrows and dots
 // are laid out by the one around it.
 const ARROW_PLACE = 'hit-target relative inset-auto sm:start-auto sm:end-auto translate-y-0 shrink-0 justify-center size-7';
-/** As narrow as the margin of the chat, and pressed from the text's side too. */
+/** In the arrow's place in the gutter of the chat (design/theme.css), and pressed from the text's side too. */
 const MARGIN = {
-  frame: 'grid grid-rows-[1fr_auto_auto] -mx-3 grid-cols-[0.75rem_minmax(0,1fr)_0.75rem] md:-mx-4 md:grid-cols-[1rem_minmax(0,1fr)_1rem]',
+  frame: 'grid grid-rows-[1fr_auto_auto] -mx-(--chat-arrow) grid-cols-[var(--chat-arrow)_minmax(0,1fr)_var(--chat-arrow)]',
   page: 'col-start-2 row-start-1 row-end-3 md:row-end-4',
   arrow: 'relative inset-auto sm:start-auto sm:end-auto translate-y-0 row-start-2 h-6 w-full min-w-0 rounded-sm px-0',
   prev: 'hit-target hit-target-start col-start-1 justify-start [&>span]:-translate-x-1 md:[&>span]:-translate-x-0.5',
@@ -256,14 +256,19 @@ const frame = computed(() => margin.value ? MARGIN.frame : [
   props.controls === 'row' && 'flex flex-wrap items-center gap-x-1 gap-y-2 max-md:gap-x-3',
   props.controls === 'sides' && props.total > 1 && 'flex items-center gap-1',
 ]);
+/** A page without others needs no box of its own: it is the first child. */
+const alone = computed(() => [
+  '*:first:min-w-0',
+  margin.value && '*:first:col-start-2 *:first:row-start-1 *:first:row-end-3 md:*:first:row-end-4',
+  props.fill && '*:first:h-full',
+  props.controls === 'row' && '*:first:basis-full',
+]);
 </script>
 
 <template>
-  <div data-swipe-pages class="min-w-0" :class="frame">
+  <div data-swipe-pages class="min-w-0" :class="[frame, props.total <= 1 && alone]">
     <template v-if="props.total <= 1">
-      <div class="min-w-0" :class="margin ? MARGIN.page : [props.fill && 'h-full', props.controls === 'row' && 'basis-full']">
-        <slot :index="props.index" :active="true" />
-      </div>
+      <slot :index="props.index" :active="true" />
       <UButton v-if="margin" v-bind="next" :class="[MARGIN.arrow, MARGIN.next]" />
       <div v-else-if="props.controls === 'row' && props.more" class="flex items-center gap-1 max-md:gap-3">
         <span class="size-7" />

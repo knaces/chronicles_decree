@@ -6,7 +6,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 </script>
 
 <template>
-  <div class="shrink-0 px-3 md:px-6" data-chat-loading-composer aria-hidden="true">
+  <div class="shrink-0 chat-gutter" data-chat-loading-composer aria-hidden="true">
     <div class="chat-column pb-3 pt-1">
       <div
         data-chat-loading-composer-shell

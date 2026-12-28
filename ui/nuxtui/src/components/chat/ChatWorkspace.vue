@@ -938,7 +938,7 @@ onBeforeUnmount(() => {
             @toggle-select="workspace.toggleRow"
           />
 
-          <div class="shrink-0 px-3 md:px-6">
+          <div class="shrink-0 chat-gutter">
             <ChatComposer
               :selection-mode="selectionMode"
               @update:selection-mode="setSelectionMode"

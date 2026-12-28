@@ -8,14 +8,17 @@
 const THUMB_SHARE = 0.2;
 const THUMB_LEAST = 2.5;
 
-/** True when a scrollbar takes no room, so it lies over the content and fades. */
-function barsOverlay(): boolean {
+/** The width of the bars that theme.css draws. */
+const OWN_BAR = '0.875rem';
+
+/** The room a scrollbar takes; none where it lies over the content and fades. */
+function barRoom(): number {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll';
   document.body.append(probe);
-  const overlay = probe.offsetWidth === probe.clientWidth;
+  const room = probe.offsetWidth - probe.clientWidth;
   probe.remove();
-  return overlay;
+  return room;
 }
 
 /** Which bar of an element a press in its border is on. */
@@ -65,9 +68,21 @@ function onPointerDown(event: PointerEvent): void {
   }
 }
 
+/** `--scrollbar-room`, for what stands in line with content that scrolls. */
+function publishRoom(room: string): void {
+  document.documentElement.style.setProperty('--scrollbar-room', room);
+}
+
 /** A finger scrolls without a bar, so touch screens keep the browser's own. */
 export function installScrollbars(): void {
-  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches || !barsOverlay()) return;
+  if (barRoom() > 0 || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    const measure = (): void => publishRoom(`${barRoom()}px`);
+    measure();
+    // Zooming the page changes the width of the browser's bars.
+    window.addEventListener('resize', measure);
+    return;
+  }
+  publishRoom(OWN_BAR);
   document.documentElement.dataset.ownScrollbars = '';
   document.addEventListener('pointerdown', onPointerDown, { capture: true });
   // The mouse press that follows would still move the focus and start a selection.

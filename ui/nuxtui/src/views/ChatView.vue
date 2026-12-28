@@ -89,7 +89,7 @@ function closeChat(): void {
       <span class="sr-only">Loading chat...</span>
       <div
         data-chat-loading-timeline
-        class="flex min-h-0 min-w-0 flex-1 flex-col justify-end overflow-hidden px-3 py-3 md:px-6"
+        class="flex min-h-0 min-w-0 flex-1 flex-col justify-end overflow-hidden chat-gutter py-3"
       >
         <div class="chat-column flex flex-col gap-4">
           <template v-for="turn in 2" :key="turn">

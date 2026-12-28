@@ -1760,7 +1760,7 @@ onBeforeUnmount(() => {
     <div
       ref="scroller"
       data-chat-timeline-scroller
-      class="chat-timeline__scroller relative flex flex-1 min-h-0 flex-col overflow-y-auto px-3 pb-3 pt-3 md:px-6"
+      class="chat-timeline__scroller relative flex flex-1 min-h-0 flex-col overflow-y-auto chat-gutter-scroll pb-3 pt-3"
       role="log"
       aria-label="Chat history"
       aria-live="off"

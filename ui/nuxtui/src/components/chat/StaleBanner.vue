@@ -49,9 +49,9 @@ function refresh(): void {
     role="status"
     aria-live="polite"
     aria-label="Chat sync status"
-    class="chat-column shrink-0 px-3 py-1"
+    class="chat-gutter shrink-0 py-1"
   >
-    <UAlert color="warning" variant="subtle" :icon="icons.warning">
+    <UAlert color="warning" variant="subtle" :icon="icons.warning" class="chat-column">
       <template #title>{{ message }}</template>
       <template v-if="errorText" #description>
         <span class="text-meta text-muted">

@@ -2611,7 +2611,7 @@ test('the scrollbar of a chat between two panels scrolls, and the width handle b
   const handle = (await page.locator('[data-reading-width-handle="right"]').boundingBox())!;
   // This width leaves no room beside the messages, or the check would show nothing.
   expect(box.width).toBeLessThan(800);
-  expect(handle.x + handle.width).toBeLessThanOrEqual(box.x + box.width - 15);
+  expect(handle.x + handle.width).toBeLessThanOrEqual(box.x + box.width - 14);
 
   // The menu that opened the panel lets nothing behind it be pressed until it is gone.
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents)).not.toBe('none');
@@ -2637,4 +2637,43 @@ test('the scrollbar of a chat between two panels scrolls, and the width handle b
   await page.mouse.move(handle.x - 60, y, { steps: 4 });
   await page.mouse.up();
   expect(await width()).not.toBe(before);
+});
+
+test('beside the messages the swipe arrow, the width handle and the scrollbar each have their own room', async ({ page }) => {
+  await login(page);
+  for (const [width, reading] of [[1440, 'full'], [1000, 'full'], [1920, 'narrow'], [1920, 'default'], [768, 'full']] as const) {
+    await page.setViewportSize({ width, height: 480 });
+    await page.evaluate((value) => localStorage.setItem('chronicles-reading-width', JSON.stringify({ width: value })), reading);
+    await openChat(page, 'c1');
+    await expect(page.locator('[data-swipe-count]').first()).toBeAttached();
+    await expect(async () => {
+      const at = await page.evaluate(() => {
+        const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const list = box('[data-chat-timeline-list]');
+        const scroller = document.querySelector<HTMLElement>('[data-chat-timeline-scroller]')!;
+        const count = document.createRange();
+        count.selectNodeContents(document.querySelector('[data-swipe-count] [aria-hidden]')!);
+        return {
+          text: list.right,
+          textLeft: list.left,
+          count: count.getBoundingClientRect().right,
+          left: box('[data-reading-width-handle="left"]'),
+          right: box('[data-reading-width-handle="right"]'),
+          arrow: Math.max(...[...document.querySelectorAll('[data-swipe-pages] button')].map((el) => el.getBoundingClientRect().right)),
+          bar: scroller.getBoundingClientRect().left + scroller.clientWidth,
+          edge: scroller.getBoundingClientRect().left,
+          composer: box('[data-chat-composer]'),
+        };
+      });
+      const where = `${reading} at ${width} px`;
+      expect(Math.abs(at.composer.left - at.textLeft), where).toBeLessThan(1);
+      expect(Math.abs(at.composer.right - at.text), where).toBeLessThan(1);
+      expect(at.arrow, where).toBeGreaterThan(at.text);
+      expect(at.right.left, where).toBeGreaterThanOrEqual(at.arrow);
+      expect(at.right.left, where).toBeGreaterThanOrEqual(at.count);
+      expect(at.right.right, where).toBeLessThanOrEqual(at.bar + 0.5);
+      expect(at.left.right, where).toBeLessThanOrEqual(at.textLeft - 16);
+      expect(at.left.left, where).toBeGreaterThanOrEqual(at.edge - 0.5);
+    }).toPass({ timeout: 5000 });
+  }
 });

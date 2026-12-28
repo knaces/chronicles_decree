@@ -782,7 +782,8 @@ onBeforeUnmount(() => {
             :speaker="speaker"
             :items="feelingItems"
           />
-          <!-- Text and pictures, each with controls of its own; pictures go under where they leave too little room. -->
+          <!-- Text and pictures, each with controls of its own; pictures go under where they leave too little room.
+            Both boxes stay without pictures: one that arrives later would otherwise rebuild the text. -->
           <div class="min-w-0 flex-1" :class="$slots.picture ? '@container' : ''">
             <div :class="$slots.picture ? 'flex flex-col gap-4 @xl:flex-row @xl:gap-7' : ''">
               <SwipePages

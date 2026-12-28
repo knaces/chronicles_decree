@@ -263,6 +263,38 @@ html {
    get >=44px (2.75rem) targets; desktop fine pointers keep compact layout
    with >=24px (1.5rem) hit areas. Feature code applies these semantic classes
    to listed controls instead of globally inflating xs buttons. */
+/* The chat's one layout: the column, and on both sides a gutter with a place
+   for each thing. From the text outwards: the swipe arrow with its count
+   (--chat-arrow), the handle for the width (--chat-handle), then on the right
+   the scrollbar (--scrollbar-room, measured by app/scrollbars.ts). Whatever is
+   placed beside the text takes its position from these. Phones have no handle. */
+:root {
+  --chat-arrow: 0.75rem;
+  --chat-gutter: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --chat-arrow: 1rem;
+    --chat-handle: 0.75rem;
+    --chat-gutter: calc(var(--chat-arrow) + 0.75rem + var(--chat-handle));
+  }
+}
+
+.chat-gutter {
+  padding-inline: var(--chat-gutter) calc(var(--chat-gutter) + var(--scrollbar-room, 0px));
+}
+
+/* The messages scroll: their scrollbar keeps its room when there is nothing to scroll. */
+.chat-gutter-scroll {
+  padding-inline: var(--chat-gutter);
+  scrollbar-gutter: stable;
+}
+
+[data-own-scrollbars] .chat-gutter-scroll {
+  border-right: 0.875rem solid transparent;
+}
+
 /* The column messages, composer and chat bars share; the reading width sets it. */
 .chat-column {
   width: 100%;
