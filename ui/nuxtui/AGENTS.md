@@ -16,6 +16,7 @@ Primary Nuxt UI project for Chronicles Decree (theme id `nuxtui`, served at `/`)
 
 ## Docs
 - [docs/functional-spec.md](docs/functional-spec.md) - UI behavior contracts by surface.
+- [docs/connections-page.md](docs/connections-page.md) - the Connections page: editors, generation settings, defaults.
 - [docs/information-architecture.md](docs/information-architecture.md) - destinations, routes, shell chrome, surface registry.
 - [docs/surface-composition.md](docs/surface-composition.md) - per-surface region composition/ownership.
 - [docs/design-system.md](docs/design-system.md) - Nuxt UI + Tailwind v4 visual/interaction system, tokens, component rules.

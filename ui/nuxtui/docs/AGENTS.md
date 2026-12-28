@@ -2,6 +2,7 @@
 
 Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`, served at `/`).
 - [functional-spec.md](functional-spec.md) - behavior contracts by surface (library-agnostic).
+- [connections-page.md](connections-page.md) - the Connections page: API and connection editors, generation settings, profile defaults.
 - [connection-list.md](connection-list.md) - the quick list that moves a chat between connections.
 - [information-architecture.md](information-architecture.md) - destinations, routes, shell chrome layers, surface registry/hosts.
 - [surface-composition.md](surface-composition.md) - per-surface region composition, ownership/duplication matrix, placement audit.
