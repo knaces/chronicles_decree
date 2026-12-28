@@ -117,7 +117,6 @@ func setupEnv(t *testing.T, promptbookDefine string) *testEnv {
 // setupEnvWith builds the environment over files in defines/, by name.
 func setupEnvWith(t *testing.T, defines map[string]string) *testEnv {
 	t.Helper()
-	ctx := context.Background()
 	dir := t.TempDir()
 	cfgDir := filepath.Join(dir, "configs")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
@@ -142,6 +141,12 @@ func setupEnvWith(t *testing.T, defines map[string]string) *testEnv {
 			t.Fatalf("write define %s: %v", name, err)
 		}
 	}
+	return setupEnvFrom(t, dir)
+}
+
+func setupEnvFrom(t *testing.T, dir string) *testEnv {
+	t.Helper()
+	ctx := context.Background()
 	d, err := defaults.Load(dir)
 	if err != nil {
 		t.Fatalf("defaults.Load: %v", err)

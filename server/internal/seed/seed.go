@@ -86,11 +86,12 @@ func (m *Manager) CatalogHash() string {
 type leaf struct {
 	path  string
 	value any
+	// list is the path of the regex list a shipped rule belongs to.
+	list string
 }
 
 type catalogLeaf struct {
-	path        string
-	value       any
+	leaf
 	unitID      string
 	unitVersion string
 }
@@ -216,9 +217,16 @@ func collectLeaves(values map[string]any, prefix string, out *[]leaf) {
 	}
 }
 
-func unitLeaves(u defaults.Unit) []leaf {
+// storedLeaves lists what a profile without it is given.
+func storedLeaves(u defaults.Unit) []leaf {
 	var out []leaf
 	collectLeaves(u.Values, u.ID, &out)
+	return out
+}
+
+// unitLeaves lists what the user is told about and can restore one by one.
+func unitLeaves(u defaults.Unit) []leaf {
+	out := splitRules(storedLeaves(u))
 	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
 	return out
 }
@@ -244,7 +252,7 @@ func (m *Manager) ApplyMissing(ctx context.Context) ([]string, error) {
 			}
 			values := vals.CloneJSONMapNonNil(snap.Values)
 			changed := false
-			for _, lf := range leaves {
+			for _, lf := range storedLeaves(unit) {
 				if _, exists := config.GetPath(values, lf.path); exists {
 					continue
 				}
@@ -367,13 +375,13 @@ func (m *Manager) syncUnitProvenanceTx(ctx context.Context, tx storage.Tx, unit 
 	}
 	for _, lf := range leaves {
 		status := "missing"
-		if val, ok := config.GetPath(values, lf.path); ok {
+		if val, ok := lf.in(values); ok {
 			status = "seeded"
-			if defaults.LeafHash(val) != defaults.LeafHash(lf.value) {
+			if lf.hash(val) != lf.hash(lf.value) {
 				status = "edited"
 			}
 		}
-		hash := defaults.LeafHash(lf.value)
+		hash := lf.hash(lf.value)
 		if old, ok := existing[lf.path]; ok && !force {
 			// Preserve the last-seed metadata of edited leaves so outdated
 			// source versions stay visible until the user reimports or resets.
@@ -442,7 +450,8 @@ func (m *Manager) Skipped(ctx context.Context, catalogHash string) (bool, error)
 
 // Reimport validates all unit/leaf ids first (unknown ids fail with a
 // validation error and change nothing), then resets the selected units (whole
-// section replacement, dropping profile-only keys) and leaves to shipped
+// section replacement, dropping profile-only keys but not the user's own regex
+// rules) and leaves to shipped
 // values with provenance marked seeded.
 func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string) ([]string, error) {
 	unitByID := map[string]defaults.Unit{}
@@ -450,12 +459,7 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 	for _, u := range m.defaults.ProfileUnits() {
 		unitByID[u.ID] = u
 		for _, lf := range unitLeaves(u) {
-			leafByPath[lf.path] = catalogLeaf{
-				path:        lf.path,
-				value:       lf.value,
-				unitID:      u.ID,
-				unitVersion: u.Version,
-			}
+			leafByPath[lf.path] = catalogLeaf{leaf: lf, unitID: u.ID, unitVersion: u.Version}
 		}
 	}
 	plans, err := m.promptbookPlans()
@@ -548,18 +552,13 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 			if !ok {
 				continue
 			}
-			updated, err := config.SetPath(values, u.ID, vals.CloneJSONMapNonNil(u.Values))
+			updated, err := restoreUnit(values, u)
 			if err != nil {
 				return err
 			}
 			values = updated
 			for _, lf := range unitLeaves(u) {
-				targets[lf.path] = catalogLeaf{
-					path:        lf.path,
-					value:       lf.value,
-					unitID:      u.ID,
-					unitVersion: u.Version,
-				}
+				targets[lf.path] = catalogLeaf{leaf: lf, unitID: u.ID, unitVersion: u.Version}
 			}
 		}
 		for _, path := range selectedLeaves {
@@ -567,7 +566,7 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 			if !ok {
 				continue
 			}
-			updated, err := config.SetPath(values, path, vals.CloneJSONValue(cl.value))
+			updated, err := cl.put(values)
 			if err != nil {
 				return err
 			}
@@ -591,7 +590,7 @@ func (m *Manager) Reimport(ctx context.Context, units []string, leaves []string)
 		targetPaths := sortedKeys(targets)
 		for _, path := range targetPaths {
 			cl := targets[path]
-			hash := defaults.LeafHash(cl.value)
+			hash := cl.hash(cl.value)
 			if err := m.upsertProvenanceTx(ctx, tx, cl.unitID, path, "seeded", cl.unitVersion, hash, now); err != nil {
 				return err
 			}
@@ -728,7 +727,7 @@ func (m *Manager) Provenance(ctx context.Context) ([]Provenance, error) {
 	out := []Provenance{}
 	for _, u := range m.defaults.ProfileUnits() {
 		for _, lf := range unitLeaves(u) {
-			hash := defaults.LeafHash(lf.value)
+			hash := lf.hash(lf.value)
 			p := Provenance{
 				Unit:          u.ID,
 				Path:          lf.path,
@@ -740,11 +739,11 @@ func (m *Manager) Provenance(ctx context.Context) ([]Provenance, error) {
 				p.LeafHash = row.leafHash
 				p.UpdatedAt = row.updatedAt
 			}
-			val, exists := config.GetPath(snap.Values, lf.path)
+			val, exists := lf.in(snap.Values)
 			switch {
 			case !exists:
 				p.Status = "missing"
-			case defaults.LeafHash(val) == hash:
+			case lf.hash(val) == hash:
 				p.Status = "seeded"
 			default:
 				p.Status = "edited"

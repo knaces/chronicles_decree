@@ -10,7 +10,9 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import { seedLabel } from './account-helpers';
 import { profileFieldDef } from '@/composables/profile-form-helpers';
+import type { Rule } from '@/contracts/wire.generated';
 import { useSettingsStore } from '@/stores';
+import { getByPath } from '@/stores/helpers';
 import type { UiError } from '@/stores';
 
 const settings = useSettingsStore();
@@ -25,12 +27,21 @@ onMounted(() => {
   void settings.loadDefaults(true);
 });
 
+/** The name a shipped regex rule has in Settings > Regex. */
+function ruleName(path: string): string {
+  const [, , list = '', id] = path.split('.');
+  const values = settings.defaults?.configs.find((config) => config.id === 'profile')?.values;
+  const rules = getByPath(values, `prompting.regex.${list}`);
+  const rule = Array.isArray(rules) ? (rules as Rule[]).find((entry) => entry.id === id) : undefined;
+  return rule?.name ?? '';
+}
+
 const changed = computed(() =>
   (settings.defaults?.provenance ?? [])
     .filter((entry) => entry.status !== 'seeded')
     .map((entry) => ({
       path: entry.path,
-      label: seedLabel(entry.path, profileFieldDef(entry.path)),
+      label: seedLabel(entry.path, profileFieldDef(entry.path), ruleName(entry.path)),
       note: entry.status === 'missing' ? 'Missing' : 'Changed',
     }))
     .sort((a, b) => a.label.localeCompare(b.label)),
@@ -51,12 +62,17 @@ function toggleAll(): void {
   feedback.value = null;
 }
 
-const message = computed(
-  () =>
-    `Your versions of these are replaced with the shipped ones: ${selected.value
-      .map((entry) => entry.label)
-      .join(', ')}.`,
-);
+const message = computed(() => {
+  const labels = (note: string): string =>
+    selected.value.filter((entry) => entry.note === note).map((entry) => entry.label).join(', ');
+  const [replaced, added] = [labels('Changed'), labels('Missing')];
+  return [
+    replaced && `Your versions of these are replaced with the shipped ones: ${replaced}.`,
+    added && `These are added: ${added}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+});
 
 async function restore(): Promise<void> {
   busy.value = true;
@@ -83,8 +99,8 @@ function onOpen(open: boolean): void {
   <FormSection title="Shipped defaults" closed data-account-shipped-defaults data-account-tab>
     <div class="flex min-w-0 flex-col gap-3">
       <p class="m-0 text-sm text-muted">
-        Prompts, quick replies and settings that are not as the app ships them. Restore the ones
-        you want; everything else stays as it is.
+        Prompts, quick replies, regex rules and settings that are not as the app ships them.
+        Restore the ones you want; everything else, your own rules included, stays as it is.
       </p>
       <UAlert
         v-if="settings.defaultsError"

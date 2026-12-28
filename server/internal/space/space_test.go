@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -150,7 +151,11 @@ func TestLazyOpenMigratesAndSeeds(t *testing.T) {
 			// profile config leaves.
 			continue
 		}
-		if _, ok := config.GetPath(snap.Values, p.Path); !ok {
+		path := p.Path
+		if strings.HasPrefix(path, "prompting.regex.") { // one rule of the list
+			path = path[:strings.LastIndex(path, ".")]
+		}
+		if _, ok := config.GetPath(snap.Values, path); !ok {
 			t.Errorf("provenance path %s missing from profile config", p.Path)
 		}
 		if p.UpdatedAt != clk.Now().UnixMilli() {

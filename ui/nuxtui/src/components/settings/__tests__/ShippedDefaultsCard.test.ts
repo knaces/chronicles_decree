@@ -28,6 +28,7 @@ const entry = (path: string, status: string) => ({ path, status, unit: path.spli
 
 beforeEach(() => {
   mocks.settings.defaults = {
+    configs: [],
     provenance: [
       entry('promptbook.user_agency', 'missing'),
       entry('templates.universe.template', 'edited'),
@@ -71,13 +72,27 @@ describe('ShippedDefaultsCard', () => {
     await press('[data-shipped-entry="promptbook.user_agency"] button');
     await press('[data-shipped-restore]');
     expect(mocks.settings.reimportDefaults).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('These are added: Promptbook: user agency.');
+    expect(document.body.textContent).not.toContain('Your versions');
     await press('[data-confirm-dialog-confirm]');
     expect(mocks.settings.reimportDefaults).toHaveBeenCalledWith(['promptbook.user_agency']);
     expect(toastText()).toContain('Restored 1 shipped default.');
   });
 
+  it('offers a shipped regex rule by its own name', async () => {
+    const rules = [{ id: 'reword_replies', name: 'Reword every reply' }];
+    const path = 'prompting.regex.response.reword_replies';
+    mocks.settings.defaults = {
+      provenance: [entry(path, 'missing')],
+      configs: [{ id: 'profile', values: { prompting: { regex: { response: rules } } } }],
+    };
+    const app = mountCard();
+    await settle();
+    expect(app.find(`[data-shipped-entry="${path}"]`).text()).toBe('Regex rule: Reword every reply (missing)');
+  });
+
   it('says so when nothing differs', async () => {
-    mocks.settings.defaults = { provenance: [entry('speech.read', 'seeded')] };
+    mocks.settings.defaults = { configs: [], provenance: [entry('speech.read', 'seeded')] };
     const app = mountCard();
     await settle();
     expect(app.find('[data-shipped-none]').exists()).toBe(true);

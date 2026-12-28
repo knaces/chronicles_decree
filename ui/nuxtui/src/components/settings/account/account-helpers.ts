@@ -169,12 +169,14 @@ export function buildResetProfileMessage(
 export function seedLabel(
   path: string,
   field: { label: string; section: string } | undefined,
+  ruleName = '',
 ): string {
   if (field) return `${field.section}: ${field.label}`;
   const words = (part: string): string => part.replace(/[_-]+/g, ' ');
   const [unit = '', ...rest] = path.split('.');
   if (unit === 'promptbook') return `Promptbook: ${words(rest.join(' '))}`;
   if (unit === 'quick_replies') return `Quick reply: ${words(rest.join(' '))}`;
+  if (path.startsWith('prompting.regex.')) return `Regex rule: ${ruleName || words(rest.slice(2).join(' '))}`;
   if (unit === 'templates') return `Template: ${rest.map(words).join(', ')}`;
   return [unit, ...rest].map(words).join(', ');
 }
