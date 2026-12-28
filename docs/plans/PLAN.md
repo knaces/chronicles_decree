@@ -6,6 +6,7 @@ Nothing in progress.
 ## Designed, in build order
 
 1. [retrieval.md](retrieval.md) - recall old turns by keyword first, then vectors, lore by meaning, web search. Phase 1 is on the server; vectors are a low-priority option.
+2. [post-processing.md](post-processing.md) - a second model rewords a finished reply, and commands may set the compressed text. Waits on the user.
 
 ## Later, not scheduled
 
