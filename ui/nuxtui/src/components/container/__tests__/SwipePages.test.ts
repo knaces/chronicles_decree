@@ -56,6 +56,7 @@ describe('SwipePages', () => {
   it('has only that button for a single page, and no controls without asking for them', async () => {
     const { wrapper } = setup({ index: 0, total: 1, more: true });
     expect(wrapper.findAll('button').map((entry) => entry.attributes('aria-label'))).toEqual(['Write a new version']);
+    expect(button(wrapper, 'Write a new version').text()).toBe('New version');
     await wrapper.setProps({ controls: undefined });
     expect(wrapper.findAll('button')).toHaveLength(0);
   });

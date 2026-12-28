@@ -146,15 +146,18 @@ const writeButton = computed(() => ({
   ...ARROW,
   color: 'primary' as const,
   variant: 'soft' as const,
-  icon: icons.newReply,
+  icon: icons.newVersion,
+  square: false,
+  label: `New ${props.noun}`,
   'aria-label': `Write a new ${props.noun}`,
   title: `Write a new ${props.noun}`,
   'data-focus-field': 'variant-next',
   disabled: blocked.value || !props.more,
   onClick: writeNew,
 }));
+const writesNext = computed(() => props.more === true && atEnd.value);
 const next = computed(() =>
-  props.more && atEnd.value
+  writesNext.value
     ? writeButton.value
     : {
         ...ARROW,
@@ -204,7 +207,14 @@ function scrollsSideways(target: EventTarget | null, root: Element): boolean {
 function mayDrag(embla: CarouselApi, event: MouseEvent | TouchEvent): boolean {
   if (props.locked || blocked.value) return false;
   if (event.type === 'mousedown' ? !props.mouse : (event as TouchEvent).touches.length > 1) return false;
+  if (onInnerPages(event.target, embla.rootNode())) return false;
   return !scrollsSideways(event.target, embla.rootNode());
+}
+
+/** Pages inside a page, such as the pictures of a reply, turn alone. */
+function onInnerPages(target: EventTarget | null, root: Element): boolean {
+  const inner = (target as Element | null)?.closest('[data-swipe-pages="many"]');
+  return !!inner && inner !== root && root.contains(inner);
 }
 
 /** The carousel would flip pages on these without asking; the rest of the app still gets them. */
@@ -217,7 +227,10 @@ function passKeys(event: KeyboardEvent): void {
 
 // The carousel's own box steps aside (`contents`), so that pages, arrows and dots
 // are laid out by the one around it.
-const ARROW_PLACE = 'hit-target relative inset-auto sm:start-auto sm:end-auto translate-y-0 shrink-0 size-7 justify-center';
+const PLACE = 'hit-target relative inset-auto sm:start-auto sm:end-auto translate-y-0 shrink-0 justify-center';
+const ARROW_PLACE = `${PLACE} size-7`;
+/** A button with words, as high as an arrow. */
+const WRITE_SIZE = 'h-7 w-auto px-2.5';
 const LARGE = 'md:size-10 md:[&>svg]:size-6 md:[&>span]:size-6';
 const ui = computed(() => {
   const height = props.fill ? 'h-full' : '';
@@ -232,7 +245,7 @@ const ui = computed(() => {
     prev: [ARROW_PLACE, large, 'order-1'],
     dots: 'swipe-dots relative inset-auto order-2 min-w-0 justify-start px-1.5',
     dot: ['bg-transparent text-muted ring-1 ring-inset ring-current', blocked.value && 'cursor-default opacity-60'],
-    next: [ARROW_PLACE, large, 'order-3'],
+    next: [writesNext.value ? [PLACE, WRITE_SIZE] : [ARROW_PLACE, large], 'order-3'],
   };
 });
 const frame = computed(() => [
@@ -243,12 +256,12 @@ const frame = computed(() => [
 </script>
 
 <template>
-  <div data-swipe-pages class="min-w-0" :class="frame">
+  <div :data-swipe-pages="props.total > 1 ? 'many' : 'one'" class="min-w-0" :class="frame">
     <template v-if="props.total <= 1">
       <div class="min-w-0" :class="[props.fill && 'h-full', props.controls === 'row' && 'basis-full']">
         <slot :index="props.index" :active="true" />
       </div>
-      <UButton v-if="props.controls === 'row'" v-bind="writeButton" class="hit-target size-7 justify-center rounded-full" />
+      <UButton v-if="props.controls === 'row'" v-bind="writeButton" :class="['hit-target rounded-full', WRITE_SIZE]" />
     </template>
     <UCarousel
       v-else

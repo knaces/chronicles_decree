@@ -65,7 +65,7 @@ export const icons = {
   draftMessage: 'i-lucide-wand-sparkles',
   messageSquare: 'i-lucide-message-square',
   messagesSquare: 'i-lucide-messages-square',
-  newReply: 'i-lucide-message-square-plus',
+  newVersion: 'i-lucide-copy-plus',
   list: 'i-lucide-list',
   grid: 'i-lucide-layout-grid',
   pin: 'i-lucide-pin',
