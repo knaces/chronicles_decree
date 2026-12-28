@@ -567,12 +567,13 @@ onBeforeUnmount(() => {
 <template>
   <MediaSurfaceFrame
     title="Image inspector"
+    wide
     :window-host="windowHost"
     :open="open"
     @update:open="onOpenChange"
   >
     <template #default>
-      <div data-media-inspector class="flex w-full min-w-0 max-w-3xl flex-col gap-4 p-3">
+      <div data-media-inspector class="@container flex w-full min-w-0 max-w-5xl flex-col gap-4 p-3">
         <UAlert
           v-if="imageActive || writeBusy"
           data-inspector-disabled-hint
@@ -644,221 +645,384 @@ onBeforeUnmount(() => {
             Status: {{ statusLabel(image.status) }}
           </p>
 
-          <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-metadata-heading">
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 id="inspector-metadata-heading" class="text-sm font-semibold text-highlighted">
-                Metadata
-              </h3>
-              <UBadge
-                v-if="metaDirty"
-                data-inspector-dirty
-                label="Unsaved changes"
-                color="warning"
-                variant="subtle"
-                size="sm"
-              />
-              <UBadge
+          <div class="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 @2xl:grid-cols-2">
+            <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-metadata-heading">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 id="inspector-metadata-heading" class="text-sm font-semibold text-highlighted">
+                  Metadata
+                </h3>
+                <UBadge
+                  v-if="metaDirty"
+                  data-inspector-dirty
+                  label="Unsaved changes"
+                  color="warning"
+                  variant="subtle"
+                  size="sm"
+                />
+                <UBadge
+                  v-if="metaDirty && metaStale"
+                  data-inspector-stale
+                  label="Server changed"
+                  color="warning"
+                  variant="subtle"
+                  size="sm"
+                />
+                <span class="grow" />
+                <UButton
+                  data-inspector-server-reload
+                  label="Reload"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  :loading="reloading"
+                  :disabled="reloading"
+                  title="Reload discards local draft"
+                  @click="reloadImage"
+                />
+              </div>
+              <p
                 v-if="metaDirty && metaStale"
-                data-inspector-stale
-                label="Server changed"
-                color="warning"
+                data-inspector-stale-hint
+                class="text-meta text-muted"
+              >
+                Server changed. Reload discards local draft.
+              </p>
+              <p
+                v-else-if="regenStale"
+                data-inspector-regen-stale
+                class="text-meta text-muted"
+              >
+                Server changed. Reload discards local draft.
+              </p>
+              <div class="flex min-w-0 flex-wrap items-start gap-2">
+                <FormField label="Id" help="Names this one picture in commands and stored values, after the word chat: chat, tavern-1." name="meta-id" class="min-w-0 max-w-48 flex-1 basis-40">
+                  <PictureIdInput
+                    v-model="draft.short_id"
+                    data-inspector-short-id
+                    :saved="image.short_id"
+                    :error="idError"
+                    :disabled="mutationsDisabled"
+                    aria-label="Id"
+                  />
+                </FormField>
+                <FormField label="Tags" help="Words to find the picture by. They go along when it is saved to a gallery." name="meta-tags" class="min-w-0 flex-1 basis-56">
+                  <TagListInput v-model="draft.tags" data-inspector-tags aria-label="Tags" :disabled="mutationsDisabled" />
+                </FormField>
+              </div>
+              <FormField label="Prompt" name="meta-prompt">
+                <UTextarea
+                  data-inspector-prompt
+                  v-model="draft.prompt"
+                  :rows="3"
+                  :disabled="mutationsDisabled"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  aria-label="Prompt"
+                  class="w-full"
+                />
+              </FormField>
+              <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="meta-negative">
+                <UTextarea
+                  data-inspector-negative
+                  v-model="draft.negative"
+                  :rows="2"
+                  :disabled="mutationsDisabled"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  aria-label="Negative prompt"
+                  class="w-full"
+                />
+              </FormField>
+              <FormField label="Focus" help="What the picture centres on." name="meta-focus">
+                <UTextarea
+                  data-inspector-focus
+                  v-model="draft.focus"
+                  :rows="2"
+                  :disabled="mutationsDisabled"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  aria-label="Focus"
+                  class="w-full"
+                />
+              </FormField>
+              <div class="flex justify-end">
+                <UButton
+                  data-inspector-metadata-save
+                  label="Save metadata"
+                  size="sm"
+                  :loading="writing === 'metadata'"
+                  :disabled="!canSaveMetadata"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  @click="saveMetadata"
+                />
+              </div>
+            </section>
+
+            <section
+              class="flex min-w-0 flex-col gap-2"
+              aria-labelledby="inspector-regenerate-heading"
+            >
+              <h3 id="inspector-regenerate-heading" class="text-sm font-semibold text-highlighted">
+                Regenerate
+              </h3>
+              <p class="text-xs text-muted">
+                Numbers left empty come from the current settings.
+              </p>
+              <FormField label="Prompt" name="regen-prompt">
+                <UTextarea
+                  data-inspector-regenerate-prompt
+                  :model-value="regenDraft.prompt"
+                  :rows="2"
+                  :disabled="mutationsDisabled"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  aria-label="Regenerate prompt"
+                  class="w-full"
+                  @update:model-value="setRegenField('prompt', $event)"
+                />
+              </FormField>
+              <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="regen-negative">
+                <UTextarea
+                  data-inspector-regenerate-negative
+                  :model-value="regenDraft.negative"
+                  :rows="2"
+                  :disabled="mutationsDisabled"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  aria-label="Regenerate negative prompt"
+                  class="w-full"
+                  @update:model-value="setRegenField('negative', $event)"
+                />
+              </FormField>
+              <FormField label="Focus" help="What the picture centres on." name="regen-focus">
+                <UTextarea
+                  data-inspector-regenerate-focus
+                  :model-value="regenDraft.focus"
+                  :rows="2"
+                  :disabled="mutationsDisabled"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  aria-label="Regenerate focus"
+                  class="w-full"
+                  @update:model-value="setRegenField('focus', $event)"
+                />
+              </FormField>
+              <div class="flex flex-wrap gap-3">
+                <FormField label="Width" help="In pixels. The model may round it." name="regen-width" :error="regenErrors.width">
+                  <UInput
+                    data-inspector-regenerate-width
+                    type="number"
+                    min="1"
+                    placeholder="As before"
+                    :model-value="regenDraft.width"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    aria-label="Width override"
+                    class="w-28"
+                    @update:model-value="setRegenField('width', $event)"
+                  />
+                </FormField>
+                <FormField label="Height" help="In pixels. The model may round it." name="regen-height" :error="regenErrors.height">
+                  <UInput
+                    data-inspector-regenerate-height
+                    type="number"
+                    min="1"
+                    placeholder="As before"
+                    :model-value="regenDraft.height"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    aria-label="Height override"
+                    class="w-28"
+                    @update:model-value="setRegenField('height', $event)"
+                  />
+                </FormField>
+                <FormField label="Seed" help="The same seed and prompt give the same picture again. Empty picks one at random." name="regen-seed" :error="regenErrors.seed">
+                  <UInput
+                    data-inspector-regenerate-seed
+                    type="number"
+                    min="0"
+                    placeholder="As before"
+                    :model-value="regenDraft.seed"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    aria-label="Seed override"
+                    class="w-28"
+                    @update:model-value="setRegenField('seed', $event)"
+                  />
+                </FormField>
+                <FormField label="Steps" help="More steps take longer and add detail, up to a point." name="regen-steps" :error="regenErrors.steps">
+                  <UInput
+                    data-inspector-regenerate-steps
+                    type="number"
+                    min="1"
+                    placeholder="As before"
+                    :model-value="regenDraft.steps"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    aria-label="Steps override"
+                    class="w-28"
+                    @update:model-value="setRegenField('steps', $event)"
+                  />
+                </FormField>
+                <FormField label="CFG" help="How closely the picture follows the prompt. Higher is stricter and can look harsh." name="regen-cfg" :error="regenErrors.cfg">
+                  <UInput
+                    data-inspector-regenerate-cfg
+                    type="number"
+                    step="0.1"
+                    placeholder="As before"
+                    :model-value="regenDraft.cfg"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    aria-label="CFG override"
+                    class="w-28"
+                    @update:model-value="setRegenField('cfg', $event)"
+                  />
+                </FormField>
+              </div>
+              <UAlert
+                v-if="regenError"
+                data-inspector-regenerate-error
+                color="error"
                 variant="subtle"
-                size="sm"
+                :title="regenError"
+                role="alert"
               />
-              <span class="grow" />
-              <UButton
-                data-inspector-server-reload
-                label="Reload"
-                size="xs"
-                color="neutral"
-                variant="outline"
-                :loading="reloading"
-                :disabled="reloading"
-                title="Reload discards local draft"
-                @click="reloadImage"
-              />
-            </div>
-            <p
-              v-if="metaDirty && metaStale"
-              data-inspector-stale-hint
-              class="text-meta text-muted"
-            >
-              Server changed. Reload discards local draft.
-            </p>
-            <p
-              v-else-if="regenStale"
-              data-inspector-regen-stale
-              class="text-meta text-muted"
-            >
-              Server changed. Reload discards local draft.
-            </p>
-            <div class="flex min-w-0 flex-wrap items-start gap-2">
-              <FormField label="Id" help="Names this one picture in commands and stored values, after the word chat: chat, tavern-1." name="meta-id" class="min-w-0 max-w-48 flex-1 basis-40">
-                <PictureIdInput
-                  v-model="draft.short_id"
-                  data-inspector-short-id
-                  :saved="image.short_id"
-                  :error="idError"
-                  :disabled="mutationsDisabled"
-                  aria-label="Id"
-                />
-              </FormField>
-              <FormField label="Tags" help="Words to find the picture by. They go along when it is saved to a gallery." name="meta-tags" class="min-w-0 flex-1 basis-56">
-                <TagListInput v-model="draft.tags" data-inspector-tags aria-label="Tags" :disabled="mutationsDisabled" />
-              </FormField>
-            </div>
-            <FormField label="Prompt" name="meta-prompt">
-              <UTextarea
-                data-inspector-prompt
-                v-model="draft.prompt"
-                :rows="3"
-                :disabled="mutationsDisabled"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                aria-label="Prompt"
-                class="w-full"
-              />
-            </FormField>
-            <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="meta-negative">
-              <UTextarea
-                data-inspector-negative
-                v-model="draft.negative"
-                :rows="2"
-                :disabled="mutationsDisabled"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                aria-label="Negative prompt"
-                class="w-full"
-              />
-            </FormField>
-            <FormField label="Focus" help="What the picture centres on." name="meta-focus">
-              <UTextarea
-                data-inspector-focus
-                v-model="draft.focus"
-                :rows="2"
-                :disabled="mutationsDisabled"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                aria-label="Focus"
-                class="w-full"
-              />
-            </FormField>
-            <div class="flex justify-end">
-              <UButton
-                data-inspector-metadata-save
-                label="Save metadata"
-                size="sm"
-                :loading="writing === 'metadata'"
-                :disabled="!canSaveMetadata"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                @click="saveMetadata"
-              />
-            </div>
-          </section>
-
-          <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-anchor-heading">
-            <h3 id="inspector-anchor-heading" class="text-sm font-semibold text-highlighted">
-              Anchor
-            </h3>
-            <p class="text-xs text-muted">
-              Current anchor:
-              <span data-inspector-anchor-current class="font-medium text-default">
-                {{ anchorLabel(turns, image.anchor_turn_id) }}
-              </span>
-            </p>
-            <div class="flex flex-wrap items-end gap-2">
-              <FormField label="Belongs to turn" help="The turn the picture is shown with." name="anchor" class="min-w-0 flex-1">
-                <USelect
-                  data-inspector-anchor-select
-                  :items="anchorItems"
-                  :model-value="selectedAnchor"
-                  :disabled="mutationsDisabled"
+              <div class="flex flex-wrap justify-end gap-2">
+                <UButton
+                  data-inspector-regenerate
+                  :icon="icons.rotateCcw"
+                  label="Regenerate variant"
+                  size="sm"
+                  :loading="writing === 'regenerate'"
+                  :disabled="!canRegenerate"
                   :title="mutationsDisabled ? disabledReason : undefined"
-                  aria-label="Turn anchor"
-                  class="w-full"
-                  @update:model-value="setSelectedAnchor"
+                  @click="runRegenerate(false)"
                 />
-              </FormField>
-              <UButton
-                data-inspector-anchor-apply
-                label="Apply anchor"
-                size="sm"
-                :loading="writing === 'anchor'"
-                :disabled="!canApplyAnchor"
-                :title="mutationsDisabled ? disabledReason : !anchorChanged ? 'Anchor is unchanged' : undefined"
-                :aria-describedby="
-                  showAnchorUnchangedHint ? `${uid}-anchor-hint` : undefined
-                "
-                @click="applyAnchor"
-              />
-              <UButton
-                data-inspector-anchor-detach
-                label="Detach"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :loading="writing === 'anchor'"
-                :disabled="!canDetachAnchor"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                @click="detachAnchor"
-              />
-            </div>
-            <p
-              v-if="showAnchorUnchangedHint"
-              :id="`${uid}-anchor-hint`"
-              data-inspector-anchor-hint
-              class="text-meta text-muted"
-            >
-              Anchor is unchanged.
-            </p>
-          </section>
-
-          <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-move-heading">
-            <h3 id="inspector-move-heading" class="text-sm font-semibold text-highlighted">Move</h3>
-            <div class="flex flex-wrap items-end gap-2">
-              <FormField label="Next to" help="The message or picture to move it to." name="move-neighbor" class="min-w-0 flex-1">
-                <USelect
-                  data-inspector-move-neighbor
-                  :items="neighborItems"
-                  :model-value="moveNeighbor"
-                  :disabled="mutationsDisabled"
+                <UButton
+                  data-inspector-replace
+                  label="Replace picture"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :disabled="!canRegenerate || writing === 'regenerate'"
                   :title="mutationsDisabled ? disabledReason : undefined"
-                  placeholder="Choose a row or image"
-                  aria-label="Move neighbor"
-                  class="w-full"
-                  @update:model-value="setMoveNeighbor"
+                  @click="replaceOpen = true"
                 />
-              </FormField>
-              <FormField label="Position" help="Before or after the one picked." name="move-position">
-                <USelect
-                  data-inspector-move-position
-                  :items="movePositionItems"
-                  :model-value="movePosition"
-                  :disabled="mutationsDisabled"
-                  aria-label="Move position"
-                  class="w-32"
-                  @update:model-value="setMovePosition"
+                <ConfirmDialog
+                  :open="replaceOpen"
+                  title="Replace picture"
+                  message="A new picture takes this one's place. The old picture is lost once the new one is ready."
+                  confirm-label="Replace"
+                  destructive
+                  @update:open="replaceOpen = $event"
+                  @confirm="confirmReplace"
+                  @cancel="replaceOpen = false"
                 />
-              </FormField>
-              <UButton
-                data-inspector-move
-                label="Move"
-                size="sm"
-                :loading="writing === 'move'"
-                :disabled="!canMove"
-                :title="mutationsDisabled ? disabledReason : !moveNeighbor ? 'Choose a neighbor first' : undefined"
-                :aria-describedby="showMoveNeighborHint ? `${uid}-move-hint` : undefined"
-                @click="moveSelected"
-              />
-            </div>
-            <p
-              v-if="showMoveNeighborHint"
-              :id="`${uid}-move-hint`"
-              data-inspector-move-hint
-              class="text-meta text-muted"
-            >
-              Choose a neighbor first.
-            </p>
-          </section>
+              </div>
+            </section>
 
-          <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-delete-heading">
+            <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-anchor-heading">
+              <h3 id="inspector-anchor-heading" class="text-sm font-semibold text-highlighted">
+                Anchor
+              </h3>
+              <p class="text-xs text-muted">
+                Current anchor:
+                <span data-inspector-anchor-current class="font-medium text-default">
+                  {{ anchorLabel(turns, image.anchor_turn_id) }}
+                </span>
+              </p>
+              <div class="flex flex-wrap items-end gap-2">
+                <FormField label="Belongs to turn" help="The turn the picture is shown with." name="anchor" class="min-w-0 flex-1">
+                  <USelect
+                    data-inspector-anchor-select
+                    :items="anchorItems"
+                    :model-value="selectedAnchor"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    aria-label="Turn anchor"
+                    class="w-full"
+                    @update:model-value="setSelectedAnchor"
+                  />
+                </FormField>
+                <UButton
+                  data-inspector-anchor-apply
+                  label="Apply anchor"
+                  size="sm"
+                  :loading="writing === 'anchor'"
+                  :disabled="!canApplyAnchor"
+                  :title="mutationsDisabled ? disabledReason : !anchorChanged ? 'Anchor is unchanged' : undefined"
+                  :aria-describedby="
+                    showAnchorUnchangedHint ? `${uid}-anchor-hint` : undefined
+                  "
+                  @click="applyAnchor"
+                />
+                <UButton
+                  data-inspector-anchor-detach
+                  label="Detach"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :loading="writing === 'anchor'"
+                  :disabled="!canDetachAnchor"
+                  :title="mutationsDisabled ? disabledReason : undefined"
+                  @click="detachAnchor"
+                />
+              </div>
+              <p
+                v-if="showAnchorUnchangedHint"
+                :id="`${uid}-anchor-hint`"
+                data-inspector-anchor-hint
+                class="text-meta text-muted"
+              >
+                Anchor is unchanged.
+              </p>
+            </section>
+
+            <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-move-heading">
+              <h3 id="inspector-move-heading" class="text-sm font-semibold text-highlighted">Move</h3>
+              <div class="flex flex-wrap items-end gap-2">
+                <FormField label="Next to" help="The message or picture to move it to." name="move-neighbor" class="min-w-0 flex-1">
+                  <USelect
+                    data-inspector-move-neighbor
+                    :items="neighborItems"
+                    :model-value="moveNeighbor"
+                    :disabled="mutationsDisabled"
+                    :title="mutationsDisabled ? disabledReason : undefined"
+                    placeholder="Choose a row or image"
+                    aria-label="Move neighbor"
+                    class="w-full"
+                    @update:model-value="setMoveNeighbor"
+                  />
+                </FormField>
+                <FormField label="Position" help="Before or after the one picked." name="move-position">
+                  <USelect
+                    data-inspector-move-position
+                    :items="movePositionItems"
+                    :model-value="movePosition"
+                    :disabled="mutationsDisabled"
+                    aria-label="Move position"
+                    class="w-32"
+                    @update:model-value="setMovePosition"
+                  />
+                </FormField>
+                <UButton
+                  data-inspector-move
+                  label="Move"
+                  size="sm"
+                  :loading="writing === 'move'"
+                  :disabled="!canMove"
+                  :title="mutationsDisabled ? disabledReason : !moveNeighbor ? 'Choose a neighbor first' : undefined"
+                  :aria-describedby="showMoveNeighborHint ? `${uid}-move-hint` : undefined"
+                  @click="moveSelected"
+                />
+              </div>
+              <p
+                v-if="showMoveNeighborHint"
+                :id="`${uid}-move-hint`"
+                data-inspector-move-hint
+                class="text-meta text-muted"
+              >
+                Choose a neighbor first.
+              </p>
+            </section>
+
+          </div>
+
+          <section class="flex min-w-0 flex-col gap-2 border-t border-default pt-3" aria-labelledby="inspector-delete-heading">
             <h3 id="inspector-delete-heading" class="text-sm font-semibold text-highlighted">
               Delete
             </h3>
@@ -891,165 +1055,6 @@ onBeforeUnmount(() => {
             </p>
           </section>
 
-          <section
-            class="flex min-w-0 flex-col gap-2"
-            aria-labelledby="inspector-regenerate-heading"
-          >
-            <h3 id="inspector-regenerate-heading" class="text-sm font-semibold text-highlighted">
-              Regenerate
-            </h3>
-            <p class="text-xs text-muted">
-              Numbers left empty come from the current settings.
-            </p>
-            <FormField label="Prompt" name="regen-prompt">
-              <UTextarea
-                data-inspector-regenerate-prompt
-                :model-value="regenDraft.prompt"
-                :rows="2"
-                :disabled="mutationsDisabled"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                aria-label="Regenerate prompt"
-                class="w-full"
-                @update:model-value="setRegenField('prompt', $event)"
-              />
-            </FormField>
-            <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="regen-negative">
-              <UTextarea
-                data-inspector-regenerate-negative
-                :model-value="regenDraft.negative"
-                :rows="2"
-                :disabled="mutationsDisabled"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                aria-label="Regenerate negative prompt"
-                class="w-full"
-                @update:model-value="setRegenField('negative', $event)"
-              />
-            </FormField>
-            <FormField label="Focus" help="What the picture centres on." name="regen-focus">
-              <UTextarea
-                data-inspector-regenerate-focus
-                :model-value="regenDraft.focus"
-                :rows="2"
-                :disabled="mutationsDisabled"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                aria-label="Regenerate focus"
-                class="w-full"
-                @update:model-value="setRegenField('focus', $event)"
-              />
-            </FormField>
-            <div class="flex flex-wrap gap-3">
-              <FormField label="Width" help="In pixels. The model may round it." name="regen-width" :error="regenErrors.width">
-                <UInput
-                  data-inspector-regenerate-width
-                  type="number"
-                  min="1"
-                  placeholder="As before"
-                  :model-value="regenDraft.width"
-                  :disabled="mutationsDisabled"
-                  :title="mutationsDisabled ? disabledReason : undefined"
-                  aria-label="Width override"
-                  class="w-28"
-                  @update:model-value="setRegenField('width', $event)"
-                />
-              </FormField>
-              <FormField label="Height" help="In pixels. The model may round it." name="regen-height" :error="regenErrors.height">
-                <UInput
-                  data-inspector-regenerate-height
-                  type="number"
-                  min="1"
-                  placeholder="As before"
-                  :model-value="regenDraft.height"
-                  :disabled="mutationsDisabled"
-                  :title="mutationsDisabled ? disabledReason : undefined"
-                  aria-label="Height override"
-                  class="w-28"
-                  @update:model-value="setRegenField('height', $event)"
-                />
-              </FormField>
-              <FormField label="Seed" help="The same seed and prompt give the same picture again. Empty picks one at random." name="regen-seed" :error="regenErrors.seed">
-                <UInput
-                  data-inspector-regenerate-seed
-                  type="number"
-                  min="0"
-                  placeholder="As before"
-                  :model-value="regenDraft.seed"
-                  :disabled="mutationsDisabled"
-                  :title="mutationsDisabled ? disabledReason : undefined"
-                  aria-label="Seed override"
-                  class="w-28"
-                  @update:model-value="setRegenField('seed', $event)"
-                />
-              </FormField>
-              <FormField label="Steps" help="More steps take longer and add detail, up to a point." name="regen-steps" :error="regenErrors.steps">
-                <UInput
-                  data-inspector-regenerate-steps
-                  type="number"
-                  min="1"
-                  placeholder="As before"
-                  :model-value="regenDraft.steps"
-                  :disabled="mutationsDisabled"
-                  :title="mutationsDisabled ? disabledReason : undefined"
-                  aria-label="Steps override"
-                  class="w-28"
-                  @update:model-value="setRegenField('steps', $event)"
-                />
-              </FormField>
-              <FormField label="CFG" help="How closely the picture follows the prompt. Higher is stricter and can look harsh." name="regen-cfg" :error="regenErrors.cfg">
-                <UInput
-                  data-inspector-regenerate-cfg
-                  type="number"
-                  step="0.1"
-                  placeholder="As before"
-                  :model-value="regenDraft.cfg"
-                  :disabled="mutationsDisabled"
-                  :title="mutationsDisabled ? disabledReason : undefined"
-                  aria-label="CFG override"
-                  class="w-28"
-                  @update:model-value="setRegenField('cfg', $event)"
-                />
-              </FormField>
-            </div>
-            <UAlert
-              v-if="regenError"
-              data-inspector-regenerate-error
-              color="error"
-              variant="subtle"
-              :title="regenError"
-              role="alert"
-            />
-            <div class="flex justify-end">
-              <UButton
-                data-inspector-regenerate
-                :icon="icons.rotateCcw"
-                label="Regenerate variant"
-                size="sm"
-                :loading="writing === 'regenerate'"
-                :disabled="!canRegenerate"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                @click="runRegenerate(false)"
-              />
-              <UButton
-                data-inspector-replace
-                label="Replace picture"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :disabled="!canRegenerate || writing === 'regenerate'"
-                :title="mutationsDisabled ? disabledReason : undefined"
-                @click="replaceOpen = true"
-              />
-              <ConfirmDialog
-                :open="replaceOpen"
-                title="Replace picture"
-                message="A new picture takes this one's place. The old picture is lost once the new one is ready."
-                confirm-label="Replace"
-                destructive
-                @update:open="replaceOpen = $event"
-                @confirm="confirmReplace"
-                @cancel="replaceOpen = false"
-              />
-            </div>
-          </section>
         </template>
       </div>
     </template>

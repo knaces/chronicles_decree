@@ -7,6 +7,7 @@ defineProps<{
   windowHost: boolean;
   open: boolean;
   fullscreen?: boolean;
+  wide?: boolean;
 }>();
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
@@ -21,6 +22,7 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>();
     mode="modal"
     informational
     :fullscreen="fullscreen"
+    :wide="wide"
     :open="open"
     :title="title"
     @update:open="emit('update:open', $event)"
