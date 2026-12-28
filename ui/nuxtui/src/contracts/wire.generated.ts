@@ -3802,6 +3802,7 @@ export const TemplateItemSchema = z.looseObject({
   name: z.string(),
   newer: z.boolean().optional(),
   persona: z.boolean().optional(),
+  picture: z.boolean().optional(),
   scenarios: z.number().int().optional(),
 });
 export type TemplateItem = z.infer<typeof TemplateItemSchema>;

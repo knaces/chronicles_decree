@@ -177,6 +177,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/library/sources/{kind}/{id}/update` | session | Replace a library entity with the file behind its link, with revision CAS |
 | GET | `/library/templates` | session | List shipped template catalog with imported state |
 | POST | `/library/templates/import` | session | Import selected templates using the shared decision contract |
+| GET | `/library/templates/{kind}/{name}/picture` | session | Stream the first picture of a shipped template (kind universe or character) |
 | GET | `/lorebooks` | session | List user lorebooks |
 | POST | `/lorebooks` | session | Create a user lorebook |
 | DELETE | `/lorebooks/{id}` | session | Delete a lorebook and its entries with revision CAS |

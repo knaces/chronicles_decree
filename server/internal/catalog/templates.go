@@ -40,7 +40,7 @@ func (t templateItem) item(index int) preparedItem {
 
 // listed is what the catalog says about the template itself.
 func (t templateItem) listed() TemplateItem {
-	item := TemplateItem{Name: t.name, DisplayName: t.display}
+	item := TemplateItem{Name: t.name, DisplayName: t.display, Picture: len(t.assets) > 0}
 	if t.kind == kindUniverse {
 		data := t.universe.Input.Data
 		item.Description = strings.TrimSpace(data.Note)
@@ -231,6 +231,16 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 		list.add(tpl.kind, item)
 	}
 	return list, nil
+}
+
+// TemplatePicture is the first picture a shipped card brings.
+func (s *Service) TemplatePicture(kind, name string) (data []byte, mime string, err error) {
+	for _, tpl := range s.templates {
+		if tpl.kind == kind && tpl.name == name && len(tpl.assets) > 0 && s.assets != nil {
+			return s.assets.FirstPicture(tpl.assets)
+		}
+	}
+	return nil, "", apperr.NotFound("template picture not found")
 }
 
 // templateEntityTx is the id of the library entity with a template's name, or "".

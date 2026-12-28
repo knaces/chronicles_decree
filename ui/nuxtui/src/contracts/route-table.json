@@ -174,6 +174,7 @@
   { "id": "library.sources.get", "method": "GET", "path": "/library/sources/{kind}/{id}", "response": "EntitySourceResponseSchema" },
   { "id": "library.sources.reset", "method": "POST", "path": "/library/sources/{kind}/{id}/reset", "request": "LibraryDeleteRequestStrictSchema", "response": "EntitySourceResponseSchema" },
   { "id": "library.templates.list", "method": "GET", "path": "/library/templates", "response": "TemplatesResponseSchema" },
+  { "id": "library.templates.picture", "method": "GET", "path": "/library/templates/{kind}/{name}/picture", "stream": true },
   { "id": "library.templates.import", "method": "POST", "path": "/library/templates/import", "request": "TemplatesImportRequestStrictSchema", "response": "TemplatesImportResponseSchema" },
   { "id": "lorebooks.list", "method": "GET", "path": "/lorebooks", "response": "LorebooksResponseSchema" },
   { "id": "lorebooks.create", "method": "POST", "path": "/lorebooks", "request": "BookInputStrictSchema", "response": "LorebookResponseSchema" },

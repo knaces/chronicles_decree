@@ -14,7 +14,10 @@
 ## Seeding
 
 - One seed manager owns all seed units: profile domains (chat, party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (shipped entries seeded into profile `promptbook_entry` with stable ids `user_agency`, `image_trigger`, `choices`, through the promptbook manager within seed transactions; shipped `prompting.promptbook` and `prompting.lorebook` stay `[]`; legacy `default_ref` dropped; no auto-attach). Profile defaults include the default promptbook attachment list and a default lorebook attachment list alongside it; new chats materialize default attachments into `promptbook.refs`/`lorebook.refs` and clear restores shipped defaults.
-- Shipped universe/character templates materialize once per newly created profile space through the universe/character managers via the catalog service (canonical names/ids as explicit template import); per-template markers live in `seed_provenance` under unit `templates`, so deleting a shipped card later never re-adds it on reopen. Profile reset re-runs shipped-template seeding in a `templates` reset hook registered after `libraries` clears the library tables; explicit `POST /library/templates/import` stays independent. The marker only says that a template was here once. What came in, also from an import, is the [source](libraries-sharing.md#sources) of the card, so `GET /library/templates` can say `newer` (the app ships another one) and `edited` (the library's differs from what came in). Neither updates anything by itself; a reset to the source or an import in skip mode updates a `newer` card that is not `edited`, and an import leaves an edited one alone.
+- **What a new profile starts with is asked, not decided.** Shipped universes and characters are never added by themselves. `GET /library/templates` says `choice_pending` until the first successful `POST /library/templates/import`, which marks the choice in `seed_provenance` (unit `templates`); an empty selection is valid and means nothing. A failed import leaves the question open. Any row of that unit counts as chosen, so a profile that got the cards on creation is not asked. Cards that ship later wait in the list like any other one, and deleted cards stay deleted. A profile reset clears the mark, so it asks again.
+- The list describes each card (its note or description, what a universe holds, whether a character is a persona) from the shipped file, so a new card needs nothing else. `picture` says that the card brings pictures; `GET /library/templates/{kind}/{name}/picture` streams the first.
+- What the app needs to work is not part of the choice: settings and the promptbook entries above always apply.
+- What came in, also from an import, is the [source](libraries-sharing.md#sources) of the card, so `GET /library/templates` can say `newer` (the app ships another one) and `edited` (the library's differs from what came in). Neither updates anything by itself; a reset to the source or an import in skip mode updates a `newer` card that is not `edited`, and an import leaves an edited one alone.
 - `ApplyMissing` writes only leaves absent from profile config and only absent seeded promptbook ids; reruns are idempotent and never overwrite edited config leaves or edited promptbook entries.
 - Provenance per leaf (including `promptbook.<id>` entries and default attachment list leaves): status (`seeded|edited|missing`), source version, leaf hash/fingerprint (normalizing line endings/trailing spaces). Catalog version = hash of unit ids and versions (including promptbook define version). Reimport/reset can restore selected units including `promptbook`; profile reset clears promptbook entries via libraries reset hook then re-applies missing seeds.
 - Skip: a catalog-hash marker suppresses update prompts for that version; only the explicit skip action writes it.
@@ -36,14 +39,14 @@
 | Profile config values | profile-config manager | seed manager requests patches through it |
 | Guided template/schema defaults | defaults (guided) | shipped strict define files loaded/validated by defaults; resolved by guided manager with profile overrides |
 | Promptbook preset entries | defaults define + seed manager (writer promptbook manager) | stable seeded ids; missing-only apply + provenance; edits never overwritten |
-| Shipped template materialization | catalog service (writers universe/character managers) + seed manager markers | import once per template on space open; deletion remembered; reset hook re-seeds after `libraries` reset |
+| Shipped templates in a library | catalog service (writers universe/character managers) + seed manager mark | only on an import somebody asked for; the first one answers what the profile starts with |
 | Default attachment lists (promptbook, lorebook) | profile catalog defaults + seed manager | shipped defaults seeded with provenance; no auto-attach library drift; reset restores shipped defaults |
 
 ## Invariants
 
 - Shipped content is validated at startup; malformed content prevents boot with the exact file/key.
-- ApplyMissing never overwrites edited values; reimport touches only selected leaves; profile reset restores shipped defaults (including shipped templates) and preserves API connections/credentials and secrets.
-- Shipped template seeding runs once per template; deleted shipped cards stay deleted across opens until explicit import or profile reset.
+- ApplyMissing never overwrites edited values; reimport touches only selected leaves; profile reset restores shipped defaults and preserves API connections/credentials and secrets.
+- No shipped universe or character enters a library without an explicit import, on creation, on an update, or on a reset.
 - One seed mechanism and one provenance store; no hidden marker keys in user config.
 - Defaults reads are pure; seed and reset operations are explicit and auditable.
 

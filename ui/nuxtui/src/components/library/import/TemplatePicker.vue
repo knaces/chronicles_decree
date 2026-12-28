@@ -8,9 +8,11 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import type { TemplateItem } from '@/contracts/wire.generated';
+import { useLibraryStore } from '@/stores';
 import { templateBrings, templateMarks, templateText, toggleSelectedName } from './import-helpers';
 import type { TemplateSelection } from './import-helpers';
 
+const library = useLibraryStore();
 const props = defineProps<{
   universes: TemplateItem[];
   characters: TemplateItem[];
@@ -101,7 +103,7 @@ function toggleAll(key: GroupKey): void {
             size="sm"
           />
         </span>
-        <EntityAvatar :src="''" :name="item.display_name || item.name" class="size-10" />
+        <EntityAvatar :src="library.templatePictureUrl(group.kind, item)" :name="item.display_name || item.name" class="size-10" />
       </li>
     </ul>
   </section>

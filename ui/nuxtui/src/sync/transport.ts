@@ -778,6 +778,11 @@ export function entityMediaBytesUrl(
   return routePath(routeId, { id: entityId, assetID: assetId });
 }
 
+/** Origin-root URL for the first picture of a card the app ships. */
+export function templatePictureUrl(kind: 'universe' | 'character', name: string): string {
+  return routePath('library.templates.picture', { kind, name });
+}
+
 export type SharedFileRoot = 'public' | 'profile';
 
 /**

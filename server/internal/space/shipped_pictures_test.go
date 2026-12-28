@@ -3,6 +3,7 @@ package space
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
 
 	"chronicles-decree/server/internal/catalog"
@@ -21,6 +22,17 @@ func TestShippedCardsBringTheirPictures(t *testing.T) {
 		t.Fatalf("templates = %+v, %v", list, err)
 	}
 	var req catalog.TemplateImportRequest
+	for _, item := range append(slices.Clone(list.Universes), list.Characters...) {
+		if !item.Picture {
+			t.Errorf("%s ships without a picture", item.Name)
+		}
+	}
+	if data, mime, err := sp.Catalog.TemplatePicture("universe", list.Universes[0].Name); err != nil || mime != "image/webp" || len(data) == 0 {
+		t.Errorf("template picture: %d bytes, %q, %v", len(data), mime, err)
+	}
+	if _, _, err := sp.Catalog.TemplatePicture("character", list.Universes[0].Name); err == nil {
+		t.Error("a picture under the wrong kind")
+	}
 	for _, item := range list.Universes {
 		req.Universes = append(req.Universes, item.Name)
 	}

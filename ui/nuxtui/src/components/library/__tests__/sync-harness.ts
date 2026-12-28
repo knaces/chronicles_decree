@@ -75,7 +75,7 @@ export const harness = {
     },
     sources: { get: vi.fn(), reset: vi.fn(), check: vi.fn(), update: vi.fn() },
     importLink: vi.fn(),
-    templates: { list: vi.fn(), import: vi.fn() },
+    templates: { list: vi.fn(), import: vi.fn(), pictureUrl: (kind: string, name: string) => `picture/${kind}/${name}` },
     sillyTavern: { preview: vi.fn(), import: vi.fn() },
     shared: { list: vi.fn() },
   },

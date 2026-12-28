@@ -28,6 +28,8 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 		"List shipped template catalog with imported state", AccessSession, h.listTemplates)
 	Register[TemplatesImportRequest, TemplatesImportResponse](reg, http.MethodPost, "/library/templates/import",
 		"Import selected templates using the shared decision contract", AccessSession, h.importTemplates)
+	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/library/templates/{kind}/{name}/picture",
+		"Stream the first picture of a shipped template (kind universe or character)", AccessSession, h.templatePicture)
 
 	// Universes.
 	Register[NoRequest, UniversesResponse](reg, http.MethodGet, "/universes",
@@ -258,6 +260,21 @@ func (h *handlers) listTemplates(c *Call, _ NoRequest) (TemplatesResponse, error
 		return TemplatesResponse{}, err
 	}
 	return TemplatesResponse{Universes: list.Universes, Characters: list.Characters, Warnings: list.Warnings, ChoicePending: list.ChoicePending}, nil
+}
+
+func (h *handlers) templatePicture(c *Call, _ NoRequest) error {
+	header := c.ResponseWriter.Header()
+	header.Set("Cache-Control", "no-store")
+	data, mime, err := c.Space.Catalog.TemplatePicture(c.Params["kind"], c.Params["name"])
+	if err != nil {
+		return err
+	}
+	header.Set("Cache-Control", "private, max-age=3600")
+	header.Set("Content-Type", mime)
+	header.Set("Content-Length", strconv.Itoa(len(data)))
+	c.ResponseWriter.WriteHeader(http.StatusOK)
+	_, err = c.ResponseWriter.Write(data)
+	return err
 }
 
 func (h *handlers) importTemplates(c *Call, req TemplatesImportRequest) (TemplatesImportResponse, error) {

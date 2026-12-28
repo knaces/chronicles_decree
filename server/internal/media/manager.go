@@ -884,6 +884,18 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	return nil
 }
 
+// FirstPicture is the picture that leads the gallery the files of a card make.
+func (m *Manager) FirstPicture(files []bundle.File) (data []byte, mime string, err error) {
+	planned, err := planImportAssets(files)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(planned) == 0 {
+		return nil, "", apperr.NotFound("template picture not found")
+	}
+	return planned[0].data, planned[0].mime, nil
+}
+
 func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 	type imageFile struct {
 		path string

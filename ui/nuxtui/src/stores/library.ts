@@ -46,6 +46,7 @@ import type {
   SheetInputStrict,
   SillyTavernImportResponse,
   SillyTavernPreviewResponse,
+  TemplateItem,
   TemplatesImportRequestStrict,
   TemplatesImportResponse,
   TemplatesResponse,
@@ -822,6 +823,11 @@ export const useLibraryStore = defineStore('library', () => {
     return sync.media.assetBytesUrl(kind, id, assetId);
   }
 
+  /** Origin-root URL of the picture a shipped template brings, or ''. */
+  function templatePictureUrl(kind: 'universe' | 'character', item: TemplateItem): string {
+    return item.picture ? sync.library.templates.pictureUrl(kind, item.name) : '';
+  }
+
   /** Submit an entity image generation action (`image.generate`) for the owner. */
   async function submitEntityImage(
     kind: EntityImageKind,
@@ -1226,6 +1232,7 @@ export const useLibraryStore = defineStore('library', () => {
     updateEntityMedia,
     deleteEntityMedia,
     entityMediaBytesUrl,
+    templatePictureUrl,
     submitEntityImage,
     pictureAvatars,
     picturePrompt,

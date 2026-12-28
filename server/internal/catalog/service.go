@@ -33,6 +33,8 @@ type AssetPort interface {
 	// HasAssetsTx reports whether the entity has a file.
 	HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) (bool, error)
 	ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error
+	// FirstPicture is the picture that leads the gallery the files make.
+	FirstPicture(files []bundle.File) (data []byte, mime string, err error)
 }
 
 // StarterStore remembers that the user chose what the profile starts with. It
@@ -150,6 +152,8 @@ type TemplateItem struct {
 	Lore       int `json:"lore,omitempty"`
 	// Persona: a character made to be played by the user.
 	Persona bool `json:"persona,omitempty"`
+	// Picture: the card brings pictures; the first one has its own route.
+	Picture bool `json:"picture,omitempty"`
 }
 
 // TemplateList is the template catalog list response.

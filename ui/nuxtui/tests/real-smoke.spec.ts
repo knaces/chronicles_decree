@@ -1808,6 +1808,9 @@ test('choices and tracked state: turned on in chat settings, answered by button,
     await setupAccountViaApi(page, origin);
     const world = await seedStubWorld(page, stub);
     type Universe = { id: string; name: string; revision: number; data: Record<string, any> };
+    const templates = await apiOk<{ universes: { name: string }[] }>(page, 'GET', '/library/templates');
+    const adventure = templates.universes.find((card) => card.name.includes('Adventure'))!.name;
+    await apiOk(page, 'POST', '/library/templates/import', { body: { universes: [adventure], characters: [], mode: 'skip' } });
     const shipped = (await apiOk<{ universes: Universe[] }>(page, 'GET', '/universes')).universes.find(
       (card) => card.name.includes('Adventure'),
     )!;
@@ -2109,6 +2112,9 @@ test('an administrator invites, watches, signs out, deactivates and deletes an a
       await other.locator('input[name="password"]').fill(SMOKE_PASSWORD);
       await other.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);
       await other.locator('button[type="submit"]').click();
+      // The new account chooses for itself what it starts with.
+      await other.locator('[data-starter]').getByRole('radio', { name: /^Nothing/ }).click();
+      await other.locator('[data-starter-submit]').click();
       await expect(home).toBeVisible();
 
       // A reply under way shows as work of that account, without a word of it.

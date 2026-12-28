@@ -22,7 +22,7 @@ enableAutoUnmount(afterEach);
 
 const catalog = (pending: boolean) => ({
   universes: [
-    { name: 'alpha', display_name: 'Alpha', imported: false, description: 'A harbor.', scenarios: 1, lore: 2 },
+    { name: 'alpha', display_name: 'Alpha', imported: false, description: 'A harbor.', scenarios: 1, lore: 2, picture: true },
     { name: 'beta', display_name: 'Beta', imported: false },
   ],
   characters: [{ name: 'me', display_name: 'Me', imported: false, persona: true }],
@@ -101,6 +101,7 @@ describe('StarterDialog', () => {
     expect(alpha).toContain('A harbor.');
     expect(alpha).toContain('Includes 1 scenario, 2 lore entries');
     expect(find('[data-templates-item="character:me"]')!.textContent).toContain('for you to play');
+    expect([...document.querySelectorAll('[data-templates-item] img')].map((img) => img.getAttribute('src'))).toEqual(['picture/universe/alpha']);
     find('[data-templates-all="universes"]')!.click();
     await settle();
     app.findAllComponents(UCheckbox)[2]!.vm.$emit('update:modelValue', false);

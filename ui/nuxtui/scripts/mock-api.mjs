@@ -16,7 +16,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import { crc32, inflateSync } from 'node:zlib';
-import { state, tick, allocId, resetMockState } from './mock-state.mjs';
+import { state, tick, allocId, drawnPicture, resetMockState } from './mock-state.mjs';
 import {
   HttpError,
   isPlainObject,
@@ -4882,6 +4882,16 @@ handlers['library.templates.list'] = () => {
     characters: listed(state.templates.characters, state.characters),
     warnings: [],
     choice_pending: !state.starterChosen,
+  });
+};
+
+handlers['library.templates.picture'] = (ctx) => {
+  const { kind, name } = ctx.params;
+  const list = { universe: state.templates.universes, character: state.templates.characters }[kind] ?? [];
+  const at = list.findIndex((t) => t.name === name && t.picture);
+  if (at < 0) throw notFound('template picture not found');
+  sendBytes(ctx.res, 200, ctx.reqId, drawnPicture(640, 640, (at * 47 + (kind === 'universe' ? 200 : 20)) % 360), 'image/svg+xml', {
+    'Cache-Control': 'private, max-age=3600',
   });
 };
 

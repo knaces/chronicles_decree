@@ -651,6 +651,10 @@ type fakeAssets struct {
 	gotTx     bool
 }
 
+func (f *fakeAssets) FirstPicture(files []bundle.File) ([]byte, string, error) {
+	return files[0].Data, "image/webp", nil
+}
+
 func (f *fakeAssets) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
 	return f.files, nil
 }

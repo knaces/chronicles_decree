@@ -2911,6 +2911,23 @@
     },
     {
       "method": "GET",
+      "path": "/library/templates/{kind}/{name}/picture",
+      "access": "session",
+      "summary": "Stream the first picture of a shipped template (kind universe or character)",
+      "stream": true,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "[]uint8",
+        "shape": null
+      }
+    },
+    {
+      "method": "GET",
       "path": "/lorebooks",
       "access": "session",
       "summary": "List user lorebooks",
@@ -13969,6 +13986,13 @@
         {
           "json": "persona",
           "go": "Persona",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "picture",
+          "go": "Picture",
           "type": "bool",
           "required": false,
           "nested": []

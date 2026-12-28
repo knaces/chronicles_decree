@@ -4096,6 +4096,22 @@ Type: `TemplatesImportResponse`
 | `unresolved` | Unresolved | `[]string` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
+## GET /library/templates/{kind}/{name}/picture
+
+- Access: `session`
+- Summary: Stream the first picture of a shipped template (kind universe or character)
+- Request type: `NoRequest`
+- Response type: `[]uint8`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `[]uint8`
+
+
 ## GET /lorebooks
 
 - Access: `session`
@@ -6896,6 +6912,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `name` | Name | `string` | yes | - |
 | `newer` | Newer | `bool` | no | - |
 | `persona` | Persona | `bool` | no | - |
+| `picture` | Picture | `bool` | no | - |
 | `scenarios` | Scenarios | `int` | no | - |
 
 ### character.Entry

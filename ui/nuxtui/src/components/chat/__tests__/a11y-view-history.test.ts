@@ -188,6 +188,9 @@ vi.mock('@/components/shell/DraftGuardHost.vue', () => ({
 vi.mock('@/components/shell/OverlayHost.vue', () => ({
   default: { name: 'OverlayHost', setup: () => () => null },
 }));
+vi.mock('@/components/library/StarterDialog.vue', () => ({
+  default: { name: 'StarterDialog', setup: () => () => null },
+}));
 vi.mock('@/components/shell/SelfDialogHost.vue', () => ({
   default: { name: 'SelfDialogHost', setup: () => () => null },
 }));

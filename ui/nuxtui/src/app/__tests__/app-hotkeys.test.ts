@@ -91,6 +91,7 @@ const CHILD_STUBS = {
   ChatMainBar: true,
   DraftGuardHost: true,
   OverlayHost: true,
+  StarterDialog: true,
   SelfDialogHost: true,
   TerminalToasts: true,
   ProfileMenu: true,

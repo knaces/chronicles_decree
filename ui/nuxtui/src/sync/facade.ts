@@ -271,7 +271,7 @@ import {
   watchPartyChat,
 } from './party-conductor';
 import type { PartyRun } from '../shared/party-run';
-import { entityMediaBytesUrl, sharedFileDownloadUrl } from './transport';
+import { entityMediaBytesUrl, sharedFileDownloadUrl, templatePictureUrl } from './transport';
 import type { EntityMediaKind, QueryValue } from './transport';
 import type { ActionRouteId } from './transport';
 import type { DirectMethodId, QueuedMethodId } from './rpc-contract';
@@ -1379,6 +1379,7 @@ const libraryApi = {
     list: (): Promise<TemplatesResponse> => rpc('library.templates.list'),
     import: (body: TemplatesImportRequestStrict): Promise<TemplatesImportResponse> =>
       rpc('library.templates.import', { body }),
+    pictureUrl: templatePictureUrl,
   },
   shared: {
     list: async (root?: string): Promise<FileInfo[]> =>

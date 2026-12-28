@@ -1236,7 +1236,7 @@ export function resetMockState(options = {}) {
 }
 
 /** A drawn landscape: enough to see the shape of a picture and tell two apart. */
-function drawnPicture(width, height, hue) {
+export function drawnPicture(width, height, hue) {
   const ground = height * 0.68;
   return Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
