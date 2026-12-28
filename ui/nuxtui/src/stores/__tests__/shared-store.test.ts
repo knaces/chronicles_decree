@@ -5,6 +5,7 @@ import type { FileInfo } from '@/contracts/wire.generated';
 const mocks = vi.hoisted(() => ({
   sharedList: vi.fn(),
   sharedDownloadUrl: vi.fn(),
+  sharedUpload: vi.fn(),
 }));
 
 vi.mock('@/sync', async () => {
@@ -16,11 +17,14 @@ vi.mock('@/sync', async () => {
         shared: {
           list: mocks.sharedList,
           downloadUrl: mocks.sharedDownloadUrl,
+          upload: mocks.sharedUpload,
         },
       },
     },
   };
 });
+
+vi.mock('../step-up', () => ({ withStepUp: (run: () => unknown) => run() }));
 
 import { useSharedStore } from '../shared';
 
@@ -44,6 +48,28 @@ beforeEach(() => {
 });
 
 describe('shared store', () => {
+  it('uploads every file, hands back those already there, and stops at any other error with the list read again', async () => {
+    const conflict = Object.assign(new Error('shared file already exists'), { code: 'conflict', status: 409 });
+    mocks.sharedList.mockResolvedValue([fileInfo('a.json')]);
+    mocks.sharedUpload.mockImplementation(async (_scope: string, name: string) => {
+      if (name === 'a.json') throw conflict;
+      if (name === 'bad.json') throw Object.assign(new Error('too large'), { code: 'validation', status: 400 });
+    });
+    const store = useSharedStore();
+    const [a, b, bad] = ['a.json', 'b.json', 'bad.json'].map((name) => new File(['x'], name)) as [File, File, File];
+    const refused = await store.upload('public', [a, b]);
+    expect(store.writeError).toBeNull();
+    expect(refused).toEqual([a]);
+    expect(store.writeError).toBeNull();
+    expect(mocks.sharedUpload).toHaveBeenCalledTimes(2);
+
+    mocks.sharedList.mockClear();
+    await store.upload('public', [bad, b]);
+    expect(store.writeError?.message).toBe('too large');
+    expect(mocks.sharedUpload).toHaveBeenCalledTimes(3);
+    expect(mocks.sharedList).toHaveBeenCalledTimes(1);
+  });
+
   it('starts with empty per-scope state and loads each scope single-flight/independently', async () => {
     const first = deferred<FileInfo[]>();
     mocks.sharedList

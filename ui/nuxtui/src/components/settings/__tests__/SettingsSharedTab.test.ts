@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 
@@ -25,8 +26,8 @@ vi.mock('@/stores', async () => {
     writeError: null as any,
     importResult: null as any,
     clearWrite: vi.fn(),
-    upload: vi.fn(async () => true),
-    exportEntity: vi.fn(async () => true),
+    upload: vi.fn(async (): Promise<File[]> => []),
+    exportEntity: vi.fn(async () => 'done'),
     removeFile: vi.fn(async () => true),
     importFile: vi.fn(async () => true),
   });
@@ -71,11 +72,20 @@ function resetMocks(): void {
   );
 }
 
-/** The folder scope select, among the tab's selects. */
-function scopeSelect(wrapper: ReturnType<typeof mountTab>): any {
+/** One of the toolbar's selects, by the value of its first choice. */
+function select(wrapper: ReturnType<typeof mountTab>, first: string): any {
   return wrapper
     .findAllComponents(USelect as any)
-    .find((select) => (select.props('items') as Array<{ value: string }>)[0]?.value === 'public');
+    .find((item) => (item.props('items') as Array<{ value: string }>)[0]?.value === first);
+}
+
+function names(wrapper: ReturnType<typeof mountTab>): string[] {
+  return wrapper.findAll('[data-shared-row]').map((row) => row.attributes('data-shared-name')!);
+}
+
+/** The folder scope select, among the tab's selects. */
+function scopeSelect(wrapper: ReturnType<typeof mountTab>): any {
+  return select(wrapper, 'public');
 }
 
 function mountTab() {
@@ -109,12 +119,12 @@ describe('SettingsSharedTab', () => {
     expect(mocks.shared.loadFiles).toHaveBeenCalledWith('public');
     expect(wrapper.find('[data-settings-shared]').exists()).toBe(true);
 
-    const select = scopeSelect(wrapper);
-    expect(select.exists()).toBe(true);
+    const folder = scopeSelect(wrapper);
+    expect(folder.exists()).toBe(true);
     expect(wrapper.find('[data-shared-scope]').exists()).toBe(true);
-    expect(select.props('modelValue')).toBe('public');
+    expect(folder.props('modelValue')).toBe('public');
     expect(
-      (select.props('items') as Array<{ value: string }>).map((item) => item.value),
+      (folder.props('items') as Array<{ value: string }>).map((item) => item.value),
     ).toEqual(['public', 'profile']);
 
     const rows = wrapper.findAll('[data-shared-row]');
@@ -164,13 +174,74 @@ describe('SettingsSharedTab', () => {
     expect(mocks.shared.importFile).toHaveBeenCalledWith('public', 'starter.json', 'skip');
   });
 
+  it('searches, filters by type and sorts; clearing shows everything again', async () => {
+    mocks.shared.files.public = [
+      { name: 'universe_b10.json', size: 10, modified_at: 3 },
+      { name: 'universe_b9.json', size: 30, modified_at: 1 },
+      { name: 'character_a.zip', size: 20, modified_at: 2 },
+      { name: 'readme.md', size: 5, modified_at: 4 },
+    ];
+    const wrapper = mountTab();
+    await settle();
+    expect(names(wrapper)).toEqual(['character_a.zip', 'readme.md', 'universe_b9.json', 'universe_b10.json']);
+    expect(wrapper.find('[data-shared-summary]').text()).toBe('4 files');
+
+    await select(wrapper, 'name').vm.$emit('update:modelValue', 'largest');
+    await settle();
+    expect(names(wrapper)[0]).toBe('universe_b9.json');
+    await select(wrapper, 'name').vm.$emit('update:modelValue', 'newest');
+    await settle();
+    expect(names(wrapper)[0]).toBe('readme.md');
+
+    await select(wrapper, 'all').vm.$emit('update:modelValue', 'json');
+    await settle();
+    expect(names(wrapper)).toEqual(['universe_b10.json', 'universe_b9.json']);
+    expect(wrapper.find('[data-shared-summary]').text()).toBe('Showing 2 of 4');
+
+    await wrapper.find('input[type="search"]').setValue('JSON b9');
+    await settle();
+    expect(names(wrapper)).toEqual(['universe_b9.json']);
+    await wrapper.find('input[type="search"]').setValue('nothing');
+    await settle();
+    await wrapper.find('[data-shared-clear-filters]').trigger('click');
+    await settle();
+    expect(names(wrapper)).toHaveLength(4);
+  });
+
+  it('uploads what was chosen, and asks before it replaces a file; others may not replace in the public folder', async () => {
+    const wrapper = mountTab();
+    await settle();
+    const added = new File(['a'], 'new.json');
+    const same = new File(['b'], 'starter.json');
+    const choose = async () => {
+      await (wrapper.findComponent(UFileUpload as any) as any).vm.$emit('update:modelValue', [added, same]);
+      await settle();
+    };
+    mocks.shared.upload.mockResolvedValue([same]);
+    await choose();
+    expect(mocks.shared.upload).toHaveBeenLastCalledWith('public', [added, same]);
+    expect(wrapper.find('[data-shared-taken]').text()).toContain('starter.json');
+
+    mocks.session.isAdmin = true;
+    await choose();
+    expect(wrapper.find('[data-shared-taken]').exists()).toBe(false);
+    const replace = [...document.body.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Replace',
+    );
+    mocks.shared.upload.mockResolvedValue([]);
+    replace!.click();
+    await settle();
+    expect(mocks.shared.upload).toHaveBeenLastCalledWith('public', [same], true);
+    mocks.session.isAdmin = false;
+  });
+
   it('loads on scope change, renders profile-scope rows with encoded download URLs, and forces refresh', async () => {
     const wrapper = mountTab();
     await settle();
     mocks.shared.loadFiles.mockClear();
 
-    const select = scopeSelect(wrapper);
-    await select.vm.$emit('update:modelValue', 'profile');
+    const folder = scopeSelect(wrapper);
+    await folder.vm.$emit('update:modelValue', 'profile');
     await settle();
 
     expect(mocks.shared.loadFiles).toHaveBeenCalledTimes(1);
@@ -204,6 +275,7 @@ describe('SettingsSharedTab', () => {
     wrapper.unmount();
 
     mocks.shared.files = { public: [], profile: [] };
+    mocks.shared.loaded = { public: false, profile: true };
     mocks.shared.loading = { public: true, profile: false };
     const loadingWrapper = mountTab();
     await settle();

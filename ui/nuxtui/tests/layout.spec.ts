@@ -266,6 +266,16 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
   ProfileExportDialog: ['/settings/account', (page) => page.locator('[data-profile-export-open]').click()],
   ProfileImportDialog: ['/settings/account', (page) => page.locator('[data-profile-import-open]').click()],
   ProblemReportDialog: ['/chat/c1', (page) => store(page, 'useProblemReportStore', 'open', { chat_id: 'c1', problem: 'It failed' })],
+  PublicLinksDialog: [
+    '/settings/shared',
+    async (page) => {
+      await page.evaluate(async () => {
+        const links = (await import(/* @vite-ignore */ '/src/stores/publicLinks.ts' as string)) as { usePublicLinksStore: () => { allowed: boolean } };
+        links.usePublicLinksStore().allowed = true;
+      });
+      await page.locator('[data-public-links-open]').click();
+    },
+  ],
   ReaderDialog: [
     '/chat/c1',
     async (page) => {
@@ -274,6 +284,7 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
       await page.getByRole('dialog').getByRole('button', { name: /^View / }).first().click();
     },
   ],
+  SharedExportDialog: ['/settings/shared', (page) => page.locator('[data-shared-export-open]').click()],
   StepUpDialog: [
     '/chat/c1',
     (page) =>

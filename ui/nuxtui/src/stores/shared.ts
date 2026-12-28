@@ -6,6 +6,7 @@ import type {
   FileInfo,
   SharedExportRequestStrict,
 } from '../contracts/wire.generated';
+import { isConflictError, toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
 import { createKeyedResourceLoader } from './resource';
 import type { StoreResult, UiError } from './types';
@@ -84,21 +85,43 @@ export const useSharedStore = defineStore('shared', () => {
     }
   }
 
-  async function upload(scope: SharedScope, file: File, overwrite: boolean): Promise<boolean> {
-    const result = await write(scope, async () =>
-      sync.library.shared.upload(scope, file.name, await file.arrayBuffer(), overwrite),
-    );
-    return result?.ok === true;
+  /**
+   * Upload files one after the other. Hands back those the folder already has
+   * a file for; they were not written.
+   */
+  async function upload(
+    scope: SharedScope,
+    list: readonly File[],
+    overwrite = false,
+  ): Promise<File[]> {
+    const taken: File[] = [];
+    const result = await write(scope, async () => {
+      for (const file of list) {
+        try {
+          await sync.library.shared.upload(scope, file.name, await file.arrayBuffer(), overwrite);
+        } catch (error) {
+          if (!isConflictError(toUiError(error))) throw error;
+          taken.push(file);
+        }
+      }
+    });
+    // Some may have been written before one failed.
+    if (result?.ok === false) await loader.load(scope, true);
+    return taken;
   }
 
+  /** `exists`: the folder already has a file for this entry; nothing was written. */
   async function exportEntity(
     scope: SharedScope,
     body: Omit<SharedExportRequestStrict, 'root'>,
-  ): Promise<boolean> {
+  ): Promise<'done' | 'exists' | 'failed'> {
     const result = await write(scope, () =>
       sync.library.shared.exportEntity({ ...body, root: scope }),
     );
-    return result?.ok === true;
+    if (result?.ok) return 'done';
+    if (!result || !isConflictError(result.error)) return 'failed';
+    writeError.value = null;
+    return 'exists';
   }
 
   async function removeFile(scope: SharedScope, name: string): Promise<boolean> {

@@ -1,54 +1,74 @@
 <script setup lang="ts">
-// Settings > Shared: the drop folders per scope (public | profile): file list
-// with download, import and delete, plus upload and export into the folder.
-// Deleting or overwriting in the public folder needs an administrator. The
-// store owns loads, writes, error state and URL construction.
-import { computed, onMounted, ref, watch } from 'vue';
+// Settings > Shared: the files of one drop folder (public | profile) as the page,
+// in the same list as the Library: search, type, sort, cards side by side on a
+// wide screen, and only the rows in view drawn. Adding files is part of its
+// toolbar; picture links are one line below. Deleting or replacing in the public
+// folder needs an administrator. The store owns loads, writes, error state and
+// URL construction.
+import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import WithHelp from '@/components/container/WithHelp.vue';
-import FormField from '@/components/container/FormField.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
-import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
-import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
-import USwitch from '@nuxt/ui/components/Switch.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import DialogContainer from '@/components/container/DialogContainer.vue';
+import FormField from '@/components/container/FormField.vue';
+import ListPane from '@/components/container/ListPane.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ImportResults from '@/components/library/import/ImportResults.vue';
 import { IMPORT_MODE_OPTIONS, normalizeImportMode } from '@/components/library/import/import-helpers';
-import { entityDisplayName } from '@/shared/entities';
 import { formatBytes } from '@/components/settings/admin/admin-core';
 import { formatTimestamp } from '@/components/chat/helpers';
+import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
-import FormSection from '@/components/container/FormSection.vue';
-import SettingsTabPanel from './SettingsTabPanel.vue';
-import PublicLinkList from './PublicLinkList.vue';
-import { useCollectionsStore, useSessionStore, useSettingsStore, useSharedStore } from '@/stores';
-import type { CollectionKind, SharedScope } from '@/stores';
+import type { FileInfo } from '@/contracts/wire.generated';
+import { useSessionStore, useSharedStore } from '@/stores';
+import type { SharedScope } from '@/stores';
+import { usePublicLinksStore } from '@/stores/publicLinks';
+import PublicLinksDialog from './PublicLinksDialog.vue';
+import SharedExportDialog from './SharedExportDialog.vue';
+import { SHARED_SORT_OPTIONS, SHARED_TYPE_OPTIONS, sharedFilesShown } from './shared-files-core';
+import type { SharedFileSort, SharedFileType } from './shared-files-core';
 
 const SCOPE_OPTIONS: Array<{ label: string; value: SharedScope }> = [
   { label: 'Public', value: 'public' },
   { label: 'Profile', value: 'profile' },
 ];
+/** Least width of one file as a card. */
+const CARD_WIDTH = 400;
 
 const shared = useSharedStore();
+const session = useSessionStore();
+const links = usePublicLinksStore();
 const scope = ref<SharedScope>('public');
 
 const files = computed(() => shared.files[scope.value] ?? []);
 const loading = computed(() => shared.loading[scope.value] === true);
 const error = computed(() => shared.errors[scope.value] ?? null);
-const errorTitle = computed(() => {
-  const message = error.value?.message?.trim() ?? '';
-  return message.length > 0 ? message : 'Request failed';
+const { initialLoading } = useListLoadState({
+  loaded: () => shared.loaded[scope.value] === true,
+  loading: () => loading.value,
+  error: () => error.value?.message ?? null,
+  count: () => files.value.length,
 });
-const errorRequestId = computed(() => error.value?.requestId ?? '');
-const showLoading = computed(() => loading.value && files.value.length === 0);
-const showEmpty = computed(
-  () => !loading.value && !error.value && files.value.length === 0,
-);
 
-function load(force = false): void {
-  void shared.loadFiles(scope.value, force);
+const search = ref('');
+const type = ref<SharedFileType>('all');
+const sort = ref<SharedFileSort>('name');
+const shown = computed(() =>
+  sharedFilesShown(files.value, { search: search.value, type: type.value, sort: sort.value }),
+);
+const rows = computed(() => (shown.value.length > 0 ? shown.value : undefined));
+const summary = computed(() => {
+  const total = files.value.length;
+  if (shown.value.length !== total) return `Showing ${shown.value.length} of ${total}`;
+  return total === 1 ? '1 file' : `${total} files`;
+});
+
+function clearFilters(): void {
+  search.value = '';
+  type.value = 'all';
 }
 
 function onScopeChange(value: unknown): void {
@@ -64,91 +84,50 @@ function retry(): void {
   void shared.loadFiles(scope.value, true);
 }
 
-function downloadHref(name: string): string {
-  return shared.downloadUrl(scope.value, name);
-}
-
-function sizeLabel(size: number): string {
-  return formatBytes(size);
-}
-
-function modifiedLabel(modifiedAt: number): string {
-  return formatTimestamp(modifiedAt) || 'n/a';
-}
-
 onMounted(() => {
   void shared.loadFiles(scope.value);
+  void links.load();
 });
+
+function asFile(item: unknown): FileInfo {
+  return item as FileInfo;
+}
+function rowKey(item: unknown): string {
+  return asFile(item).name;
+}
 
 // --- Writes -----------------------------------------------------------------
 
-const session = useSessionStore();
-const collections = useCollectionsStore();
-const settings = useSettingsStore();
-
 /** The public folder lets only an administrator replace or delete a file. */
 const mayReplace = computed(() => scope.value === 'profile' || session.isAdmin === true);
-const overwrite = ref(false);
-watch(mayReplace, (allowed) => {
-  if (!allowed) overwrite.value = false;
+
+/** Chosen files the folder already has, and which folder that was. */
+const taken = ref<{ scope: SharedScope; files: File[] } | null>(null);
+const takenNames = computed(() => {
+  const all = taken.value?.files.map((file) => file.name) ?? [];
+  return all.length > 5 ? `${all.slice(0, 5).join(', ')} and ${all.length - 5} more` : all.join(', ');
 });
 
-const uploadFile = ref<File | null>(null);
-
-async function upload(): Promise<void> {
-  if (!uploadFile.value) return;
-  if (await shared.upload(scope.value, uploadFile.value, overwrite.value)) uploadFile.value = null;
+async function upload(value: unknown): Promise<void> {
+  const chosen = (Array.isArray(value) ? value : [value]).filter(
+    (file): file is File => file instanceof File,
+  );
+  if (chosen.length === 0) return;
+  const into = scope.value;
+  taken.value = null;
+  const refused = await shared.upload(into, chosen);
+  if (refused.length > 0) taken.value = { scope: into, files: refused };
 }
 
-type ExportKind = 'universe' | 'character' | 'lorebook' | 'promptbook' | 'quick_reply' | 'connection';
-const EXPORT_KINDS: Array<{ label: string; value: ExportKind; collection?: CollectionKind }> = [
-  { label: 'Universe', value: 'universe', collection: 'universes' },
-  { label: 'Character', value: 'character', collection: 'characters' },
-  { label: 'Lorebook', value: 'lorebook', collection: 'lorebooks' },
-  { label: 'Promptbook entry', value: 'promptbook', collection: 'promptbook' },
-  { label: 'Quick reply', value: 'quick_reply', collection: 'quickReplies' },
-  { label: 'Connection', value: 'connection' },
-];
-const exportKind = ref<ExportKind>('universe');
-const exportId = ref<string | undefined>(undefined);
-const exportFormat = ref<'json' | 'archive'>('json');
-const archivable = computed(
-  () => exportKind.value === 'universe' || exportKind.value === 'character',
-);
-
-const exportItems = computed(() => {
-  const kind = EXPORT_KINDS.find((item) => item.value === exportKind.value)?.collection;
-  const list =
-    kind === undefined
-      ? settings.connections
-      : kind === 'promptbook'
-        ? collections.promptbookEntries
-        : collections[kind];
-  return (list ?? []).map((item) => ({ label: entityDisplayName(item) || item.id, value: item.id }));
-});
-
-watch(
-  exportKind,
-  (value) => {
-    exportId.value = undefined;
-    if (!archivable.value) exportFormat.value = 'json';
-    const kind = EXPORT_KINDS.find((item) => item.value === value)?.collection;
-    if (kind) void collections.ensureLoaded(kind);
-    else void settings.ensureLoaded();
-  },
-  { immediate: true },
-);
-
-async function exportEntity(): Promise<void> {
-  if (!exportId.value) return;
-  await shared.exportEntity(scope.value, {
-    kind: exportKind.value,
-    id: exportId.value,
-    format: exportFormat.value,
-    overwrite: overwrite.value,
-  });
+async function replaceTaken(): Promise<void> {
+  const target = taken.value;
+  if (!target) return;
+  await shared.upload(target.scope, target.files, true);
+  taken.value = null;
 }
 
+const exportOpen = ref(false);
+const linksOpen = ref(false);
 const importMode = ref<'skip' | 'overwrite' | 'copy'>('skip');
 
 function importable(name: string): boolean {
@@ -163,240 +142,243 @@ async function confirmDelete(): Promise<void> {
   await shared.removeFile(scope.value, name);
   deleteName.value = '';
 }
+
+const linksText = computed(() => {
+  if (!links.allowed) return 'Public picture links are turned off on this server.';
+  const count = links.links.length;
+  return count === 1 ? '1 public picture link' : `${count || 'No'} public picture links`;
+});
 </script>
 
 <template>
-  <SettingsTabPanel sections="shared" data-settings-shared>
-    <FormSection
-      title="Add to this folder"
-      heading-id="shared-add-heading"
-      data-shared-add
+  <div data-settings-shared class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <ListPane
+      data-shared-files
+      class="flex-1"
+      title="Shared files"
+      :rows="rows"
+      :row-height="56"
+      :row-key="rowKey"
+      :scroll-reset-key="JSON.stringify([scope, search, type, sort])"
+      :column-width="CARD_WIDTH"
+      full-width
     >
-      <div class="flex min-w-0 flex-col gap-3">
-        <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      <template #actions>
+        <p data-shared-summary class="m-0 text-xs text-muted" role="status">{{ summary }}</p>
+        <UButton
+          data-shared-refresh
+          :icon="icons.refreshCw"
+          title="Read the folder again"
+          aria-label="Refresh"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          square
+          class="touch-target touch-square"
+          :loading="loading"
+          :disabled="loading"
+          @click="shared.loadFiles(scope, true)"
+        />
+      </template>
+
+      <template #search>
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
           <UFileUpload
             v-slot="{ open }"
-            v-model="uploadFile"
             data-shared-upload-file
             accept=".json,.md,.txt,.zip"
-            :multiple="false"
+            multiple
             :preview="false"
+            :model-value="null"
             :disabled="shared.writing"
             class="w-auto"
+            @update:model-value="upload"
           >
             <UButton
-              label="Choose file"
+              data-shared-upload
+              label="Upload"
+              title="Add json, zip, md or txt files from this device to the folder"
+              :icon="icons.upload"
               size="sm"
-              color="neutral"
-              variant="outline"
               class="touch-target"
+              :loading="shared.writing"
               :disabled="shared.writing"
               @click="open()"
             />
           </UFileUpload>
-          <span v-if="uploadFile" class="text-xs break-all text-muted">{{ uploadFile.name }}</span>
           <UButton
-            data-shared-upload
-            label="Upload"
-            :icon="icons.upload"
-            size="sm"
-            class="touch-target"
-            :loading="shared.writing"
-            :disabled="!uploadFile || shared.writing"
-            @click="upload"
-          />
-          <WithHelp label="Replace a file of the same name" text="Off refuses the upload when the folder already has a file with this name.">
-            <USwitch
-              v-model="overwrite"
-              data-shared-overwrite
-              label="Replace a file of the same name"
-              :disabled="!mayReplace"
-            />
-          </WithHelp>
-        </div>
-        <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <FormField label="Export" help="What to put into the file." orientation="horizontal">
-            <USelect
-              v-model="exportKind"
-              data-shared-export-kind
-              :items="EXPORT_KINDS"
-              class="touch-target w-44"
-            />
-          </FormField>
-          <USelectMenu
-            v-model="exportId"
-            data-shared-export-item
-            value-key="value"
-            :items="exportItems"
-            placeholder="Choose one"
-            aria-label="Item to export"
-            title="Which one to export"
-            class="touch-target w-56"
-          />
-          <FormField v-if="archivable" label="Format" help="JSON can be read and edited. An archive also holds the pictures." orientation="horizontal">
-            <USelect
-              v-model="exportFormat"
-              data-shared-export-format
-              :items="[
-                { label: 'JSON', value: 'json' },
-                { label: 'Archive with images', value: 'archive' },
-              ]"
-              class="touch-target w-48"
-            />
-          </FormField>
-          <UButton
-            data-shared-export
-            label="Export to folder"
+            data-shared-export-open
+            label="From library"
+            title="Put a universe, character, lorebook or other entry into the folder"
+            :icon="icons.plus"
             size="sm"
             color="neutral"
             variant="outline"
             class="touch-target"
-            :disabled="!exportId || shared.writing"
-            @click="exportEntity"
+            :disabled="shared.writing"
+            @click="exportOpen = true"
           />
-        </div>
-        <UAlert
-          v-if="shared.writeError"
-          data-shared-write-error
-          color="error"
-          variant="subtle"
-          :title="shared.writeError.message"
-          role="alert"
-        />
-        <ImportResults
-          v-if="shared.importResult"
-          prefix="shared-import"
-          :tally="shared.importResult.tally"
-          :results="shared.importResult.results"
-          :unresolved="shared.importResult.unresolved"
-        />
-      </div>
-    </FormSection>
-
-    <FormSection
-      title="Shared files"
-      heading-id="shared-files-heading"
-      data-shared-files
-    >
-      <div class="flex min-w-0 flex-col gap-3">
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <FormField
-          label="Folder scope" help="Whose folder: your own, or the one every account on this server sees."
-          name="shared-scope"
-          orientation="horizontal"
-          class="min-w-0"
-        >
           <USelect
             data-shared-scope
             :model-value="scope"
             :items="SCOPE_OPTIONS"
             :disabled="loading"
-            aria-label="Shared folder scope"
-            class="touch-target w-44"
+            aria-label="Folder"
+            title="Whose folder: your own (Profile), or the one every account on this server sees (Public)"
+            class="touch-target min-w-0 max-w-40 flex-1 basis-28"
             @update:model-value="onScopeChange"
           />
-        </FormField>
-        <UButton
-          class="touch-target touch-square"
-          data-shared-refresh
-          type="button"
-          label="Refresh"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          :icon="icons.refreshCw"
-          :loading="loading"
-          :disabled="loading"
-          @click="load(true)"
-        />
-        <FormField label="On import, if it exists" help="Skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name." orientation="horizontal">
-          <USelect
-            data-shared-import-mode
-            :model-value="importMode"
-            :items="IMPORT_MODE_OPTIONS"
-            class="touch-target w-44"
-            @update:model-value="importMode = normalizeImportMode($event)"
+          <UInput
+            v-model="search"
+            data-shared-search
+            type="search"
+            :icon="icons.search"
+            placeholder="Search"
+            title="Searches the file names"
+            aria-label="Search shared files"
+            class="min-w-0 max-w-md flex-1 basis-40"
+            :ui="{ base: 'touch-target' }"
           />
-        </FormField>
-      </div>
+          <USelect
+            v-model="type"
+            data-shared-type
+            :items="SHARED_TYPE_OPTIONS"
+            aria-label="Type"
+            title="Show only one type of file"
+            class="touch-target min-w-0 max-w-44 flex-1 basis-32"
+          />
+          <USelect
+            v-model="sort"
+            data-shared-sort
+            :items="SHARED_SORT_OPTIONS"
+            aria-label="Sort by"
+            title="Sort the list"
+            class="touch-target min-w-0 max-w-44 flex-1 basis-32"
+          />
+          <FormField
+            label="On import"
+            help="When your library already has the entry: skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name."
+            orientation="horizontal"
+          >
+            <USelect
+              data-shared-import-mode
+              :model-value="importMode"
+              :items="IMPORT_MODE_OPTIONS"
+              class="touch-target w-40"
+              @update:model-value="importMode = normalizeImportMode($event)"
+            />
+          </FormField>
+        </div>
+      </template>
 
-      <UAlert
-        v-if="error"
-        data-shared-error
-        color="error"
-        variant="subtle"
-        :title="errorTitle"
-        :description="errorRequestId ? `Request ID: ${errorRequestId}` : undefined"
-        role="alert"
-      >
-        <template #actions>
+      <template v-if="error || (shared.writeError && !exportOpen) || (taken && !mayReplace)" #filters>
+        <div class="flex min-w-0 flex-col gap-2">
+          <UAlert
+            v-if="error"
+            data-shared-error
+            color="error"
+            variant="subtle"
+            :title="error.message?.trim() || 'Request failed'"
+            :description="error.requestId ? `Request ID: ${error.requestId}` : undefined"
+            role="alert"
+          >
+            <template #actions>
+              <UButton
+                class="touch-target touch-square"
+                data-shared-retry
+                label="Retry"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                :loading="loading"
+                @click="retry"
+              />
+            </template>
+          </UAlert>
+          <UAlert
+            v-if="shared.writeError && !exportOpen"
+            data-shared-write-error
+            color="error"
+            variant="subtle"
+            :title="shared.writeError.message"
+            role="alert"
+            close
+            @update:open="shared.clearWrite()"
+          />
+          <UAlert
+            v-if="taken && !mayReplace"
+            data-shared-taken
+            color="warning"
+            variant="subtle"
+            title="Already in the folder"
+            :description="`${takenNames}. Only an administrator can replace a file in the public folder.`"
+            role="alert"
+            close
+            @update:open="taken = null"
+          />
+        </div>
+      </template>
+
+      <template #rows>
+        <div v-if="initialLoading" data-shared-loading class="flex flex-col gap-2 p-1" aria-busy="true" aria-live="polite">
+          <USkeleton class="h-12 w-full" />
+          <USkeleton class="h-12 w-full" />
+        </div>
+        <p v-else-if="!error && files.length === 0" data-shared-empty class="m-0 p-2 text-sm text-muted">
+          No shared files in the {{ scope }} folder yet.
+        </p>
+        <div v-else-if="files.length > 0" data-shared-no-matches class="flex flex-col items-start gap-2 p-2">
+          <p class="m-0 text-sm text-muted">No files match the current search or type.</p>
           <UButton
-            class="touch-target touch-square"
-            data-shared-retry
-            type="button"
-            label="Retry"
+            data-shared-clear-filters
+            label="Clear search and type"
             size="xs"
             color="neutral"
             variant="outline"
-            :loading="loading"
-            @click="retry"
+            class="touch-target"
+            @click="clearFilters"
           />
-        </template>
-      </UAlert>
+        </div>
+      </template>
 
-      <div
-        v-if="showLoading"
-        data-shared-loading
-        class="flex flex-col gap-2"
-        aria-busy="true"
-        aria-live="polite"
-      >
-        <USkeleton class="h-12 w-full rounded-md" />
-        <USkeleton class="h-12 w-full rounded-md" />
-      </div>
-
-      <p v-else-if="showEmpty" data-shared-empty class="m-0 text-sm text-muted">
-        No shared files in the {{ scope }} folder yet.
-      </p>
-
-      <ul
-        v-if="files.length > 0"
-        data-shared-list
-        class="m-0 flex list-none flex-col gap-2 p-0"
-      >
-        <li
-          v-for="file in files"
-          :key="file.name"
+      <template #row="{ item }">
+        <div
           data-shared-row
-          :data-shared-name="file.name"
-          class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-default bg-elevated p-2"
+          :data-shared-name="asFile(item).name"
+          class="flex min-w-0 items-center gap-1 px-2 py-1"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <strong class="break-words text-sm text-highlighted">{{ file.name }}</strong>
-            <span data-shared-meta class="break-words text-xs text-muted">
-              {{ sizeLabel(file.size) }} - modified {{ modifiedLabel(file.modified_at) }}
+            <strong class="text-sm font-medium wrap-anywhere text-highlighted">{{ asFile(item).name }}</strong>
+            <span data-shared-meta class="text-xs wrap-anywhere text-muted">
+              {{ formatBytes(asFile(item).size) }} - {{ formatTimestamp(asFile(item).modified_at) || 'n/a' }}
             </span>
           </div>
-          <a
-            :href="downloadHref(file.name)"
-            download
-            data-shared-download
-            :aria-label="`Download ${file.name}`"
-            class="inline-flex touch-target touch-square items-center rounded-md border border-default px-2 py-1 text-xs font-medium text-default hover:bg-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Download
-          </a>
           <UButton
-            v-if="importable(file.name)"
+            v-if="importable(asFile(item).name)"
             data-shared-import
             label="Import"
+            title="Add what is in this file to your library"
             size="xs"
             color="neutral"
             variant="outline"
-            class="touch-target touch-square"
-            :aria-label="`Import ${file.name}`"
+            class="touch-target"
+            :aria-label="`Import ${asFile(item).name}`"
             :disabled="shared.writing"
-            @click="shared.importFile(scope, file.name, importMode)"
+            @click="shared.importFile(scope, asFile(item).name, importMode)"
+          />
+          <UButton
+            data-shared-download
+            :to="shared.downloadUrl(scope, asFile(item).name)"
+            external
+            download
+            :icon="icons.download"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="touch-target touch-square justify-center"
+            :aria-label="`Download ${asFile(item).name}`"
+            title="Download"
           />
           <UButton
             v-if="mayReplace"
@@ -407,18 +389,60 @@ async function confirmDelete(): Promise<void> {
             variant="ghost"
             square
             class="touch-target touch-square justify-center"
-            :aria-label="`Delete ${file.name}`"
-            :title="`Delete ${file.name}`"
+            :aria-label="`Delete ${asFile(item).name}`"
+            title="Delete"
             :disabled="shared.writing"
-            @click="deleteName = file.name"
+            @click="deleteName = asFile(item).name"
           />
-        </li>
-      </ul>
-      </div>
-    </FormSection>
+        </div>
+      </template>
+    </ListPane>
 
-    <PublicLinkList />
+    <div data-shared-links class="flex shrink-0 flex-wrap items-center gap-2 border-t border-default px-3 py-1">
+      <p class="m-0 text-xs text-muted">{{ linksText }}</p>
+      <UButton
+        v-if="links.allowed || links.links.length > 0"
+        data-public-links-open
+        label="Show links"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        @click="linksOpen = true"
+      />
+    </div>
 
+    <SharedExportDialog v-model:open="exportOpen" :scope="scope" :may-replace="mayReplace" />
+    <PublicLinksDialog v-model:open="linksOpen" />
+    <DialogContainer
+      :open="shared.importResult !== null"
+      title="Import result"
+      informational
+      @update:open="shared.clearWrite()"
+    >
+      <template #body>
+        <div class="p-3">
+          <ImportResults
+            v-if="shared.importResult"
+            prefix="shared-import"
+            :tally="shared.importResult.tally"
+            :results="shared.importResult.results"
+            :unresolved="shared.importResult.unresolved"
+          />
+        </div>
+      </template>
+    </DialogContainer>
+    <ConfirmDialog
+      :open="taken !== null && mayReplace"
+      title="Replace files"
+      :message="`Already in the folder: ${takenNames}. Replace with what you chose?`"
+      confirm-label="Replace"
+      destructive
+      :busy="shared.writing"
+      @update:open="(open: boolean) => { if (!open) taken = null; }"
+      @confirm="replaceTaken"
+      @cancel="taken = null"
+    />
     <ConfirmDialog
       :open="deleteName !== ''"
       title="Delete shared file"
@@ -430,5 +454,5 @@ async function confirmDelete(): Promise<void> {
       @confirm="confirmDelete"
       @cancel="deleteName = ''"
     />
-  </SettingsTabPanel>
+  </div>
 </template>

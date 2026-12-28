@@ -1,15 +1,17 @@
 <script setup lang="ts">
-// Settings > Shared: the account's live picture links, each revocable.
-import { onMounted } from 'vue';
+// Settings > Shared: the account's live picture links, each revocable. The tab
+// loads them.
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { usePublicLinksStore } from '@/stores/publicLinks';
 import type { PublicLinkResponse } from '@/contracts/wire.generated';
-import FormSection from '@/components/container/FormSection.vue';
+import DialogContainer from '@/components/container/DialogContainer.vue';
+
+const props = defineProps<{ open: boolean }>();
+const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 
 const store = usePublicLinksStore();
-onMounted(() => void store.load());
 
 const KIND_LABELS: Record<string, string> = {
   chat: 'Chat picture',
@@ -24,8 +26,14 @@ function describe(link: PublicLinkResponse): string {
 </script>
 
 <template>
-  <FormSection title="Picture links" data-public-links>
-    <div class="flex min-w-0 flex-col gap-2">
+  <DialogContainer
+    :open="props.open"
+    title="Picture links"
+    informational
+    @update:open="emit('update:open', $event)"
+  >
+    <template #body>
+    <div data-public-links class="flex min-w-0 flex-col gap-2 p-3">
       <p class="m-0 text-xs text-muted">
         {{
           store.allowed
@@ -57,5 +65,6 @@ function describe(link: PublicLinkResponse): string {
         </li>
       </ul>
     </div>
-  </FormSection>
+    </template>
+  </DialogContainer>
 </template>

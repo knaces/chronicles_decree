@@ -1197,22 +1197,18 @@ test('shared folder: upload, export into it, import, and delete', async ({ page 
       mimeType: 'text/plain',
       buffer: Buffer.from('hello'),
     });
-    await page.locator('[data-shared-upload]').click();
     await expect(row('note.txt')).toBeVisible();
 
-    // The same name is refused until replacing is switched on.
+    // The same name is replaced only after a yes.
     await panel.locator('input[type="file"]').setInputFiles({
       name: 'note.txt',
       mimeType: 'text/plain',
       buffer: Buffer.from('hello again'),
     });
-    await page.locator('[data-shared-upload]').click();
-    await expect(page.locator('[data-shared-write-error]')).toBeVisible();
-    await page.getByRole('switch', { name: 'Replace a file of the same name' }).click();
-    await page.locator('[data-shared-upload]').click();
+    await page.locator('[data-confirm-dialog-confirm]').click();
     await expect(row('note.txt')).toContainText('11');
-    await expect(page.locator('[data-shared-write-error]')).toHaveCount(0);
 
+    await page.locator('[data-shared-export-open]').click();
     await page.locator('[data-shared-export-item]').click();
     await page.getByRole('option', { name: 'Smoke World' }).click();
     await page.locator('[data-shared-export]').click();
@@ -1228,7 +1224,9 @@ test('shared folder: upload, export into it, import, and delete', async ({ page 
     await page.getByRole('option', { name: /copy/i }).click();
     // The same card again is reported as a duplicate, not stored twice.
     await exported.locator('[data-shared-import]').click();
-    await expect(panel).toContainText('Duplicate: 1');
+    const result = page.getByRole('dialog', { name: 'Import result' });
+    await expect(result).toContainText('Duplicate: 1');
+    await result.getByRole('button', { name: 'Close' }).click();
     expect(await universeNames()).toHaveLength(before);
 
     // A changed card from the folder is added.
@@ -1241,11 +1239,11 @@ test('shared folder: upload, export into it, import, and delete', async ({ page 
       mimeType: 'application/json',
       buffer: Buffer.from(bundle.replaceAll('Smoke World', 'Changed World')),
     });
-    await page.locator('[data-shared-upload]').click();
     await row('changed.json').locator('[data-shared-import]').click();
     await expect.poll(universeNames).toHaveLength(before + 1);
     expect((await universeNames()).some((name) => name.includes('Changed World'))).toBe(true);
 
+    await result.getByRole('button', { name: 'Close' }).click();
     const download = page.waitForEvent('download');
     await row('note.txt').locator('[data-shared-download]').click();
     expect((await download).suggestedFilename()).toBe('note.txt');
@@ -1337,6 +1335,7 @@ test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page 
     expect((await page.request.get(address)).status()).toBe(200);
 
     await page.goto(`${origin}/settings/shared`);
+    await page.locator('[data-public-links-open]').click();
     await page.locator('[data-public-link-revoke]').click();
     await expect(page.locator('[data-public-links-empty]')).toBeVisible();
     expect((await page.request.get(address)).status()).toBe(404);
