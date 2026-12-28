@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "26",
+  "version": "27",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -567,9 +567,13 @@
       // Empty: no reply is reworded. The model gets the reply and this
       // instruction, not the story.
       "connection_id": "",
-      "instruction": <<<Rewrite the text inside <reply>, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.
+      "instruction": <<<Rewrite the text inside <reply>, a passage of an interactive story, as better prose. Write every narrated sentence anew in plain, vivid, specific words, and vary the rhythm.
 
-Keep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.
+Take out stock phrases, such as a shiver down the spine, a held breath, a lump in the throat, a voice barely above a whisper, a smirk, sparkling eyes, or tension in the air. Leave them out, or say plainly what the person does. Do not swap one for a similar phrase.
+
+Copy these exactly: lines of speech in quotation marks, names, numbers, line breaks, the asterisks around actions, and anything inside brackets, tags, tables, or code.
+
+Keep every event, fact, and object, in the same order, and the language, tense, point of view, and rough length. Do not add events, places, objects, or weather. Do not comment, answer, or continue the story.
 
 Write only the rewritten text.>>>
     },

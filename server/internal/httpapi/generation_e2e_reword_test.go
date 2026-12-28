@@ -138,7 +138,7 @@ func TestGenerationE2ERewordGivesWay(t *testing.T) {
 		e2eReply{Match: "Next.", Events: []e2eEvent{{Kind: "text", Text: "Second reply."}}})
 	f.command(t, chatID, "/reword less purple").expect(t, http.StatusOK)
 	f.fake.WaitRequests(t, 2)
-	if sent := f.fake.RequestAt(1).AllMessageText(); !strings.Contains(sent, "What to change this time: less purple") {
+	if sent := f.fake.RequestAt(1).AllMessageText(); !strings.Contains(sent, "goes against a rule above: less purple") {
 		t.Errorf("direction missing: %s", sent)
 	}
 	f.runAction(t, chatID, "send", map[string]any{"text": "Next."}, "s2")

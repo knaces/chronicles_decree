@@ -77,7 +77,7 @@ func (e rewordExecutor) Run(ctx context.Context, job *JobHandle) (map[string]any
 
 func rewordMessages(instruction, direction, text string) []api.Message {
 	if direction = strings.TrimSpace(direction); direction != "" {
-		direction = "What to change this time: " + direction
+		direction = "This time, do the following, even where it goes against a rule above: " + direction
 	}
 	return []api.Message{
 		{Role: "system", Content: joinNonEmpty("\n\n", instruction, direction)},

@@ -18,7 +18,7 @@ What the user types or clicks, and the rules of the user's own profile, need non
 
 ## Settings
 
-`reword.connection_id` (chat connection, empty = off) and `reword.instruction` (shipped text; editable), both in the profile and never copied into a chat: a change counts at once.
+`reword.connection_id` (chat connection, empty = off) and `reword.instruction` (shipped text; editable), both in the profile and never copied into a chat: a change counts at once. The shipped text keeps speech word for word; a direction is told to outrank it, which small models may ignore.
 
 ## Ownership
 
@@ -32,6 +32,7 @@ What the user types or clicks, and the rules of the user's own profile, need non
 ## Failure modes
 
 - No connection -> typed `not_configured`; empty or cut off answer, or a provider failure -> the job fails, a toast says so, the reply stays as it is.
+- A model that returns the text unchanged, as small ones sometimes do -> no swipe, no message.
 - A stopped or failed reply is not reworded by a rule; by hand it can be.
 - An earlier turn is refused, as for every swipe.
 - A local program that keeps one prompt in memory loses the story's when it also does the rewording, and reads it again with the next message.

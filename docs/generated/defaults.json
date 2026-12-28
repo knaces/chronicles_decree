@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "465ecdce7e4e600e84c9f430777bec4ee7154ad43052b40da789fafff55cfb9d",
+  "catalog_hash": "aacc753862327f554d02748497c6b06db3c30a102f4c28ad779a972d88882c0b",
   "catalogs": [
     {
       "id": "app",
@@ -429,7 +429,7 @@
     },
     {
       "id": "profile",
-      "version": "26",
+      "version": "27",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -1756,7 +1756,7 @@
         },
         "reword": {
           "connection_id": "",
-          "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text."
+          "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Write every narrated sentence anew in plain, vivid, specific words, and vary the rhythm.\n\nTake out stock phrases, such as a shiver down the spine, a held breath, a lump in the throat, a voice barely above a whisper, a smirk, sparkling eyes, or tension in the air. Leave them out, or say plainly what the person does. Do not swap one for a similar phrase.\n\nCopy these exactly: lines of speech in quotation marks, names, numbers, line breaks, the asterisks around actions, and anything inside brackets, tags, tables, or code.\n\nKeep every event, fact, and object, in the same order, and the language, tense, point of view, and rough length. Do not add events, places, objects, or weather. Do not comment, answer, or continue the story.\n\nWrite only the rewritten text."
         },
         "speech": {
           "connection_id": "",
@@ -4413,7 +4413,7 @@
     },
     "reword": {
       "connection_id": "",
-      "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text."
+      "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Write every narrated sentence anew in plain, vivid, specific words, and vary the rhythm.\n\nTake out stock phrases, such as a shiver down the spine, a held breath, a lump in the throat, a voice barely above a whisper, a smirk, sparkling eyes, or tension in the air. Leave them out, or say plainly what the person does. Do not swap one for a similar phrase.\n\nCopy these exactly: lines of speech in quotation marks, names, numbers, line breaks, the asterisks around actions, and anything inside brackets, tags, tables, or code.\n\nKeep every event, fact, and object, in the same order, and the language, tense, point of view, and rough length. Do not add events, places, objects, or weather. Do not comment, answer, or continue the story.\n\nWrite only the rewritten text."
     },
     "scroll": {
       "connection": {
@@ -4465,7 +4465,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "26",
+      "version": "27",
       "values": {
         "connection_id": "",
         "internet_pictures": "ask",
@@ -4499,7 +4499,7 @@
     },
     {
       "id": "compression",
-      "version": "26",
+      "version": "27",
       "values": {
         "engines": [
           {
@@ -4611,7 +4611,7 @@
     },
     {
       "id": "expressions",
-      "version": "26",
+      "version": "27",
       "values": {
         "keywords": [
           {
@@ -4814,7 +4814,7 @@
     },
     {
       "id": "generation",
-      "version": "26",
+      "version": "27",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4893,7 +4893,7 @@
     },
     {
       "id": "guided",
-      "version": "26",
+      "version": "27",
       "values": {
         "character": {
           "schema": "",
@@ -5021,7 +5021,7 @@
     },
     {
       "id": "history",
-      "version": "26",
+      "version": "27",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -5053,7 +5053,7 @@
     },
     {
       "id": "image",
-      "version": "26",
+      "version": "27",
       "values": {
         "auto_every": 0,
         "auto_max": 0,
@@ -5131,7 +5131,7 @@
     },
     {
       "id": "party",
-      "version": "26",
+      "version": "27",
       "values": {
         "chat": {
           "world": false,
@@ -5195,7 +5195,7 @@
     },
     {
       "id": "prompting",
-      "version": "26",
+      "version": "27",
       "values": {
         "advance": {
           "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
@@ -5765,10 +5765,10 @@
     },
     {
       "id": "reword",
-      "version": "26",
+      "version": "27",
       "values": {
         "connection_id": "",
-        "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Replace cliches, stock phrases, and repeated sentence patterns with plain, vivid, specific wording, and vary the rhythm.\n\nKeep every event, action, fact, name, and number, who speaks and what they mean, and the order of things. Keep the language, tense, point of view, and roughly the length. Keep the formatting: line breaks, asterisks, quotation marks, and anything inside brackets, tags, tables, or code exactly as it is. Do not add events, comment, answer, or continue the story.\n\nWrite only the rewritten text."
+        "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Write every narrated sentence anew in plain, vivid, specific words, and vary the rhythm.\n\nTake out stock phrases, such as a shiver down the spine, a held breath, a lump in the throat, a voice barely above a whisper, a smirk, sparkling eyes, or tension in the air. Leave them out, or say plainly what the person does. Do not swap one for a similar phrase.\n\nCopy these exactly: lines of speech in quotation marks, names, numbers, line breaks, the asterisks around actions, and anything inside brackets, tags, tables, or code.\n\nKeep every event, fact, and object, in the same order, and the language, tense, point of view, and rough length. Do not add events, places, objects, or weather. Do not comment, answer, or continue the story.\n\nWrite only the rewritten text."
       },
       "schema": {
         "additionalProperties": false,
@@ -5785,7 +5785,7 @@
     },
     {
       "id": "speech",
-      "version": "26",
+      "version": "27",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5813,7 +5813,7 @@
     },
     {
       "id": "usage",
-      "version": "26",
+      "version": "27",
       "values": {
         "details_days": 14
       },
@@ -5831,7 +5831,7 @@
     },
     {
       "id": "vectors",
-      "version": "26",
+      "version": "27",
       "values": {
         "connection_id": ""
       },

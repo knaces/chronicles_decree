@@ -2272,7 +2272,7 @@ test('a second model rewords each reply after it was shown, and compressed text 
     await picture('dialog');
     await page.getByRole('button', { name: 'Reword', exact: true }).click();
     await expect(log).toContainText('The door opened.');
-    expect(JSON.stringify(stub.requests.at(-1)?.body?.messages)).toContain('What to change this time: Shorter');
+    expect(JSON.stringify(stub.requests.at(-1)?.body?.messages)).toContain('goes against a rule above: Shorter');
 
     await reply.getByRole('button', { name: 'More message actions' }).click();
     await page.getByRole('menuitem', { name: 'Message info' }).click();
