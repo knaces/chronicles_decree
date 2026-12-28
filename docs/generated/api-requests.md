@@ -4524,6 +4524,28 @@ Type: `LookupResponse`
 | `source` | Source | `string` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
+## GET /online
+
+- Access: `session`
+- Summary: Models tried for a job and the newest release, from the project's online file
+- Request type: `NoRequest`
+- Response type: `online.OnlineFile`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `online.OnlineFile`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `models` | Models | `[]online.TriedModel` | yes | nested shape: online.TriedModel |
+| `releases` | Releases | `map[string]online.Release` | yes | nested shape: online.Release |
+| `updated` | Updated | `string` | yes | - |
+| `version` | Version | `int` | yes | - |
+
 ## GET /profile/config
 
 - Access: `session`
@@ -7254,6 +7276,25 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `fetched_at` | FetchedAt | `int64` | no | - |
 | `refreshing` | Refreshing | `bool` | yes | - |
 | `source` | Source | `string` | yes | - |
+
+### online.Release
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `date` | Date | `string` | no | - |
+| `link` | Link | `string` | no | - |
+| `version` | Version | `string` | yes | - |
+
+### online.TriedModel
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `for` | For | `[]string` | yes | - |
+| `link` | Link | `string` | no | - |
+| `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
+| `size` | Size | `string` | no | - |
+| `where` | Where | `string` | yes | - |
 
 ### profilefile.ProfileImportFailure
 

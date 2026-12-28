@@ -13,6 +13,7 @@ import { isSimpleConfigControl } from '@/components/config-form/config-form-help
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
+import TriedModels from './TriedModels.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import {
   COMPRESSION_SETTING_SECTIONS,
@@ -165,6 +166,7 @@ function onLlmConnection(value: unknown): void {
               class="touch-target w-full"
               @update:model-value="onLlmConnection"
             />
+            <TriedModels v-if="def.control === 'connection'" job="summary" class="mt-1.5" />
             <ConfigFieldControl
               v-else
               :form="form"

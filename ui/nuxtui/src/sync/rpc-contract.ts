@@ -207,6 +207,7 @@ export const RPC_METHOD_IDS = [
   'providers.connections.replace',
   'providers.connections.update',
   'providers.models.lookup',
+  'providers.models.tried',
   'providers.secrets.delete',
   'providers.secrets.list',
   'providers.secrets.put',

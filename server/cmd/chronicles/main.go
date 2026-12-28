@@ -33,6 +33,7 @@ import (
 	"chronicles-decree/server/internal/homeaccess"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/online"
 	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
@@ -383,6 +384,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		Defaults:     defs,
 		Static:       staticHost,
 		ModelInfo:    modelInfo,
+		Online:       online.New(opts.dataDir, opts.defaultsDir, online.Source, http.DefaultClient, clock),
 		Backup:       backupMgr,
 		Links:        publiclink.New(sysDB, clock),
 		SysControl:   sys,

@@ -67,6 +67,7 @@ export const profileHarness = {
   effectiveGet: vi.fn(),
   defaultsGet: vi.fn(),
   guidedGet: vi.fn(),
+  triedModels: vi.fn(),
   library: makeLibraryMocks(),
 };
 
@@ -83,7 +84,10 @@ export function createProfileSyncModule() {
       observeJobs: () => of([]),
       observeOutbox: () => of([]),
       guided: { get: mirror.single('guided', profileHarness.guidedGet) },
-      providers: mirror.providers({ connections: { list: profileHarness.connectionsList } }),
+      providers: {
+        ...mirror.providers({ connections: { list: profileHarness.connectionsList } }),
+        models: { tried: profileHarness.triedModels },
+      },
       profile: mirror.profile({
         config: { get: profileHarness.configGet, patch: profileHarness.configPatch },
         effective: { get: profileHarness.effectiveGet },
@@ -251,6 +255,7 @@ export function resetProfileHarness(): void {
   profileHarness.effectiveGet.mockReset();
   profileHarness.defaultsGet.mockReset();
   profileHarness.guidedGet.mockReset();
+  profileHarness.triedModels.mockReset().mockResolvedValue([]);
 
   profileHarness.connectionsList.mockResolvedValue([]);
   profileHarness.configGet.mockResolvedValue(makeConfig({}, 1));

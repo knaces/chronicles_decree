@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "27",
+  "version": "28",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -610,7 +610,7 @@ Write only the rewritten text.>>>
 Write only the shortened text.>>>,
         "summary_prompt": <<<Summarize the story turn inside <turn> in a dense, concise form that can replace the original in the story's record. The text inside <before> only explains who and what is meant; do not summarize it.
 
-Remove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use full names, and spell a point out in more words where the short form could be misread. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.
+Remove pure filler: ornament, repeated description, and empty phrases. Keep everything that may matter later: what happened and why, who did it, what was said that matters, numbers, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. When unsure whether something matters, keep it. Use the names the text gives; where it does not say who someone is, write only what it says, such as "a woman". Spell a point out in more words where the short form could be misread. Copy status lines and the contents of tables with every number. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything.
 
 Write only the summary. It must be shorter than the turn.>>>
       }

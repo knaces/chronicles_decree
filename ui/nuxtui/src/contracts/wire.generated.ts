@@ -2723,6 +2723,31 @@ export const ModelsResponseSchema = z.looseObject({
 });
 export type ModelsResponse = z.infer<typeof ModelsResponseSchema>;
 
+export const ReleaseSchema = z.looseObject({
+  date: z.string().optional(),
+  link: z.string().optional(),
+  version: z.string(),
+});
+export type Release = z.infer<typeof ReleaseSchema>;
+
+export const TriedModelSchema = z.looseObject({
+  for: z.array(z.string()),
+  link: z.string().optional(),
+  name: z.string(),
+  note: z.string().optional(),
+  size: z.string().optional(),
+  where: z.string(),
+});
+export type TriedModel = z.infer<typeof TriedModelSchema>;
+
+export const OnlineFileSchema = z.looseObject({
+  models: z.array(TriedModelSchema),
+  releases: z.record(z.string(), ReleaseSchema),
+  updated: z.string(),
+  version: z.number().int(),
+});
+export type OnlineFile = z.infer<typeof OnlineFileSchema>;
+
 export const PartyMemberSchema = z.looseObject({
   character_id: z.string(),
   connection_id: z.string(),

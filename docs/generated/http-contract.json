@@ -3234,6 +3234,23 @@
     },
     {
       "method": "GET",
+      "path": "/online",
+      "access": "session",
+      "summary": "Models tried for a job and the newest release, from the project's online file",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "online.OnlineFile",
+        "shape": "online.OnlineFile"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/profile/config",
       "access": "session",
       "summary": "Stored profile config values and revision",
@@ -15675,6 +15692,119 @@
         {
           "json": "source",
           "go": "Source",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "online.OnlineFile": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "models",
+          "go": "Models",
+          "type": "[]online.TriedModel",
+          "required": true,
+          "nested": [
+            "online.TriedModel"
+          ]
+        },
+        {
+          "json": "releases",
+          "go": "Releases",
+          "type": "map[string]online.Release",
+          "required": true,
+          "nested": [
+            "online.Release"
+          ]
+        },
+        {
+          "json": "updated",
+          "go": "Updated",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "version",
+          "go": "Version",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "online.Release": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "date",
+          "go": "Date",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "link",
+          "go": "Link",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "version",
+          "go": "Version",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "online.TriedModel": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "for",
+          "go": "For",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "link",
+          "go": "Link",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "size",
+          "go": "Size",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "where",
+          "go": "Where",
           "type": "string",
           "required": true,
           "nested": []

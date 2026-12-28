@@ -196,6 +196,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/media/picture-prompt` | session | Build the picture prompt and size for a character or universe that may be unsaved |
 | POST | `/models/fallback/refresh` | session | Download the models.dev fallback catalog |
 | GET | `/models/lookup` | session | Look up cached model metadata |
+| GET | `/online` | session | Models tried for a job and the newest release, from the project's online file |
 | GET | `/profile/config` | session | Stored profile config values and revision |
 | PATCH | `/profile/config` | session | Patch stored profile config with revision CAS |
 | GET | `/profile/effective` | session | Effective profile config values (defaults overlaid by user config) |

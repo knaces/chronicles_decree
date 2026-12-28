@@ -7,7 +7,7 @@
 - **Command:** `/reword [turn=<id>] [<what to change>]`, the newest reply by default, in a rule the reply that carried it. The message menu ("Reword this reply") submits the same action.
 - **One call** holds the instruction (`reword.instruction`), what to change this once, and the reply. The rewording model sees no story, so the call is cheap and the chat's cached prompt and response chain are left alone.
 - **The original is shown while it streams, then replaced** (the user's choice). It stays as another swipe of the same message. Expression, choices, pictures, background, stored values, COT, and a compressed text that is still shorter go to the new text, since it tells the same events.
-- **Every reply:** the shipped response rule `reword_replies`, off, runs `/reword` on each reply of the story, members and world reactions included. A rule that finds a stock phrase instead rewords only the replies that have one.
+- **Every reply:** the shipped response rule `reword_replies`, off, runs `/reword` on each reply of the story, members and world reactions included. An older profile gets it from Settings > Account > [Shipped defaults](defaults-seed.md#seeding). A rule that finds a stock phrase instead rewords only the replies that have one.
 - **The new text runs nothing:** no commands, tags, or rules, so there is no loop and nothing is applied twice.
 - **The story goes first.** A rewording has a [side lane](streaming.md): it waits for the running turn, and a new message, swipe, or continue cancels it. If the story went on or the reply changed meanwhile, the new text is dropped without an error. A free-form party waits for it before the next member speaks.
 - **Party:** members and reactions of the same turn answer the original wording.
@@ -18,7 +18,7 @@ What the user types or clicks, and the rules of the user's own profile, need non
 
 ## Settings
 
-`reword.connection_id` (chat connection, empty = off) and `reword.instruction` (shipped text; editable), both in the profile and never copied into a chat: a change counts at once. The shipped text keeps speech word for word; a direction is told to outrank it, which small models may ignore.
+`reword.connection_id` (chat connection, empty = off) and `reword.instruction` (shipped text; editable), both in the profile and never copied into a chat: a change counts at once. The shipped text keeps speech word for word; a direction is told to outrank it, which small models may ignore. Models tried for it are in the [online file](online-file.md) and show below the connection.
 
 ## Ownership
 

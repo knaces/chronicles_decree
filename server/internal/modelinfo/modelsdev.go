@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
+
+	"chronicles-decree/server/internal/webfile"
 )
 
 // ModelsDevSource is the public models.dev catalog URL.
@@ -43,23 +42,9 @@ func (s *Service) fetchFallback(ctx context.Context) error {
 	s.mu.RLock()
 	source := s.devSource
 	s.mu.RUnlock()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	raw, err := webfile.Get(ctx, s.client, source, catalogAgent, maxCatalogBytes)
 	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "chronicles-decree-model-catalog")
-	res, err := s.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return fmt.Errorf("modelinfo: models.dev status %d", res.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
-	if err != nil {
-		return err
+		return fmt.Errorf("modelinfo: models.dev: %w", err)
 	}
 	models, err := parseModelsDev(raw)
 	if err != nil {
@@ -73,13 +58,7 @@ func (s *Service) fetchFallback(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.devPath), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(s.devPath+".tmp", encoded, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(s.devPath+".tmp", s.devPath)
+	return webfile.Replace(s.devPath, encoded)
 }
 
 func (s *Service) loadFallbackCache() {

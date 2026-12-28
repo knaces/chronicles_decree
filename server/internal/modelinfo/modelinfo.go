@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,10 +18,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"chronicles-decree/server/internal/webfile"
 )
 
 // LiteLLMSource is the public LiteLLM model catalog snapshot URL.
 const LiteLLMSource = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+
+const (
+	catalogAgent    = "chronicles-decree-model-catalog"
+	maxCatalogBytes = 32 << 20
+)
 
 // DefaultTTL is the cache freshness window.
 const DefaultTTL = 24 * time.Hour
@@ -263,26 +269,9 @@ func (s *Service) Refresh(ctx context.Context) error {
 	s.mu.RLock()
 	source := s.source
 	s.mu.RUnlock()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	raw, err := webfile.Get(ctx, s.client, source, catalogAgent, maxCatalogBytes)
 	if err != nil {
-		s.setError(err)
-		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "chronicles-decree-model-catalog")
-	res, err := s.client.Do(req)
-	if err != nil {
-		s.setError(err)
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		err := fmt.Errorf("modelinfo: model catalog source status %d", res.StatusCode)
-		s.setError(err)
-		return err
-	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
-	if err != nil {
+		err = fmt.Errorf("modelinfo: model catalog: %w", err)
 		s.setError(err)
 		return err
 	}
@@ -685,9 +674,6 @@ func (s *Service) loadCache() {
 }
 
 func (s *Service) writeCache(models map[string]Entry, source string, fetchedAt time.Time) error {
-	if err := os.MkdirAll(filepath.Dir(s.cachePath), 0o755); err != nil {
-		return err
-	}
 	raw, err := json.MarshalIndent(cacheFile{
 		Version:   CacheVersion,
 		Source:    source,
@@ -697,14 +683,7 @@ func (s *Service) writeCache(models map[string]Entry, source string, fetchedAt t
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(s.cachePath+".tmp", raw, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(s.cachePath+".tmp", s.cachePath); err != nil {
-		_ = os.Remove(s.cachePath + ".tmp")
-		return err
-	}
-	return nil
+	return webfile.Replace(s.cachePath, raw)
 }
 
 // UpstreamCatalog returns the cached upstream provider catalog for one cache
@@ -886,15 +865,5 @@ func (s *Service) writeUpstreamCache() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.upstreamPath), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(s.upstreamPath+".tmp", raw, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(s.upstreamPath+".tmp", s.upstreamPath); err != nil {
-		_ = os.Remove(s.upstreamPath + ".tmp")
-		return err
-	}
-	return nil
+	return webfile.Replace(s.upstreamPath, raw)
 }

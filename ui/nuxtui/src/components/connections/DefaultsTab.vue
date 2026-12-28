@@ -14,6 +14,7 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
+import TriedModels from '@/components/settings/TriedModels.vue';
 import NewChatsNote from '@/components/config-form/NewChatsNote.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import {
@@ -267,7 +268,9 @@ function retryCharacters(): void {
           :key="def.kind"
           :form="form"
           :def="def"
-        />
+        >
+          <TriedModels v-if="def.kind === 'reword'" job="reword" />
+        </RoleDefaultRow>
         <VectorStatusLine :connection-id="defaultText('vectors.connection_id')" />
         <div
           data-role-universe-reaction

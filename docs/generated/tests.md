@@ -1191,6 +1191,11 @@ No test functions.
 
 No test functions.
 
+## internal/online
+
+- TestCurrent
+- TestShippedFile
+
 ## internal/party
 
 - TestApplyOffstageAndIsOffstageOutput
@@ -1563,6 +1568,7 @@ No test functions.
 - TestNewProfileStartsWithQuickReplies
 - TestProfilePatchNotifiesSeedManager
 - TestPromptbookSeedNoOpWithoutManagerOrDefine
+- TestRegexRulesAreRestoredOneByOne
 - TestReimportPromptbookNameConflictValidation
 - TestReimportPromptbookUnitAndLeaf
 - TestReimportValidationAndSubtreeReset
@@ -1871,4 +1877,8 @@ No test functions.
 - TestPageReadsTheMainText
 - TestPageRefusesLocalAddresses
 - TestParseURL
+
+## internal/webfile
+
+No test functions.
 

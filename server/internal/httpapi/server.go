@@ -25,6 +25,7 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/homeaccess"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/online"
 	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
@@ -171,6 +172,7 @@ type Deps struct {
 	Defaults     *defaults.Manager
 	Static       *statichost.Host
 	ModelInfo    *modelinfo.Service
+	Online       *online.Service
 	Backup       *backup.Manager
 	Links        *publiclink.Manager
 	SysControl   *syscontrol.Manager

@@ -115,7 +115,7 @@ Older turns can be shortened by a small helper program (LLMLingua-2) that needs 
 
 ## Privacy and remote access
 
-- **Your data stays with you.** Chats, cards and pictures are in the app's data folder. Story content is sent only to the providers and programs you connect. The app also downloads public lists of models and prices.
+- **Your data stays with you.** Chats, cards and pictures are in the app's data folder. Story content is sent only to the providers and programs you connect. The app also downloads public lists of models and prices, and a small file from this repository with models that were tried.
 - **Keys are encrypted** (AES-256) and never shown again after you save them. Backups contain what is needed to read them, so keep backups private.
 - **One person or several.** By default the app is for one person and needs no password. With accounts turned on, everyone has their own chats, cards and keys.
 - **Only this computer can open the app** (`127.0.0.1:8080`) until you change that. For a phone or another computer, set a password and use Server > Other devices. It sets up a secure address (HTTPS) with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).

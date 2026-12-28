@@ -8,6 +8,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chatgpt"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/online"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/secrets"
 	"chronicles-decree/server/internal/space"
@@ -85,6 +86,15 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"Look up cached model metadata", AccessSession, h.lookupModel)
 	Register[Empty, ModelCatalogResponse](reg, http.MethodPost, "/models/fallback/refresh",
 		"Download the models.dev fallback catalog", AccessSession, h.refreshModelFallback)
+	Register[NoRequest, online.OnlineFile](reg, http.MethodGet, "/online",
+		"Models tried for a job and the newest release, from the project's online file", AccessSession, h.onlineFile)
+}
+
+func (h *handlers) onlineFile(_ *Call, _ NoRequest) (online.OnlineFile, error) {
+	if h.deps.Online == nil {
+		return online.OnlineFile{}, apperr.Internal(errors.New("httpapi: online file service is not configured"))
+	}
+	return h.deps.Online.Current(), nil
 }
 
 func requireSecretsSpace(c *Call) error {

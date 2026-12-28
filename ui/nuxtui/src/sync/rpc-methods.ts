@@ -58,6 +58,7 @@ import type {
   PromptDisplayResponse,
   PromptTokensResponse,
   LookupResponse,
+  OnlineFile,
   ChatGPTAttemptResponse,
   ChatGPTSignInsResponse,
   ChatGPTSignOutResponse,
@@ -1352,6 +1353,7 @@ const rpcMethodHandlers = {
         await rereadMirror(ctx, readConnections);
         return res;
       },
+      'providers.models.tried': async () => (await requestRoute<OnlineFile>('online.get')).models,
       'providers.models.lookup': async (p, ctx) => {
         const query = optRecord(p, 'query');
         return requestRoute<LookupResponse>('models.lookup', {

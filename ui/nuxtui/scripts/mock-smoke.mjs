@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '27' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '28' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 9 &&
@@ -1465,6 +1465,9 @@ async function main() {
   const lookup = await request('GET', '/models/lookup?provider=openai&model=gpt-4o-mini');
   check('GET /models/lookup found', lookup.status === 200 && lookup.body.found === true && lookup.body.entry.model === 'gpt-4o-mini');
   assertSchema('LookupResponseSchema', lookup.body);
+  const online = await request('GET', '/online');
+  check('GET /online', online.status === 200 && online.body.models.some((m) => m.for.includes('reword')));
+
   const lookupMiss = await request('GET', '/models/lookup?provider=openai&model=nope');
   check('GET /models/lookup missing', lookupMiss.status === 200 && lookupMiss.body.found === false && lookupMiss.body.entry === undefined);
   const delSecret = await request('DELETE', '/secrets/smoke-key', { body: {} });

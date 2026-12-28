@@ -14,6 +14,7 @@
 // admin/account ordering (origin check precedes dispatch).
 
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { crc32, inflateSync } from 'node:zlib';
 import { state, tick, allocId, drawnPicture, resetMockState } from './mock-state.mjs';
@@ -1516,15 +1517,40 @@ function setPathMutable(obj, path, value) {
   cur[parts[parts.length - 1]] = cloneJson(value);
 }
 
+// As in the server's seed manager, a shipped regex rule is a leaf by itself and
+// the list as a whole is none.
+const RULE_LEAF = /^(prompting\.regex\.\w+)\.(.+)$/;
+
+function seedLeaves(value, prefix = '') {
+  return flattenLeaves(value ?? {}, prefix, []).flatMap(([path, leaf]) =>
+    /^prompting\.regex\.\w+$/.test(path) ? leaf.map((rule) => [`${path}.${rule.id}`, rule]) : [[path, leaf]],
+  );
+}
+
+function seedValue(path) {
+  const [, list, id] = RULE_LEAF.exec(path) ?? [];
+  const values = state.profile?.values ?? {};
+  return list ? (getPath(values, list) ?? []).find((rule) => rule.id === id) : getPath(values, path);
+}
+
+function putSeed(path, value) {
+  const [, list, id] = RULE_LEAF.exec(path) ?? [];
+  if (!list) return setPathMutable(state.profile.values, path, value);
+  const rules = [...(getPath(state.profile.values, list) ?? [])];
+  const at = rules.findIndex((rule) => rule.id === id);
+  rules.splice(at < 0 ? rules.length : at, at < 0 ? 0 : 1, cloneJson(value));
+  return setPathMutable(state.profile.values, list, rules);
+}
+
 function buildDefaultsProvenance() {
   const out = [];
   const now = tick();
   const versionByUnit = new Map(
     (defaultsSnapshot.profile_units ?? []).map((unit) => [unit.id, unit.version]),
   );
-  for (const [path, value] of flattenLeaves(state.defaultsValues ?? {}, '', [])) {
+  for (const [path, value] of seedLeaves(state.defaultsValues)) {
     const unit = path.split('.')[0];
-    const current = getPath(state.profile?.values ?? {}, path);
+    const current = seedValue(path);
     let status = 'seeded';
     if (current === undefined) status = 'missing';
     else if (stableStringify(current) !== stableStringify(value)) status = 'edited';
@@ -3035,6 +3061,10 @@ handlers['connections.test'] = (ctx) => {
   return ok({ ok: true, latency_ms: 12 });
 };
 
+// The shipped file is also the online one; the mock never downloads.
+handlers['online.get'] = () =>
+  ok(JSON.parse(readFileSync(new URL('../../../server/defaults/online.json', import.meta.url), 'utf8')));
+
 handlers['models.lookup'] = (ctx) => {
   const provider = (ctx.query.get('provider') ?? '').trim();
   const model = (ctx.query.get('model') ?? '').trim();
@@ -3123,7 +3153,7 @@ handlers['profile.seeds.reimport'] = (ctx) => {
   const unitByID = new Map(
     (defaultsSnapshot.profile_units ?? []).map((unit) => [unit.id, unit.values]),
   );
-  const leafByPath = new Map(flattenLeaves(state.defaultsValues ?? {}, '', []));
+  const leafByPath = new Map(seedLeaves(state.defaultsValues));
   for (const raw of units) {
     const id = String(raw ?? '').trim();
     if (!unitByID.has(id)) throw bad('unknown seed unit', id);
@@ -3136,12 +3166,17 @@ handlers['profile.seeds.reimport'] = (ctx) => {
   for (const raw of units) {
     const id = String(raw ?? '').trim();
     const value = unitByID.get(id);
+    const ownRules = id === 'prompting' ? state.profile.values.prompting?.regex : undefined;
     state.profile.values[id] = cloneJson(value);
-    for (const [path] of flattenLeaves(value ?? {}, id, [])) applied.push(path);
+    if (ownRules) state.profile.values[id].regex = ownRules;
+    for (const [path, leaf] of seedLeaves(value, id)) {
+      if (RULE_LEAF.test(path)) putSeed(path, leaf);
+      applied.push(path);
+    }
   }
   for (const raw of leaves) {
     const path = String(raw ?? '').trim();
-    setPathMutable(state.profile.values, path, leafByPath.get(path));
+    putSeed(path, leafByPath.get(path));
     applied.push(path);
   }
   const uniqueApplied = [...new Set(applied)].sort();

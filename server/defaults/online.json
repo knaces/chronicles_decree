@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "updated": "2026-12-28",
+  "releases": {},
+  "models": [
+    {
+      "name": "Gemma 4 E4B",
+      "where": "local",
+      "for": ["reword", "summary"],
+      "size": "5.3 GB file (Q4_K_M), tried on a graphics card with 8 GB",
+      "note": "Keeps speech, facts and formatting. Leaves some stock phrases in, and a summary may drop a detail. Tried in an uncensored version.",
+      "link": "https://huggingface.co/huihui-ai/Huihui-gemma-4-E4B-it-abliterated"
+    },
+    {
+      "name": "Gemma 4 E4B Luchador",
+      "where": "local",
+      "for": ["reword", "summary"],
+      "size": "5.4 GB file (Q4_K_M), tried on a graphics card with 8 GB",
+      "note": "Made for roleplay. Leaves fewer stock phrases than plain Gemma 4 E4B, but changes tense or asterisks a little more often.",
+      "link": "https://huggingface.co/rpDungeon/Gemma-4-E4B-Luchador"
+    },
+    {
+      "name": "Gemma 4 12B",
+      "where": "provider",
+      "for": ["reword"],
+      "note": "Hardly any stock phrases left, and close to the original.",
+      "link": "https://huggingface.co/google/gemma-4-12B-it"
+    },
+    {
+      "name": "Gemma 4 26B A4B",
+      "where": "provider",
+      "for": ["reword", "summary"],
+      "note": "No stock phrases left, and complete summaries, for very little money. Adds a small touch of its own now and then.",
+      "link": "https://huggingface.co/google/gemma-4-26B-A4B-it"
+    },
+    {
+      "name": "DeepSeek V4.1 Flash",
+      "where": "provider",
+      "for": ["reword"],
+      "note": "Fast, and shorter than the original. In summaries it sometimes guessed who was meant."
+    }
+  ]
+}

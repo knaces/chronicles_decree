@@ -119,6 +119,7 @@ import type {
   LinkImportRequestStrict,
   LoginRequestStrict,
   LookupResponse,
+  TriedModel,
   LorebookDetailResponse,
   LorebookEntriesReorderRequestStrict,
   LorebookEntryUpdateRequestStrict,
@@ -1150,6 +1151,7 @@ const providersApi = {
     lookup: (
       query: Record<string, string | number | boolean | null | undefined>,
     ): Promise<LookupResponse> => rpc('providers.models.lookup', { query: queryOf(query) }),
+    tried: (): Promise<TriedModel[]> => rpc('providers.models.tried'),
   },
 };
 

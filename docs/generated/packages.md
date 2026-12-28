@@ -6,7 +6,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 
 | Package | Internal imports |
 |---|---|
-| `cmd/chronicles` | internal/auth, internal/backup, internal/companion, internal/compressor, internal/config, internal/defaults, internal/homeaccess, internal/httpapi, internal/modelinfo, internal/publiclink, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/tokenizer, internal/vectors |
+| `cmd/chronicles` | internal/auth, internal/backup, internal/companion, internal/compressor, internal/config, internal/defaults, internal/homeaccess, internal/httpapi, internal/modelinfo, internal/online, internal/publiclink, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/tokenizer, internal/vectors |
 | `cmd/docsgen` | internal/bundle, internal/catalog, internal/character, internal/defaults, internal/guided, internal/httpapi, internal/storage, internal/universe, internal/values |
 | `internal/api` | internal/apperr |
 | `internal/apperr` | - |
@@ -31,7 +31,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/guided` | internal/api, internal/apperr, internal/config, internal/defaults, internal/generation, internal/guided/grammar, internal/jsonschema, internal/lore, internal/promptscope, internal/provider, internal/webfetch |
 | `internal/guided/grammar` | internal/api, internal/jsonschema |
 | `internal/homeaccess` | internal/apperr, internal/secrets, internal/storage |
-| `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/chatgpt, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/homeaccess, internal/images, internal/library, internal/lore, internal/lorebook, internal/media, internal/modelinfo, internal/party, internal/pictures, internal/profilefile, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/report, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values, internal/webfetch |
+| `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/chatgpt, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/homeaccess, internal/images, internal/library, internal/lore, internal/lorebook, internal/media, internal/modelinfo, internal/online, internal/party, internal/pictures, internal/profilefile, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/report, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values, internal/webfetch |
 | `internal/identity` | internal/apperr |
 | `internal/images` | internal/api, internal/apperr, internal/bundle, internal/chat, internal/generation, internal/library, internal/lore, internal/macros, internal/media, internal/pictures, internal/promptscope, internal/provider, internal/scroll, internal/storage, internal/universe, internal/values |
 | `internal/jsonschema` | - |
@@ -40,8 +40,9 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/lorebook` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/macros` | - |
 | `internal/media` | internal/apperr, internal/bundle, internal/library, internal/safefs, internal/storage |
-| `internal/modelinfo` | - |
+| `internal/modelinfo` | internal/webfile |
 | `internal/notify` | - |
+| `internal/online` | internal/webfile |
 | `internal/party` | internal/apperr, internal/chat, internal/lore, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
 | `internal/pictures` | internal/lore, internal/media, internal/script |
 | `internal/profilefile` | internal/apperr, internal/bundle, internal/catalog, internal/character, internal/chat, internal/chatgpt, internal/config, internal/library, internal/lorebook, internal/promptbook, internal/provider, internal/quickreply, internal/secrets, internal/uistate, internal/universe |
@@ -56,7 +57,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/script` | internal/apperr |
 | `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/pictures, internal/promptscope, internal/regex, internal/script, internal/values |
 | `internal/secrets` | internal/apperr, internal/storage |
-| `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/quickreply, internal/storage, internal/values |
+| `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/quickreply, internal/regex, internal/storage, internal/values |
 | `internal/sharing` | internal/apperr, internal/safefs |
 | `internal/sillytavern` | internal/apperr, internal/identity, internal/library, internal/lore, internal/lorebook, internal/universe |
 | `internal/space` | internal/api, internal/apperr, internal/bundle, internal/cachekeep, internal/cardparts, internal/catalog, internal/character, internal/chat, internal/commands, internal/compress, internal/compressor, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/identity, internal/images, internal/library, internal/lore, internal/lorebook, internal/macros, internal/media, internal/modelinfo, internal/notify, internal/party, internal/pictures, internal/profilefile, internal/promptbook, internal/promptscope, internal/provider, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/speech, internal/storage, internal/tokenizer, internal/uistate, internal/universe, internal/usage, internal/values, internal/vectors |
@@ -71,6 +72,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/values` | - |
 | `internal/vectors` | - |
 | `internal/webfetch` | internal/apperr |
+| `internal/webfile` | - |
 
 ## Boundary checks
 

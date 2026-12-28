@@ -191,6 +191,7 @@
   { "id": "lorebooks.entries.reorder", "method": "POST", "path": "/lorebooks/{id}/entries/reorder", "request": "LorebookEntriesReorderRequestStrictSchema", "response": "LorebookEntriesResponseSchema" },
   { "id": "models.lookup", "method": "GET", "path": "/models/lookup", "query": ["provider", "model"], "response": "LookupResponseSchema" },
   { "id": "models.fallback.refresh", "method": "POST", "path": "/models/fallback/refresh", "request": "EmptyRequestSchema", "response": "ModelCatalogResponseSchema" },
+  { "id": "online.get", "method": "GET", "path": "/online", "response": "OnlineFileSchema" },
   { "id": "profile.config.get", "method": "GET", "path": "/profile/config", "response": "ProfileConfigResponseSchema" },
   { "id": "profile.config.patch", "method": "PATCH", "path": "/profile/config", "request": "ProfileConfigPatchRequestStrictSchema", "response": "ProfileConfigResponseSchema" },
   { "id": "profile.vectors", "method": "GET", "path": "/profile/vectors", "response": "VectorStatusSchema" },

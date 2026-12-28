@@ -119,6 +119,7 @@ function onSelect(value: unknown): void {
           :title="resolution.warning"
           role="status"
         />
+        <slot />
       </div>
     </ConfigField>
   </div>

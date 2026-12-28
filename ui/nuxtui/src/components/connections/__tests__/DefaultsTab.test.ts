@@ -1040,4 +1040,21 @@ describe('DefaultsTab', () => {
     expect(app.find('[data-profile-saved]').exists()).toBe(false);
     expect(app.find('[data-footer-error]').text()).toContain('Server validation failed');
   });
+
+  it('lists the models tried for rewording without picking one', async () => {
+    setup();
+    profileHarness.triedModels.mockResolvedValue([
+      { name: 'Small', where: 'local', for: ['reword'], size: '5 GB file', note: 'Keeps speech.', link: 'https://example.org/small' },
+      { name: 'Other', where: 'provider', for: ['summary'] },
+    ]);
+    const { app } = mountProfileComponent(DefaultsTab);
+    await settleProfile();
+    const tried = roleRow(app, 'reword').find('[data-tried-models]');
+    await tried.find('button').trigger('click');
+    await nextTick();
+    expect(tried.text()).toContain('Small, on your own computer: 5 GB file. Keeps speech.');
+    expect(tried.text()).not.toContain('Other');
+    expect(tried.find('a').attributes('href')).toBe('https://example.org/small');
+    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+  });
 });

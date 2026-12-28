@@ -16,6 +16,7 @@ import type {
   DefaultsResponse,
   ProfileConfigPatchRequestStrict,
   ModelsResponse,
+  TriedModel,
   ProvidersResponse,
   VoicesResponse,
   ImageChoicesResponse,
@@ -377,6 +378,11 @@ export const useSettingsStore = defineStore('settings', () => {
     return result.ok ? (result.value.entry?.context_window ?? 0) : 0;
   }
 
+  /** Models the project tried for a job: 'reword' or 'summary'. */
+  function listTriedModels(): Promise<StoreResult<TriedModel[]>> {
+    return runStoreMutation(() => sync.providers.models.tried());
+  }
+
   /** The upstream providers a router has for a model. */
   function listApiProviders(id: string, model: string): Promise<StoreResult<ProvidersResponse>> {
     return runStoreMutation(() => sync.providers.apis.providers(id, model));
@@ -596,6 +602,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setDetailsDays,
     listApiModels,
     catalogContextWindow,
+    listTriedModels,
     listApiProviders,
     listApiVoices,
     listApiImageChoices,

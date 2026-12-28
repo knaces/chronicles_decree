@@ -24,6 +24,7 @@ import (
 	"chronicles-decree/server/internal/homeaccess"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/online"
 	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
@@ -195,6 +196,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		Resolver:      resolver,
 		Defaults:      defs,
 		ModelInfo:     modelInfo,
+		Online:        online.New(dataDir, defaultsDir, "", nil, clock),
 		Prompt:        httpapi.DefaultPromptDeps(),
 		Backup:        backupMgr,
 		Links:         publiclink.New(sysDB, clock),
