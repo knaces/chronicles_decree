@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -76,6 +77,11 @@ type SettingKey struct {
 	// name an existing profile connection when settings are patched. Empty
 	// values and cleared keys are allowed.
 	ConnectionRef bool
+	// KeepsPrompt marks a key no story, party or reaction prompt reads, or one
+	// that only picks a connection. A change of it does not build the chat's
+	// prompts anew. Leave it out when unsure: a stale prompt is worse than a
+	// lost cache.
+	KeepsPrompt bool
 }
 
 func rawIsJSONNull(raw json.RawMessage) bool {
@@ -214,6 +220,7 @@ func (m *Manager) RegisterSettingKeys(keys ...SettingKey) error {
 	defer m.settingsMu.Unlock()
 	pending := make(map[string]SettingParser, len(keys))
 	pendingRefs := make(map[string]bool, len(keys))
+	pendingKeeps := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		key := strings.TrimSpace(k.Key)
 		if key == "" || key != k.Key || strings.ContainsAny(key, " \t\r\n") {
@@ -229,6 +236,9 @@ func (m *Manager) RegisterSettingKeys(keys ...SettingKey) error {
 			return apperr.Validation("invalid chat setting key", key+": duplicate key")
 		}
 		pending[key] = k.Parse
+		if k.KeepsPrompt {
+			pendingKeeps[key] = true
+		}
 		if k.ConnectionRef {
 			pendingRefs[key] = true
 		}
@@ -241,8 +251,28 @@ func (m *Manager) RegisterSettingKeys(keys ...SettingKey) error {
 		if pendingRefs[key] {
 			m.connectionRefKeys[key] = true
 		}
+		if pendingKeeps[key] {
+			m.promptFreeKeys[key] = true
+		}
 	}
 	return nil
+}
+
+// keepsPrompt reports whether every setting that differs is one that leaves the
+// prompts of the chat as they are. Both maps are in their stored form.
+func (m *Manager) keepsPrompt(before, after map[string]any) bool {
+	m.settingsMu.RLock()
+	defer m.settingsMu.RUnlock()
+	differs := func(a, b map[string]any) bool {
+		for key, value := range a {
+			other, set := b[key]
+			if (!set || !reflect.DeepEqual(value, other)) && !m.promptFreeKeys[key] {
+				return true
+			}
+		}
+		return false
+	}
+	return !differs(before, after) && !differs(after, before)
 }
 
 func (m *Manager) settingParser(key string) (SettingParser, bool) {
@@ -689,6 +719,7 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 	now := m.nowMs()
 	var out Settings
 	var greetingEditedID, greetingCreatedID string
+	keepsPrompt := false
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		currentRow, err := readSettingsRowTx(ctx, tx)
 		if err != nil {
@@ -940,6 +971,7 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 				return err
 			}
 		}
+		keepsPrompt = m.keepsPrompt(currentValues, values)
 		out = Settings{Values: values, Revision: currentRow.revision + 1, UpdatedAt: now}
 		return nil
 	})
@@ -953,6 +985,6 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 	if greetingCreatedID != "" {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeAppended, RefID: greetingCreatedID})
 	}
-	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeSettings})
+	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeSettings, KeepsPrompt: keepsPrompt})
 	return out, nil
 }

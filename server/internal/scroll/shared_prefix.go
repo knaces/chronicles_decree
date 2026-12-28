@@ -21,7 +21,7 @@ func (e *ScrollEngine) sharePrefix(entry *entryState, res pullContext, conn Conn
 	rbt := ResolveRebuildTurns(res.snap.Settings, budget, res.mcw)
 	groups := len(GroupRows(rows, res.grouping))
 	current := func(s *entryState) bool {
-		return s.built && !s.dirty && s.leadsRows(rows) && (rbt <= 0 || groups-s.groupsAtRebuild < rbt)
+		return s.built && !s.dirty && s.leadsRows(rows) && s.sameSizes(res.mcw, budget, encodingOf(conn)) && (rbt <= 0 || groups-s.groupsAtRebuild < rbt)
 	}
 	if current(entry) {
 		return
@@ -32,7 +32,7 @@ func (e *ScrollEngine) sharePrefix(entry *entryState, res pullContext, conn Conn
 	for key, s := range e.entries {
 		if key == res.key || key.ChatID != res.key.ChatID || key.ProviderIdentity != res.key.ProviderIdentity ||
 			key.Grouping != res.key.Grouping || !profileIncludesStaticPrefix(key.Profile) ||
-			!current(s) || s.maxWindow != res.mcw || !reflect.DeepEqual(s.budget, budget) ||
+			!current(s) ||
 			(res.cacheCfg.TTLSecs > 0 && res.now-s.cacheActivity > int64(res.cacheCfg.TTLSecs)*1000) {
 			continue
 		}
@@ -68,6 +68,19 @@ func newerPrefix(a, b *entryState) bool {
 		return a.key.Profile == ProfileScene || (b.key.Profile != ProfileScene && a.key.Profile < b.key.Profile)
 	}
 	return a.key.ScopeID < b.key.ScopeID
+}
+
+// sameSizes reports whether the entry was built for this context size and split,
+// counted with the same tokenizer.
+func (e *entryState) sameSizes(mcw int, budget ScrollBudgetConfig, encoding string) bool {
+	return e.maxWindow == mcw && e.encoding == encoding && reflect.DeepEqual(e.budget, budget)
+}
+
+func encodingOf(conn ConnectionSnapshot) string {
+	if conn.Tokenizer == nil {
+		return ""
+	}
+	return conn.Tokenizer.Encoding()
 }
 
 // leadsRows reports whether the rows the scroll section covers still lead the

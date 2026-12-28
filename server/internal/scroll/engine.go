@@ -66,6 +66,7 @@ type entryState struct {
 
 	budget             ScrollBudgetConfig
 	maxWindow          int
+	encoding           string // of the tokenizer the sizes were counted with
 	rebuildTurns       int
 	report             BudgetReport
 	lastSeenRowID      string
@@ -777,6 +778,18 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 		return
+	case ChangeSettings:
+		for _, entry := range e.entries {
+			if !targets(entry) {
+				continue
+			}
+			if change.KeepsPrompt {
+				entry.response = ResponseChain{}
+			} else {
+				markDirty(entry, BuildSettings)
+			}
+		}
+		return
 	case ChangeCard, ChangeParty:
 		// Every pull compares the static section with what was sent.
 		return
@@ -875,6 +888,11 @@ func (e *ScrollEngine) pullEntry(
 		// alone, such as one to its lorebook, keeps what was sent.
 		if entry.ruleRevision != snap.RequestRuleRevision ||
 			!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) {
+			rebuildFor(BuildSettings)
+		}
+		// The chat may have moved to another connection of the same model, or
+		// be back at one whose limits changed meanwhile.
+		if !entry.sameSizes(mcw, budgetCfg, encodingOf(req.Connection)) {
 			rebuildFor(BuildSettings)
 		}
 		// A referenced main strips history from its row on. The volatile turns
@@ -1270,6 +1288,7 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.transientWarnings = nil
 	entry.budget = budgetCfg
 	entry.maxWindow = mcw
+	entry.encoding = encodingOf(req.Connection)
 	entry.rebuildTurns = rbt
 	entry.report = report
 	entry.lastSeenRowID = newestRowID(snap.Rows)

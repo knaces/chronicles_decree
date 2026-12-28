@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -208,7 +209,7 @@ func TestRequestsOfEveryCall(t *testing.T) {
 			if !slices.Equal(again, sent) {
 				t.Errorf("a second try sends another prompt")
 			}
-			// Any settings change builds every prompt anew.
+			// A setting of the prompt builds every prompt anew.
 			w.patchSettings(t, w.chatID, map[string]any{"context.settings.rebuild_turns": 49})
 			for i, prompt := range w.regenerate(tc.replies...) {
 				if prompt == sent[i] {
@@ -242,6 +243,52 @@ func TestFailedRegenerateKeepsTheCachedPrompt(t *testing.T) {
 	for i, call := range []string{"scene", "Mira", "Tom", "reaction"} {
 		if !strings.HasPrefix(next[i], upTo(last[i], "LORE-CHAINED")) {
 			t.Errorf("the %s prompt starts anew:\n%s\n---\n%s", call, last[i], next[i])
+		}
+	}
+}
+
+// Settings no prompt reads, and another model and back, leave every prompt as
+// the provider has it; a connection with another size builds them anew.
+func TestSettingsThatKeepTheCachedPrompt(t *testing.T) {
+	w := newWalk(t, "parallel", "grouped")
+	w.patchSettings(t, w.chatID, map[string]any{"context.settings.rebuild_turns": 50})
+	turn := []string{"Main.", "Mira.", "Tom.", "World."}
+	// Saving a connection builds every prompt anew, so they come first.
+	connection := func(kind, model string, size int) string {
+		c, err := w.sp.Providers.CreateConnection(w.ctx, provider.ConnectionInput{
+			Name: kind + model + fmt.Sprint(size), Type: kind, APIID: w.conn.APIID, Model: model, ContextSize: size, MaxConcurrency: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.ID
+	}
+	image, speech := connection("image", "img", 4096), connection("tts", "voice", 4096)
+	other, smaller := connection("chat", "gpt-other", 8192), connection("chat", w.conn.Model, 8000)
+	w.act("send", map[string]any{"text": "Hello."}, turn...)
+	sent := w.act("send", map[string]any{"text": "To the harbor."}, turn...)
+
+	w.patchSettings(t, w.chatID, map[string]any{
+		"chat.internet_pictures": "always", "history.main_turns": 7, "history.older_turns": 7, "history.main_images": 7, "history.older_images": 7,
+		"image.connection_id": image, "image.auto_max": 3, "image.auto_turns": 3, "image.auto_rest": 3, "image.auto_per_speaker": true,
+		"image.scene_backgrounds": true, "image.width": 512, "image.height": 512, "image.steps": 9, "image.cfg": 3.5,
+		"speech.connection_id": speech, "speech.read": "dialogue", "speech.narrator_voice": "alto",
+		"party.chat.pace": 2.0, "party.chat.wait_for_me": true, "party.chat.reply_limit": 3, "party.chat.cut_on_pause": true,
+		"party.chat.mentions": 2.0, "party.chat.variety": 2.0, "party.chat.world": true, "party.chat.world_triggers": []string{"turn:any:3"},
+	})
+	if !slices.Equal(w.regenerate(turn...), sent) {
+		t.Error("settings no prompt reads changed the prompts")
+	}
+
+	w.patchSettings(t, w.chatID, map[string]any{"connection_id": other})
+	w.regenerate(turn...)
+	w.patchSettings(t, w.chatID, map[string]any{"connection_id": w.conn.ID})
+	if !slices.Equal(w.regenerate(turn...), sent) {
+		t.Error("the prompts did not outlast another model")
+	}
+	w.patchSettings(t, w.chatID, map[string]any{"connection_id": smaller})
+	for i, prompt := range w.regenerate(turn...) {
+		if prompt == sent[i] {
+			t.Errorf("call %d was not built for the other size", i)
 		}
 	}
 }

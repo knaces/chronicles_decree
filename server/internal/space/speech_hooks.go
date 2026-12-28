@@ -25,15 +25,15 @@ const (
 // speechSettingKeys are the chat overrides of the profile's speech settings.
 func speechSettingKeys() []chat.SettingKey {
 	return []chat.SettingKey{
-		{Key: speechSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
+		{Key: speechSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
 		{Key: speechSettingRead, Parse: func(raw json.RawMessage) (any, error) {
 			value, err := chat.ParseStringSetting(raw)
 			if err == nil && value != speech.ReadAll && value != speech.ReadDialogue {
 				err = errors.New("must be all or dialogue")
 			}
 			return value, err
-		}},
-		{Key: speechSettingNarratorVoice, Parse: chat.ParseStringSetting},
+		}, KeepsPrompt: true},
+		{Key: speechSettingNarratorVoice, Parse: chat.ParseStringSetting, KeepsPrompt: true},
 	}
 }
 

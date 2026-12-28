@@ -190,6 +190,7 @@ type Manager struct {
 	settingsMu        sync.RWMutex
 	settingKeys       map[string]SettingParser
 	connectionRefKeys map[string]bool
+	promptFreeKeys    map[string]bool // SettingKey.KeepsPrompt
 }
 
 // NewManager builds the chat manager over the profile database handle and the
@@ -213,6 +214,7 @@ func NewManager(profileDB *storage.DB, store *Store, bus *notify.Bus, clock func
 		runner:            opts.StageRunner,
 		settingKeys:       builtinSettingParsers(),
 		connectionRefKeys: make(map[string]bool),
+		promptFreeKeys:    map[string]bool{SettingConnectionID: true, SettingInternetPictures: true},
 	}
 	m.alloc.RegisterSource(chatRowPositionSource{})
 	if store != nil {

@@ -816,6 +816,9 @@ type Change struct {
 	Kind          ChangeKind   `json:"kind"`
 	RefID         string       `json:"ref_id,omitempty"`
 	Action        ChangeAction `json:"action,omitempty"`
+	// KeepsPrompt is set on a ChangeSettings that touched no text or size of
+	// the prompt, or only the connection, whose sizes every pull compares.
+	KeepsPrompt bool `json:"-"`
 	// Tail is set on a ChangeDeleted that removed the end of the chat.
 	Tail *TailCut `json:"-"`
 }

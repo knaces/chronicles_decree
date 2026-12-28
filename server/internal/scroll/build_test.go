@@ -82,3 +82,53 @@ func TestPromptBuildReasons(t *testing.T) {
 	pull("after a preview", BuildSettings)
 	pull("reason is spent", "")
 }
+
+// A setting no prompt reads and another model and back keep the prompt, but
+// never the response id. Other sizes, another split or another tokenizer do not.
+func TestSettingsThatKeepThePrompt(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	ctx := context.Background()
+	src := &memSource{snap: Snapshot{Rows: []Row{{ID: "a", Position: 1, Role: "user", Text: "hello"}}}}
+	pull := func(step string, conn ConnectionSnapshot, want BuildReason) Payload {
+		t.Helper()
+		p, err := eng.Pull(ctx, src, PullRequest{Window: Window{ChatID: "keep", Profile: ProfileScene, ScopeID: "main"}, Connection: conn})
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if p.Build.Reason != want {
+			t.Fatalf("%s: reason = %q, want %q", step, p.Build.Reason, want)
+		}
+		return p
+	}
+	conn := testConn(1500)
+	other := conn
+	other.ProviderIdentity = "prov-b"
+	keep := Change{ChatID: "keep", Kind: ChangeSettings, KeepsPrompt: true}
+
+	pull("first", conn, BuildNew)
+	win := Window{ChatID: "keep", Profile: ProfileScene, ScopeID: "main"}
+	eng.RecordResponse(keyOf(t, win, src.snap, conn), "resp-1")
+	if p := pull("same", conn, ""); p.PreviousResponseID != "resp-1" {
+		t.Fatalf("response id = %q", p.PreviousResponseID)
+	}
+	eng.ApplyChange(ctx, keep)
+	pull("other model", other, BuildNew)
+	eng.ApplyChange(ctx, keep)
+	if p := pull("back", conn, ""); p.PreviousResponseID != "" {
+		t.Fatalf("response id kept: %q", p.PreviousResponseID)
+	}
+
+	conn.ContextSize = 1400
+	pull("another size", conn, BuildSettings)
+	scroll := *conn.Scroll
+	scroll.Budget = ScrollBudgetConfig{Mode: "simple", RebuildTurns: 7}
+	conn.Scroll = &scroll
+	pull("another split", conn, BuildSettings)
+	conn.Tokenizer = otherTokenizer{}
+	pull("another tokenizer", conn, BuildSettings)
+	pull("settled", conn, "")
+}
+
+type otherTokenizer struct{ runeTokenizer }
+
+func (otherTokenizer) Encoding() string { return "other" }

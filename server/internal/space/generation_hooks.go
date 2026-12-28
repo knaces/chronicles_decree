@@ -43,10 +43,10 @@ func defaultHistorySettings() HistorySettings {
 // space composition.
 func historySettingKeys() []chat.SettingKey {
 	return []chat.SettingKey{
-		{Key: historySettingMainTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: historySettingOlderTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: historySettingMainImages, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: historySettingOlderImages, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: historySettingMainTurns, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: historySettingOlderTurns, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: historySettingMainImages, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: historySettingOlderImages, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
 	}
 }
 

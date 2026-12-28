@@ -952,6 +952,7 @@ No test functions.
 - TestSceneBackgrounds
 - TestServerCompressionAvailabilityVisibleToNonAdmin
 - TestSessionCookieFlowRefreshRotationLogout
+- TestSettingsThatKeepTheCachedPrompt
 - TestSharedFileCacheHeadersAndNameValidation
 - TestSharedFolderUploadExportImport
 - TestSillyTavernPreviewAndImportHappyPaths
@@ -1514,6 +1515,7 @@ No test functions.
 - TestSentLoreEditsAndRemovals
 - TestSentMessageUsesHistoryRules
 - TestSeparateEntriesWithSameTextBothSent
+- TestSettingsThatKeepThePrompt
 - TestShortAndImageHashBoundaries
 - TestSimpleSplitIgnoresSavedAdvancedValues
 - TestSplitFixtureMatchesTheBrowser

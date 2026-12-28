@@ -64,21 +64,21 @@ func parsePositiveFloatSetting(raw json.RawMessage) (any, error) {
 // defaults (flat dotted names mirroring the profile image.* schema).
 func imageSettingKeys() []chat.SettingKey {
 	return []chat.SettingKey{
-		{Key: imageSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
+		{Key: imageSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
 		{Key: imageSettingTextConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
 		{Key: imageSettingStyle, Parse: chat.ParseStringSetting},
-		{Key: imageSettingAutoEvery, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
-		{Key: imageSettingAutoMax, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
-		{Key: imageSettingAutoTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: imageSettingAutoRest, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
-		{Key: imageSettingAutoPerSpeaker, Parse: chat.ParseBoolSetting},
-		{Key: imageSettingSceneBackgrounds, Parse: chat.ParseBoolSetting},
+		{Key: imageSettingAutoEvery, Parse: chat.ParseIntSetting(0, "must be 0 or more"), KeepsPrompt: true},
+		{Key: imageSettingAutoMax, Parse: chat.ParseIntSetting(0, "must be 0 or more"), KeepsPrompt: true},
+		{Key: imageSettingAutoTurns, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: imageSettingAutoRest, Parse: chat.ParseIntSetting(0, "must be 0 or more"), KeepsPrompt: true},
+		{Key: imageSettingAutoPerSpeaker, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
+		{Key: imageSettingSceneBackgrounds, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
 		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: imageSettingHeight, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: imageSettingSteps, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: imageSettingCfg, Parse: parsePositiveFloatSetting},
+		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: imageSettingHeight, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: imageSettingSteps, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: imageSettingCfg, Parse: parsePositiveFloatSetting, KeepsPrompt: true},
 	}
 }
 

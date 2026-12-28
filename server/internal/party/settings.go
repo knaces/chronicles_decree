@@ -23,16 +23,16 @@ func PartyEnabled(values map[string]any) bool {
 func SettingKeys() []chat.SettingKey {
 	return []chat.SettingKey{
 		{Key: SettingEnabled, Parse: chat.ParseBoolSetting},
-		{Key: SettingResponseConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
-		{Key: SettingGenerationConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
-		{Key: SettingChatPace, Parse: parseWeight},
-		{Key: SettingChatWaitForMe, Parse: chat.ParseBoolSetting},
-		{Key: SettingChatReplyLimit, Parse: chat.ParseIntSetting(1, "must be at least 1")},
-		{Key: SettingChatCutOnPause, Parse: chat.ParseBoolSetting},
-		{Key: SettingChatMentions, Parse: parseWeight},
-		{Key: SettingChatVariety, Parse: parseWeight},
-		{Key: SettingChatWorld, Parse: chat.ParseBoolSetting},
-		{Key: SettingChatWorldTriggers, Parse: parseWorldTriggers},
+		{Key: SettingResponseConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
+		{Key: SettingGenerationConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
+		{Key: SettingChatPace, Parse: parseWeight, KeepsPrompt: true},
+		{Key: SettingChatWaitForMe, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
+		{Key: SettingChatReplyLimit, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
+		{Key: SettingChatCutOnPause, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
+		{Key: SettingChatMentions, Parse: parseWeight, KeepsPrompt: true},
+		{Key: SettingChatVariety, Parse: parseWeight, KeepsPrompt: true},
+		{Key: SettingChatWorld, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
+		{Key: SettingChatWorldTriggers, Parse: parseWorldTriggers, KeepsPrompt: true},
 	}
 }
 

@@ -249,16 +249,21 @@ func TestCurrentTurnOverflowAndPendingDoubleCount(t *testing.T) {
 	baseSnap := Snapshot{Rows: []Row{{ID: "r1", Position: 1, Role: "user", Text: "seed"}}}
 	baseSrc := &memSource{snap: baseSnap}
 	oldMain := strings.Repeat("x", 50)
-	first, err := eng.Pull(ctx, baseSrc, PullRequest{
-		Window:     Window{ChatID: "chat-pending", Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: oldMain}},
-		Connection: testConn(200),
-	})
-	if err != nil {
-		t.Fatalf("pending base pull: %v", err)
+	basePull := func(chatID string, conn ConnectionSnapshot) Payload {
+		t.Helper()
+		p, err := eng.Pull(ctx, baseSrc, PullRequest{
+			Window:     Window{ChatID: chatID, Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: oldMain}},
+			Connection: conn,
+		})
+		if err != nil {
+			t.Fatalf("pending base pull: %v", err)
+		}
+		return p
 	}
 	// Room for the new committed reply and new main but not for counting the
 	// committed prior main a second time via pending.
-	smallConn := testConn(first.TotalTokens + 10)
+	smallConn := testConn(basePull("chat-measure", testConn(200)).TotalTokens + 10)
+	basePull("chat-pending", smallConn)
 	snap2 := baseSnap
 	snap2.Rows = append(snap2.Rows,
 		Row{ID: "u1", Position: 2, Role: "user", Text: oldMain},
