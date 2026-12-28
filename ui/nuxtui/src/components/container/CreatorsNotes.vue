@@ -12,5 +12,5 @@ const line = computed(() => (props.text ?? '').slice(0, MOST));
 
 <template>
   <!-- A menu is as wide as its widest row. A long line must not stretch it over the window. -->
-  <span v-if="line" data-creators-notes class="block min-w-0 truncate in-[[role=option]]:max-w-[max(24rem,calc(var(--reka-combobox-trigger-width)-3rem))]" :title="props.text">{{ line }}</span>
+  <span v-if="line" data-creators-notes class="block max-w-full min-w-0 truncate in-[[role=option]]:max-w-[max(24rem,calc(var(--reka-combobox-trigger-width)-3rem))]" :title="props.text">{{ line }}</span>
 </template>
