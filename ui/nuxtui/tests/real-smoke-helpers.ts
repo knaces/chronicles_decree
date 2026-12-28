@@ -477,6 +477,9 @@ export async function setupFirstAccountViaUI(page: Page, origin: string): Promis
   await expect(page.locator('[data-starter]')).toBeVisible();
   const universes = async () => (await apiOk<{ universes: unknown[] }>(page, 'GET', '/universes')).universes.length;
   expect(await universes()).toBe(0);
+  await page.locator('[data-starter-skip]').click();
+  await expect(page.locator('[data-starter-connection]')).toBeVisible();
+  await page.locator('[data-starter-skip]').click();
   await page.locator('[data-starter-submit]').click();
   await expect(page.locator('[data-starter]')).toHaveCount(0);
   expect(await universes()).toBeGreaterThan(0);

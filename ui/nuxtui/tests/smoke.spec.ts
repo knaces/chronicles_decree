@@ -2504,28 +2504,52 @@ test('pictures of a turn stand beside the reply without moving it when they load
   );
 });
 
-test('a new profile chooses what it starts with, once, in every window', async ({ page, request }) => {
+test('a new profile is guided through persona, connection and starter cards, once', async ({ page, request }) => {
   await resetMock(request, { fresh: true });
   await login(page);
-  const question = page.locator('[data-starter]');
-  await expect(question).toBeVisible();
+  const guide = page.locator('[data-starter]');
+  const submit = page.locator('[data-starter-submit]');
+  await expect(guide).toBeVisible();
+  await expect(submit).toBeDisabled();
 
-  // Put off, it comes back with the next start.
+  // The persona; what was typed is still there after Back.
+  await guide.locator('[data-starter-persona-name]').fill('Mira');
+  await guide.getByRole('textbox', { name: 'Description' }).fill('A sailor.');
+  await submit.click();
+  await expect(guide.locator('[data-starter-connection]')).toBeVisible();
+  await page.locator('[data-starter-back]').click();
+  await expect(guide.locator('[data-starter-persona-name]')).toHaveValue('Mira');
+  await submit.click();
+
+  // Key, model list, test. Its name, key and the default come by themselves.
+  await guide.locator('[data-api-provider]').click();
+  await page.getByRole('option', { name: 'OpenAI', exact: true }).click();
+  await guide.locator('[data-starter-key]').fill('mock-key');
+  await submit.click();
+  await expect(submit).toHaveText('Save and test');
+
+  // Put off here, the next start goes on with the connection, key included.
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(question).toHaveCount(0);
+  await expect(guide).toHaveCount(0);
   await page.reload();
-  await expect(question).toBeVisible();
+  await expect(guide.locator('[data-starter-connection]')).toBeVisible();
+  await expect(guide.locator('[data-api-provider]')).toContainText('OpenAI');
+  await guide.locator('input[data-connection-model], [data-connection-model] input').click();
+  await page.getByRole('option').first().click();
+  await submit.click();
+  await expect(guide.locator('[data-starter-library]')).toBeVisible();
+
+  // Another window goes on at what is open too, and closes with this one.
   const other = await page.context().newPage();
   await other.goto('/library/universes');
-  await expect(other.locator('[data-starter]')).toBeVisible();
-
-  await question.getByRole('radio', { name: /^Choose/ }).click();
-  await question.locator('[data-templates-all="characters"]').click();
-  await question.locator('[data-templates-all="universes"]').click();
-  await expect(page.locator('[data-starter-submit]')).toBeDisabled();
-  await question.getByRole('checkbox', { name: 'Tavern' }).click();
-  await page.locator('[data-starter-submit]').click();
-  await expect(question).toHaveCount(0);
+  await expect(other.locator('[data-starter-library]')).toBeVisible();
+  await guide.getByRole('radio', { name: /^Choose/ }).click();
+  await guide.locator('[data-templates-all="characters"]').click();
+  await guide.locator('[data-templates-all="universes"]').click();
+  await expect(submit).toBeDisabled();
+  await guide.getByRole('checkbox', { name: 'Tavern' }).click();
+  await submit.click();
+  await expect(guide).toHaveCount(0);
   await expect(other.locator('[data-starter]')).toHaveCount(0);
   const rows = other.locator('[data-library-row-label]');
   await expect(rows.getByText('Tavern', { exact: true })).toBeVisible();
@@ -2533,7 +2557,11 @@ test('a new profile chooses what it starts with, once, in every window', async (
 
   await page.reload();
   await expect(page.locator('[data-chats-body]')).toBeVisible();
-  await expect(question).toHaveCount(0);
+  await expect(guide).toHaveCount(0);
+  // New chats start with the persona and the connection made here.
+  const config = await page.evaluate(async () => (await fetch('/profile/config')).json());
+  expect(config.values.party.user_character_id).toMatch(/^ch/);
+  expect(config.values.chat.connection_id).toMatch(/^conn/);
 });
 
 test('a scrollbar stays in view, shows the place and moves by mouse', async ({ page }) => {

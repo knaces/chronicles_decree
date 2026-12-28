@@ -78,6 +78,7 @@ vi.mock('@/stores', async () => {
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
     useConnectionsStore: () => mocks.connections,
+    useStarterStore: () => ({ start: vi.fn() }),
     resolveWorkerBootError,
     ...listCore,
   };

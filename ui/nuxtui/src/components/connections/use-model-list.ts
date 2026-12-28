@@ -86,7 +86,7 @@ export function useModelList(options: ModelListOptions) {
     () => {
       reset();
       options.onChanged?.();
-      if (wanted) void fetch();
+      if (wanted) void read();
     },
     { flush: 'sync' },
   );
@@ -97,10 +97,10 @@ export function useModelList(options: ModelListOptions) {
       return;
     }
     const asked = status.value !== '' || error.value !== '';
-    if (!asked && models.value.length === 0) void fetch();
+    if (!asked && models.value.length === 0) void read();
   }
 
-  async function fetch(): Promise<void> {
+  async function read(): Promise<void> {
     const apiId = options.apiId().trim();
     if (!apiId || loading.value) return;
     wanted = true;
@@ -132,6 +132,6 @@ export function useModelList(options: ModelListOptions) {
     wanted = true;
   }
 
-  return reactive({ models, loading, status, error, planPays, search, sort, included, items, emptyText, find, fetch, want, onMenuOpen });
+  return reactive({ models, loading, status, error, planPays, search, sort, included, items, emptyText, find, read, want, onMenuOpen });
 }
 export type ModelList = ReturnType<typeof useModelList>;

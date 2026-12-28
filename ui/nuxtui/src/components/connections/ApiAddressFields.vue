@@ -6,7 +6,8 @@ import FormField from '@/components/container/FormField.vue';
 import type { ApiAddressType } from '@/stores';
 import type { ApiAddress } from './use-api-address';
 
-defineProps<{ address: ApiAddress; error: (field: string) => string }>();
+/** `grouped`: a title above already says that this is about the address. */
+defineProps<{ address: ApiAddress; error: (field: string) => string; grouped?: boolean }>();
 
 const TYPES: Array<{ label: string; value: ApiAddressType }> = [
   { label: 'Full address', value: 'url' },
@@ -18,7 +19,7 @@ const TYPES: Array<{ label: string; value: ApiAddressType }> = [
 <template>
   <FormField
     label="Address type"
-    group-label="Type"
+    :group-label="grouped ? 'Type' : undefined"
     name="endpoint_mode"
     required
     help="A full web address, a host and port on your network, or the computer you open this app on."

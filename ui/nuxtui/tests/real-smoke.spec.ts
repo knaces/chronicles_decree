@@ -2110,6 +2110,10 @@ test('an administrator invites, watches, signs out, deactivates and deletes an a
       await other.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);
       await other.locator('button[type="submit"]').click();
       // The new account chooses for itself what it starts with.
+      await other.locator('[data-starter-persona]').waitFor();
+      await other.locator('[data-starter-skip]').click();
+      await other.locator('[data-starter-connection]').waitFor();
+      await other.locator('[data-starter-skip]').click();
       await other.locator('[data-starter]').getByRole('radio', { name: /^Nothing/ }).click();
       await other.locator('[data-starter-submit]').click();
       await expect(home).toBeVisible();

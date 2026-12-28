@@ -155,7 +155,7 @@ function skip(): void {
           :model-value="step.id"
           :linear="false"
           size="sm"
-          :ui="{ trigger: 'touch-target', title: 'text-xs' }"
+          :ui="{ trigger: 'touch-target touch-square', title: 'text-xs' }"
           @update:model-value="(id) => show(STEPS.findIndex((each) => each.id === id))"
         />
         <KeepAlive>
@@ -164,7 +164,7 @@ function skip(): void {
       </form>
     </template>
     <template #footer>
-      <div class="flex flex-wrap items-center gap-2 border-t border-default p-2">
+      <div class="flex flex-wrap items-center justify-end gap-2 border-t border-default p-2">
         <UButton
           v-if="active > 0"
           data-starter-back
@@ -172,11 +172,11 @@ function skip(): void {
           label="Back"
           color="neutral"
           variant="ghost"
-          class="touch-target"
+          class="touch-target max-sm:me-auto"
           :disabled="busy"
           @click="show(active - 1)"
         />
-        <span data-starter-reason role="status" class="ms-auto text-xs text-muted">{{ busy ? '' : current?.blocked }}</span>
+        <span data-starter-reason role="status" class="ms-auto text-xs text-muted max-sm:order-first max-sm:basis-full max-sm:text-end max-sm:empty:hidden">{{ busy ? '' : current?.blocked }}</span>
         <UButton
           v-if="current?.skip"
           data-starter-skip

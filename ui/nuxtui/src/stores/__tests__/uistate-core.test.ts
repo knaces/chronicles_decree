@@ -34,6 +34,7 @@ describe('UI-state defaults', () => {
       pinnedChatIds: [],
       failuresSeenAt: 0,
       tourSeen: false,
+      starterSkipped: [],
       galleryTagSets: [],
       galleryLargeTurns: 0,
       connectionOrder: [],

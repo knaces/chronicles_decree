@@ -293,11 +293,12 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
         stores.useSessionStore().stepUpOpen = true;
       }),
   ],
-  // A profile reset asks again; the tallest state is the list. Last, as the question stays.
+  // A profile reset asks again, for who you play first; the tallest state is the list. Last, as the question stays.
   StarterDialog: [
     '/chat/c1',
     async (page) => {
       await store(page, 'useAccountStore', 'resetProfile', true, true);
+      await page.locator('[data-starter-skip]').click();
       await page.locator('[data-starter]').getByRole('radio', { name: /^Choose/ }).click();
     },
   ],

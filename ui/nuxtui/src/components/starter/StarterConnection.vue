@@ -202,7 +202,7 @@ async function submit(): Promise<boolean> {
   } finally {
     saving.value = false;
   }
-  await list.fetch();
+  await list.read();
   return false;
 }
 
@@ -215,7 +215,7 @@ onMounted(async () => {
   access.value = apiDraftFromEntity(left);
   provider.value = providerFor(access.value);
   if (provider.value.signIn) void settings.loadChatgptSignIns();
-  await list.fetch();
+  await list.read();
 });
 
 defineExpose<StarterStep>(
@@ -259,7 +259,7 @@ defineExpose<StarterStep>(
         v-else-if="provider && !provider.noKey"
         label="Key"
         help="From your account page at the service. It is stored on this server and never shown again."
-        :note="needsKey ? undefined : 'Only if the program asks for one.'"
+        :note="needsKey ? undefined : 'Only if it asks for one.'"
         name="starter-key"
         :required="needsKey"
       >

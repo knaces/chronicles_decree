@@ -644,7 +644,7 @@ function clearFilledBillingMode(): void {
 
 /** Model max: the size of the chosen model, now and for the next one picked here. */
 async function useModelContext(): Promise<void> {
-  if (modelLimits.value.window === 0 && modelList.models.length === 0) await modelList.fetch();
+  if (modelLimits.value.window === 0 && modelList.models.length === 0) await modelList.read();
   const { window } = modelLimits.value;
   if (window === 0) return;
   contextSizeTyped = false;

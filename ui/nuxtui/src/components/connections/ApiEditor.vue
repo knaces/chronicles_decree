@@ -577,7 +577,7 @@ const deleteMessage = computed(() => {
               </p>
             </FieldGroup>
             <FieldGroup v-if="provider && addressOpen" title="Location" :fields="address.type === 'fixed' ? 3 : 2" cell="line">
-              <ApiAddressFields :address="address" :error="fieldError" />
+              <ApiAddressFields grouped :address="address" :error="fieldError" />
               <UButton
                 v-if="hosted"
                 data-api-reset-address

@@ -233,11 +233,12 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
     skipped: false,
     skippedAt: 0,
   };
+  // A new profile has no connections yet.
   const profileOverrides = {
-    chat: { connection_id: 'conn1' },
     generation: { api_slots: 4 },
-    image: { connection_id: 'conn3' },
-    guided: { connection_id: 'conn2' },
+    ...(fresh
+      ? {}
+      : { chat: { connection_id: 'conn1' }, image: { connection_id: 'conn3' }, guided: { connection_id: 'conn2' } }),
   };
   const profile = {
     values: deepMerge(defaultsValues, profileOverrides),
@@ -1163,8 +1164,8 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
     backups,
     secrets,
     chatgpt: { signIns: [], attempt: null },
-    apis,
-    connections,
+    apis: fresh ? [] : apis,
+    connections: fresh ? [] : connections,
     models,
     profile,
     defaults,

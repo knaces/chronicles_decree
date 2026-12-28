@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   ui: null as any,
   workspace: null as any,
   toastAdd: vi.fn(),
+  guidedStart: vi.fn(),
 }));
 
 vi.mock('@/stores', async () => {
@@ -75,6 +76,7 @@ vi.mock('@/stores', async () => {
     useChatWorkspaceStore: () => workspace,
     useSessionStore: () => session,
     useUiStateStore: () => ui,
+    useStarterStore: () => ({ start: mocks.guidedStart }),
   };
 });
 
@@ -267,6 +269,7 @@ describe('CommandPaletteDialog registry-derived groups', () => {
     expect(actionItems.some((text) => text.includes('New chat'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Help & shortcuts'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Activity'))).toBe(false);
+    expect(actionItems.some((text) => text.includes('Guided start'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Restore windows'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Sign out'))).toBe(true);
     // The palette never lists itself as an action; sign-in is only for anonymous.
@@ -367,6 +370,10 @@ describe('CommandPaletteDialog selection', () => {
     await mountPalette();
     await clickItem('Actions', 'Help & shortcuts');
     expect(overlayState.value?.surfaceId).toBe('app.shortcuts');
+
+    await mountPalette();
+    await clickItem('Actions', 'Guided start');
+    expect(mocks.guidedStart).toHaveBeenCalledTimes(1);
 
     await mountPalette();
     await clickItem('Actions', 'Sign out');

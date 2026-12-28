@@ -60,7 +60,7 @@ function pick(next: unknown): void {
       class="touch-target touch-square shrink-0 justify-center"
       :loading="list.loading"
       :disabled="!canFetch"
-      @click="list.fetch"
+      @click="list.read"
     />
   </div>
   <p v-if="cost" data-connection-model-cost class="m-0 mt-1 text-xs text-muted">{{ cost }}</p>
