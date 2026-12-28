@@ -41,6 +41,7 @@ import {
 } from './editor-helpers';
 import type { CharacterDraftValue } from './editor-helpers';
 import { useLibraryEditor } from './use-library-editor';
+import EditorTab from './EditorTab.vue';
 import { useEditorTab } from './use-editor-tab';
 import { useCharacterDraftJson } from './use-draft-json';
 import ContentSize from './ContentSize.vue';
@@ -105,7 +106,7 @@ const {
   removes: 'This deletes its sheet blocks, extra entries, and gallery media.',
   saveDisabled: (): boolean => saveDisabled.value,
 });
-const { activeTab, onTab, built } = useEditorTab('character', entityId, TAB_IDS);
+const { activeTab, onTab } = useEditorTab('character', entityId, TAB_IDS);
 const json = useCharacterDraftJson(draft);
 
 const title = computed(() => `Character: ${entityLabel.value || 'character'}`);
@@ -208,10 +209,9 @@ function onJsonInput(next: unknown): void {
         class="flex min-w-0 flex-col gap-4"
       >
         <!-- Overview -->
-        <UCard
-          as="section"
-          v-if="built('overview')"
-          v-show="activeTab === 'overview'"
+        <EditorTab
+          id="overview"
+          card
           data-character-tab="overview"
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
@@ -239,53 +239,49 @@ function onJsonInput(next: unknown): void {
               />
             </template>
           </CharacterIdentityFields>
-        </UCard>
+        </EditorTab>
 
         <!-- Sheet -->
-        <section
-          v-if="built('sheet')"
-          v-show="activeTab === 'sheet'"
+        <EditorTab
+          id="sheet"
           data-character-tab="sheet"
           class="flex min-w-0 flex-col gap-4"
         >
           <CharacterSheetFields :value="value" @update="updateDraft" />
-        </section>
+        </EditorTab>
 
-        <UCard v-if="built('instructions')" v-show="activeTab === 'instructions'" as="section" data-character-tab="instructions">
+        <EditorTab id="instructions" card data-character-tab="instructions">
           <InstructionSetsSection
             :data="value.data"
             :saving="draft.saving.value"
             :hints="CHARACTER_INSTRUCTION_HINTS"
             @update="updateData"
           />
-        </UCard>
+        </EditorTab>
 
-        <CardRegexSection
-          v-if="built('regex')"
-          v-show="activeTab === 'regex'"
-          data-character-tab="regex"
-          character
-          :regex="value.data.regex"
-          :issues="regexIssues"
-          :saving="draft.saving.value"
-          @update="(regex) => updateData((prev) => withPart(prev, 'regex', regex))"
-        />
+        <EditorTab id="regex" data-character-tab="regex">
+          <CardRegexSection
+            character
+            :regex="value.data.regex"
+            :issues="regexIssues"
+            :saving="draft.saving.value"
+            @update="(regex) => updateData((prev) => withPart(prev, 'regex', regex))"
+          />
+        </EditorTab>
 
-        <CardStorageSection
-          v-if="built('storage')"
-          v-show="activeTab === 'storage'"
-          data-character-tab="storage"
-          :extensions="value.data.extensions"
-          :card-name="value.name"
-          :card="{ character_id: entity?.id ?? '', character: true }"
-          :saving="draft.saving.value"
-          @update="(extensions) => updateData((prev) => withPart(prev, 'extensions', extensions))"
-        />
+        <EditorTab id="storage" data-character-tab="storage">
+          <CardStorageSection
+            :extensions="value.data.extensions"
+            :card-name="value.name"
+            :card="{ character_id: entity?.id ?? '', character: true }"
+            :saving="draft.saving.value"
+            @update="(extensions) => updateData((prev) => withPart(prev, 'extensions', extensions))"
+          />
+        </EditorTab>
 
         <!-- Gallery -->
-        <section
-          v-if="built('gallery')"
-          v-show="activeTab === 'gallery'"
+        <EditorTab
+          id="gallery"
           data-character-tab="gallery"
           class="flex min-w-0 flex-col gap-3"
         >
@@ -296,13 +292,12 @@ function onJsonInput(next: unknown): void {
             :entity="entity"
             :card="() => characterPictureCard(value!)"
           />
-        </section>
+        </EditorTab>
 
         <!-- Advanced -->
-        <UCard
-          as="section"
-          v-if="built('advanced')"
-          v-show="activeTab === 'advanced'"
+        <EditorTab
+          id="advanced"
+          card
           data-character-tab="advanced"
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
@@ -335,7 +330,7 @@ function onJsonInput(next: unknown): void {
             Export and delete use the current baseline revision CAS from the Library header overflow
             and footer actions.
           </p>
-        </UCard>
+        </EditorTab>
       </div>
     </template>
   </EntityEditorShell>

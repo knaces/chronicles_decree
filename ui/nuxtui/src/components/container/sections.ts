@@ -12,6 +12,8 @@ interface SectionHandle {
 export interface SectionGroupContext {
   id: string;
   sections: Set<SectionHandle>;
+  /** The last word was "Expand all": rows of a long list that come later open too. */
+  allOpen: boolean;
   setAll: (open: boolean) => void;
 }
 
@@ -45,7 +47,11 @@ export function provideSectionGroup(id: string): SectionGroupContext {
   const group: SectionGroupContext = {
     id,
     sections,
-    setAll: (open) => sections.forEach((section) => section.setOpen(open)),
+    allOpen: false,
+    setAll: (open) => {
+      group.allOpen = open;
+      sections.forEach((section) => section.setOpen(open));
+    },
   };
   provide(GROUP, group);
   return group;
@@ -70,7 +76,7 @@ export function useSection(options: SectionOptions): {
   error: ComputedRef<boolean>;
 } {
   const group = injectSectionGroup();
-  const own = ref(toValue(options.defaultOpen));
+  const own = ref(toValue(options.defaultOpen) || (options.forget === true && group?.allOpen === true));
   const storageKey = computed(() => `${group?.id ?? 'page'}/${toValue(options.key)}`);
   const open = computed(() =>
     options.forget

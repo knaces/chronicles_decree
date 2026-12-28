@@ -3,9 +3,22 @@
 // opened and stays built, so opening a big card costs only the tab on show and
 // a tab once opened keeps its state.
 
-import { computed, reactive, watch } from 'vue';
-import type { Ref } from 'vue';
+import { computed, inject, provide, reactive, watch } from 'vue';
+import type { InjectionKey, Ref } from 'vue';
 import { useDraftsStore } from '@/stores';
+
+interface EditorTabState {
+  activeTab: Readonly<Ref<string>>;
+  built: (id: string) => boolean;
+}
+const STATE: InjectionKey<EditorTabState> = Symbol('editor-tab');
+
+/** For EditorTab.vue, inside an editor that called `useEditorTab`. */
+export function useEditorTabState(): EditorTabState {
+  const state = inject(STATE);
+  if (!state) throw new Error('EditorTab needs useEditorTab in its editor');
+  return state;
+}
 
 const selected = reactive(new Map<string, string>());
 
@@ -13,7 +26,7 @@ export function useEditorTab<T extends string>(
   kind: string,
   entityId: Ref<string | null | undefined>,
   ids: readonly T[],
-): { activeTab: Ref<T>; onTab: (id: string) => void; built: (id: T) => boolean } {
+): { activeTab: Ref<T>; onTab: (id: string) => void } {
   const key = (): string => `${kind}:${entityId.value ?? ''}`;
   const activeTab = computed<T>({
     get: () => ids.find((id) => id === selected.get(key())) ?? ids[0]!,
@@ -28,5 +41,6 @@ export function useEditorTab<T extends string>(
   // tabs are built then: the card shows as unsaved without opening that tab.
   const tabs = reactive(new Set<string>(useDraftsStore().hasKeptEdits(entityId.value ?? '') ? ids : []));
   watch(activeTab, (id) => tabs.add(id), { immediate: true, flush: 'sync' });
-  return { activeTab, onTab, built: (id) => tabs.has(id) };
+  provide(STATE, { activeTab, built: (id) => tabs.has(id) });
+  return { activeTab, onTab };
 }

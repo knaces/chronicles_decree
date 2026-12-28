@@ -73,6 +73,7 @@ import { errorWithReasons } from '@/shared/errors';
 import { bundledCharacterKey } from '@/shared/universe-characters';
 import type { MetadataPatch, UniverseDraftValue } from './editor-helpers';
 import { useLibraryEditor } from './use-library-editor';
+import EditorTab from './EditorTab.vue';
 import { useEditorTab } from './use-editor-tab';
 import { useUniverseDraftJson } from './use-draft-json';
 
@@ -159,7 +160,7 @@ const {
   removes: 'This deletes its scenarios, characters, embedded lorebook entries, and gallery media.',
   saveDisabled: (): boolean => saveDisabled.value,
 });
-const { activeTab, onTab, built } = useEditorTab('universe', entityId, TAB_IDS);
+const { activeTab, onTab } = useEditorTab('universe', entityId, TAB_IDS);
 const json = useUniverseDraftJson(draft);
 
 const title = computed(() => `Universe: ${entityLabel.value || 'universe'}`);
@@ -511,10 +512,9 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
         class="flex min-w-0 flex-col gap-4"
       >
         <!-- Overview -->
-        <UCard
-          as="section"
-          v-if="built('overview')"
-          v-show="activeTab === 'overview'"
+        <EditorTab
+          id="overview"
+          card
           data-universe-tab="overview"
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
@@ -629,24 +629,22 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
               @update:model-value="setDataText('world_turn', $event)"
             />
           </FormField>
-        </UCard>
+        </EditorTab>
 
         <!-- Instructions -->
-        <UCard
-          as="section"
-          v-if="built('instructions')"
-          v-show="activeTab === 'instructions'"
+        <EditorTab
+          id="instructions"
+          card
           data-universe-tab="instructions"
           class="flex min-w-0 flex-col gap-5"
           :ui="{ body: 'flex min-w-0 flex-col gap-5' }"
         >
           <InstructionSetsSection :data="value.data" :saving="draft.saving.value" @update="updateData" />
-        </UCard>
+        </EditorTab>
 
         <!-- Scenarios -->
-        <section
-          v-if="built('scenarios')"
-          v-show="activeTab === 'scenarios'"
+        <EditorTab
+          id="scenarios"
           data-universe-tab="scenarios"
           class="flex min-w-0 flex-col gap-3"
         >
@@ -776,12 +774,11 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             </NestedList>
             </template>
           </NestedList>
-        </section>
+        </EditorTab>
 
         <!-- Characters -->
-        <section
-          v-if="built('characters')"
-          v-show="activeTab === 'characters'"
+        <EditorTab
+          id="characters"
           data-universe-tab="characters"
           class="flex min-w-0 flex-col gap-3"
         >
@@ -824,12 +821,11 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
               />
             </template>
           </NestedList>
-        </section>
+        </EditorTab>
 
         <!-- Lorebook -->
-        <section
-          v-if="built('lorebook')"
-          v-show="activeTab === 'lorebook'"
+        <EditorTab
+          id="lorebook"
           data-universe-tab="lorebook"
           class="flex min-w-0 flex-col gap-3"
         >
@@ -856,35 +852,32 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             @guided="guidedAdd('lorebook')"
             @update:model-value="setLorebookEntries"
           />
-        </section>
+        </EditorTab>
 
         <!-- Regex rules -->
-        <CardRegexSection
-          v-if="built('regex')"
-          v-show="activeTab === 'regex'"
-          data-universe-tab="regex"
-          :regex="value.data.regex"
-          :issues="regexIssues"
-          :saving="draft.saving.value"
-          @update="setRegex"
-        />
+        <EditorTab id="regex" data-universe-tab="regex">
+          <CardRegexSection
+            :regex="value.data.regex"
+            :issues="regexIssues"
+            :saving="draft.saving.value"
+            @update="setRegex"
+          />
+        </EditorTab>
 
         <!-- Stored data -->
-        <CardStorageSection
-          v-if="built('storage')"
-          v-show="activeTab === 'storage'"
-          data-universe-tab="storage"
-          :extensions="value.data.extensions"
-          :card-name="value.name"
-          :card="{ universe_id: entity?.id ?? '' }"
-          :saving="draft.saving.value"
-          @update="setExtensions"
-        />
+        <EditorTab id="storage" data-universe-tab="storage">
+          <CardStorageSection
+            :extensions="value.data.extensions"
+            :card-name="value.name"
+            :card="{ universe_id: entity?.id ?? '' }"
+            :saving="draft.saving.value"
+            @update="setExtensions"
+          />
+        </EditorTab>
 
         <!-- Gallery -->
-        <section
-          v-if="built('gallery')"
-          v-show="activeTab === 'gallery'"
+        <EditorTab
+          id="gallery"
           data-universe-tab="gallery"
           class="flex min-w-0 flex-col gap-3"
         >
@@ -895,13 +888,12 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             :entity="entity"
             :card="() => universePictureCard(value!)"
           />
-        </section>
+        </EditorTab>
 
         <!-- Advanced -->
-        <UCard
-          as="section"
-          v-if="built('advanced')"
-          v-show="activeTab === 'advanced'"
+        <EditorTab
+          id="advanced"
+          card
           data-universe-tab="advanced"
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
@@ -934,7 +926,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             Export and delete use the current baseline revision CAS from the Library header overflow
             and footer actions.
           </p>
-        </UCard>
+        </EditorTab>
       </div>
     </template>
   </EntityEditorShell>

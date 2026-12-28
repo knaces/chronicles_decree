@@ -7,8 +7,10 @@
 import { nextTick, onMounted, ref, watch } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import FormSection from '@/components/container/FormSection.vue';
+import InTurn from '@/components/container/InTurn.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
@@ -68,6 +70,17 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
+
+/** More rows than a tall window shows; the rest of a long list follows (InTurn). */
+const FIRST_ROWS = 24;
+function atOnce(index: number): boolean {
+  const { landed } = props;
+  return (
+    index < FIRST_ROWS ||
+    ids.value[index] === opened.value ||
+    (landed !== null && (landed.scrollTo === index || landed.open.includes(index)))
+  );
+}
 
 const list = ref<HTMLElement | null>(null);
 const rows = ref<Array<{ show: () => void; $el: HTMLElement } | null>>([]);
@@ -136,62 +149,63 @@ function remove(index: number): void {
       <p v-if="props.items.length === 0" v-bind="hook('empty', props.listKey)" class="m-0 text-sm text-muted">
         {{ props.empty || `No ${props.title.toLowerCase()} yet.` }}
       </p>
-      <FormSection
-        v-for="(item, index) in props.items"
-        :key="ids[index]"
-        :ref="(row) => { rows[index] = row as never; }"
-        row
-        later
-        class="scroll-mt-3"
-        v-bind="{ ...hook('row', itemKey(index)), ...order.item(String(ids[index])) }"
-        :closed="props.items.length > 1 && ids[index] !== opened"
-        :title="`${index + 1}. ${props.titleOf(item, index)}`"
-        :summary="props.summaryOf?.(item, index)"
-        body-class="flex min-w-0 flex-col gap-3"
-      >
-        <template #leading>
-          <DragGrip
-            v-if="!props.unordered"
-            :order="order"
-            :id="String(ids[index])"
-            :label="`${props.noun} ${index + 1}`"
-            :disabled="props.disabled"
-          />
-        </template>
-        <template #actions>
-          <slot name="status" :item="item" :index="index" />
-          <span v-if="props.textOf?.(item).trim()" class="flex whitespace-nowrap text-meta text-muted max-sm:hidden">
-            <TokenCount compact :text="props.textOf(item)" />&nbsp;tokens
-          </span>
-          <UButton
-            v-bind="hook('duplicate', itemKey(index))"
-            :icon="icons.copy"
-            :aria-label="`Duplicate ${props.noun} ${index + 1}`"
-            title="Duplicate"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="props.disabled || props.full"
-            class="hit-target"
-            @click="duplicate(index)"
-          />
-          <UButton
-            v-bind="hook('remove', itemKey(index))"
-            :icon="icons.trash"
-            :aria-label="`Delete ${props.noun} ${index + 1}`"
-            title="Delete"
-            size="xs"
-            color="error"
-            variant="ghost"
-            square
-            :disabled="props.disabled"
-            class="hit-target"
-            @click="remove(index)"
-          />
-        </template>
-        <slot :item="item" :index="index" />
-      </FormSection>
+      <InTurn v-for="(item, index) in props.items" :key="ids[index]" :now="atOnce(index)">
+        <FormSection
+          :ref="(row) => { rows[index] = row as never; }"
+          row
+          later
+          class="scroll-mt-3"
+          v-bind="{ ...hook('row', itemKey(index)), ...order.item(String(ids[index])) }"
+          :closed="props.items.length > 1 && ids[index] !== opened"
+          :title="`${index + 1}. ${props.titleOf(item, index)}`"
+          :summary="props.summaryOf?.(item, index)"
+          body-class="flex min-w-0 flex-col gap-3"
+        >
+          <template #leading>
+            <DragGrip
+              v-if="!props.unordered"
+              :order="order"
+              :id="String(ids[index])"
+              :label="`${props.noun} ${index + 1}`"
+              :disabled="props.disabled"
+            />
+          </template>
+          <template #actions>
+            <slot name="status" :item="item" :index="index" />
+            <span v-if="props.textOf?.(item).trim()" class="flex whitespace-nowrap text-meta text-muted max-sm:hidden">
+              <TokenCount compact :text="props.textOf(item)" />&nbsp;tokens
+            </span>
+            <UButton
+              v-bind="hook('duplicate', itemKey(index))"
+              :icon="icons.copy"
+              :aria-label="`Duplicate ${props.noun} ${index + 1}`"
+              title="Duplicate"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              square
+              :disabled="props.disabled || props.full"
+              class="hit-target"
+              @click="duplicate(index)"
+            />
+            <UButton
+              v-bind="hook('remove', itemKey(index))"
+              :icon="icons.trash"
+              :aria-label="`Delete ${props.noun} ${index + 1}`"
+              title="Delete"
+              size="xs"
+              color="error"
+              variant="ghost"
+              square
+              :disabled="props.disabled"
+              class="hit-target"
+              @click="remove(index)"
+            />
+          </template>
+          <slot :item="item" :index="index" />
+        </FormSection>
+        <template #placeholder><USkeleton class="h-10 w-full shrink-0" /></template>
+      </InTurn>
       <div class="flex flex-wrap items-center gap-2">
         <UButton
           v-bind="hook('add', props.listKey)"
