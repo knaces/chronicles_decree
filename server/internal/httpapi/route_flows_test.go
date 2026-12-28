@@ -25,34 +25,18 @@ func TestTemplatesImportAndBundledCharacters(t *testing.T) {
 		}
 	}
 
-	// A new profile already has the templates, so one is deleted first.
-	var library struct {
-		Characters []struct {
-			ID       string `json:"id"`
-			Name     string `json:"name"`
-			Revision int64  `json:"revision"`
-		} `json:"characters"`
-	}
-	call(http.MethodGet, "/characters", nil, http.StatusOK, &library)
 	var list struct {
 		Characters []struct {
 			Name     string `json:"name"`
 			Imported bool   `json:"imported"`
 		} `json:"characters"`
+		ChoicePending bool `json:"choice_pending"`
 	}
 	call(http.MethodGet, "/library/templates", nil, http.StatusOK, &list)
-	if len(library.Characters) == 0 || len(list.Characters) != len(library.Characters) || !list.Characters[0].Imported {
-		t.Fatalf("library %+v, templates %+v", library, list)
+	if len(list.Characters) == 0 || list.Characters[0].Imported || !list.ChoicePending {
+		t.Fatalf("templates of a new profile = %+v", list)
 	}
-	gone := library.Characters[0]
-	call(http.MethodDelete, "/characters/"+gone.ID, map[string]any{"expected_revision": gone.Revision}, http.StatusOK, nil)
-	call(http.MethodGet, "/library/templates", nil, http.StatusOK, &list)
-	name := ""
-	for _, c := range list.Characters {
-		if !c.Imported {
-			name = c.Name
-		}
-	}
+	name := list.Characters[0].Name
 	pick := map[string]any{"characters": []string{name}}
 	type tallied struct {
 		Tally struct{ Added, Duplicate int } `json:"tally"`
@@ -62,6 +46,10 @@ func TestTemplatesImportAndBundledCharacters(t *testing.T) {
 	call(http.MethodPost, "/library/templates/import", pick, http.StatusOK, &second)
 	if first.Tally.Added != 1 || second.Tally.Added != 0 || second.Tally.Duplicate != 1 {
 		t.Fatalf("imports = %+v, %+v", first, second)
+	}
+	call(http.MethodGet, "/library/templates", nil, http.StatusOK, &list)
+	if !list.Characters[0].Imported || list.ChoicePending {
+		t.Fatalf("templates after the import = %+v", list)
 	}
 	call(http.MethodPost, "/library/templates/import", map[string]any{"mode": "merge"}, http.StatusBadRequest, nil)
 

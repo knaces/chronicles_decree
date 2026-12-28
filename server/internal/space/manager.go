@@ -297,23 +297,20 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	quickReplies.SetNotifier(notifyChange)
 
 	catalogSvc, err := catalog.New(catalog.Deps{
-		DB:            db,
-		Universes:     universes,
-		Characters:    characters,
-		Lorebooks:     lorebooks,
-		Promptbook:    promptbookMgr,
-		QuickReplies:  quickReplies,
-		Providers:     prov,
-		Assets:        mediaAssetPort(mediaMgr),
-		Clock:         m.clock,
-		DefaultsRoot:  m.defs.Dirs(),
-		TemplateSeeds: seeds,
+		DB:           db,
+		Universes:    universes,
+		Characters:   characters,
+		Lorebooks:    lorebooks,
+		Promptbook:   promptbookMgr,
+		QuickReplies: quickReplies,
+		Providers:    prov,
+		Assets:       mediaAssetPort(mediaMgr),
+		Clock:        m.clock,
+		DefaultsRoot: m.defs.Dirs(),
+		Starter:      seeds,
 	})
 	if err != nil {
 		return fail(fmt.Errorf("space: build catalog service for %q: %w", accountID, err))
-	}
-	if _, err := catalogSvc.EnsureTemplatesSeeded(ctx); err != nil {
-		return fail(fmt.Errorf("space: seed shipped templates for %q: %w", accountID, err))
 	}
 
 	sharingMgr := sharing.New(m.dataDir, accountID)
@@ -346,9 +343,6 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	})
 	seeds.RegisterResetHook("quickreplies", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
 		return quickReplies.ResetTx(ctx, tx)
-	})
-	seeds.RegisterResetHook("templates", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
-		return catalogSvc.ResetTemplatesTx(ctx, tx)
 	})
 	seeds.RegisterResetHook("uistate", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
 		return uiState.ResetTx(ctx, tx)

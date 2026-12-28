@@ -191,7 +191,7 @@ func TestLibraryIntegrationFlow(t *testing.T) {
 			foundCreated = true
 		}
 	}
-	if !foundCreated || len(list.Universes) <= 1 {
+	if !foundCreated || len(list.Universes) != 1 {
 		t.Fatalf("universes = %+v", list.Universes)
 	}
 
@@ -238,17 +238,8 @@ func TestLibraryIntegrationFlow(t *testing.T) {
 		} `json:"universes"`
 	}
 	resp.decode(t, &remaining)
-	shippedPresent := false
-	for _, card := range remaining.Universes {
-		if card.ID == created.Universe.ID {
-			t.Fatalf("deleted universe still listed: %+v", remaining.Universes)
-		}
-		if card.Name == "7L7_Direct Chat" {
-			shippedPresent = true
-		}
-	}
-	if !shippedPresent {
-		t.Fatalf("universes after delete missing shipped templates: %+v", remaining.Universes)
+	if len(remaining.Universes) != 0 {
+		t.Fatalf("universes after the delete = %+v", remaining.Universes)
 	}
 
 	resp = h.jsonReq(t, client, http.MethodGet, "/library/templates", nil)
@@ -800,7 +791,7 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 	resp = h.jsonReq(t, client, http.MethodGet, "/ui-state/ui1/layout/panel", nil)
 	resp.expect(t, http.StatusNotFound)
 
-	// User library content is cleared; shipped templates are restored.
+	// User library content is cleared; what ships waits for the choice.
 	resp = h.jsonReq(t, client, http.MethodGet, "/universes", nil)
 	resp.expect(t, http.StatusOK)
 	var resetList struct {
@@ -810,17 +801,13 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 		} `json:"universes"`
 	}
 	resp.decode(t, &resetList)
-	shippedRestored := false
-	for _, card := range resetList.Universes {
-		if card.DisplayName == "Reset World" {
-			t.Fatalf("user universe survived reset: %+v", resetList.Universes)
-		}
-		if card.Name == "7L7_Direct Chat" {
-			shippedRestored = true
-		}
+	if len(resetList.Universes) != 0 {
+		t.Fatalf("universes after reset = %+v", resetList.Universes)
 	}
-	if !shippedRestored || len(resetList.Universes) == 0 {
-		t.Fatalf("universes after reset missing shipped templates: %+v", resetList.Universes)
+	resp = h.jsonReq(t, client, http.MethodGet, "/library/templates", nil)
+	resp.expect(t, http.StatusOK)
+	if !strings.Contains(string(resp.Body), `"choice_pending":true`) {
+		t.Fatalf("templates after reset = %s", resp.Body)
 	}
 
 	// Provenance is re-seeded.

@@ -38,6 +38,20 @@ func (t templateItem) item(index int) preparedItem {
 	return item
 }
 
+// listed is what the catalog says about the template itself.
+func (t templateItem) listed() TemplateItem {
+	item := TemplateItem{Name: t.name, DisplayName: t.display}
+	if t.kind == kindUniverse {
+		data := t.universe.Input.Data
+		item.Description = strings.TrimSpace(data.Note)
+		item.Scenarios, item.Characters, item.Lore = len(data.Scenarios), len(data.Characters), len(data.Lorebook)
+		return item
+	}
+	item.Persona = t.character.Input.Persona
+	item.Description = strings.TrimSpace(t.character.Input.Data.Description.Description)
+	return item
+}
+
 // ValidateTemplates strictly loads every shipped universe/character template
 // with the supplied semantic hooks so malformed shipped content fails server
 // startup instead of waiting for the first space open.
@@ -165,8 +179,15 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 		Characters: []TemplateItem{},
 		Warnings:   []string{},
 	}
+	if len(s.templates) > 0 && s.starter != nil {
+		chosen, err := s.starter.StarterChosen(ctx)
+		if err != nil {
+			return TemplateList{}, err
+		}
+		list.ChoicePending = !chosen
+	}
 	for _, tpl := range s.templates {
-		item := TemplateItem{Name: tpl.name, DisplayName: tpl.display}
+		item := tpl.listed()
 		err := s.db.Read(ctx, func(tx storage.Tx) error {
 			item.Imported = false
 			id, err := s.templateEntityTx(ctx, tx, tpl)
@@ -221,17 +242,12 @@ func (s *Service) markImportedTx(ctx context.Context, tx storage.Tx, item prepar
 			return err
 		}
 	}
-	if err := s.recordSourceTx(ctx, tx, item.kind, result.ID, item.source); err != nil {
-		return err
-	}
-	if item.source.Origin != OriginShipped || s.templateSeeds == nil {
-		return nil
-	}
-	return s.templateSeeds.MarkTemplateSeededTx(ctx, tx, item.kind, item.source.Name)
+	return s.recordSourceTx(ctx, tx, item.kind, result.ID, item.source)
 }
 
 // ImportTemplates imports selected template catalog entries using the shared
-// decision contract in one transaction.
+// decision contract in one transaction. It is also the answer to what a new
+// profile starts with, so an empty selection is valid: start with nothing.
 func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest) (TemplateImportResult, error) {
 	mode, err := library.ParseMode(string(req.Mode))
 	if err != nil {
@@ -262,95 +278,12 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 	if err != nil {
 		return TemplateImportResult{}, err
 	}
+	if s.starter != nil {
+		// After the import: a failed one is asked again.
+		if err := s.db.Write(ctx, func(tx storage.Tx) error { return s.starter.MarkStarterChosenTx(ctx, tx) }); err != nil {
+			return TemplateImportResult{}, err
+		}
+	}
 	warnings := []string{}
 	return TemplateImportResult{Tally: result.Tally, Unresolved: result.Unresolved, Warnings: warnings}, nil
-}
-
-// EnsureTemplatesSeeded materializes every shipped template not yet recorded
-// in the template seed store into the profile through the owning managers.
-// Existing entities are left untouched; each shipped template is recorded once
-// so a later user delete is never undone by reopening the space.
-func (s *Service) EnsureTemplatesSeeded(ctx context.Context) ([]Result, error) {
-	if len(s.templates) == 0 {
-		return nil, nil
-	}
-	if s.templateSeeds == nil {
-		return nil, fmt.Errorf("catalog: template seed store is required")
-	}
-	pending := make([]templateItem, 0, len(s.templates))
-	for _, tpl := range s.templates {
-		seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
-		if err != nil {
-			return nil, err
-		}
-		if !seeded {
-			pending = append(pending, tpl)
-		}
-	}
-	if len(pending) == 0 {
-		return nil, nil
-	}
-	results := make([]Result, 0, len(pending))
-	err := s.db.Write(ctx, func(tx storage.Tx) error {
-		results = results[:0]
-		for i, tpl := range pending {
-			res, err := s.seedTemplateTx(ctx, tx, tpl, i)
-			if err != nil {
-				return err
-			}
-			results = append(results, res)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for i, res := range results {
-		if res.Action == library.ActionAdded && res.ID != "" {
-			s.publishItem(pending[i].kind, res.ID)
-		}
-	}
-	return results, nil
-}
-
-// ResetTemplatesTx re-imports every shipped template inside tx after the
-// profile reset hooks cleared libraries, recording each as seeded.
-func (s *Service) ResetTemplatesTx(ctx context.Context, tx storage.Tx) error {
-	if len(s.templates) == 0 {
-		return nil
-	}
-	if s.templateSeeds == nil {
-		return fmt.Errorf("catalog: template seed store is required")
-	}
-	for i, tpl := range s.templates {
-		if _, err := s.seedTemplateTx(ctx, tx, tpl, i); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Service) seedTemplateTx(ctx context.Context, tx storage.Tx, tpl templateItem, index int) (Result, error) {
-	result := Result{Index: index, Name: tpl.name, Action: library.ActionDuplicate}
-	id, err := s.templateEntityTx(ctx, tx, tpl)
-	if err != nil {
-		return Result{}, err
-	}
-	if id == "" {
-		item := tpl.item(index)
-		if id, _, err = s.targetFor(item).create(ctx, tx, tpl.name); err != nil {
-			return Result{}, err
-		}
-		if s.assets != nil {
-			if _, err := s.importAssetsTx(ctx, tx, item, id, false); err != nil {
-				return Result{}, err
-			}
-		}
-		if err := s.recordSourceTx(ctx, tx, tpl.kind, id, item.source); err != nil {
-			return Result{}, err
-		}
-		result.Action = library.ActionAdded
-	}
-	result.ID = id
-	return result, s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name)
 }

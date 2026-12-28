@@ -20,6 +20,9 @@ type TemplatesResponse struct {
 	Universes  []catalog.TemplateItem `json:"universes"`
 	Characters []catalog.TemplateItem `json:"characters"`
 	Warnings   []string               `json:"warnings"`
+	// ChoicePending: the profile is new; ask what it starts with. Any
+	// successful template import answers it, also an empty one.
+	ChoicePending bool `json:"choice_pending"`
 }
 
 // TemplatesImportRequest is POST /library/templates/import.

@@ -913,16 +913,57 @@ func TestArchiveCopyImportNextToSource(t *testing.T) {
 	}
 }
 
-// seedMarks keeps the markers the seed manager stores in the profile.
-type seedMarks map[string]bool
+// starterMark is the marker the seed manager stores in the profile.
+type starterMark struct{ chosen bool }
 
-func (m seedMarks) TemplateSeeded(_ context.Context, kind, name string) (bool, error) {
-	return m[kind+name], nil
+func (m *starterMark) StarterChosen(context.Context) (bool, error) { return m.chosen, nil }
+
+func (m *starterMark) MarkStarterChosenTx(context.Context, storage.Tx) error {
+	m.chosen = true
+	return nil
 }
 
-func (m seedMarks) MarkTemplateSeededTx(_ context.Context, _ storage.Tx, kind, name string) error {
-	m[kind+name] = true
-	return nil
+func TestTemplateListDescribesAndWaitsForTheChoice(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	for _, dir := range []string{"universes", "characters"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(root, "universes", "mira.json"), `{"name":"7L7_Mira","created_by":"Alice","version":"1.0","data":{"note":" A harbor. ","scenarios":[{"name":"Docks","greetings":["Hi"]}],"characters":[{"key":"tom","name":"Tom"}]}}`)
+	writeFile(t, filepath.Join(root, "characters", "me.json"), `{"name":"7L7_Me","created_by":"Alice","version":"1.0","persona":true,"data":{"description":{"description":"Me."}}}`)
+	f := newFixture(t, "", nil)
+	svc, err := catalog.New(catalog.Deps{
+		DB: f.db, Universes: f.universes, Characters: f.characters, Lorebooks: f.lorebooks,
+		Promptbook: f.promptbook, Clock: fixedClock, DefaultsRoot: root, Starter: &starterMark{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.ListTemplates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := list.Universes[0]; !list.ChoicePending || u.Description != "A harbor." || u.Scenarios != 1 || u.Characters != 1 || u.Lore != 0 || u.Imported {
+		t.Errorf("new profile = %+v", list)
+	}
+	if c := list.Characters[0]; !c.Persona || c.Description != "Me." {
+		t.Errorf("character = %+v", c)
+	}
+
+	if _, err := svc.ImportTemplates(ctx, catalog.TemplateImportRequest{Universes: []string{"7L7_None"}}); err == nil {
+		t.Fatal("unknown template imported")
+	}
+	if list, _ := svc.ListTemplates(ctx); !list.ChoicePending {
+		t.Error("a refused import answered the choice")
+	}
+	if _, err := svc.ImportTemplates(ctx, catalog.TemplateImportRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := svc.ListTemplates(ctx); list.ChoicePending || list.Universes[0].Imported {
+		t.Errorf("after choosing nothing = %+v", list)
+	}
 }
 
 func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
@@ -932,18 +973,14 @@ func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixture(t, "", nil)
-	marks := seedMarks{}
 	ship := func(note string) *catalog.Service {
 		t.Helper()
 		writeFile(t, filepath.Join(root, "universes", "mira.json"), `{"name":"7L7_Mira","created_by":"Alice","version":"1.0","data":{"note":"`+note+`"}}`)
 		svc, err := catalog.New(catalog.Deps{
 			DB: f.db, Universes: f.universes, Characters: f.characters, Lorebooks: f.lorebooks,
-			Promptbook: f.promptbook, Clock: fixedClock, DefaultsRoot: root, TemplateSeeds: marks,
+			Promptbook: f.promptbook, Clock: fixedClock, DefaultsRoot: root, Starter: &starterMark{},
 		})
 		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := svc.EnsureTemplatesSeeded(ctx); err != nil {
 			t.Fatal(err)
 		}
 		return svc
@@ -984,7 +1021,9 @@ func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
 		}
 	}
 
-	check(ship("one"), "as shipped", false, false)
+	first := ship("one")
+	take(first, library.ModeSkip)
+	check(first, "as shipped", false, false)
 	second := ship("two")
 	check(second, "newer shipped", true, false)
 	take(second, library.ModeCopy)

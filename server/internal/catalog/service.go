@@ -35,11 +35,11 @@ type AssetPort interface {
 	ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error
 }
 
-// TemplateSeedStore records which shipped templates were materialized into the
-// profile, so deleted shipped cards are never re-added by later opens.
-type TemplateSeedStore interface {
-	TemplateSeeded(ctx context.Context, kind, name string) (bool, error)
-	MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name string) error
+// StarterStore remembers that the user chose what the profile starts with. It
+// is implemented by the seed manager, the single writer of that marker.
+type StarterStore interface {
+	StarterChosen(ctx context.Context) (bool, error)
+	MarkStarterChosenTx(ctx context.Context, tx storage.Tx) error
 }
 
 // Deps are the managers and configuration a catalog service needs.
@@ -51,31 +51,31 @@ type Deps struct {
 	Promptbook *promptbook.Manager
 	// QuickReplies and Providers are optional; their bundle kinds report
 	// not_configured without them.
-	QuickReplies  *quickreply.Manager
-	Providers     *provider.Manager
-	Clock         func() time.Time
-	DefaultsRoot  string
-	Assets        AssetPort
-	TemplateSeeds TemplateSeedStore
+	QuickReplies *quickreply.Manager
+	Providers    *provider.Manager
+	Clock        func() time.Time
+	DefaultsRoot string
+	Assets       AssetPort
+	Starter      StarterStore
 	// ReadLink downloads the file behind a link; nil reads public addresses.
 	ReadLink func(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error)
 }
 
 // Service wraps the profile entity managers plus the template catalog.
 type Service struct {
-	db            *storage.DB
-	universes     *universe.Manager
-	characters    *character.Manager
-	lorebooks     *lorebook.Manager
-	promptbook    *promptbook.Manager
-	quickReplies  *quickreply.Manager
-	providers     *provider.Manager
-	clock         func() time.Time
-	assets        AssetPort
-	chats         ChatPort
-	templateSeeds TemplateSeedStore
-	templates     []templateItem
-	readLink      func(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error)
+	db           *storage.DB
+	universes    *universe.Manager
+	characters   *character.Manager
+	lorebooks    *lorebook.Manager
+	promptbook   *promptbook.Manager
+	quickReplies *quickreply.Manager
+	providers    *provider.Manager
+	clock        func() time.Time
+	assets       AssetPort
+	chats        ChatPort
+	starter      StarterStore
+	templates    []templateItem
+	readLink     func(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error)
 }
 
 // New builds the catalog service and strictly validates every present
@@ -92,17 +92,17 @@ func New(deps Deps) (*Service, error) {
 		clock = time.Now
 	}
 	s := &Service{
-		db:            deps.DB,
-		universes:     deps.Universes,
-		characters:    deps.Characters,
-		lorebooks:     deps.Lorebooks,
-		promptbook:    deps.Promptbook,
-		quickReplies:  deps.QuickReplies,
-		providers:     deps.Providers,
-		clock:         clock,
-		assets:        deps.Assets,
-		templateSeeds: deps.TemplateSeeds,
-		readLink:      deps.ReadLink,
+		db:           deps.DB,
+		universes:    deps.Universes,
+		characters:   deps.Characters,
+		lorebooks:    deps.Lorebooks,
+		promptbook:   deps.Promptbook,
+		quickReplies: deps.QuickReplies,
+		providers:    deps.Providers,
+		clock:        clock,
+		assets:       deps.Assets,
+		starter:      deps.Starter,
+		readLink:     deps.ReadLink,
 	}
 	if s.readLink == nil {
 		s.readLink = webfetch.NewFetcher().File
@@ -142,6 +142,14 @@ type TemplateItem struct {
 	// library. Edited: the library entry differs from what came in.
 	Newer  bool `json:"newer,omitempty"`
 	Edited bool `json:"edited,omitempty"`
+	// Description: a universe's note, a character's description.
+	Description string `json:"description,omitempty"`
+	// What a universe brings along in its own card.
+	Scenarios  int `json:"scenarios,omitempty"`
+	Characters int `json:"characters,omitempty"`
+	Lore       int `json:"lore,omitempty"`
+	// Persona: a character made to be played by the user.
+	Persona bool `json:"persona,omitempty"`
 }
 
 // TemplateList is the template catalog list response.
@@ -149,6 +157,8 @@ type TemplateList struct {
 	Universes  []TemplateItem `json:"universes"`
 	Characters []TemplateItem `json:"characters"`
 	Warnings   []string       `json:"warnings"`
+	// ChoicePending: the profile is new and nobody chose what it starts with.
+	ChoicePending bool `json:"choice_pending"`
 }
 
 // TemplateImportRequest selects templates to import with a mode.

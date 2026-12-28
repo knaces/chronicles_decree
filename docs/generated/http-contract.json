@@ -12887,6 +12887,13 @@
           ]
         },
         {
+          "json": "choice_pending",
+          "go": "ChoicePending",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "universes",
           "go": "Universes",
           "type": "[]catalog.TemplateItem",
@@ -13904,6 +13911,20 @@
       "empty": false,
       "fields": [
         {
+          "json": "characters",
+          "go": "Characters",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "description",
+          "go": "Description",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "display_name",
           "go": "DisplayName",
           "type": "string",
@@ -13925,6 +13946,13 @@
           "nested": []
         },
         {
+          "json": "lore",
+          "go": "Lore",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "name",
           "go": "Name",
           "type": "string",
@@ -13935,6 +13963,20 @@
           "json": "newer",
           "go": "Newer",
           "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "persona",
+          "go": "Persona",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "scenarios",
+          "go": "Scenarios",
+          "type": "int",
           "required": false,
           "nested": []
         }

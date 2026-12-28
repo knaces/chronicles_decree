@@ -103,28 +103,21 @@ const promptbookUnitID = "promptbook"
 
 const templatesUnitID = "templates"
 
-func templateSeedPath(kind, name string) string {
-	return templatesUnitID + "." + kind + "." + name
-}
-
-// TemplateSeeded reports whether the shipped template ever came into the
-// profile.
-func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (bool, error) {
+// StarterChosen reports whether the user chose what the profile starts with.
+// Any row of the unit counts: older profiles have one per shipped card instead.
+func (m *Manager) StarterChosen(ctx context.Context) (bool, error) {
 	found := false
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		return tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM seed_provenance WHERE unit = ? AND path = ?)`,
-			templatesUnitID, templateSeedPath(kind, name),
+			`SELECT EXISTS (SELECT 1 FROM seed_provenance WHERE unit = ?)`, templatesUnitID,
 		).Scan(&found)
 	})
 	return found, err
 }
 
-// MarkTemplateSeededTx records a shipped template as materialized inside tx so
-// later opens skip it even if the user deletes the resulting entity. What came
-// in is kept with the entity's source, not here.
-func (m *Manager) MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name string) error {
-	return m.upsertProvenanceTx(ctx, tx, templatesUnitID, templateSeedPath(kind, name),
+// MarkStarterChosenTx records the choice inside tx; a profile reset clears it.
+func (m *Manager) MarkStarterChosenTx(ctx context.Context, tx storage.Tx) error {
+	return m.upsertProvenanceTx(ctx, tx, templatesUnitID, templatesUnitID+".chosen",
 		"seeded", "shipped", "", m.clock().UnixMilli())
 }
 

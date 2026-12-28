@@ -4065,6 +4065,7 @@ Type: `TemplatesResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `characters` | Characters | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
+| `choice_pending` | ChoicePending | `bool` | yes | - |
 | `universes` | Universes | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `warnings` | Warnings | `[]string` | yes | - |
 
@@ -6886,11 +6887,16 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `characters` | Characters | `int` | no | - |
+| `description` | Description | `string` | no | - |
 | `display_name` | DisplayName | `string` | yes | - |
 | `edited` | Edited | `bool` | no | - |
 | `imported` | Imported | `bool` | yes | - |
+| `lore` | Lore | `int` | no | - |
 | `name` | Name | `string` | yes | - |
 | `newer` | Newer | `bool` | no | - |
+| `persona` | Persona | `bool` | no | - |
+| `scenarios` | Scenarios | `int` | no | - |
 
 ### character.Entry
 

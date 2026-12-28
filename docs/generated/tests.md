@@ -265,6 +265,7 @@ No test functions.
 - TestTemplateCatalogLoadListImport
 - TestTemplateCatalogMalformed
 - TestTemplateCatalogTellsNewerFromEdited
+- TestTemplateListDescribesAndWaitsForTheChoice
 - TestUniverseCharactersArchiveAndDuplicate
 
 ## internal/character
@@ -1722,9 +1723,11 @@ No test functions.
 - TestSnapshotChatOpenAndClosedPaths
 - TestSnapshotProfileOpenClosedAndMissing
 - TestSpaceActionValidationReplayAndFutureKind
+- TestSpaceAddsShippedTemplatesOnlyWhenChosen
 - TestSpaceAdmissionHintWiring
 - TestSpaceChatManagerWiringAndCloseFlushOrdering
 - TestSpaceCloseClosesGenerationManager
+- TestSpaceDoesNotAskAnOlderProfile
 - TestSpaceExtensionHooksInitAndBranchClone
 - TestSpaceGuidedProfileValidatorFutureKindAllowedInputs
 - TestSpaceHistorySettingsResolution
@@ -1733,7 +1736,6 @@ No test functions.
 - TestSpacePartyHookErrors
 - TestSpacePartyProfilePersonaInitialization
 - TestSpacePartyWiringAndChatHooks
-- TestSpaceSeedsShippedTemplatesOnceAndRestoresOnReset
 - TestSpaceWiresW3EntityHooks
 - TestTTRPGUniverse
 - TestUniverseCharacterPictureLifetime

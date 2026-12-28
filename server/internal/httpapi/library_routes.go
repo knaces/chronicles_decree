@@ -257,7 +257,7 @@ func (h *handlers) listTemplates(c *Call, _ NoRequest) (TemplatesResponse, error
 	if err != nil {
 		return TemplatesResponse{}, err
 	}
-	return TemplatesResponse{Universes: list.Universes, Characters: list.Characters, Warnings: list.Warnings}, nil
+	return TemplatesResponse{Universes: list.Universes, Characters: list.Characters, Warnings: list.Warnings, ChoicePending: list.ChoicePending}, nil
 }
 
 func (h *handlers) importTemplates(c *Call, req TemplatesImportRequest) (TemplatesImportResponse, error) {
