@@ -19,7 +19,9 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [prompting-cache.md](prompting-cache.md) | Scroll engine entries, profiles, scope IDs, prefix/prompt-cache keys, response chains |
 | [prompting-scroll.md](prompting-scroll.md) | Budgets, rebuilds, invalidation, compression, tokenizer |
 | [cache-keepalive.md](cache-keepalive.md) | Provider cache warm calls: reference profiles, economics, presence, keeper dispatch |
-| [prompting-lore.md](prompting-lore.md) | Lore entries, triggers, surfaces, recursion, budgets, placement |
+| [prompting-lore.md](prompting-lore.md) | Lore entries, triggers, surfaces, recursion, placement |
+| [chat-lorebook.md](chat-lorebook.md) | The one lorebook of a chat, starred entries, changes to shared entries for one chat |
+| [lore-budgets.md](lore-budgets.md) | Lore ceiling, selection by priority, living appends, trim order |
 | [actions.md](actions.md) | Command system, action tags, response transforms |
 | [rewording.md](rewording.md) | A second model writes a finished reply again |
 | [online-file.md](online-file.md) | Tried models and newest release, read from the public repository |

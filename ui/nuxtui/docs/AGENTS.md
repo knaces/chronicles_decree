@@ -2,6 +2,7 @@
 
 Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`, served at `/`).
 - [functional-spec.md](functional-spec.md) - behavior contracts by surface (library-agnostic).
+- [composer.md](composer.md) - the message box: choices, reading aloud, drafting, dictation, slash menu, sending and stopping.
 - [connections-page.md](connections-page.md) - the Connections page: API and connection editors, generation settings, profile defaults.
 - [connection-list.md](connection-list.md) - the quick list that moves a chat between connections.
 - [information-architecture.md](information-architecture.md) - destinations, routes, shell chrome layers, surface registry/hosts.

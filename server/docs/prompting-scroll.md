@@ -2,7 +2,7 @@
 
 **Purpose.** Fit the prompt into the context size: decide how much room instructions, the newest message, recent turns, lore, and older history get, and when the prompt is built again instead of extended. Scroll only reads chat data. Plain overview: [prompting.md](prompting.md).
 
-Elsewhere: cache identity and invalidation in [prompting-cache.md](prompting-cache.md), lore triggers and caps in [prompting-lore.md](prompting-lore.md), block order in [prompting-blocks.md](prompting-blocks.md), how turns get compressed in [companion.md](companion.md).
+Elsewhere: cache identity and invalidation in [prompting-cache.md](prompting-cache.md), lore triggers in [prompting-lore.md](prompting-lore.md), lore caps in [lore-budgets.md](lore-budgets.md), block order in [prompting-blocks.md](prompting-blocks.md), how turns get compressed in [companion.md](companion.md).
 
 ## Terms
 

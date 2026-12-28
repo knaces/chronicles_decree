@@ -52,7 +52,8 @@ When space is short, older history shrinks first, then normal lore goes, then re
 |---|---|
 | How is the room divided; when is it rebuilt; recall; compressed turns | [prompting-scroll.md](prompting-scroll.md) |
 | What does the provider reuse; how do party members share a prefix | [prompting-cache.md](prompting-cache.md) |
-| When does lore trigger; where does it go; what are its caps | [prompting-lore.md](prompting-lore.md) |
+| When does lore trigger; where does it go | [prompting-lore.md](prompting-lore.md) |
+| What are the caps of lore; which entries win | [lore-budgets.md](lore-budgets.md) |
 | Exact block order, scopes, macros, regex, prompt text settings | [prompting-blocks.md](prompting-blocks.md) |
 | Keeping the provider's cache alive between turns | [cache-keepalive.md](cache-keepalive.md) |
 

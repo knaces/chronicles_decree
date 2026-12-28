@@ -41,7 +41,7 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 - **Triggers:** an entry can be always on, or fire by keyword, by relevance to the text, every few turns, or by chance, and entries can trigger each other. Each entry says where it may appear: the story, the party, or the universe.
 - **Relevance:** word statistics find what keywords miss (BM25); a model that compares meaning can be added (embeddings).
 - **Limits:** lore has a cap as a share of the context. Entries marked "ignore budget" always go in when they trigger.
-- **Starred entries:** quick access to entries of the lorebook, and quick notes for one chat ([lore](server/docs/prompting-lore.md)).
+- **Starred entries:** quick access to entries of the lorebook, and quick notes for one chat ([lore](server/docs/chat-lorebook.md)).
 
 ### Party
 
