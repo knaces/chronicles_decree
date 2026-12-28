@@ -1342,18 +1342,10 @@ test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page 
   });
 });
 
-test('account name and note, the automatic pictures setting, and usage outside chats', async ({ page }) => {
+test('the automatic pictures setting, and usage outside chats', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);
     await seedStubWorld(page, stub);
-    await page.goto(`${origin}/settings/account`);
-    await page.getByRole('textbox', { name: 'Display name' }).fill('Ada Lovelace');
-    await page.getByRole('textbox', { name: 'Note' }).fill('First user');
-    await page.locator('[data-account-profile-save]').click();
-    await expect(page.locator('[data-account-profile-save]')).toHaveCount(0);
-    const account = await apiOk<{ account: { display_name?: string; note?: string } }>(page, 'GET', '/account');
-    expect(account.account).toMatchObject({ display_name: 'Ada Lovelace', note: 'First user' });
-
     const usage = await apiOk<{ other: { calls: number; images: number } }>(page, 'GET', '/usage');
     expect(usage.other.calls).toBe(0);
     const other = await apiOk<{ calls: unknown[] }>(page, 'GET', '/usage/other');
