@@ -2534,3 +2534,39 @@ test('a new profile chooses what it starts with, once, in every window', async (
   await expect(page.locator('[data-chats-body]')).toBeVisible();
   await expect(question).toHaveCount(0);
 });
+
+test('a scrollbar stays in view, shows the place and moves by mouse', async ({ page }) => {
+  await login(page);
+  await page.goto('/settings/scroll');
+  const body = page.locator('[data-profile-body]');
+  await expect(body.locator('[data-form-section="Turn grouping"]')).toHaveAttribute('data-open', 'true');
+  const state = () =>
+    body.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { bar: parseFloat(style.borderRightWidth), at: parseFloat(style.backgroundPositionY), top: el.scrollTop, end: el.scrollHeight - el.clientHeight };
+    });
+  await expect.poll(async () => (await state()).bar).toBeGreaterThan(8);
+  expect((await state()).at).toBe(0);
+
+  const box = (await body.boundingBox())!;
+  const x = box.x + box.width - 6;
+  await page.mouse.move(x, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(x - 80, box.y + 10 + box.height * 0.4, { steps: 4 });
+  // Half of the way the thumb can go, four fifths of the bar.
+  await expect.poll(async () => { const now = await state(); return Math.abs(now.top / now.end - 0.5); }).toBeLessThan(0.1);
+  await page.mouse.up();
+  await page.mouse.move(x, box.y + 20);
+  const { top } = await state();
+  await page.mouse.move(x, box.y + 60);
+  expect((await state()).top).toBe(top);
+
+  // A press beside the thumb goes there.
+  await page.mouse.click(x, box.y + box.height - 4);
+  await expect.poll(async () => { const now = await state(); return now.end - now.top; }).toBeLessThan(2);
+  await expect.poll(async () => (await state()).at).toBeGreaterThan(98);
+
+  // With nothing to scroll there is no bar.
+  await page.setViewportSize({ width: 2500, height: 1600 });
+  await expect.poll(async () => (await state()).bar).toBe(0);
+});

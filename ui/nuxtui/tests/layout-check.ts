@@ -18,6 +18,8 @@ export async function settle(quiet: number): Promise<void> {
     [...document.querySelectorAll('[aria-busy="true"]')].some((el) => el.checkVisibility()) ||
     document.getAnimations().some(
       (animation) =>
+        // A scrollbar's animation follows the scroll position, not the clock.
+        animation.timeline === document.timeline &&
         animation.playState === 'running' &&
         animation.effect?.getComputedTiming().iterations !== Infinity,
     );
@@ -56,7 +58,7 @@ export async function checkSections(): Promise<LayoutProblem[]> {
       await frame();
       await frame();
       document.getAnimations().forEach((animation) => {
-        if (animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
+        if (animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
       });
       await frame();
     }
@@ -100,6 +102,8 @@ export async function checkSections(): Promise<LayoutProblem[]> {
  * Text and controls that go past a box they cannot be scrolled in, and text cut
  * with "..." whose full text is nowhere to be had. Text under a tooltip is
  * marked `data-layout-hover="<n>"`: only hovering tells what the tooltip says.
+ * Also what scrolls without a bar: this browser lays its own over the content,
+ * so design/theme.css has to draw one, as in Firefox.
  */
 export function checkCutOff(): LayoutProblem[] {
   const problems = new Map<string, LayoutProblem>();
@@ -213,6 +217,17 @@ export function checkCutOff(): LayoutProblem[] {
     const rect = el.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) continue;
     inspect(el.parentElement, rect, `control "${plain(el.getAttribute('aria-label') ?? el.textContent)}"`, 0);
+  }
+  for (const el of document.querySelectorAll('*')) {
+    const style = getComputedStyle(el);
+    const more = {
+      y: /auto|scroll/.test(style.overflowY) ? el.scrollHeight - el.clientHeight : 0,
+      x: /auto|scroll/.test(style.overflowX) ? el.scrollWidth - el.clientWidth : 0,
+    };
+    const by = Math.max(more.x, more.y);
+    // The tab strip of a side panel hides its bar: its menu lists every tab.
+    if (by <= 1 || !visible(el) || String(el.className).includes('[scrollbar-width:none]')) continue;
+    if (!style.animationName.startsWith('own-bar')) add('scrolls without a scrollbar', el, '', by);
   }
   const canvas = document.createElement('canvas').getContext('2d')!;
   for (const input of document.querySelectorAll('input')) {

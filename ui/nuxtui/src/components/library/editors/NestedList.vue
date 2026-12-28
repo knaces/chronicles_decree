@@ -81,7 +81,11 @@ async function showLanded(): Promise<void> {
   if (list.value?.getAnimations) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     await Promise.allSettled(
-      list.value.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      // A scrollbar's animation (design/theme.css) follows the scroll position and never ends.
+      list.value
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.timeline === document.timeline)
+        .map((animation) => animation.finished),
     );
   }
   target?.scrollIntoView?.({ block: 'start' });

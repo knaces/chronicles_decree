@@ -152,6 +152,67 @@
   }
 }
 
+/* Scrollbars, one rule for the whole app: easy to see and there for as long as
+   there is more. Firefox lays thin bars over the content that fade away, and no
+   style stops that. Where the browser does so, app/scrollbars.ts sets
+   data-own-scrollbars, and a scrolling element draws its bar in its own border:
+   the scroll position moves it, and an element with nothing to scroll has none.
+   The range ends a little past the end, because Firefox keeps the bar of an
+   element that stops scrolling while its animation is finished. */
+html {
+  scrollbar-color: var(--ui-border-accented) transparent;
+}
+
+@supports (animation-timeline: scroll(self y)) {
+  [data-own-scrollbars] :is([class*='overflow-y-auto'], [class*='overflow-auto'], textarea) {
+    scrollbar-width: none;
+    animation: own-bar-y auto linear both;
+    animation-timeline: scroll(self y);
+    animation-range: 0% calc(100% + 2px);
+  }
+
+  /* The outline below draws the edge; the inset ring would end at the bar. */
+  [data-own-scrollbars] textarea.ring-inset {
+    box-shadow: none;
+  }
+
+  [data-own-scrollbars] :is([class*='overflow-x-auto']:not([class*='scrollbar-width']), pre, .markdown-table-scroll) {
+    scrollbar-width: none;
+    animation: own-bar-x auto linear both;
+    animation-timeline: scroll(self x);
+    animation-range: 0% calc(100% + 2px);
+  }
+}
+
+/* The size of the thumb is repeated in app/scrollbars.ts, which moves it by hand. */
+@keyframes own-bar-y {
+  from, to {
+    border-right: 0.875rem solid transparent;
+    background-image: linear-gradient(var(--ui-border-accented), var(--ui-border-accented));
+    background-origin: border-box;
+    background-clip: border-box;
+    background-repeat: no-repeat;
+    background-size: 0.5rem max(20%, 2.5rem);
+  }
+
+  from { background-position: right 0.1875rem top 0; }
+  to { background-position: right 0.1875rem top 100%; }
+}
+
+@keyframes own-bar-x {
+  from, to {
+    border-bottom: 0.875rem solid transparent;
+    background-image: linear-gradient(var(--ui-border-accented), var(--ui-border-accented));
+    background-origin: border-box;
+    background-clip: border-box;
+    background-repeat: no-repeat;
+    background-size: max(20%, 2.5rem) 0.5rem;
+  }
+
+  from { background-position: left 0 bottom 0.1875rem; }
+  to { background-position: left 100% bottom 0.1875rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

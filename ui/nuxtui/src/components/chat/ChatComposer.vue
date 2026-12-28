@@ -8,7 +8,7 @@
 // and commands help / image job dialogs.
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { useMediaQuery } from '@vueuse/core';
+import { useElementSize, useMediaQuery } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -128,10 +128,15 @@ const HINT_TEXT = `${formatKeyCombo(sendKeys, platform)} sends, ${formatKeyCombo
 
 interface TextareaExposed {
   textareaRef?: HTMLTextAreaElement | null | { value?: HTMLTextAreaElement | null };
+  autoResize?: () => void;
 }
 
 const textareaRef = ref<TextareaExposed | null>(null);
 const textareaAnchor = ref<HTMLDivElement | null>(null);
+// The text box counts its lines when it appears and on typing. Another width
+// breaks the lines elsewhere, and right after loading it can be very narrow.
+const { width: textWidth } = useElementSize(textareaAnchor);
+watch(textWidth, () => textareaRef.value?.autoResize?.(), { flush: 'post' });
 const commandsAnchor = ref<HTMLSpanElement | null>(null);
 const caret = ref(0);
 const selectionEnd = ref(0);

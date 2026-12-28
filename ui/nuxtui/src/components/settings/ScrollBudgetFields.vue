@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The context split settings, used by Settings > Scroll and by a connection
-// that sets its own split: one bordered block with a Simple and an Advanced
+// that sets its own split: one block (bordered where no section is around it) with a Simple and an Advanced
 // tab. The tab is the mode, and only its fields show. Advanced fields show the
 // value in force, worked out from the context size until somebody sets one.
 import { computed } from 'vue';
@@ -193,7 +193,8 @@ const splitItems = computed<ProgressGroupItem[]>(() => {
 <template>
   <div
     data-budget-fields
-    class="col-span-full ms-2 flex min-w-0 flex-col gap-3 rounded-lg border border-default p-3 sm:ms-4"
+    class="col-span-full flex min-w-0 flex-col gap-3"
+    :class="props.titled ? '' : 'ms-2 rounded-lg border border-default p-3 sm:ms-4'"
   >
     <ConfigField
       :form="props.form"

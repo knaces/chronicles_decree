@@ -28,8 +28,12 @@ const sample = computed(() =>
   settings.connectionById(settings.defaultConnectionForRole(CHAT_CONNECTION_ROLE) ?? ''),
 );
 
-// Set once, if ever; the lore budget and the context split are what people change.
-const CLOSED = new Set(['Turn grouping', 'Prompt cache']);
+// Only the fields of one tab show at a time, so the card asks for less room than
+// it has fields for.
+const WIDTH: Record<string, number> = { 'Context split': 2 };
+
+// Set once, if ever.
+const CLOSED = new Set(['Prompt cache']);
 const SUMMARY: Record<string, string> = {
   'Turn grouping': 'What counts as one turn',
   'Prompt cache': 'How the provider cache is used and kept',
@@ -57,7 +61,7 @@ const CHAT_NOTES: Record<string, string | undefined> = {
         v-for="(group, index) in groups"
         :key="group.section"
         :title="group.section"
-        :fields="group.defs.length"
+        :fields="WIDTH[group.section] ?? group.defs.length"
         :closed="CLOSED.has(group.section)"
         :summary="SUMMARY[group.section]"
         :heading-id="`scroll-section-${index}`"

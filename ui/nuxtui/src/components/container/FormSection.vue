@@ -38,6 +38,7 @@ const props = withDefaults(
 defineSlots<{ default?: () => unknown; leading?: () => unknown; actions?: () => unknown }>();
 
 const contentId = useId();
+const MOST_CELLS = 4;
 const section = useSection({
   key: () => props.name || props.title,
   defaultOpen: () => !props.closed,
@@ -48,11 +49,11 @@ defineExpose({ show: () => section.setOpen(true) });
 const summary = computed(() => props.summary || section.summary.value);
 const changed = computed(() => props.changed || section.changed.value);
 
-// Room for up to three 14rem cells (plus gaps and padding) before wrapping.
+// Room for up to four 14rem cells (plus gaps and padding) before wrapping.
 // Only for cards in a row: in a column a flex basis is a height.
 const flexStyle = computed(() => {
   if (props.fields === undefined) return undefined;
-  const cells = Math.max(1, Math.min(props.fields, 3));
+  const cells = Math.max(1, Math.min(props.fields, MOST_CELLS));
   return { flex: `${cells} 1 ${cells * 14 + (cells - 1) * 1.5 + 2}rem` };
 });
 const body = computed(() => {

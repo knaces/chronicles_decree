@@ -384,7 +384,9 @@ function collectRenderedContrastInPage(probes: RenderedContrastProbe[]): RawRend
     while (node) {
       const cs = getComputedStyle(node);
       const backgroundImage = cs.getPropertyValue('background-image');
-      if (!unsupported && backgroundImage && backgroundImage !== 'none') {
+      // A scrollbar (design/theme.css) is drawn in the border, never behind text.
+      const ownBar = cs.getPropertyValue('animation-name').startsWith('own-bar');
+      if (!unsupported && !ownBar && backgroundImage && backgroundImage !== 'none') {
         unsupported = 'background-image';
       }
       const filter = cs.getPropertyValue('filter');
