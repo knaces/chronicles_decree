@@ -80,7 +80,7 @@ const body = computed(() => {
         <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0 flex-1" :class="$slots.actions && 'basis-40'">
           <button
             type="button"
-            class="touch-target flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
+            class="touch-target flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
             :aria-expanded="open"
             :aria-controls="contentId"
             data-section-toggle

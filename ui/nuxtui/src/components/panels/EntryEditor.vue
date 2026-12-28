@@ -727,8 +727,8 @@ function onFooterKeydown(event: KeyboardEvent): void {
     @submit.prevent="requestSave"
     @keydown="onKeydown"
   >
-    <div class="flex max-w-[60rem] flex-wrap items-end gap-x-4 gap-y-2">
-      <FormField v-if="!unnamed" label="Name" name="key" :error="err('key')" :help="HELP.key" class="min-w-48 flex-1">
+    <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
+      <FormField v-if="!unnamed" label="Name" name="key" :error="err('key')" :help="HELP.key" class="min-w-48 max-w-md flex-1">
         <UInput
           data-entry-key
           :model-value="draftKey"
@@ -752,7 +752,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
       </div>
     </div>
 
-    <div v-if="mode === 'form'" class="flex min-w-0 max-w-[60rem] flex-col gap-3 [--long-text-width:none]">
+    <div v-if="mode === 'form'" class="flex min-w-0 flex-col gap-3">
       <FormField
         :label="descriptionLabel"
         name="description"

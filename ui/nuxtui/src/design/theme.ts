@@ -53,8 +53,19 @@ const selectContent =
 const comboboxContent =
   'w-auto min-w-(--reka-combobox-trigger-width) max-w-(--reka-combobox-content-available-width)';
 
+// Under the mouse everything clickable gets darker by a step that shows on the
+// page and on a card alike. The vendor uses `bg-elevated`, the color of a card.
+const hoverFill = 'hover:bg-accented/75 active:bg-accented/75';
 const neutralButtonFill =
-  'bg-accented/80 hover:bg-accented active:bg-accented disabled:bg-accented/80 aria-disabled:bg-accented/80';
+  'bg-accented/80 hover:bg-[color-mix(in_oklab,var(--ui-bg-accented),var(--ui-bg-inverted)_10%)] active:bg-[color-mix(in_oklab,var(--ui-bg-accented),var(--ui-bg-inverted)_10%)] disabled:bg-accented/80 aria-disabled:bg-accented/80';
+const menuItem = {
+  active: {
+    false: {
+      item: 'data-highlighted:before:bg-accented/75 data-[state=open]:before:bg-accented/75',
+    },
+  },
+} as const;
+const choiceItem = 'data-highlighted:not-data-disabled:before:bg-accented/75';
 
 /**
  * `theme` plugin option: color aliases exposed to components and the default
@@ -117,14 +128,30 @@ export const appConfigUi: AppConfigUI = {
     compoundVariants: [
       { color: 'neutral', variant: 'soft', class: neutralButtonFill },
       { color: 'neutral', variant: 'subtle', class: neutralButtonFill },
+      // More tint would make its own text hard to read, so a line shows it instead.
+      { color: 'primary', variant: 'soft', class: 'not-disabled:hover:ring not-disabled:hover:ring-inset not-disabled:hover:ring-primary/50' },
+      { color: 'primary', variant: 'subtle', class: 'not-disabled:hover:ring-primary/70' },
+      { color: 'neutral', variant: 'ghost', class: hoverFill },
+      { color: 'neutral', variant: 'outline', class: hoverFill },
     ],
   },
-  select: { slots: { content: selectContent, ...wrappedItem } },
-  selectMenu: { slots: { content: comboboxContent, ...wrappedItem } },
-  inputMenu: { slots: { content: comboboxContent, ...wrappedItem } },
+  select: {
+    slots: { content: selectContent, item: choiceItem, ...wrappedItem },
+    variants: { variant: { outline: 'hover:bg-accented/75' } },
+  },
+  selectMenu: {
+    slots: { content: comboboxContent, item: choiceItem, ...wrappedItem },
+    variants: { variant: { outline: 'hover:bg-accented/75' } },
+  },
+  inputMenu: { slots: { content: comboboxContent, item: choiceItem, ...wrappedItem } },
   dropdownMenu: {
     slots: { content: 'max-w-(--reka-dropdown-menu-content-available-width)', ...wrappedItem },
+    variants: menuItem,
   },
+  contextMenu: { variants: menuItem },
+  commandPalette: { variants: { active: { false: { item: choiceItem } } } },
+  fileUpload: { compoundVariants: [{ interactive: true, disabled: false, class: 'hover:bg-accented/75' }] },
+  listbox: { slots: { item: choiceItem } },
   // A touch-sized switch or checkbox keeps its control level with its label.
   switch: { slots: { root: 'items-center' } },
   checkbox: { slots: { root: 'items-center' } },

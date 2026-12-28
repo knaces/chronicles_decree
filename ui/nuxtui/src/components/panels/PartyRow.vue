@@ -39,7 +39,7 @@ const picture = computed(() => (props.character ? avatars.urlFor('character', pr
           variant="link"
           :aria-label="`About ${props.name}`"
           :title="`About ${props.name}`"
-          class="hit-target shrink-0 rounded-full p-0"
+          class="hit-target shrink-0 rounded-full p-0 hover:ring-2 hover:ring-primary/50"
         >
           <EntityAvatar :src="picture" :name="props.name" class="size-10" />
         </UButton>
@@ -62,7 +62,7 @@ const picture = computed(() => (props.character ? avatars.urlFor('character', pr
         <button
           type="button"
           data-party-row-toggle
-          class="flex min-w-0 cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex min-w-0 cursor-pointer items-center gap-1 rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-primary"
           :aria-expanded="open"
           :aria-controls="contentId"
           @click="setOpen(!open)"

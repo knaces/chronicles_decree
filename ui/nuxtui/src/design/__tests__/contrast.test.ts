@@ -237,6 +237,13 @@ describe('design token contrast contract', () => {
     expect(checked).toBe(MODES.length * SOLID_SURFACES.length * SEMANTIC_TOKENS.length);
   });
 
+  it('keeps the text of a neutral button readable while the mouse is on it', () => {
+    for (const [name, mode] of MODES) {
+      const button = compositeOver({ ...tokenColor(mode, '--ui-bg-inverted'), a: 0.1 }, surfaceColor(mode, '--ui-bg-accented'));
+      expect(contrastRatio(tokenColor(mode, '--ui-text'), button), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps semantic text at least 4.5:1 on 10% subtle surfaces composited over default, muted, and elevated in light and dark', () => {
     const failures: string[] = [];
     let checked = 0;

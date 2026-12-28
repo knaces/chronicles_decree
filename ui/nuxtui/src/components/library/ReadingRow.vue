@@ -25,7 +25,7 @@ const open = defineModel<boolean>('open', { required: true });
   <UCollapsible v-model:open="open" class="min-w-0 border-b border-default py-1">
     <button
       type="button"
-      class="touch-target flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
+      class="touch-target flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
     >
       <UIcon
         :name="icons.chevronRight"

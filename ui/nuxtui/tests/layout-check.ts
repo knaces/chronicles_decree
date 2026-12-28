@@ -103,7 +103,8 @@ export async function checkSections(): Promise<LayoutProblem[]> {
  * with "..." whose full text is nowhere to be had. Text under a tooltip is
  * marked `data-layout-hover="<n>"`: only hovering tells what the tooltip says.
  * Also what scrolls without a bar: this browser lays its own over the content,
- * so design/theme.css has to draw one, as in Firefox.
+ * so design/theme.css has to draw one, as in Firefox. And buttons that leave the
+ * mouse an arrow.
  */
 export function checkCutOff(): LayoutProblem[] {
   const problems = new Map<string, LayoutProblem>();
@@ -194,6 +195,12 @@ export function checkCutOff(): LayoutProblem[] {
     const page = Math.max(-box.left, box.right - window.innerWidth);
     if (page > 1) add('goes past the window', start, text, page);
   };
+
+  // theme.css gives the hand to what is a button for the browser or a screen reader.
+  for (const el of document.querySelectorAll('button, a[href], summary, select, [role="button"], [role="tab"], [role="switch"], [role="option"], [role^="menuitem"]')) {
+    if (!el.checkVisibility() || el.matches(':disabled, [aria-disabled="true"], [data-disabled]')) continue;
+    if (/^(auto|default)$/.test(getComputedStyle(el).cursor)) add('clickable without the hand', el, el.textContent ?? '', 0);
+  }
 
   document.querySelectorAll('[data-layout-hover]').forEach((el) => el.removeAttribute('data-layout-hover'));
   // Hidden for the eye only: a screen reader reads it.

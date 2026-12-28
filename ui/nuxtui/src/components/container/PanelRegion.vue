@@ -286,7 +286,7 @@ defineExpose({ footerTarget: panelFooterTarget });
               <div
                 class="flex shrink-0 items-center rounded-md"
                 :class="[
-                  tab.id === activeId ? 'bg-elevated' : 'hover:bg-elevated/50',
+                  tab.id === activeId ? 'bg-elevated' : 'hover:bg-accented/75',
                   draggedTab === tab.id && 'opacity-50',
                   dropBefore === tab.id && 'shadow-[-3px_0_0_var(--ui-primary)]',
                 ]"

@@ -129,7 +129,7 @@ watch(() => props.greetings, reset);
         :disabled="disabled"
         aria-label="Greetings"
         class="rounded-none border-e border-default ring-0"
-        :ui="{ content: 'max-h-none', item: 'cursor-pointer items-center hover:before:bg-elevated/50 data-[state=checked]:font-medium data-[state=checked]:before:bg-primary/10', itemTrailingIcon: 'text-primary' }"
+        :ui="{ content: 'max-h-none', item: 'cursor-pointer items-center hover:before:bg-accented/75 data-[state=checked]:font-medium data-[state=checked]:before:bg-primary/10', itemTrailingIcon: 'text-primary' }"
         @pointermove="onPointerMove"
         @highlight="onHighlight"
         @update:model-value="pick"

@@ -64,7 +64,7 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
 </script>
 
 <template>
-  <div class="flex min-w-0 max-w-[64rem] flex-col gap-6">
+  <div class="flex min-w-0 flex-col gap-6">
     <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="`${ids}-lore`" data-sheet-group="lore">
       <div>
         <h3 :id="`${ids}-lore`" class="m-0 text-sm font-semibold text-highlighted">Lore</h3>

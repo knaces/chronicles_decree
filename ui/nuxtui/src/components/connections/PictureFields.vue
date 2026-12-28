@@ -344,7 +344,7 @@ function removeWorkflow(): void {
       name="workflow_text"
       help="The text of the file from Export (API). To place a value yourself, write %prompt%, %negative_prompt%, %width%, %height%, %steps%, %cfg%, %seed%, %sampler%, %scheduler% or %model% in a node."
       :error="workflowError || undefined"
-      class="w-full max-w-2xl"
+      class="w-full"
     >
       <UTextarea
         v-model="pasted"

@@ -234,7 +234,7 @@ function contents(card: Card): string {
       <article
         :data-universe-card="asCard(item).id"
         :data-marked="index === marked ? '' : undefined"
-        class="relative flex min-w-0 flex-col gap-1 rounded-lg border p-2.5 transition-colors hover:bg-elevated/50"
+        class="relative flex min-w-0 flex-col gap-1 rounded-lg border p-2.5 transition-colors hover:bg-accented/75"
         :class="[
           index === marked ? 'border-primary' : 'border-default',
           asCard(item).id === selected?.id ? 'bg-primary/10' : 'bg-default',

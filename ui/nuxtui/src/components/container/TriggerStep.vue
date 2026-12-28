@@ -57,7 +57,7 @@ function toggle(next: boolean): void {
       <button
         v-if="props.on"
         type="button"
-        class="touch-target flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
+        class="touch-target flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
         :aria-label="`${props.title} settings: ${props.summary}`"
         :aria-expanded="open"
         :aria-controls="contentId"

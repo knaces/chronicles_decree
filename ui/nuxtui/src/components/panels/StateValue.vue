@@ -111,7 +111,7 @@ function finish(): void {
     <button
       v-else-if="editable"
       type="button"
-      class="touch-target min-w-0 cursor-text break-words rounded-sm px-1 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+      class="touch-target min-w-0 cursor-text break-words rounded-sm px-1 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
       :title="`Edit ${field.label}`"
       data-state-edit
       @click="start"

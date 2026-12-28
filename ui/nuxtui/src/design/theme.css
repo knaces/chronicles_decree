@@ -150,6 +150,40 @@
   code, kbd, samp, pre {
     font-family: var(--font-mono);
   }
+
+  /* Whatever a click does something to has the hand; browsers and Tailwind leave
+     buttons on the arrow. What is switched off keeps the arrow or, in Nuxt UI,
+     the no-entry sign. A cursor class (drag, zoom, resize) still wins. */
+  :is(
+    button, a[href], summary, select,
+    input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+    [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [role='option'],
+    [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='treeitem'],
+    :has(> * > :is([role='switch'], [role='checkbox'], [role='radio'])) > * > label
+  ):not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline-offset: 1px;
+  }
+}
+
+/* Keyboard focus is one line in the accent color on every button, link, tab and
+   switch; Nuxt UI's own is a quarter as strong. Where the button covers a whole
+   card, its ::after draws the line instead. A switch, checkbox, radio or
+   picture has no fill to change under the mouse, so it gets a faint line, and an
+   underlined link a thicker one. */
+:is([role='switch'], [role='checkbox'], [role='radio'], [class*='cursor-zoom-in']):hover:not(:disabled, [data-disabled]) {
+  outline: 2px solid color-mix(in oklab, var(--ui-primary) 35%, transparent);
+}
+
+:is(a[href], button).underline:hover {
+  text-decoration-thickness: 2px;
+}
+
+:is(button, a[href], summary, [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio']):not([class*='focus-visible:after']):focus-visible {
+  outline: 2px solid var(--ui-primary);
 }
 
 /* Scrollbars, one rule for the whole app: easy to see and there for as long as
@@ -254,13 +288,12 @@ html {
   box-shadow: -0.75rem 0 var(--ui-bg), 0.75rem 0 var(--ui-bg);
 }
 
-/* Long text fields side by side while each keeps a readable line. */
+/* Long text fields side by side, together as wide as their section. */
 .long-text-grid {
   display: grid;
   min-width: 0;
   gap: 0.75rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
-  --long-text-width: none;
 }
 
 /* An item being dragged to another place, and the line where it would land

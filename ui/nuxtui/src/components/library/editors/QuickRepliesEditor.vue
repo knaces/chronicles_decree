@@ -195,7 +195,7 @@ function setMetadata(patch: MetadataPatch): void {
         v-if="value"
         data-quickreply-editor
         :data-quickreply-id="entityId"
-        class="flex max-w-4xl min-w-0 flex-col gap-3"
+        class="flex min-w-0 flex-col gap-3"
         :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         novalidate
         @submit.prevent="handleSave"

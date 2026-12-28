@@ -28,7 +28,7 @@ const about = computed(() => {
     :data-chat-id="item.chat.id"
     :data-chat-resume="resume ? '' : undefined"
     :data-chat-pinned="item.pinned ? '' : undefined"
-    class="relative flex min-w-0 rounded-lg border bg-default p-3 transition-colors hover:bg-elevated/50"
+    class="relative flex min-w-0 rounded-lg border bg-default p-3 transition-colors hover:bg-accented/75"
     :class="resume ? 'items-center gap-3 border-primary/50 max-sm:flex-col-reverse max-sm:items-stretch' : 'flex-col gap-1 border-default'"
   >
     <UButton

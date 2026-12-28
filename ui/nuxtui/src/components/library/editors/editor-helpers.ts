@@ -52,9 +52,6 @@ export function withPart<T extends object>(data: T, key: string, part: unknown):
 export const LONG_TEXT_PROPS = {
   autoresize: true,
   maxrows: 20,
-  // A text alone keeps a readable line; side by side (`long-text-grid`) texts
-  // share the whole width.
-  class: 'max-w-(--long-text-width,52rem)',
   ui: { base: 'field-sizing-content min-h-20 max-h-[calc(20lh+0.75rem)]' },
 } as const;
 

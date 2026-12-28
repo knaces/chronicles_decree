@@ -112,7 +112,7 @@ async function createBook(): Promise<void> {
       <li v-for="book in books" :key="book.id" :data-lorebook-book="book.id" class="flex min-w-0 items-center pe-2">
         <button
           type="button"
-          class="touch-target flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-left first:rounded-t-lg hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+          class="touch-target flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-left first:rounded-t-lg hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
           :disabled="locked"
           :title="locked ? 'Finish editing the note first' : book.name"
           :data-lorebooks-select="book.id"

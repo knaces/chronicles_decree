@@ -263,7 +263,7 @@ function entryKey(item: unknown): string {
       />
     </template>
     <template #row="{ item }">
-      <div :data-lorebook-entry="asEntry(item).id" class="relative min-w-0 rounded-md px-1.5 py-1.5 hover:bg-elevated/50">
+      <div :data-lorebook-entry="asEntry(item).id" class="relative min-w-0 rounded-md px-1.5 py-1.5 hover:bg-accented/75">
         <div class="flex min-w-0 items-center gap-1">
           <!-- The whole row opens the entry; its controls stay above it. -->
           <button

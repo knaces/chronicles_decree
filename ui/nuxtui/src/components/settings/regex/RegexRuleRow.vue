@@ -446,7 +446,6 @@ function onOlderThan(value: unknown): void {
           label="Optional command"
           name="command"
           help="$0 is the whole match, $1 or $name a capture. {{= expression }} is computed, /if <condition> :: /<command> runs one only when the condition holds, and ;; between commands runs several in order."
-          class="max-w-3xl"
         >
           <UInput
             data-regex-row-command
