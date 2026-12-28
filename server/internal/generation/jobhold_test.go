@@ -54,9 +54,8 @@ func TestJobHoldCoversAsyncJobLifetime(t *testing.T) {
 		view, err := env.mgr.GetJob(context.Background(), res.JobID)
 		return err == nil && view.State == stateDone
 	})
-	if got := active.Load(); got != 0 {
-		t.Fatalf("active job pins after terminal = %d, want 0", got)
-	}
+	// The state is stored before the hold is released.
+	env.waitFor("job pin released", func() bool { return active.Load() == 0 })
 
 	// A closing owner refuses to start a job (hold ok=false).
 	env2 := newTestEnv(t, envConfig{

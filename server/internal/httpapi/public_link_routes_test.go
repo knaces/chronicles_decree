@@ -84,8 +84,8 @@ func (r *imageRowHarness) mustMiss(t *testing.T, why, path string) {
 }
 
 func TestPublicLinkShowsOnePictureUntilItEnds(t *testing.T) {
-	now := time.Now()
-	r := newImageRowHarnessWith(t, harnessOptions{clock: func() time.Time { return now }})
+	clk := &testClock{now: time.Now()}
+	r := newImageRowHarnessWith(t, harnessOptions{clock: clk.Now})
 	img := r.generateImage(t, "k1", "a gate")
 
 	// Off by default: no link can be made.
@@ -128,20 +128,20 @@ func TestPublicLinkShowsOnePictureUntilItEnds(t *testing.T) {
 }
 
 func TestPublicLinkExpiresAndFollowsItsOwner(t *testing.T) {
-	now := time.Now()
-	r := newImageRowHarnessWith(t, harnessOptions{clock: func() time.Time { return now }})
+	clk := &testClock{now: time.Now()}
+	r := newImageRowHarnessWith(t, harnessOptions{clock: clk.Now})
 	r.allowLinks(t, true)
 	img := r.generateImage(t, "k1", "a gate")
 
-	body := map[string]any{"kind": "chat", "owner_id": r.chatID, "media_id": img.ID, "expires_at": now.Add(-time.Minute).UnixMilli()}
+	body := map[string]any{"kind": "chat", "owner_id": r.chatID, "media_id": img.ID, "expires_at": clk.Now().Add(-time.Minute).UnixMilli()}
 	r.h.jsonReq(t, r.client, http.MethodPost, "/public-links", body).expect(t, http.StatusBadRequest)
-	body["expires_at"] = now.Add(time.Minute).UnixMilli()
+	body["expires_at"] = clk.Now().Add(time.Minute).UnixMilli()
 	resp := r.h.jsonReq(t, r.client, http.MethodPost, "/public-links", body)
 	resp.expect(t, http.StatusOK)
 	var timed httpapi.PublicLinkCreatedResponse
 	resp.decode(t, &timed)
 	r.mustShow(t, timed.Path)
-	now = now.Add(2 * time.Minute)
+	clk.Advance(2 * time.Minute)
 	r.mustMiss(t, "expired", timed.Path)
 
 	// Galleries work the same way; an import under the same id is a new picture.

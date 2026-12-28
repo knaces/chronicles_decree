@@ -27,7 +27,8 @@ jobs:
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/race.log"
-          go test -race ./... 2>&1 | tee "$log" && exit 0
+          # The route tests alone come close to the default limit of 10 minutes here.
+          go test -race -timeout 25m ./... 2>&1 | tee "$log" && exit 0
           annotate() {
             local text="${2:0:3500}"
             text="${text//'%'/%25}"
