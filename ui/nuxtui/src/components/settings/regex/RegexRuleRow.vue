@@ -27,6 +27,7 @@ import {
   newRuleId,
   regexRulePreview,
   ruleScopePatch,
+  targetLabel,
 } from '../regex-core';
 import type { RegexSection, RegexValidationIssue } from '../regex-core';
 
@@ -82,7 +83,7 @@ const SCOPE_CHOICES = [
   { value: 'general', label: "Everyone's" },
 ];
 const targetChoices = computed(() =>
-  (props.character && !general.value ? OWN_TARGETS : TARGET_OPTIONS)[props.section].map((target) => ({ label: target, value: target })),
+  (props.character && !general.value ? OWN_TARGETS : TARGET_OPTIONS)[props.section].map((target) => ({ label: targetLabel(target), description: target, value: target })),
 );
 const olderThanText = computed(() => {
   const value = props.rule.older_than;
@@ -194,7 +195,8 @@ function onOlderThan(value: unknown): void {
             v-for="target in targets"
             :key="target"
             data-regex-target-chip
-            :label="target"
+            :label="targetLabel(target)"
+            :title="target"
             color="info"
             variant="subtle"
             size="sm"
@@ -291,7 +293,7 @@ function onOlderThan(value: unknown): void {
             @update:model-value="emitPatch(ruleScopePatch(props.section, targets, $event === 'general'))"
           />
         </FormField>
-        <FormField label="Applies to" help="Which calls the rule runs in: your chat, party members, reactions and so on." name="targets" required orientation="horizontal" :ui="FIELD_UI">
+        <FormField label="Applies to" help="Which texts the rule changes. The small name under each choice is the one card files use." name="targets" required orientation="horizontal" :ui="FIELD_UI">
           <USelectMenu
             data-regex-row-targets
             :model-value="targets"
@@ -299,9 +301,10 @@ function onOlderThan(value: unknown): void {
             multiple
             value-key="value"
             label-key="label"
+            :filter-fields="['label', 'description']"
             :placeholder="`Choose ${props.section} targets`"
             :disabled="props.saving"
-            class="w-64 max-w-full"
+            class="w-96 max-w-full"
             @update:model-value="onTargets"
           />
         </FormField>

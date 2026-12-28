@@ -53,6 +53,24 @@ export const TARGET_OPTIONS: Readonly<Record<RegexSection, readonly string[]>> =
   display: DISPLAY_TARGET_OPTIONS,
 };
 
+/** Where a rule applies, for people; files and the server keep the names. A
+ * request target means the whole prompt of that call, not one message in it. */
+const TARGET_LABELS: Readonly<Record<string, string>> = {
+  user_message: 'Main reply: prompt to the AI',
+  party_message: 'Party message (no prompt uses it)',
+  party_generation_request: 'Party replies and reactions: prompt to the AI',
+  to_user_response: 'Main reply, as the AI writes it',
+  to_party_response: 'Party reply, as the AI writes it',
+  to_party_generation: 'Reaction to the party, as the AI writes it',
+  shown_user_message: 'Your message, as shown',
+  shown_reply: 'Main reply or reaction, as shown',
+  shown_party_reply: 'Party reply, as shown',
+};
+
+export function targetLabel(target: string): string {
+  return TARGET_LABELS[target] ?? target;
+}
+
 /** Request-side block groups (boolean rule fields). */
 export const REQUEST_BLOCK_GROUPS: readonly string[] = [
   'instruction',
@@ -331,7 +349,7 @@ function ruleSearchHaystack(rule: Rule): string {
   }
   if (Array.isArray(rule.targets)) {
     for (const target of rule.targets) {
-      if (typeof target === 'string' && target.length > 0) parts.push(target);
+      if (typeof target === 'string' && target.length > 0) parts.push(target, targetLabel(target));
     }
   }
   return parts.join('\n').toLowerCase();

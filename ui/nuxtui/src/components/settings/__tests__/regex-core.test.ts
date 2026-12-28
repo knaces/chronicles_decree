@@ -15,6 +15,8 @@ import {
   duplicateRuleAt,
   emptyRuleSet,
   filterRegexRules,
+  targetLabel,
+  TARGET_OPTIONS,
   newRuleId,
   normalizeRuleSet,
   regexPatternError,
@@ -446,4 +448,14 @@ describe('regex-core validation', () => {
       expect(issue.blocking).toBe(false);
     }
   });
+});
+
+it('every target has a label of its own, and a rule is found by it', () => {
+  const targets = Object.values(TARGET_OPTIONS).flat();
+  const labels = targets.map(targetLabel);
+  expect(new Set(labels).size).toBe(targets.length);
+  expect(labels.filter((label) => label.includes('_'))).toEqual([]);
+  const rules = [{ id: 'r1', name: 'One', find: 'a', replace: '', targets: ['to_party_response'] }];
+  expect(filterRegexRules(rules, 'party reply')).toHaveLength(1);
+  expect(filterRegexRules(rules, 'to_party_response')).toHaveLength(1);
 });

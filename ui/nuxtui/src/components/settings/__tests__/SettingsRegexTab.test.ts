@@ -158,8 +158,9 @@ describe('SettingsRegexTab', () => {
     expect(reqRow.find('[data-regex-row-name]').text()).toBe('Alpha');
     // The switch is in the list itself, without opening the rule.
     expect(reqRow.findComponent(USwitch).text()).toBe('On');
-    const chips = reqRow.findAll('[data-regex-target-chip]').map((node) => node.text().trim());
+    const chips = reqRow.findAll('[data-regex-target-chip]').map((node) => node.attributes('title'));
     expect(chips).toEqual(['user_message', 'party_message']);
+    expect(reqRow.find('[data-regex-target-chip]').text().trim()).toBe('Main reply: prompt to the AI');
     expect(reqRow.find('[data-regex-preview]').text()).toBe('/foo/i - remove tags');
     expect(reqRow.find('[data-regex-row-editor]').exists()).toBe(false);
     expect(reqRow.find('[data-regex-row-error]').exists()).toBe(false);
@@ -173,7 +174,7 @@ describe('SettingsRegexTab', () => {
     const resRow = row(app, 'res-1');
     expect(resRow.exists()).toBe(true);
     expect(resRow.find('[data-regex-row-name]').text()).toBe('Beta');
-    expect(resRow.findAll('[data-regex-target-chip]').map((node) => node.text().trim())).toEqual([
+    expect(resRow.findAll('[data-regex-target-chip]').map((node) => node.attributes('title'))).toEqual([
       'to_user_response',
     ]);
     expect(resRow.find('[data-regex-preview]').text()).toBe('/bar/');
@@ -317,7 +318,7 @@ describe('SettingsRegexTab', () => {
       'party_generation_request',
       'party_message',
     ]);
-    expect(reqRow.findAll('[data-regex-target-chip]').map((node) => node.text().trim())).toEqual([
+    expect(reqRow.findAll('[data-regex-target-chip]').map((node) => node.attributes('title'))).toEqual([
       'party_generation_request',
       'party_message',
     ]);
