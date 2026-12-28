@@ -854,16 +854,17 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
   await expect(page).toHaveURL(/\/settings\/account$/);
   await expect(page.locator('[data-account-details]')).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Admin', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/admin$/);
-  await expect(page.locator('[data-settings-admin]')).toBeVisible();
+  await page.getByRole('link', { name: 'Server', exact: true }).click();
+  await expect(page).toHaveURL(/\/server$/);
+  await expect(page.getByRole('heading', { name: 'Server', level: 1 })).toBeVisible();
   await expect(page.locator('[data-admin-section="system"]')).toBeVisible();
 
-  await page.locator('[data-admin-section-tab="backup"]').click();
+  await page.getByRole('tab', { name: 'Backup', exact: true }).click();
+  await expect(page).toHaveURL(/\/server\/backup$/);
   await expect(page.locator('[data-admin-section="backup"]')).toBeVisible();
   await expect(page.locator('[data-backup-pending]')).toBeVisible();
 
-  await page.locator('[data-admin-section-tab="users"]').click();
+  await page.getByRole('tab', { name: 'Users', exact: true }).click();
   await expect(page.locator('[data-admin-section="users"]')).toBeVisible();
   await expect(page.locator('[data-user-row]').first()).toBeVisible();
 

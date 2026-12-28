@@ -8,7 +8,6 @@ import UTabs from '@nuxt/ui/components/Tabs.vue';
 const mocks = vi.hoisted(() => ({
   route: null as any,
   push: null as any,
-  session: null as any,
   gate: null as Promise<void> | null,
 }));
 
@@ -27,12 +26,6 @@ vi.mock('vue-router', async () => {
     useRoute: () => route,
     useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
   };
-});
-
-vi.mock('@/stores', async () => {
-  const { reactive } = await import('vue');
-  mocks.session = reactive({ isAdmin: true });
-  return { useSessionStore: () => mocks.session };
 });
 
 function stubTab(id: string) {
@@ -57,7 +50,6 @@ vi.mock('@/components/settings/SettingsRegexTab.vue', stubTab('regex'));
 vi.mock('@/components/settings/SettingsSharedTab.vue', stubTab('shared'));
 vi.mock('@/components/settings/SettingsAppearanceTab.vue', stubTab('appearance'));
 vi.mock('@/components/settings/SettingsAccountTab.vue', stubTab('account'));
-vi.mock('@/components/settings/SettingsAdminTab.vue', stubTab('admin'));
 vi.mock('@/components/settings/SettingsDebugTab.vue', stubTab('debug'));
 vi.mock('@/components/settings/SettingsAboutTab.vue', stubTab('about'));
 
@@ -72,7 +64,6 @@ function resetRoute(params: Record<string, unknown> = {}, query: Record<string, 
   mocks.route.query = query;
   mocks.push.mockReset();
   mocks.push.mockResolvedValue(undefined);
-  mocks.session.isAdmin = true;
 }
 
 function mountView() {
@@ -111,8 +102,7 @@ afterEach(() => {
 });
 
 describe('SettingsView container', () => {
-  it('renders page chrome, hides Admin for non-admins, and defaults to Scroll without nested scroll', async () => {
-    mocks.session.isAdmin = false;
+  it('renders page chrome and defaults to Scroll without nested scroll', async () => {
     const wrapper = mountView();
     await settle();
     await waitForStub(wrapper, 'scroll');
@@ -138,38 +128,14 @@ describe('SettingsView container', () => {
       'Debug',
       'About',
     ]);
-    expect(labels).not.toContain('Admin');
   });
 
-  it('shows Admin for admins, honors the admin route tab, and falls back for unknown tabs', async () => {
-    resetRoute({ tab: 'admin' });
-    const adminWrapper = mountView();
+  it.each(['unknown', 'admin'])('falls back to Scroll for the tab %s', async (tab) => {
+    resetRoute({ tab });
+    const wrapper = mountView();
     await settle();
-    await waitForStub(adminWrapper, 'admin');
-
-    expect(tabLabels(adminWrapper)).toContain('Admin');
-    expect(tabLabels(adminWrapper)).toHaveLength(9);
-    expect(adminWrapper.find('[data-settings-tab="admin"]').exists()).toBe(true);
-    expect(adminWrapper.find('[data-settings-active-tab]').attributes('data-settings-active-tab')).toBe(
-      'admin',
-    );
-    expect(adminWrapper.find('[data-view="settings"]').attributes('data-settings-active-tab')).toBe('admin');
-    adminWrapper.unmount();
-
-    resetRoute({ tab: 'unknown' });
-    const unknownWrapper = mountView();
-    await settle();
-    await waitForStub(unknownWrapper, 'scroll');
-    expect(unknownWrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
-    unknownWrapper.unmount();
-
-    resetRoute({ tab: 'admin' });
-    mocks.session.isAdmin = false;
-    const hiddenAdminWrapper = mountView();
-    await settle();
-    await waitForStub(hiddenAdminWrapper, 'scroll');
-    expect(hiddenAdminWrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
-    expect(hiddenAdminWrapper.find('[data-tab-stub="admin"]').exists()).toBe(false);
+    await waitForStub(wrapper, 'scroll');
+    expect(wrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
   });
 
   it('navigates tabs by route name in canonical path form, dropping the query, and swaps the active stub', async () => {

@@ -2,8 +2,8 @@
 // `app.command-palette` self-dialog surface body: owns its DialogContainer and
 // binds to the ephemeral open flag owned by surfaces/openers (SelfDialogHost
 // mounts this surface via SurfaceHost while open). UCommandPalette renders the
-// single menu registry: destinations (MENU_DESTINATIONS), settings tabs
-// (SETTINGS_TABS, admin-gated), local chat matches from the chats store,
+// single menu registry: destinations (Server for administrators), settings tabs
+// (SETTINGS_TABS), local chat matches from the chats store,
 // profile-wide server chat matches (`chats.searchGlobalChats`, debounced with a
 // request sequence guard), and registry actions (MENU_ACTIONS with sign-out
 // visibility via logoutAvailable). Stale server results clear on query change
@@ -23,9 +23,9 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import { icons } from '@/design/icons';
 import { unrefTimer } from '@/shared/timers';
 import { shortcutBlocked } from '@/app/hotkeys';
-import { SETTINGS_TABS, normalizeSettingsTab } from '@/app/guards';
+import { SETTINGS_TABS } from '@/app/guards';
 import type { SettingsTab } from '@/app/guards';
-import { MENU_ACTIONS, MENU_DESTINATIONS } from '@/app/menus';
+import { MENU_ACTIONS, destinationsFor } from '@/app/menus';
 import type { MenuActionDef } from '@/app/menus';
 import {
   closeCommandPalette,
@@ -49,7 +49,6 @@ const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
   shared: 'Shared',
   appearance: 'Appearance',
   account: 'Account',
-  admin: 'Admin',
   debug: 'Debug',
   about: 'About',
 };
@@ -282,7 +281,7 @@ const places = computed(
 );
 
 const groups = computed<CommandPaletteGroup[]>(() => {
-  const pages: CommandPaletteItem[] = MENU_DESTINATIONS.map((dest) => ({
+  const pages: CommandPaletteItem[] = destinationsFor(session.isAdmin).map((dest) => ({
     id: `page:${dest.id}`,
     label: dest.label,
     description: dest.description,
@@ -290,9 +289,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
     onSelect: () => navigateTo(dest.path),
   }));
 
-  const settingsTabs: CommandPaletteItem[] = SETTINGS_TABS.filter(
-    (tab) => normalizeSettingsTab(tab, session.isAdmin) === tab,
-  ).map((tab) => ({
+  const settingsTabs: CommandPaletteItem[] = SETTINGS_TABS.map((tab) => ({
     id: `settings:${tab}`,
     label: SETTINGS_TAB_LABELS[tab],
     keywords: `settings preferences configuration ${tab}`,

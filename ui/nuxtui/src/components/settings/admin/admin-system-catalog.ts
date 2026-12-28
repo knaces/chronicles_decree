@@ -1,4 +1,5 @@
 import type { FieldIssue } from '@/stores';
+import type { UnitKind } from '@/shared/units';
 import { cloneValue, getByPath, jsonEqual, setByPath } from '@/stores/helpers';
 
 // Owned leaf catalogs for the Admin System and Compression server sections:
@@ -47,6 +48,9 @@ export interface SystemLeafDef {
   max?: number;
   options?: readonly SystemSelectOption[];
   itemOptions?: readonly SystemSelectOption[];
+  /** Shown and entered in a fitting unit; stored in seconds or bytes. */
+  unit?: UnitKind;
+  placeholder?: string;
   /** Trim string-array entries when normalizing/diffing (trusted proxies). */
   trimItems?: boolean;
   /** Shipped app-catalog default (explicit fallback when an override is absent). */
@@ -108,7 +112,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'authentication',
     subgroup: 'Sessions',
-    label: 'Access token lifetime (seconds)',
+    label: 'Access token lifetime',
+    unit: 'time',
     help: 'How long a browser may work before it renews its sign-in, which happens by itself. Shorter means a removed account loses access sooner.',
     type: 'integer',
     min: 1,
@@ -119,7 +124,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'authentication',
     subgroup: 'Sessions',
-    label: 'Session lifetime (seconds)',
+    label: 'Session lifetime',
+    unit: 'time',
     help: 'How long someone stays signed in without opening the app. After that they sign in again.',
     type: 'integer',
     min: 1,
@@ -130,7 +136,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'authentication',
     subgroup: 'Sessions',
-    label: 'Renewal grace period (seconds)',
+    label: 'Renewal grace period',
+    unit: 'time',
     help: 'For how long the previous sign-in still counts after a renewal, so two tabs renewing at once do not sign each other out. 0 allows none.',
     type: 'integer',
     min: 0,
@@ -141,7 +148,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'authentication',
     subgroup: 'Accounts',
-    label: 'Invite valid for (seconds)',
+    label: 'Invite valid for',
+    unit: 'time',
     help: 'An invite that was not used by then stops working.',
     type: 'integer',
     min: 1,
@@ -163,7 +171,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'authentication',
     subgroup: 'Protection against guessing',
-    label: 'Failed sign-in window (seconds)',
+    label: 'Failed sign-in window',
+    unit: 'time',
     help: 'Wrong passwords older than this no longer count.',
     type: 'integer',
     min: 1,
@@ -174,7 +183,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'authentication',
     subgroup: 'Protection against guessing',
-    label: 'Lockout time (seconds)',
+    label: 'Lockout time',
+    unit: 'time',
     help: 'How long sign-in stays blocked after too many wrong passwords.',
     type: 'integer',
     min: 1,
@@ -193,7 +203,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     path: 'http.max_body_bytes',
     section: 'system',
     group: 'server-limits',
-    label: 'Largest upload (bytes)',
+    label: 'Largest upload',
+    unit: 'size',
     help: 'Bigger uploads and imports are refused. Raise it when an import is too large.',
     type: 'integer',
     min: 1,
@@ -204,6 +215,7 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'system',
     group: 'server-limits',
     label: 'Trusted proxies',
+    placeholder: 'Address or range, then Enter',
     help: 'Only behind a reverse proxy: its address or range, so the app sees the real visitor address. Leave empty otherwise.',
     type: 'string-array',
     trimItems: true,
@@ -291,7 +303,8 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'compression-server',
     group: 'policy',
     subgroup: 'Server',
-    label: 'Timeout (seconds)',
+    label: 'Timeout',
+    unit: 'time',
     help: 'Raise it when a slow computer needs longer for one message.',
     type: 'integer',
     min: 1,

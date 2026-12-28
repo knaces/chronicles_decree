@@ -33,7 +33,7 @@
 
 ## Invariants and failure modes
 
-- Not being set up is not an error: the server says so once, shows the setup command in Admin > Compression server, and looks again every minute.
+- Not being set up is not an error: the server says so once, shows the setup command in Server > Compression server, and looks again every minute.
 - A missing or old Node.js makes setup stop and say how to install it.
 - A model download cut off part-way is removed and fetched again on the next load.
 

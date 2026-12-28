@@ -2,6 +2,7 @@ import { PROFILE_HELP } from './profile-config-help';
 import { AUTO_PICTURE_GROUP } from './auto-pictures';
 import type { ConnectionDTO, ProfileConfigPatchRequestStrict } from '../contracts/wire.generated';
 import { tokenPicks, type NumberPick } from '@/shared/number-picks';
+import type { UnitKind } from '@/shared/units';
 import { cloneValue, deleteByPath, getByPath, isRecord, jsonEqual, setByPath } from './helpers';
 import {
   CONNECTION_ROLE_KEYS,
@@ -75,6 +76,8 @@ export interface ProfileFieldDef {
   prefill?: boolean;
   /** Common values offered under a number field. */
   picks?: readonly NumberPick[];
+  /** Shown and entered in a fitting unit; stored in seconds or bytes. */
+  unit?: UnitKind;
   options?: readonly ProfileFieldOption[];
   /** A select that only turns something on or off, shown as a switch. */
   toggle?: { on: string; off: string };
@@ -1189,7 +1192,8 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     tab: 'scroll',
     section: 'Prompt cache',
     subgroup: 'How long it lasts',
-    label: 'Provider cache lifetime (TTL, seconds)',
+    label: 'Provider cache lifetime (TTL)',
+    unit: 'time',
     control: 'integer',
     min: 0,
   },
@@ -1198,7 +1202,8 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     tab: 'scroll',
     section: 'Prompt cache',
     subgroup: 'How long it lasts',
-    label: 'Forget the built prompt after (seconds)',
+    label: 'Forget the built prompt after',
+    unit: 'time',
     control: 'integer',
     min: 0,
   },

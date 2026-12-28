@@ -12,13 +12,14 @@ import {
 } from '../menus';
 
 describe('menu destination registry', () => {
-  it('defines the five global destinations once in display order', () => {
+  it('defines the global destinations once in display order', () => {
     expect(MENU_DESTINATIONS.map((dest) => dest.id)).toEqual([
       'chats',
       'library',
       'connections',
       'activity',
       'settings',
+      'server',
     ]);
     expect(MENU_DESTINATIONS.map((dest) => dest.label)).toEqual([
       'Chats',
@@ -26,6 +27,7 @@ describe('menu destination registry', () => {
       'Connections',
       'Activity',
       'Settings',
+      'Server',
     ]);
     expect(MENU_DESTINATIONS.map((dest) => dest.path)).toEqual([
       '/',
@@ -33,6 +35,7 @@ describe('menu destination registry', () => {
       '/connections',
       '/activity',
       '/settings',
+      '/server',
     ]);
   });
 
@@ -46,6 +49,7 @@ describe('menu destination registry', () => {
     expect(active('/connections/defaults')).toEqual(['connections']);
     expect(active('/settings')).toEqual(['settings']);
     expect(active('/settings/scroll')).toEqual(['settings']);
+    expect(active('/server/users')).toEqual(['server']);
     expect(active('/chat/c1')).toEqual(['chats']);
     expect(active('/popout/chat.party')).toEqual([]);
     expect(destinationForPath('/settings/scroll')?.label).toBe('Settings');
@@ -86,6 +90,27 @@ describe('top bar nav builders', () => {
     expect(settings.filter((item) => item.active).map((item) => item.id)).toEqual(['settings']);
     expect(buildTopBarNavItems('/chat/c1').filter((item) => item.active).map((item) => item.id)).toEqual([
       'chats',
+    ]);
+  });
+
+  it('shows Server to administrators only, right after Settings', () => {
+    const labels = (isAdmin: boolean) => buildTopBarNavItems('/', isAdmin).map((item) => item.label);
+    expect(labels(false)).toEqual(['Chats', 'Library', 'Connections', 'Settings']);
+    expect(labels(true)).toEqual(['Chats', 'Library', 'Connections', 'Settings', 'Server']);
+    expect(buildDestinationMenuItems('/server', true).at(-1)).toEqual({
+      label: 'Server',
+      to: '/server',
+      active: true,
+      'aria-current': 'page',
+    });
+    expect(pagesOverChat('c1', '/', true).map((page) => page.label)).toEqual([
+      'This chat',
+      'Library',
+      'Connections',
+      'All activity',
+      'Settings',
+      'Server',
+      'Debug',
     ]);
   });
 

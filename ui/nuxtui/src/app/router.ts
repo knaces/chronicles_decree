@@ -6,9 +6,11 @@ import { useDraftsStore, useSessionStore } from '@/stores';
 import {
   DEFAULT_CONNECTIONS_TAB,
   DEFAULT_LIBRARY_KIND,
+  DEFAULT_SERVER_TAB,
   DEFAULT_SETTINGS_TAB,
   normalizeConnectionsTab,
   normalizeLibraryKind,
+  normalizeServerTab,
   normalizeSettingsTab,
   resolveAdminRedirect,
   resolveAuthRedirect,
@@ -109,15 +111,24 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'shell' },
     beforeEnter: (to) => {
       if (to.params.tab === undefined) return true;
-      const session = useSessionStore();
-      const normalized = normalizeSettingsTab(to.params.tab, session.isAdmin);
-      if (normalized === to.params.tab) return true;
+      if (normalizeSettingsTab(to.params.tab) !== null) return true;
       return {
         name: 'settings',
-        params: { tab: normalized ?? DEFAULT_SETTINGS_TAB },
+        params: { tab: DEFAULT_SETTINGS_TAB },
         query: to.query,
         replace: true,
       };
+    },
+  },
+  {
+    path: '/server/:tab?',
+    name: 'server',
+    component: () => import('@/views/ServerView.vue'),
+    meta: { layout: 'shell', adminOnly: true },
+    beforeEnter: (to) => {
+      if (to.params.tab === undefined) return true;
+      if (normalizeServerTab(to.params.tab) !== null) return true;
+      return { name: 'server', params: { tab: DEFAULT_SERVER_TAB }, replace: true };
     },
   },
   {

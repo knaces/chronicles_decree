@@ -86,6 +86,7 @@ export const icons = {
   help: 'i-lucide-circle-help',
   readingWidth: 'i-lucide-move-horizontal',
   plug: 'i-lucide-plug',
+  server: 'i-lucide-server',
   tools: 'i-lucide-wrench',
 } as const;
 

@@ -118,7 +118,7 @@ Older turns can be shortened by a small helper program (LLMLingua-2) that needs 
 - **Your data stays with you.** Chats, cards and pictures are in the app's data folder. Story content is sent only to the providers and programs you connect. The app also downloads public lists of models and prices.
 - **Keys are encrypted** (AES-256) and never shown again after you save them. Backups contain what is needed to read them, so keep backups private.
 - **One person or several.** By default the app is for one person and needs no password. With accounts turned on, everyone has their own chats, cards and keys.
-- **Only this computer can open the app** (`127.0.0.1:8080`) until you change that. For a phone or another computer, set a password and use Settings > Admin > Other devices. It sets up a secure address (HTTPS) with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).
+- **Only this computer can open the app** (`127.0.0.1:8080`) until you change that. For a phone or another computer, set a password and use Server > Other devices. It sets up a secure address (HTTPS) with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).
 - **Your own proxy or tunnel** works too. Set a password first, because a proxy on the same computer can make every visitor look local, and name the proxy in `http.trusted_proxies` ([security](server/docs/security.md), [configuration](server/docs/configuration.md)).
 
 ---

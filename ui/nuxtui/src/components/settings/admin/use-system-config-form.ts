@@ -213,7 +213,6 @@ export interface SystemFieldBindings {
   onSelect(def: SystemLeafDef, value: unknown): void;
   onStringList(def: SystemLeafDef, value: unknown): void;
   onNumberInvalid(def: SystemLeafDef, message: string | null): void;
-  onListInvalid(def: SystemLeafDef, errors: readonly string[]): void;
 }
 
 export function useSystemFieldBindings(form: SystemConfigFormController): SystemFieldBindings {
@@ -275,9 +274,6 @@ export function useSystemFieldBindings(form: SystemConfigFormController): System
     },
     onNumberInvalid(def, message) {
       form.setLocalErrors(def.path, message ? [message] : []);
-    },
-    onListInvalid(def, errors) {
-      form.setLocalErrors(def.path, errors);
     },
   };
 }

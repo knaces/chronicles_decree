@@ -7,7 +7,7 @@
 import { readdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { CONNECTIONS_TABS, LIBRARY_KINDS, SETTINGS_TABS } from '../src/app/guards';
+import { CONNECTIONS_TABS, LIBRARY_KINDS, SERVER_TABS, SETTINGS_TABS } from '../src/app/guards';
 import { LIBRARY_IMPORT_FLOW_IDS } from '../src/surfaces/library-import';
 import { SURFACES, isFlatOverlaySurface, panelSurfaces, windowSurfaces } from '../src/surfaces/registry';
 import { CUT_OFF_ON_PURPOSE } from './layout-exceptions';
@@ -159,14 +159,27 @@ async function lookAtPages(page: Page, paths: readonly string[]): Promise<void> 
   expectNone(found);
 }
 
-test('chats, activity, settings and connections', async ({ page }) => {
+test('chats, activity, settings, server and connections', async ({ page }) => {
   await lookAtPages(page, [
     '/',
     '/activity',
     '/no-such-page',
     ...SETTINGS_TABS.map((tab) => `/settings/${tab}`),
+    ...SERVER_TABS.map((tab) => `/server/${tab}`),
     ...CONNECTIONS_TABS.map((tab) => `/connections/${tab}`),
   ]);
+});
+
+test('the top bar beside its menu, in the narrowest window that shows it', async ({ page }) => {
+  await openChat(page, 'c1');
+  await page.setViewportSize({ width: 768, height: HEIGHT });
+  await page.goto('/server');
+  await expect(page.locator('[data-return-to-chat]')).toBeVisible();
+  const overlaps = await page.locator('[data-app-top-bar] a:visible, [data-app-top-bar] button:visible').evaluateAll((all) => {
+    const boxes = all.map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    return boxes.slice(1).filter((box, index) => box.left < boxes[index]!.right - 1).length;
+  });
+  expect(overlaps).toBe(0);
 });
 
 test('the library and its editors', async ({ page }) => {

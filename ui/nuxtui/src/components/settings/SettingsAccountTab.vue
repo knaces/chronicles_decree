@@ -10,6 +10,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FormField from '@/components/container/FormField.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
@@ -452,7 +453,7 @@ onMounted(() => {
           <p class="m-0 text-xs text-muted">
             <template v-if="session.isAdmin">
               Usernames, roles, activation, and admin password resets are managed in
-              Settings &gt; Admin &gt; Users.
+              <ULink to="/server/users" class="text-primary underline">Server &gt; Users</ULink>.
             </template>
             <template v-else>
               Usernames, roles, activation, and admin password resets are managed by an

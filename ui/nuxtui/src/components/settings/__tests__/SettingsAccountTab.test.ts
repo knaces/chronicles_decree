@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toastText } from '@/composables/__tests__/toast-text';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 
@@ -62,6 +63,11 @@ vi.mock('@/stores', async () => {
 import SettingsAccountTab from '../SettingsAccountTab.vue';
 
 enableAutoUnmount(afterEach);
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: '/:all(.*)*', component: { render: () => null } }],
+});
 
 const CREATED_AT = 1_700_000_000_000;
 const ISSUED_AT = 1_700_000_100_000;
@@ -189,6 +195,7 @@ beforeEach(() => {
 
 function mountTab() {
   return mount(UApp, {
+    global: { plugins: [router] },
     props: { toaster: null },
     slots: { default: () => h(SettingsAccountTab) },
     attachTo: document.body,
@@ -267,7 +274,7 @@ describe('SettingsAccountTab account details', () => {
     expect(detailValue(wrapper, 'Created')).not.toBe('n/a');
     expect(detailValue(wrapper, 'Revision')).toBe('4');
     expect(wrapper.find('[data-account-details]').text()).toContain(
-      'Usernames, roles, activation, and admin password resets are managed in Settings > Admin > Users.',
+      'Usernames, roles, activation, and admin password resets are managed in Server > Users.',
     );
   });
 

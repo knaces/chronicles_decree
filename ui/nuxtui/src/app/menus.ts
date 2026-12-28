@@ -12,7 +12,7 @@ export const APP_NAME = 'Chronicles Decree';
 export const SOURCE_URL = 'https://github.com/knaces/chronicles_decree';
 export const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
 
-export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'activity' | 'settings';
+export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'activity' | 'settings' | 'server';
 
 interface MenuDestinationDef {
   id: MenuDestinationId;
@@ -23,6 +23,8 @@ interface MenuDestinationDef {
   icon: IconRef;
   /** False for a page reached from the status button, shortcuts and the palette only. */
   inMenu: boolean;
+  /** Shown to administrators only; the route has the same gate. */
+  adminOnly?: boolean;
   isActive: (path: string) => boolean;
 }
 
@@ -71,11 +73,22 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     id: 'settings',
     label: 'Settings',
     path: '/settings',
-    description: 'Scroll, compression, regex, shared, account, admin, debug, about',
-    keywords: 'settings preferences configuration scroll compression regex shared account admin debug about',
+    description: 'Scroll, compression, regex, shared, appearance, account, debug, about',
+    keywords: 'settings preferences configuration scroll compression regex shared appearance account debug about',
     icon: icons.settings,
     inMenu: true,
     isActive: (path) => path === '/settings' || path.startsWith('/settings/'),
+  },
+  {
+    id: 'server',
+    label: 'Server',
+    path: '/server',
+    description: 'System, other devices, companion, compression server, backup, users, audit',
+    keywords: 'server admin administration system devices https companion compression backup restore users accounts audit',
+    icon: icons.server,
+    inMenu: true,
+    adminOnly: true,
+    isActive: (path) => path === '/server' || path.startsWith('/server/'),
   },
 ]);
 
@@ -83,8 +96,15 @@ export function destinationForPath(path: string): MenuDestinationDef | undefined
   return MENU_DESTINATIONS.find((dest) => dest.isActive(path));
 }
 
+/** The pages this person may open. */
+export function destinationsFor(isAdmin: boolean): MenuDestinationDef[] {
+  return MENU_DESTINATIONS.filter((dest) => isAdmin || !dest.adminOnly);
+}
+
 /** The destinations the top bar offers. */
-const MENU_PAGES = MENU_DESTINATIONS.filter((dest) => dest.inMenu);
+function menuPages(isAdmin: boolean): MenuDestinationDef[] {
+  return destinationsFor(isAdmin).filter((dest) => dest.inMenu);
+}
 
 export type MenuActionId =
   | 'new-chat'
@@ -155,8 +175,8 @@ export function getMenuAction(id: MenuActionId): MenuActionDef | undefined {
  * Desktop top-bar nav entries from the destination registry, with the active
  * destination for `currentPath` flagged. Feeds the inline md+ nav links.
  */
-export function buildTopBarNavItems(currentPath: string): TopBarNavItem[] {
-  return MENU_PAGES.map((dest) => ({
+export function buildTopBarNavItems(currentPath: string, isAdmin = false): TopBarNavItem[] {
+  return menuPages(isAdmin).map((dest) => ({
     id: dest.id,
     label: dest.label,
     path: dest.path,
@@ -172,8 +192,8 @@ export function buildTopBarNavItems(currentPath: string): TopBarNavItem[] {
  * command palette, Help & shortcuts, Restore windows, sign in/out) stay
  * reachable through the command palette and hotkeys, never a second menu.
  */
-export function buildDestinationMenuItems(currentPath: string): TopBarMenuItem[] {
-  return MENU_PAGES.map((dest) => {
+export function buildDestinationMenuItems(currentPath: string, isAdmin = false): TopBarMenuItem[] {
+  return menuPages(isAdmin).map((dest) => {
     const active = dest.isActive(currentPath);
     return {
       label: dest.label,
@@ -195,12 +215,12 @@ export interface ChatPage {
 }
 
 /** The pages of the dialog over an open chat, the chat's own settings first. */
-export function pagesOverChat(chatId: string, currentPath: string): ChatPage[] {
+export function pagesOverChat(chatId: string, currentPath: string, isAdmin = false): ChatPage[] {
   const own = chatSettingsPath(chatId);
   const debug = '/settings/debug';
   return [
     { id: 'chat', label: 'This chat', path: own, icon: icons.messageSquare, active: currentPath === own },
-    ...MENU_DESTINATIONS.filter((dest) => dest.id !== 'chats').map((dest) => ({
+    ...destinationsFor(isAdmin).filter((dest) => dest.id !== 'chats').map((dest) => ({
       id: dest.id,
       // The chat has an Activity of its own.
       label: dest.id === 'activity' ? 'All activity' : dest.label,

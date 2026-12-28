@@ -967,8 +967,7 @@ test('an exported chat imports as a new chat with the same messages', async ({ p
 });
 
 async function openBackupAdmin(page: Page, origin: string): Promise<void> {
-  await page.goto(`${origin}/settings/admin`);
-  await page.locator('[data-admin-section-tab="backup"]').click();
+  await page.goto(`${origin}/server/backup`);
   await expect(page.locator('[data-backup-create]')).toBeVisible();
 }
 
@@ -1009,7 +1008,7 @@ for (const password of [SMOKE_PASSWORD, '']) {
       await expect(page.locator('[data-backup-pending-apply]')).toHaveCount(0);
       await expect(page.getByText('The staged restore was cancelled.', { exact: true }).first()).toBeVisible();
       await page.reload();
-      await page.locator('[data-admin-section-tab="backup"]').click();
+      await page.getByRole('tab', { name: 'Backup', exact: true }).click();
       await expect(page.locator('[data-backup-pending-state]')).toHaveText('none');
       expect((await getChatRows(page, world.chatId)).length).toBe(4);
 
@@ -1313,7 +1312,7 @@ test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page 
 
     // No link is offered until the administrator switches them on.
     await expect(page.locator('[data-public-link]')).toHaveCount(0);
-    await page.goto(`${origin}/settings/admin`);
+    await page.goto(`${origin}/server`);
     await page.locator('[data-system-input="sharing.public_links"]').click();
     await page.locator('[data-footer-save]').click();
     await expect
@@ -2079,8 +2078,7 @@ test('an administrator invites, watches, signs out, deactivates and deletes an a
     const other = await (await browser.newContext()).newPage();
     try {
       const openUsers = async (): Promise<void> => {
-        await page.goto(`${origin}/settings/admin`);
-        await page.locator('[data-admin-section-tab="users"]').click();
+        await page.goto(`${origin}/server/users`);
         await expect(page.locator('[data-user-row]').first()).toBeVisible();
       };
       const row = page.locator('[data-user-row][data-username="mara"]');
@@ -2178,8 +2176,8 @@ test('an administrator invites, watches, signs out, deactivates and deletes an a
       await confirm.click();
       await expect(row).toHaveCount(0);
       await expect(other).toHaveURL(/\/login/);
-      await page.locator('[data-admin-section-tab="audit"]').click();
-      await expect(page.locator('[data-admin-active-section="audit"]')).toContainText('account_deleted');
+      await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+      await expect(page.locator('[data-admin-section="audit"]')).toContainText('account_deleted');
       await picture(page, 'audit');
     } finally {
       await other.context().close();

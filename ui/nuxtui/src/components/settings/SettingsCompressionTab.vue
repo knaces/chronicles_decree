@@ -123,8 +123,8 @@ function onLlmConnection(value: unknown): void {
           data-compression-admin-note
           class="m-0 text-xs text-muted"
         >
-          Server compression is set up by administrators in Settings &gt; Admin &gt;
-          Compression server. You choose whether this profile uses it.
+          Server compression is set up by administrators in Server &gt; Compression
+          server. You choose whether this profile uses it.
         </p>
         <p
           v-if="group.section === 'Server compression' && serverUnavailable"
@@ -142,7 +142,7 @@ function onLlmConnection(value: unknown): void {
           role="status"
         >
           Not working right now. Older turns are sent uncompressed and are compressed once it
-          works. Administrators can see why in Settings &gt; Admin &gt; Compression server.
+          works. Administrators can see why in Server &gt; Compression server.
         </p>
         <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
           <ConfigField

@@ -1,5 +1,5 @@
 // The chat the main window shows. A chat stays open while a page (its settings,
-// library, connections, activity, settings) shows in a dialog over it, so its
+// library, connections, activity, settings, server) shows in a dialog over it, so its
 // reply, scroll position, panels and text go on; leaving for the chats list
 // closes it. Chat components read the chat from here, not from the route, which
 // then names the page.
@@ -15,6 +15,7 @@ const PAGES_OVER_CHAT: ReadonlySet<unknown> = new Set([
   'connections',
   'activity',
   'settings',
+  'server',
 ]);
 
 const lastChatRoute = shallowRef<RouteLocationNormalizedLoaded | null>(null);

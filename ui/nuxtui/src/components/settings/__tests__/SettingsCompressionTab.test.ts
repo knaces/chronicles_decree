@@ -144,7 +144,7 @@ describe('SettingsCompressionTab', () => {
 
     const note = app.find('[data-compression-admin-note]');
     expect(note.exists()).toBe(true);
-    expect(note.text()).toContain('Admin > Compression server');
+    expect(note.text()).toContain('Server > Compression server');
     expect(note.text()).toContain('administrators');
     expect(field(app, 'compression.keep_turns').attributes('data-profile-stored')).toBe('true');
     expect(field(app, 'compression.server_rate').attributes('data-profile-seed')).toBe('edited');

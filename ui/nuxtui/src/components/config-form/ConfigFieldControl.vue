@@ -18,6 +18,7 @@ import type { ConfigControlController, ConfigControlDef } from './types';
 import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
 import { formatKeywords, type ExpressionKeyword } from './config-form-helpers';
 import ConfigNumberField from './ConfigNumberField.vue';
+import ConfigUnitField from './ConfigUnitField.vue';
 import NumberPicks from './NumberPicks.vue';
 
 const props = defineProps<{
@@ -61,6 +62,11 @@ const numberValue = computed(() =>
   typeof storedValue.value === 'number' && Number.isFinite(storedValue.value)
     ? storedValue.value
     : undefined,
+);
+
+/** What is in force: a unit field shows it to be edited, not as a placeholder. */
+const unitValue = computed(() =>
+  numberValue.value ?? (typeof effective.value === 'number' ? effective.value : undefined),
 );
 
 const booleanValue = computed(() => {
@@ -258,6 +264,19 @@ function onQuick(value: unknown): void {
       class="w-full"
       :class="props.def.prefill ? 'font-mono text-meta' : undefined"
       @update:model-value="onText"
+    />
+    <ConfigUnitField
+      v-else-if="props.def.unit"
+      :data-profile-input="props.def.path"
+      :model-value="unitValue"
+      :kind="props.def.unit"
+      :label="props.def.label"
+      :min="props.min"
+      :max="props.max"
+      :disabled="controlDisabled"
+      :sync-token="props.form.syncToken"
+      @update:model-value="onNumber"
+      @update:invalid="onNumberInvalid"
     />
     <ConfigNumberField
       v-else-if="props.def.control === 'integer' || props.def.control === 'number'"

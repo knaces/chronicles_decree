@@ -3,8 +3,7 @@
 // `:content="false"` intentionally renders no tabpanels and no trigger
 // aria-controls: the router/container body owns the active target, e.g.
 // Settings top-level tabs navigate `/settings/:tab`). It only emits the
-// selected tab id; Admin inner section tabs do not use this row (they are
-// local-state vendor UTabs content panels in SettingsAdminTab). Triggers wrap
+// selected tab id. Triggers wrap
 // onto further rows so every tab stays visible at any width (`WRAPPING_TABS`). Focus alone never navigates (manual activation): a leave prompt that
 // is answered with Stay puts focus back on the tab that was clicked.
 import { computed } from 'vue';

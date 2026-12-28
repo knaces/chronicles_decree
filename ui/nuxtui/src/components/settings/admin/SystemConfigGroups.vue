@@ -4,11 +4,13 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
-import ConfigJsonTextarea from '@/components/config-form/ConfigJsonTextarea.vue';
 import ConfigNumberField from '@/components/config-form/ConfigNumberField.vue';
+import ConfigUnitField from '@/components/config-form/ConfigUnitField.vue';
+import { unitText } from '@/shared/units';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
+import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { jsonEqual } from '@/stores/helpers';
 import { systemSectionGroups } from './admin-system-catalog';
 import type { SystemLeafDef, SystemSection, SystemSectionGroup } from './admin-system-catalog';
@@ -24,6 +26,7 @@ function valueText(def: SystemLeafDef): string {
   const value = form.leafValue(def.path);
   if (typeof value === 'boolean') return value ? 'on' : 'off';
   if (Array.isArray(value)) return `${value.length} set`;
+  if (def.unit && typeof value === 'number') return unitText(def.unit, value);
   const option = def.options?.find((entry) => entry.value === value);
   return option?.label ?? String(value ?? '');
 }
@@ -91,6 +94,19 @@ function changed(group: SystemSectionGroup): boolean {
                 {{ bindings.booleanValue(def) ? 'Enabled' : 'Disabled' }}
               </span>
             </div>
+            <ConfigUnitField
+              v-else-if="def.unit"
+              :data-system-input="def.path"
+              :model-value="bindings.numberValue(def)"
+              :kind="def.unit"
+              :label="def.label"
+              :min="def.min"
+              :max="def.max"
+              :disabled="form.saving"
+              :sync-token="form.syncToken"
+              @update:model-value="(value) => bindings.onNumber(def, value)"
+              @update:invalid="(message) => bindings.onNumberInvalid(def, message)"
+            />
             <ConfigNumberField
               v-else-if="def.type === 'integer' || def.type === 'number'"
               :data-system-input="def.path"
@@ -118,17 +134,15 @@ function changed(group: SystemSectionGroup): boolean {
               class="w-full"
               @update:model-value="(value) => bindings.onStringList(def, value)"
             />
-            <ConfigJsonTextarea
+            <TagListInput
               v-else-if="def.type === 'string-array'"
               :data-system-input="def.path"
               :model-value="bindings.stringListValue(def)"
-              :label="def.label"
-              :rows="3"
-              placeholder="JSON array of strings"
+              :aria-label="def.label"
+              :exact="!def.trimItems"
+              :placeholder="def.placeholder"
               :disabled="form.saving"
-              :sync-token="form.syncToken"
-              @update:model-value="(value) => bindings.onStringList(def, value ?? [])"
-              @update:invalid="(errors) => bindings.onListInvalid(def, errors)"
+              @update:model-value="(value) => bindings.onStringList(def, value)"
             />
             <UInput
               v-else

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -10,15 +11,8 @@ const mocks = vi.hoisted(() => ({
   ui: null as any,
   health: null as any,
   session: null as any,
-  push: null as any,
   settings: null as any,
 }));
-
-vi.mock('vue-router', () => {
-  const push = vi.fn(async () => undefined);
-  mocks.push = push;
-  return { useRouter: () => ({ push }) };
-});
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
@@ -86,12 +80,17 @@ function resetMocks(): void {
   mocks.session.userCount = 1;
   mocks.session.loginRequired = true;
   mocks.session.autoLogin = false;
-  mocks.push.mockReset();
-  mocks.push.mockResolvedValue(undefined);
+  mocks.session.isAdmin = true;
 }
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: '/:all(.*)*', component: { render: () => null } }],
+});
 
 function mountTab() {
   return mount(UApp, {
+    global: { plugins: [router] },
     props: { toaster: null },
     slots: { default: () => h(SettingsDebugTab) },
     attachTo: document.body,
@@ -228,19 +227,21 @@ describe('SettingsDebugTab health and capabilities', () => {
       .find((node) => node.text().includes('Full prompt'));
     expect(payloadItem?.text()).toContain('Context panel of a chat');
 
-    await wrapper.find('[data-debug-diag-link="connection-test"]').trigger('click');
-    await settle();
-    expect(mocks.push).toHaveBeenNthCalledWith(1, '/connections');
-
-    await wrapper.find('[data-debug-diag-link="backups"]').trigger('click');
-    await settle();
-    expect(mocks.push).toHaveBeenNthCalledWith(2, '/settings/admin');
-
-    await wrapper.find('[data-debug-diag-link="companion"]').trigger('click');
-    await settle();
-    expect(mocks.push).toHaveBeenNthCalledWith(3, '/settings/admin');
+    const target = (id: string) => wrapper.find(`[data-debug-diag-link="${id}"]`).attributes('href');
+    expect(target('connection-test')).toBe('/connections');
+    expect(target('backups')).toBe('/server/backup');
+    expect(target('companion')).toBe('/server/companion');
 
     expect(wrapper.text()).not.toMatch(/state dump|stored-request capture|capture\/replay/i);
+  });
+
+  it('points only administrators to the Server page', async () => {
+    mocks.session.isAdmin = false;
+    const wrapper = mountTab();
+    await settle();
+    expect(wrapper.find('[data-debug-diag-link="connection-test"]').exists()).toBe(true);
+    expect(wrapper.find('[data-debug-diag-link="backups"]').exists()).toBe(false);
+    expect(wrapper.find('[data-debug-diag-link="companion"]').exists()).toBe(false);
   });
 
   it('gates diagnostics links by capabilities and shows the absent state when capabilities are null', async () => {

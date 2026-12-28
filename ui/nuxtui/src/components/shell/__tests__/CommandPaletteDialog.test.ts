@@ -245,6 +245,7 @@ describe('CommandPaletteDialog registry-derived groups', () => {
         expect.stringContaining('Library'),
         expect.stringContaining('Connections'),
         expect.stringContaining('Settings'),
+        expect.stringContaining('Server'),
       ]),
     );
     const settingsItems = groups.get('Settings') ?? [];
@@ -254,7 +255,6 @@ describe('CommandPaletteDialog registry-derived groups', () => {
       'Regex',
       'Shared',
       'Account',
-      'Admin',
       'Debug',
       'About',
     ]) {
@@ -274,11 +274,12 @@ describe('CommandPaletteDialog registry-derived groups', () => {
     expect(actionItems.some((text) => text.includes('Sign in'))).toBe(false);
   });
 
-  it('hides the admin settings tab from non-admins', async () => {
+  it('hides the Server page from non-admins', async () => {
     mocks.session.isAdmin = false;
     await mountPalette();
+    const pages = groupsByLabel().get('Pages') ?? [];
+    expect(pages.some((text) => text.startsWith('Server'))).toBe(false);
     const settings = groupsByLabel().get('Settings') ?? [];
-    expect(settings.some((text) => text.startsWith('Admin'))).toBe(false);
     expect(settings.some((text) => text.startsWith('About'))).toBe(true);
     expect(settings.some((text) => text.startsWith('Account'))).toBe(true);
   });

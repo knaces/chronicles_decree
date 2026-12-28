@@ -264,21 +264,21 @@ describe('system draft validation', () => {
     let issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'http.max_body_bytes',
-      message: 'Largest upload (bytes) must be at least 1',
+      message: 'Largest upload must be at least 1',
     });
 
     draft['http.max_body_bytes'] = 1.5;
     issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'http.max_body_bytes',
-      message: 'Largest upload (bytes) must be an integer',
+      message: 'Largest upload must be an integer',
     });
 
     delete draft['auth.access_ttl_seconds'];
     issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'auth.access_ttl_seconds',
-      message: 'Access token lifetime (seconds) is required',
+      message: 'Access token lifetime is required',
     });
 
     const compression = systemDraftFromValues({}, compressionPaths);
@@ -288,7 +288,7 @@ describe('system draft validation', () => {
     compression['compression.server.scope.custom_rate_max'] = 2;
     expect(systemFieldErrors('compression-server', compression)).toMatchObject({
       'compression.server.max_per_scan': 'Batch size (messages) must be at least 1',
-      'compression.server.timeout_secs': 'Timeout (seconds) must be an integer',
+      'compression.server.timeout_secs': 'Timeout must be an integer',
       'compression.server.scope.custom_rate_min': 'Lowest custom compression rate must be at least 0',
       'compression.server.scope.custom_rate_max': 'Highest custom compression rate must be at most 1',
     });

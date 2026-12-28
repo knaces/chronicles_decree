@@ -48,6 +48,23 @@ describe('TagListInput', () => {
     expect(tags.value).toEqual(['alpha', 'beta', 'gamma']);
   });
 
+  it('keeps exact words as typed, with a line break shown as \\n', async () => {
+    const words = ref<string[]>(['\n']);
+    const field = mountInApp(
+      defineComponent(() => () =>
+        h(TagListInput, { modelValue: words.value, exact: true, 'onUpdate:modelValue': (next: string[]) => (words.value = next) }),
+      ),
+    );
+    expect(field.text()).toContain('\\n');
+    for (const text of ['a, b ', 'x\\ny']) {
+      const input = field.find('input');
+      (input.element as HTMLInputElement).value = text;
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+    }
+    expect(words.value).toEqual(['\n', 'a, b ', 'x\ny']);
+  });
+
   describe('with suggestions', () => {
     const type = async (input: ReturnType<typeof mountTags>['input'], text: string) => {
       // The menu clears its text once, right after it is mounted.

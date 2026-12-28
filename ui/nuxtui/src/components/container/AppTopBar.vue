@@ -73,7 +73,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
         <nav
           v-if="navItems?.length"
           data-app-top-bar-nav
-          class="hidden min-w-0 items-center gap-1 md:flex"
+          class="hidden shrink-0 items-center gap-1 md:flex"
           aria-label="Primary"
         >
           <UButton

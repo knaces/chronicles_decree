@@ -27,7 +27,7 @@ docker compose logs chronicles | grep setup_code
 
 ## HTTPS at home
 
-- Built in: Settings > Admin > Other devices, choose "Another address", enter the server's home address and the `HTTPS_PORT` number ([home access](../../server/docs/home-access.md)). The Tailscale button does not work in a container.
+- Built in: Server > Other devices, choose "Another address", enter the server's home address and the `HTTPS_PORT` number ([home access](../../server/docs/home-access.md)). The Tailscale button does not work in a container.
 - With a reverse proxy already on the server: point it at the HTTP port and set `TRUSTED_PROXIES` to the address the app sees it from (its Docker network range). Leave "Other devices" off.
 
 ## Model and picture programs
@@ -38,7 +38,7 @@ docker compose logs chronicles | grep setup_code
 ## Data and backup
 
 - Everything is in the volume `chronicles-data`: chats, pictures, settings, keys, certificates. `docker compose down` keeps it; `down -v` deletes it.
-- Backups made in the app (Settings > Admin > Backup) are in the same volume. For a copy outside it:
+- Backups made in the app (Server > Backup) are in the same volume. For a copy outside it:
 
 ```
 docker compose stop

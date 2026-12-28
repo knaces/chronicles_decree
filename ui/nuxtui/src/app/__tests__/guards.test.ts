@@ -5,9 +5,11 @@ import {
   DEFAULT_LIBRARY_KIND,
   DEFAULT_SETTINGS_TAB,
   LIBRARY_KINDS,
+  SERVER_TABS,
   SETTINGS_TABS,
   normalizeConnectionsTab,
   normalizeLibraryKind,
+  normalizeServerTab,
   normalizeSettingsTab,
   resolveAdminRedirect,
   resolveAuthRedirect,
@@ -220,7 +222,7 @@ describe('connections and settings tabs', () => {
     expect(normalizeConnectionsTab(undefined)).toBeNull();
   });
 
-  it('accepts declared settings tabs, hides admin for non-admins, defaults scroll', () => {
+  it('accepts declared settings and server tabs', () => {
     expect(SETTINGS_TABS).toEqual([
       'scroll',
       'compression',
@@ -228,17 +230,19 @@ describe('connections and settings tabs', () => {
       'shared',
       'appearance',
       'account',
-      'admin',
       'debug',
       'about',
     ]);
     expect(DEFAULT_SETTINGS_TAB).toBe('scroll');
     expect(normalizeSettingsTab('appearance')).toBe('appearance');
     expect(normalizeSettingsTab('regex')).toBe('regex');
-    expect(normalizeSettingsTab('admin', true)).toBe('admin');
-    expect(normalizeSettingsTab('admin', false)).toBeNull();
-    expect(normalizeSettingsTab('bogus', true)).toBeNull();
-    expect(normalizeSettingsTab(undefined, true)).toBeNull();
+    expect(normalizeSettingsTab('admin')).toBeNull();
+    expect(normalizeSettingsTab('bogus')).toBeNull();
+    expect(normalizeSettingsTab(undefined)).toBeNull();
+    for (const tab of SERVER_TABS) expect(normalizeServerTab(tab)).toBe(tab);
+    expect(normalizeServerTab(['users'])).toBe('users');
+    expect(normalizeServerTab('scroll')).toBeNull();
+    expect(normalizeServerTab(undefined)).toBeNull();
   });
 });
 

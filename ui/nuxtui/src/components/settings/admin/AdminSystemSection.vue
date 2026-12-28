@@ -134,7 +134,7 @@ onMounted(() => {
       </UAlert>
 
 
-      <FormSection title="Server" name="status" data-admin-status>
+      <FormSection title="Status" name="status" data-admin-status>
         <template #actions>
           <UButton
             class="touch-target touch-square"

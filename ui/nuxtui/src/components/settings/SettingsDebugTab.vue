@@ -11,7 +11,6 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
-import { useRouter } from 'vue-router';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
@@ -20,20 +19,19 @@ import { derivedAuthSummary } from '@/stores/auth-modes';
 import { getByPath } from '@/stores/helpers';
 import type { UiError } from '@/stores';
 
-type DiagnosticsAction = 'connections' | 'admin';
-
 interface DiagnosticsLink {
   id: string;
   label: string;
   description: string;
-  action?: DiagnosticsAction;
+  /** The page it is on; none for what is found inside a chat. */
+  to?: string;
+  page?: string;
 }
 
 const uiState = useUiStateStore();
 const health = useHealthStore();
 const session = useSessionStore();
 const settings = useSettingsStore();
-const router = useRouter();
 
 void settings.ensureLoaded();
 
@@ -81,24 +79,27 @@ const diagnosticsLinks = computed<DiagnosticsLink[]>(() => {
     links.push({
       id: 'connection-test',
       label: 'Connection test',
-      description: 'Test a connection from Settings > Connections.',
-      action: 'connections',
+      description: 'Test a connection on the Connections page.',
+      to: '/connections',
+      page: 'Connections',
     });
   }
-  if (backupsAvailable.value) {
+  if (session.isAdmin && backupsAvailable.value) {
     links.push({
       id: 'backups',
       label: 'Backups',
-      description: 'Create, inspect, stage restore, or delete backups in Settings > Admin > Backup.',
-      action: 'admin',
+      description: 'Create, inspect, stage restore, or delete backups in Server > Backup.',
+      to: '/server/backup',
+      page: 'Server',
     });
   }
-  if (companionAvailable.value) {
+  if (session.isAdmin && companionAvailable.value) {
     links.push({
       id: 'companion',
       label: 'Companion',
-      description: 'Manage the compression companion in Settings > Admin > Companion.',
-      action: 'admin',
+      description: 'Manage the compression companion in Server > Companion.',
+      to: '/server/companion',
+      page: 'Server',
     });
   }
   return links;
@@ -133,17 +134,6 @@ async function setDetailsDays(days: number): Promise<void> {
   if (!result.ok) saveError.value = result.error;
 }
 
-function openDiagnosticsAction(action: DiagnosticsAction): void {
-  if (action === 'connections') {
-    void router.push('/connections');
-    return;
-  }
-  void router.push('/settings/admin');
-}
-
-function actionLabel(action: DiagnosticsAction): string {
-  return action === 'connections' ? 'Open Connections' : 'Open Admin';
-}
 </script>
 
 <template>
@@ -282,14 +272,13 @@ function actionLabel(action: DiagnosticsAction): string {
               </div>
               <UButton
                 class="touch-target touch-square"
-                v-if="link.action"
+                v-if="link.to"
                 :data-debug-diag-link="link.id"
-                type="button"
-                :label="actionLabel(link.action)"
+                :to="link.to"
+                :label="`Open ${link.page}`"
                 size="xs"
                 color="neutral"
                 variant="outline"
-                @click="openDiagnosticsAction(link.action)"
               />
               <UBadge
                 v-else

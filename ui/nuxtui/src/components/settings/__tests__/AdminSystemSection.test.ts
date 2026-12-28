@@ -21,6 +21,8 @@ import {
 
 enableAutoUnmount(afterEach);
 
+const MB = 1024 ** 2;
+
 const SYSTEM_PATHS = [
   'auth.password_min_length',
   'auth.access_ttl_seconds',
@@ -94,7 +96,15 @@ describe('AdminSystemSection', () => {
     ).toBe('127.0.0.1:8080');
     expect(
       (field(app, 'http.max_body_bytes').find('input').element as HTMLInputElement).value,
-    ).toBe('268435456');
+    ).toBe('256');
+    const shown = (path: string) => {
+      const input = field(app, path).find('input').element as HTMLInputElement;
+      return `${input.value} ${field(app, path).find('[data-unit]').text()}`;
+    };
+    expect(shown('http.max_body_bytes')).toBe('256 MB');
+    expect(shown('auth.refresh_ttl_seconds')).toBe('30 days');
+    expect(shown('auth.access_ttl_seconds')).toBe('15 minutes');
+    expect(shown('auth.refresh_grace_seconds')).toBe('30 seconds');
 
     expect(app.findAll('[data-footer-save]')).toHaveLength(1);
     expect(app.find('[data-footer-save]').text()).toContain('Save system settings');
@@ -163,7 +173,7 @@ describe('AdminSystemSection', () => {
     await settleAdminSystem();
 
     await field(app, 'server.listen').find('input').setValue('127.0.0.1:9000');
-    await field(app, 'http.max_body_bytes').find('input').setValue('2048');
+    await field(app, 'http.max_body_bytes').find('input').setValue('2');
     await nextTick();
 
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
@@ -172,12 +182,12 @@ describe('AdminSystemSection', () => {
     expect(drafts.drafts['system_config:system']).toBeDefined();
     const draftValue = drafts.get('system_config:system')?.value as Record<string, unknown>;
     expect(draftValue['server.listen']).toBe('127.0.0.1:9000');
-    expect(draftValue['http.max_body_bytes']).toBe(2048);
+    expect(draftValue['http.max_body_bytes']).toBe(2 * MB);
 
     const echo: SystemConfigPatchResponse = {
       values: {
         server: { listen: '127.0.0.1:9000' },
-        http: { max_body_bytes: 2048 },
+        http: { max_body_bytes: 2 * MB },
         auth: { password_min_length: 8 },
       },
       revision: 3,
@@ -190,7 +200,7 @@ describe('AdminSystemSection', () => {
     expect(adminSystemHarness.systemConfigUpdate).toHaveBeenCalledTimes(1);
     expect(adminSystemHarness.systemConfigUpdate).toHaveBeenCalledWith({
       expected_revision: 2,
-      patch: { server: { listen: '127.0.0.1:9000' }, http: { max_body_bytes: 2048 } },
+      patch: { server: { listen: '127.0.0.1:9000' }, http: { max_body_bytes: 2 * MB } },
     });
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(2);
 
@@ -227,7 +237,7 @@ describe('AdminSystemSection', () => {
     expect(app.find('[data-footer-error]').text()).toContain('must be at least 1');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
-    await maxBody.find('input').setValue('2048');
+    await maxBody.find('input').setValue('2');
     await nextTick();
     expect(maxBody.find('[data-system-field-error="http.max_body_bytes"]').exists()).toBe(false);
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
@@ -245,8 +255,13 @@ describe('AdminSystemSection', () => {
       false,
     );
 
-    await field(app, 'http.trusted_proxies').find('textarea').setValue('["not-an-ip"]');
-    await nextTick();
+    const addProxies = async (text: string) => {
+      const input = field(app, 'http.trusted_proxies').find('input');
+      (input.element as HTMLInputElement).value = text;
+      await input.trigger('blur');
+      await nextTick();
+    };
+    await addProxies('not-an-ip');
     expect(
       field(app, 'http.trusted_proxies').find('[data-system-field-error="http.trusted_proxies"]').text(),
     ).toContain('Invalid trusted proxy entry');
@@ -255,10 +270,9 @@ describe('AdminSystemSection', () => {
     );
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
-    await field(app, 'http.trusted_proxies')
-      .find('textarea')
-      .setValue('["127.0.0.1", "10.0.0.0/8"]');
-    await nextTick();
+    await field(app, 'http.trusted_proxies').find('[data-slot="itemDelete"]').trigger('click');
+    await addProxies('127.0.0.1');
+    await addProxies('10.0.0.0/8');
     expect(
       field(app, 'http.trusted_proxies').find('[data-system-field-error="http.trusted_proxies"]').exists(),
     ).toBe(false);

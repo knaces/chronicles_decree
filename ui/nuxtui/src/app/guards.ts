@@ -31,20 +31,36 @@ export const SETTINGS_TABS = [
   'shared',
   'appearance',
   'account',
-  'admin',
   'debug',
   'about',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const DEFAULT_SETTINGS_TAB: SettingsTab = 'scroll';
 
-/** Resolve a settings tab slug; unknown or admin-hidden tabs return null. */
-export function normalizeSettingsTab(raw: unknown, isAdmin = false): SettingsTab | null {
+/** Resolve a settings tab slug; unknown tabs return null. */
+export function normalizeSettingsTab(raw: unknown): SettingsTab | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (typeof value !== 'string') return null;
-  if (!(SETTINGS_TABS as readonly string[]).includes(value)) return null;
-  if (value === 'admin' && !isAdmin) return null;
-  return value as SettingsTab;
+  return (SETTINGS_TABS as readonly string[]).includes(value) ? (value as SettingsTab) : null;
+}
+
+/** The tabs of the Server page, for administrators. */
+export const SERVER_TABS = [
+  'system',
+  'devices',
+  'companion',
+  'compression-server',
+  'backup',
+  'users',
+  'audit',
+] as const;
+export type ServerTab = (typeof SERVER_TABS)[number];
+export const DEFAULT_SERVER_TAB: ServerTab = 'system';
+
+export function normalizeServerTab(raw: unknown): ServerTab | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string') return null;
+  return (SERVER_TABS as readonly string[]).includes(value) ? (value as ServerTab) : null;
 }
 
 export interface GuardSessionState {

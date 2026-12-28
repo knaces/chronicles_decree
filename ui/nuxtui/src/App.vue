@@ -100,8 +100,8 @@ const showShell = computed(
   () => session.authenticated && layoutKind.value === 'shell' && !awaitingAuthRedirect.value,
 );
 
-const navItems = computed(() => buildTopBarNavItems(route.path));
-const mobileMenuItems = computed(() => buildDestinationMenuItems(route.path));
+const navItems = computed(() => buildTopBarNavItems(route.path, session.isAdmin));
+const mobileMenuItems = computed(() => buildDestinationMenuItems(route.path, session.isAdmin));
 
 // Single global shortcut listener for the shell: Mod+K opens the palette, '?'
 // opens shortcut help, Mod+, navigates to settings (dirty-leave guard

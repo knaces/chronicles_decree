@@ -18,6 +18,9 @@ const props = withDefaults(
     disabled?: boolean;
     /** A grip in every word, for a list whose order matters. Needs `suggestions`. */
     sortable?: boolean;
+    /** Words matched character by character: only Enter or leaving ends one, spaces and
+     * commas stay, and a line break is shown and typed as \n. */
+    exact?: boolean;
     placeholder?: string;
     ariaLabel?: string;
   }>(),
@@ -25,6 +28,7 @@ const props = withDefaults(
     suggestions: undefined,
     disabled: false,
     sortable: false,
+    exact: false,
     placeholder: 'Type and press Enter',
     ariaLabel: 'Tags',
   },
@@ -38,8 +42,12 @@ const order = useDragOrder(
 
 const SEPARATOR = /[,\n]/;
 
+const shown = (word: string): string => word.replaceAll('\n', '\\n');
+
 function onChange(values: unknown): void {
-  const words = (Array.isArray(values) ? values : []).map((value) => String(value).trim());
+  const words = (Array.isArray(values) ? values : []).map((value) =>
+    props.exact ? String(value).replaceAll('\\n', '\n') : String(value).trim(),
+  );
   emit('update:modelValue', [...new Set(words.filter(Boolean))]);
 }
 
@@ -134,13 +142,14 @@ function onPaste(event: ClipboardEvent): void {
     :disabled="disabled"
     :placeholder="placeholder"
     :aria-label="ariaLabel"
-    :delimiter="SEPARATOR"
-    add-on-paste
+    :delimiter="exact ? undefined : SEPARATOR"
+    :add-on-paste="!exact"
     add-on-blur
     class="w-full"
     :ui="{ item: 'max-w-full' }"
     @update:model-value="onChange"
   >
+    <template #item-text="{ item }"><span class="whitespace-pre">{{ exact ? shown(String(item)) : item }}</span></template>
     <template #item-delete>
       <UIcon :name="icons.close" title="Remove" class="size-3.5" />
     </template>

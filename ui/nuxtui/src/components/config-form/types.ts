@@ -3,6 +3,7 @@
 // components independent of profile or system config domains.
 
 import type { NumberPick } from '@/shared/number-picks';
+import type { UnitKind } from '@/shared/units';
 
 export interface ConfigFieldSeed {
   readonly status?: unknown;
@@ -41,6 +42,8 @@ export interface ConfigControlDef {
   quick?: boolean;
   /** The text in force stands in the field to be edited, not as a placeholder. */
   prefill?: boolean;
+  /** Shown and entered in a fitting unit; stored in seconds or bytes. */
+  unit?: UnitKind;
   /** Common values offered under a number field. */
   picks?: readonly NumberPick[];
 }
