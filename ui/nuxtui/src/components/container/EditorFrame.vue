@@ -7,8 +7,10 @@ import { inject } from 'vue';
 import ContainerBody from './ContainerBody.vue';
 import EditorBar from './EditorBar.vue';
 import SectionToggles from './SectionToggles.vue';
+import ShortFormBars from './ShortFormBars.vue';
 import WindowChromeFrame from './WindowChromeFrame.vue';
 import { provideSectionGroup } from './sections';
+import { provideBarsPlace } from './short-form';
 import { WINDOW_CHROME_KEY } from './window-chrome';
 import type { SurfaceTab } from './types';
 
@@ -29,6 +31,7 @@ const emit = defineEmits<{ 'update:activeTab': [id: string] }>();
 defineSlots<{ actions?: () => unknown; body?: () => unknown; footer?: () => unknown }>();
 
 provideSectionGroup(props.group);
+const barsPlace = provideBarsPlace();
 const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
 </script>
 
@@ -47,18 +50,19 @@ const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
   <section
     v-else
     data-app-container
-    :class="!split && 'short-form'"
     class="flex min-h-0 min-w-0 flex-1 flex-col bg-default text-default"
   >
-    <EditorBar
-      :title="title"
-      :tabs="tabs"
-      :active-tab="activeTab"
-      :dirty="dirty"
-      @update:active-tab="emit('update:activeTab', $event)"
-    >
-      <template #actions><slot name="actions" /><SectionToggles /></template>
-    </EditorBar>
+    <ShortFormBars :place="barsPlace">
+      <EditorBar
+        :title="title"
+        :tabs="tabs"
+        :active-tab="activeTab"
+        :dirty="dirty"
+        @update:active-tab="emit('update:activeTab', $event)"
+      >
+        <template #actions><slot name="actions" /><SectionToggles /></template>
+      </EditorBar>
+    </ShortFormBars>
     <ContainerBody :split="split"><slot name="body" /></ContainerBody>
     <slot name="footer" />
   </section>

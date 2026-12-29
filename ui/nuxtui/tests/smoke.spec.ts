@@ -1528,7 +1528,9 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
     expect(await scrollTop(entryScroll)).toBeGreaterThan(50);
   }
 
-  // Connections: the same editor element, still scrolled.
+  // Connections: the same editor element, its fields still where they were. A
+  // short window has the bars above the fields inside that element, a phone
+  // turned on its side too.
   await page.goto('/connections');
   const workspace = page.locator('[data-connections-workspace]');
   await workspace.locator('[data-connections-row]').first().click();
@@ -1538,10 +1540,18 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
     return element.scrollTop;
   })).toBe(90);
   const editorBody = await editorScroll.elementHandle();
-  for (const [size, layout] of [[narrow, 'narrow'], [wide, 'split']] as const) {
+  const onItsSide = { width: 900, height: 400 };
+  for (const [size, layout, short] of [
+    [narrow, 'narrow', true], [wide, 'split', false], [onItsSide, 'split', true], [wide, 'split', false],
+  ] as const) {
     await page.setViewportSize(size);
     await expect(workspace).toHaveAttribute('data-connections-layout', layout);
-    expect(await editorBody!.evaluate((element) => [element.isConnected, element.scrollTop])).toEqual([true, 90]);
+    await expect(workspace.locator('[data-container-body] [data-editor-bar]')).toHaveCount(short ? 1 : 0);
+    await expect.poll(() => editorBody!.evaluate((element) => {
+      const bar = element.querySelector('[data-editor-bar]');
+      return [element.isConnected, Math.round(element.scrollTop - (bar?.getBoundingClientRect().height ?? 0))];
+    })).toEqual([true, 90]);
+    await expect(workspace.locator('[data-container-footer]')).toBeInViewport({ ratio: 1 });
   }
 
   // Chat: a pinned timeline stays at the bottom, and the side panel does

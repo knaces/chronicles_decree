@@ -427,27 +427,4 @@ textarea.ring-inset:focus-visible {
 
 }
 
-/* A phone on its side (480px high at most) or a small one upright: the bars above
-   a form scroll away with its fields, and the row with Save stays in view. */
-@media (max-height: 30rem), ((max-width: 40rem) and (max-height: 40rem)) {
-  /* A field reached by Tab keeps its label in view, clear of the Save row. */
-  .short-form {
-    overflow-y: auto;
-    scroll-padding-block: 3rem 4.5rem;
-  }
-
-  .short-form > [data-profile-body],
-  .short-form > [data-container-body="single"] {
-    flex: none;
-    overflow: visible;
-  }
-
-  .short-form [data-container-footer] {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    margin-top: auto;
-  }
-}
-
 /* Room kept free on a meter: hatched, so it reads as neither used nor unused. */

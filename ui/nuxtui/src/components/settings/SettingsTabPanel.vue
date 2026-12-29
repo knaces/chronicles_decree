@@ -9,10 +9,12 @@
 // through to the root element. `rootEl` is exposed for consumers that need
 // the scroll element itself (Regex virtualizer). `sections` names the tab's
 // collapsible sections and shows Expand all and Collapse all above them; a tab
-// inside ConfigFormShell gets both there.
+// inside ConfigFormShell gets both there, and on a short screen the bars of that
+// shell scroll with it (short-form.ts).
 import { ref } from 'vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';
 import { provideSectionGroup } from '@/components/container/sections';
+import { useBarsPlace } from '@/components/container/short-form';
 
 const props = withDefaults(
   defineProps<{
@@ -25,6 +27,7 @@ const props = withDefaults(
 if (props.sections) provideSectionGroup(props.sections);
 
 const rootEl = ref<HTMLElement | null>(null);
+const barsPlace = useBarsPlace();
 
 defineExpose({ rootEl });
 </script>
@@ -35,6 +38,7 @@ defineExpose({ rootEl });
     class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto"
     :class="props.padded ? 'p-3 sm:p-4' : undefined"
   >
+    <div ref="barsPlace" class="shrink-0 empty:hidden" :class="props.padded ? '-mx-3 -mt-3 -mb-1 sm:-mx-4 sm:-mt-4 sm:mb-0' : undefined" />
     <!-- Section cards share a line when they fit and wrap when they don't. -->
     <div v-if="props.padded" class="flex shrink-0 flex-wrap items-stretch gap-4 *:flex-[1_1_100%]">
       <div v-if="props.sections" class="-mb-3 flex justify-end empty:hidden"><SectionToggles /></div>
