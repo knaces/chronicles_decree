@@ -23,7 +23,7 @@ import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import TagFilter from '@/components/library/TagFilter.vue';
 import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
-import { useAvatarsStore, useCollectionsStore } from '@/stores';
+import { useAvatarsStore, useCollectionsStore, useUiStateStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import { recommendedFirst, styleTagsFirst } from '@/shared/chat-style';
 import type { ChatStyle } from '@/shared/chat-style';
@@ -38,6 +38,7 @@ const emit = defineEmits<{ pick: [id: string]; keep: [] }>();
 const adapter = LIBRARY_ADAPTERS.universes;
 const avatars = useAvatarsStore();
 const collections = useCollectionsStore();
+const uiState = useUiStateStore();
 
 const touch = useMediaQuery('(pointer: coarse)');
 const search = ref('');
@@ -51,6 +52,7 @@ const shown = computed(() => {
   const cards = libraryListItems('universes', collections.universes, {
     search: search.value,
     tags: tags.value,
+    tagMenu: uiState.prefs.tagMenu,
     filter: '',
     favoritesOnly: favoritesOnly.value,
     sort: sort.value,
@@ -63,7 +65,9 @@ const listKey = computed(() =>
   JSON.stringify([search.value, tags.value, favoritesOnly.value, sort.value, props.chatType]),
 );
 
-const allTags = computed(() => styleTagsFirst(tagsInUse(collections.universes)));
+const allTags = computed(() => 
+  styleTagsFirst(tagsInUse(collections.universes, uiState.prefs.tagMenu), ({ tag }) => tag),
+);
 
 const loading = computed(() => collections.loading.universes);
 const error = computed(() => collections.errors.universes?.message ?? null);

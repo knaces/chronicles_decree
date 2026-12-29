@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Which tags the Tags menus offer, for the whole library. Every change counts at once.
+// Which tags the Tags menus offer and which share one name, for the whole library. Every change counts at once.
 import { computed, ref, watch } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -10,10 +10,11 @@ import { LIBRARY_KINDS } from '@/app/guards';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import FormField from '@/components/container/FormField.vue';
 import { icons } from '@/design/icons';
-import { isNewTag, offerTags, setHideNew, tagOffered } from '@/shared/tag-menu';
-import type { TagMenu } from '@/shared/tag-menu';
+import { isNewTag, offerTags, setHideNew, tagKey, tagOffered, ungroupTags } from '@/shared/tag-menu';
+import type { TagGroup, TagMenu } from '@/shared/tag-menu';
 import { useCollectionsStore, useUiStateStore } from '@/stores';
 import { LIBRARY_ADAPTERS, libraryEntitiesForKind, tagsInUse } from './library-helpers';
+import TagGroupForm from './TagGroupForm.vue';
 
 const open = defineModel<boolean>('open', { required: true });
 
@@ -26,23 +27,46 @@ watch(open, (now) => now && kinds.forEach((kind) => void collections.ensureLoade
 const loaded = computed(() => kinds.every((kind) => collections.loaded[kind]));
 
 const menu = computed(() => uiState.prefs.tagMenu);
-const all = computed(() => {
-  const tags = tagsInUse(LIBRARY_KINDS.flatMap((kind) => libraryEntitiesForKind(kind, collections)));
-  return tags.sort((a, b) => a.localeCompare(b));
-});
+const entities = computed(() => LIBRARY_KINDS.flatMap((kind) => libraryEntitiesForKind(kind, collections)));
+const single = computed(() => tagsInUse(entities.value));
+const counts = computed(() => new Map(tagsInUse(entities.value, menu.value).map(({ tag, count }) => [tag, count])));
+// A group nothing carries now is listed too, or it could not be undone.
+const all = computed(() =>
+  [...new Set([...counts.value.keys(), ...menu.value.groups.map(({ name }) => name)])].sort((a, b) =>
+    a.localeCompare(b),
+  ),
+);
+const groupOf = (name: string): TagGroup | undefined =>
+  menu.value.groups.find((group) => group.name === name);
+const spelling = computed(() => new Map(single.value.map(({ tag }) => [tagKey(tag), tag])));
+const members = (name: string): string =>
+  (groupOf(name)?.tags ?? []).map((tag) => spelling.value.get(tag) ?? tag).join(', ');
 const waiting = (tag: string): boolean => menu.value.hideNew && isNewTag(menu.value, tag);
 
 const search = ref('');
 const found = computed(() => {
   const needle = search.value.trim().toLowerCase();
-  const tags = all.value.filter((tag) => tag.toLowerCase().includes(needle));
-  return [...tags.filter(waiting), ...tags.filter((tag) => !waiting(tag))];
+  const tags = all.value.filter((tag) => `${tag}\n${members(tag)}`.toLowerCase().includes(needle));
+  const rank = (tag: string): number => (waiting(tag) ? 0 : groupOf(tag) ? 1 : 2);
+  return tags.sort((a, b) => rank(a) - rank(b));
 });
 const count = computed(() => all.value.filter((tag) => tagOffered(menu.value, tag)).length);
 
 const failed = ref(false);
 async function save(next: TagMenu): Promise<void> {
   failed.value = !(await uiState.setPref('tagMenu', next));
+}
+
+/** The group being changed, `null` for a new one, undefined while the form is closed. */
+const editing = ref<TagGroup | null>();
+watch(open, () => (editing.value = undefined));
+async function saveGroup(next: TagMenu): Promise<void> {
+  await save(next);
+  if (!failed.value) editing.value = undefined;
+}
+async function ungroup(name: string): Promise<void> {
+  editing.value = undefined;
+  await save(ungroupTags(menu.value, name));
 }
 </script>
 
@@ -64,7 +88,7 @@ async function save(next: TagMenu): Promise<void> {
             :model-value="!menu.hideNew"
             :disabled="!loaded"
             aria-label="Show new tags"
-            @update:model-value="(on) => save(setHideNew(menu, on !== true, all))"
+            @update:model-value="(on) => save(setHideNew(menu, on !== true, [...all, ...single.map(({ tag }) => tag)]))"
           />
         </FormField>
         <p v-if="failed" class="m-0 text-xs text-error" role="alert">This could not be saved. Try again.</p>
@@ -99,13 +123,38 @@ async function save(next: TagMenu): Promise<void> {
             :disabled="!found.some((tag) => tagOffered(menu, tag))"
             @click="save(offerTags(menu, found, false))"
           />
+          <UButton
+            data-tag-group-new
+            label="Group tags"
+            title="Show several tags under one name"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="touch-target"
+            :disabled="single.length === 0 || editing !== undefined"
+            @click="editing = null"
+          />
         </div>
+        <TagGroupForm
+          v-if="editing !== undefined"
+          :key="editing?.name ?? ''"
+          :menu="menu"
+          :tags="single"
+          :group="editing"
+          @save="saveGroup"
+          @cancel="editing = undefined"
+        />
         <p data-tag-menu-count class="m-0 text-xs text-muted">
-          {{ all.length === 0 ? 'Nothing in the library has tags yet.' : `${count} of ${all.length} shown` }}
+          {{ all.length === 0 ? 'Nothing in the library has tags yet.' : `${count} of ${all.length} shown. The number is how many cards and other entries use the tag.` }}
         </p>
         <p v-if="all.length > 0 && found.length === 0" class="m-0 text-sm text-muted">No tag matches.</p>
         <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-3 gap-y-1 p-0">
-          <li v-for="tag in found" :key="tag" class="flex min-w-0 items-center gap-1.5">
+          <li
+            v-for="tag in found"
+            :key="tag"
+            class="flex min-w-0 items-center gap-1.5"
+            :class="groupOf(tag) && 'col-span-full'"
+          >
             <UCheckbox
               :data-tag-menu-tag="tag"
               :model-value="tagOffered(menu, tag)"
@@ -114,7 +163,32 @@ async function save(next: TagMenu): Promise<void> {
               :ui="{ label: 'wrap-anywhere' }"
               @update:model-value="(on) => save(offerTags(menu, [tag], on === true))"
             />
+            <span data-tag-menu-uses class="shrink-0 text-xs text-muted tabular-nums">{{ counts.get(tag) ?? 0 }}</span>
             <UBadge v-if="waiting(tag)" label="new" size="sm" color="info" variant="subtle" />
+            <template v-if="groupOf(tag)">
+              <span data-tag-group-members class="min-w-0 flex-1 truncate text-xs text-muted" :title="members(tag)">{{ members(tag) }}</span>
+              <UButton
+                data-tag-group-edit
+                :icon="icons.pencil"
+                :aria-label="`Change the group ${tag}`"
+                title="Change this group"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                class="touch-target shrink-0"
+                @click="editing = groupOf(tag)"
+              />
+              <UButton
+                data-tag-group-undo
+                label="Ungroup"
+                title="Show its tags one by one again"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                class="touch-target shrink-0"
+                @click="ungroup(tag)"
+              />
+            </template>
           </li>
         </ul>
       </div>

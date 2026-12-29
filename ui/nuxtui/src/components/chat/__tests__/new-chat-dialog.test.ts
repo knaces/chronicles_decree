@@ -76,7 +76,7 @@ vi.mock('@/stores', async () => {
   });
   mocks.uiState = reactive({
     hydrated: true,
-    prefs: { lastPersonaId: null, tagMenu: { shown: [], hidden: [], hideNew: false } },
+    prefs: { lastPersonaId: null, tagMenu: { shown: [], hidden: [], hideNew: false, groups: [] } },
     setPref: vi.fn(async () => true),
   });
   mocks.library = reactive({

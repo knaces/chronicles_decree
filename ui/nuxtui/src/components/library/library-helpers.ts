@@ -4,6 +4,8 @@
 // Pure helpers (no store/DOM access) reused by LibraryView, the collection
 // list pane, the create dialog, LibraryEditorHost, and popout routes.
 
+import { DEFAULT_TAG_MENU, menuTag, tagKey } from '@/shared/tag-menu';
+import type { TagMenu } from '@/shared/tag-menu';
 import type {
   Book,
   BookInputStrict,
@@ -299,9 +301,9 @@ function matchesFilterFor(entity: LibraryEntity, filter: string): boolean {
   return true;
 }
 
-function hasTag(entity: LibraryEntity, wanted: string): boolean {
-  const name = wanted.trim().toLowerCase();
-  return (base(entity).tags ?? []).some((tag) => tag.trim().toLowerCase() === name);
+function hasTag(entity: LibraryEntity, wanted: string, menu: TagMenu): boolean {
+  const name = tagKey(menuTag(menu, wanted));
+  return (base(entity).tags ?? []).some((tag) => tagKey(menuTag(menu, tag)) === name);
 }
 
 function compareName(a: LibraryEntity, b: LibraryEntity): number {
@@ -430,16 +432,28 @@ export interface LibraryListQuery {
   sort: LibrarySort;
   /** Keep only what carries every one of these tags. */
   tags?: readonly string[];
+  /** Its groups: picking one keeps what carries any of its tags. */
+  tagMenu?: TagMenu;
   /** Favorite ids: `favoritesOnly` and the `favorite` sort read them. */
   favorites?: ReadonlySet<string>;
   favoritesOnly?: boolean;
 }
 
-/** Tags in use, the most used first; spellings that differ only in case count as one. */
-export function tagsInUse(entities: readonly LibraryEntity[]): string[] {
-  const counts = new Map<string, { tag: string; count: number }>();
+export interface TagCount {
+  tag: string;
+  /** How many records carry it; for a group, any of its tags. */
+  count: number;
+}
+
+/**
+ * Tags in use, the most used first; spellings that differ only in case count as one.
+ * With a menu, the tags of a group count as one under its name.
+ */
+export function tagsInUse(entities: readonly LibraryEntity[], menu: TagMenu = DEFAULT_TAG_MENU): TagCount[] {
+  const counts = new Map<string, TagCount>();
   for (const entity of entities) {
-    const own = new Map((base(entity).tags ?? []).map((raw) => [raw.trim().toLowerCase(), raw.trim()]));
+    const names = (base(entity).tags ?? []).map((raw) => menuTag(menu, raw.trim()));
+    const own = new Map(names.map((name) => [tagKey(name), name]));
     for (const [key, tag] of own) {
       if (!key) continue;
       const known = counts.get(key);
@@ -447,9 +461,7 @@ export function tagsInUse(entities: readonly LibraryEntity[]): string[] {
       else counts.set(key, { tag, count: 1 });
     }
   }
-  return [...counts.values()]
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
-    .map(({ tag }) => tag);
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
 /** Filter + sort entities for a library kind (pure; input untouched). */
@@ -465,7 +477,7 @@ export function libraryListItems(
     .filter(
       (entity) =>
         libraryMatchesSearch(adapter, entity, query.search) &&
-        (query.tags ?? []).every((tag) => hasTag(entity, tag)) &&
+        (query.tags ?? []).every((tag) => hasTag(entity, tag, query.tagMenu ?? DEFAULT_TAG_MENU)) &&
         (!query.favoritesOnly || favorite(entity)) &&
         adapter.matchesFilter(entity, query.filter),
     )

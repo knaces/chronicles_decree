@@ -316,6 +316,7 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
     async (page) => {
       await page.locator('[data-appearance-tags]').getByRole('button').first().click();
       await page.locator('[data-appearance-choose-tags]').click();
+      await page.locator('[data-tag-group-new]').click();
     },
   ],
   // A profile reset asks again, for who you play first; the tallest state is the list. Last, as the question stays.

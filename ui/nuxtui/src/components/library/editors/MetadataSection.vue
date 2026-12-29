@@ -49,7 +49,7 @@ const knownTags = computed(() => {
     ...collections.lorebooks,
     ...collections.promptbookEntries,
     ...collections.quickReplies,
-  ]);
+  ]).map(({ tag }) => tag);
   return isUniverse.value ? withStyleTags(used) : used;
 });
 

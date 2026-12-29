@@ -27,7 +27,13 @@ import { openLibraryImport } from '@/surfaces/openers';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import { creatorsNotes } from '@/shared/entities';
 import { imageKindForEntityKind } from '@/shared/entity-kinds';
-import { useAvatarsStore, useCollectionsStore, useGuidedStore, useLibraryStore } from '@/stores';
+import {
+  useAvatarsStore,
+  useCollectionsStore,
+  useGuidedStore,
+  useLibraryStore,
+  useUiStateStore,
+} from '@/stores';
 import type { LibrarySort } from '@/stores';
 import LibraryCreateDialog from './LibraryCreateDialog.vue';
 import TagFilter from './TagFilter.vue';
@@ -63,6 +69,7 @@ const emit = defineEmits<{
 }>();
 
 const collections = useCollectionsStore();
+const uiState = useUiStateStore();
 const library = useLibraryStore();
 
 // Reka Select forbids an empty-string item value; map "all" through a sentinel.
@@ -145,6 +152,7 @@ const listItems = computed(() =>
     search: view.value.search,
     filter: view.value.filter,
     tags: view.value.tags,
+    tagMenu: uiState.prefs.tagMenu,
     favoritesOnly: canFavorite.value && view.value.favoritesOnly,
     sort: view.value.sort,
     favorites: favorites.value,
@@ -171,7 +179,7 @@ const scrollResetKey = computed(
   () => JSON.stringify([props.kind, { ...view.value, selectedId: null, selectedEntryId: null }]),
 );
 
-const allTags = computed(() => tagsInUse(entities.value));
+const allTags = computed(() => tagsInUse(entities.value, uiState.prefs.tagMenu));
 
 function clearFilters(): void {
   library.setSearch(props.kind, '');

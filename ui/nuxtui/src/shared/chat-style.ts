@@ -32,8 +32,10 @@ export function recommendedFirst<T extends Tagged>(cards: readonly T[], style: C
 }
 
 /** The tags of styles that are in use first, so a folded list never hides them. */
-export function styleTagsFirst(tags: readonly string[]): string[] {
-  const isStyle = (tag: string): boolean => styleKeys.has(key(tag));
+export function styleTagsFirst(tags: readonly string[]): string[];
+export function styleTagsFirst<T>(tags: readonly T[], name: (tag: T) => string): T[];
+export function styleTagsFirst<T>(tags: readonly T[], name: (tag: T) => string = String): T[] {
+  const isStyle = (tag: T): boolean => styleKeys.has(key(name(tag)));
   return [...tags.filter(isStyle), ...tags.filter((tag) => !isStyle(tag))];
 }
 

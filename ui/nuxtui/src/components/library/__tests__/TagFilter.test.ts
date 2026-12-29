@@ -39,7 +39,7 @@ const TAGS = Array.from({ length: 40 }, (_, n) => `tag ${n}`);
 function setup(start: string[] = [], tags: string[] = TAGS) {
   const picked = ref(start);
   const app = mount(
-    { render: () => h(UApp, null, { default: () => h(TagFilter, { tags, modelValue: picked.value, 'onUpdate:modelValue': (now: string[]) => (picked.value = now) }) }) },
+    { render: () => h(UApp, null, { default: () => h(TagFilter, { tags: tags.map((tag, n) => ({ tag, count: tags.length - n })), modelValue: picked.value, 'onUpdate:modelValue': (now: string[]) => (picked.value = now) }) }) },
     { attachTo: document.body },
   );
   const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -75,7 +75,7 @@ describe('TagFilter', () => {
   it('puts picked tags first, also one that nothing carries any more', async () => {
     const { options, open } = setup(['gone', 'tag 7']);
     await open();
-    expect(options().slice(0, 3).map((el) => el.textContent?.trim())).toEqual(['gone', 'tag 7', 'tag 0']);
+    expect(options().slice(0, 3).map((el) => el.textContent?.trim())).toEqual(['gone0', 'tag 733', 'tag 040']);
   });
 
   it('offers only the tags chosen for it, and keeps a picked one', async () => {
@@ -96,6 +96,39 @@ describe('TagFilter', () => {
     expect(mocks.uiState.prefs.tagMenu).toMatchObject({ hidden: ['city', 'elf'], hideNew: true });
     expect(picked.value).toEqual(['elf']);
     expect(options()).toHaveLength(0);
+  });
+
+  it('groups tags under one name and brings them back', async () => {
+    const { picked, open } = setup(['elf'], ['elf', 'city']);
+    await open();
+    document.querySelector<HTMLElement>('[data-tag-filter-choose]')!.click();
+    await flushPromises();
+    const dialog = document.querySelector<HTMLElement>('[data-tag-menu-dialog]')!;
+    const rows = () => [...dialog.querySelectorAll('li')].map((el) => el.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows()).toEqual(['city1', 'elf2']);
+    dialog.querySelector<HTMLElement>('[data-tag-group-new]')!.click();
+    await flushPromises();
+    const save = () => dialog.querySelector<HTMLButtonElement>('[data-tag-group-save]')!;
+    expect(save().disabled).toBe(true);
+    dialog.querySelector<HTMLElement>('[data-tag-group-tags]')!.click();
+    await flushPromises();
+    for (const n of [0, 1]) {
+      document.querySelectorAll<HTMLElement>('[role="option"]')[n]!.click();
+      await flushPromises();
+    }
+    const name = dialog.querySelector<HTMLInputElement>('[data-tag-group-name]')!;
+    name.value = 'Places';
+    name.dispatchEvent(new Event('input'));
+    await flushPromises();
+    save().click();
+    await flushPromises();
+    expect(rows()).toEqual([expect.stringMatching(/^Places2.*elf, city.*Ungroup$/)]);
+    picked.value = ['Places'];
+    await flushPromises();
+    dialog.querySelector<HTMLElement>('[data-tag-group-undo]')!.click();
+    await flushPromises();
+    expect(rows()).toEqual(['city1', 'elf2']);
+    expect(picked.value).toEqual([]);
   });
 
   it('is not there without tags', () => {

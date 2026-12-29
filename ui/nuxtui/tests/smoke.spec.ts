@@ -2809,3 +2809,43 @@ test('promptbook entries of a chat are added and taken out in Chat settings and 
   await list.locator('[data-prompt-remove]').last().click();
   await expect(rows).toHaveCount(before);
 });
+
+test('the tag menu counts records and shows grouped tags under one name', async ({ page }) => {
+  await login(page);
+  await page.goto('/library/universes');
+  const option = (name: string) => page.getByRole('option').filter({ hasText: name });
+  const dialog = page.locator('[data-tag-menu-dialog]');
+  const rows = page.locator('[data-list-pane-rows]').first();
+  await page.locator('[data-tag-filter]').click();
+  await expect(option('fantasy').locator('[data-tag-filter-count]')).toHaveText('1');
+  await page.locator('[data-tag-filter-choose]').click();
+  await dialog.locator('[data-tag-group-new]').click();
+  await dialog.locator('[data-tag-group-tags]').click();
+  await option('fantasy').click();
+  await option('sci-fi').click();
+  await page.keyboard.press('Escape');
+  await dialog.locator('[data-tag-group-name]').fill('Genre');
+  await dialog.locator('[data-tag-group-save]').click();
+  await expect(dialog.locator('[data-tag-group-members]')).toContainText('sci-fi');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // It is kept, found by one of its tags, and lists what carries any of them.
+  await page.reload();
+  await page.locator('[data-tag-filter]').click();
+  await page.getByPlaceholder(/^Search \d+ tags$/).fill('sci-fi');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await expect(option('Genre').locator('[data-tag-filter-count]')).toHaveText('2');
+  await option('Genre').click();
+  await page.locator('[data-tag-filter-done]').click();
+  await expect(page.locator('[data-tag-filter-label]')).toHaveText('Genre');
+  await expect(rows.locator('[data-list-pane-row]')).toHaveCount(2);
+
+  // Undone, nothing is filtered by it any more.
+  await page.locator('[data-tag-filter]').click();
+  await page.locator('[data-tag-filter-choose]').click();
+  await dialog.locator('[data-tag-group-undo]').click();
+  await expect(dialog.locator('[data-tag-menu-tag="fantasy"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-tag-filter-label]')).toHaveText('Tags');
+});
