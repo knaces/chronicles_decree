@@ -7,10 +7,10 @@ import { setByPath } from '@/stores/helpers';
 /** The user's words for the two switches; the setup and the Server page share them. */
 export const COMPRESSION_LABEL = 'Compression system';
 export const COMPRESSION_TEXT =
-  'Recommended. Uses a progressive system, from verbatim recent messages to compressed older turns, to keep longer narrative progress within your context window. Disable to use traditional verbatim turns.';
+  'Recommended. Recent messages stay verbatim and older turns are compressed step by step, so more of the story fits in your context window. Turn it off to send all turns verbatim, the traditional way.';
 export const MEANING_LABEL = 'Find lore by meaning';
 export const MEANING_TEXT =
-  'Uses a more processor-intensive method to match lore. Disable it on a weaker server with multiple active users.';
+  'Matches lore by what the chat is about, not only by its words. This takes more processor time, so turn it off on a weaker server with several active users.';
 
 export type ServerUse = 'alone' | 'several';
 export type Reach = 'local' | 'network';

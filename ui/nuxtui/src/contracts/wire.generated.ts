@@ -303,6 +303,7 @@ export type AttemptErrorResponse = z.infer<typeof AttemptErrorResponseSchema>;
 
 export const ServerSetupSchema = z.looseObject({
   companion_command: z.string(),
+  companion_installed: z.boolean(),
   companion_used: z.boolean(),
   data_dir: z.string(),
   listen: z.string(),

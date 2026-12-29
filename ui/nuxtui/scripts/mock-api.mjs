@@ -2409,6 +2409,7 @@ function serverSetupDto(req) {
     meaning_allowed: getPath(app, 'vectors.allowed') === true,
     server_compression: getPath(app, 'compression.server.enabled') === true,
     companion_used: companionUsed(),
+    companion_installed: state.syscontrol.companion.ready === true,
     companion_command: state.syscontrol.companion.setup_command ?? '',
   };
 }

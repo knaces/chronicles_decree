@@ -4,7 +4,7 @@
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import CompanionCommand from './CompanionCommand.vue';
 
-const props = defineProps<{ command?: string | undefined; disabled?: boolean }>();
+const props = defineProps<{ command?: string | undefined; installed?: boolean; disabled?: boolean }>();
 const used = defineModel<boolean>({ required: true });
 </script>
 
@@ -18,5 +18,6 @@ const used = defineModel<boolean>({ required: true });
       :disabled="props.disabled"
     />
     <CompanionCommand v-if="used && props.command" :command="props.command" class="rounded-md border border-default p-3" />
+    <p v-else-if="used && props.installed" data-companion-found class="m-0 text-sm text-muted">It is installed.</p>
   </div>
 </template>

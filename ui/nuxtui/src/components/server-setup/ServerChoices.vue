@@ -59,9 +59,17 @@ function setCompanion(companion: boolean): void {
     <CompanionField
       :model-value="answers.companion"
       :command="props.setup.companion_command"
+      :installed="props.setup.companion_installed"
       :disabled="props.disabled"
       @update:model-value="setCompanion"
     />
+    <p
+      v-if="answers.companion && !props.setup.companion_command && !props.setup.companion_installed"
+      data-companion-later
+      class="-mt-3 m-0 text-sm text-muted"
+    >
+      It needs a one-time installation. Server, Companion shows the command.
+    </p>
     <div class="flex min-w-0 flex-col gap-3">
       <USwitch
         v-if="answers.companion"

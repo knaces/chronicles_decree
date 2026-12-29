@@ -39,6 +39,8 @@ type ServerSetup struct {
 	MeaningAllowed    bool `json:"meaning_allowed"`
 	ServerCompression bool `json:"server_compression"`
 	CompanionUsed     bool `json:"companion_used"`
+	// CompanionInstalled is false also while that is not known yet.
+	CompanionInstalled bool `json:"companion_installed"`
 	// CompanionCommand installs the companion: set while it is missing, for the
 	// same clients as DataDir.
 	CompanionCommand string `json:"companion_command"`
@@ -53,17 +55,19 @@ func (h *handlers) serverSetup(c *Call) (ServerSetup, error) {
 	if err != nil {
 		return ServerSetup{}, err
 	}
+	comp := h.deps.Companion.Status()
 	setup := ServerSetup{
-		Listen:            listen,
-		ListenFixed:       h.deps.ListenFixed,
-		OS:                runtime.GOOS,
-		Remote:            !c.Client.Loopback,
-		MeaningAllowed:    configBool(values, "vectors.allowed"),
-		ServerCompression: configBool(values, "compression.server.enabled"),
-		CompanionUsed:     configBool(values, "companion.enabled"),
+		Listen:             listen,
+		ListenFixed:        h.deps.ListenFixed,
+		OS:                 runtime.GOOS,
+		Remote:             !c.Client.Loopback,
+		MeaningAllowed:     configBool(values, "vectors.allowed"),
+		ServerCompression:  configBool(values, "compression.server.enabled"),
+		CompanionUsed:      configBool(values, "companion.enabled"),
+		CompanionInstalled: comp.PackagesDir != "" || comp.Liveness,
 	}
 	if c.Client.Loopback || c.Authenticated {
-		setup.CompanionCommand = h.deps.Companion.Status().SetupCommand
+		setup.CompanionCommand = comp.SetupCommand
 		setup.NetworkAddress = homeaccess.NetworkAddress()
 		if setup.DataDir, err = filepath.Abs(h.deps.DataDir); err != nil {
 			return ServerSetup{}, apperr.Internal(err)

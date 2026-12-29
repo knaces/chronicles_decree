@@ -800,6 +800,7 @@ Type: `ServerSetup`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `companion_command` | CompanionCommand | `string` | yes | - |
+| `companion_installed` | CompanionInstalled | `bool` | yes | - |
 | `companion_used` | CompanionUsed | `bool` | yes | - |
 | `data_dir` | DataDir | `string` | yes | - |
 | `listen` | Listen | `string` | yes | - |
@@ -6745,6 +6746,7 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `companion_command` | CompanionCommand | `string` | yes | - |
+| `companion_installed` | CompanionInstalled | `bool` | yes | - |
 | `companion_used` | CompanionUsed | `bool` | yes | - |
 | `data_dir` | DataDir | `string` | yes | - |
 | `listen` | Listen | `string` | yes | - |

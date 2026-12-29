@@ -229,7 +229,7 @@ describe('AuthView validation', () => {
       remote: false,
       meaning_allowed: false,
       server_compression: true,
-      companion_used: true,
+      companion_used: true, companion_installed: false,
       companion_command: '',
     };
     const { app } = await mountAuth('/setup');

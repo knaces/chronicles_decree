@@ -12051,6 +12051,13 @@
           "nested": []
         },
         {
+          "json": "companion_installed",
+          "go": "CompanionInstalled",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "companion_used",
           "go": "CompanionUsed",
           "type": "bool",

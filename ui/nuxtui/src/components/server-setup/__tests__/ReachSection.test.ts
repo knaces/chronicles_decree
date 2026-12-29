@@ -42,7 +42,7 @@ beforeEach(() => {
     remote: false,
     meaning_allowed: false,
     server_compression: true,
-    companion_used: true,
+    companion_used: true, companion_installed: false,
     companion_command: 'app -companion-setup',
   };
 });
