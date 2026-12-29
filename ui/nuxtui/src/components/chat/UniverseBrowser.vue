@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The universes to start a chat with, as cards to search, sort and narrow down
 // by tags and favorites. The search box has the focus: the arrow keys move the
-// marked card and Enter picks it.
+// marked card and Enter picks it. Not on a touch screen, whose keyboard would cover the cards.
 import { computed, ref, watch } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -38,6 +39,7 @@ const adapter = LIBRARY_ADAPTERS.universes;
 const avatars = useAvatarsStore();
 const collections = useCollectionsStore();
 
+const touch = useMediaQuery('(pointer: coarse)');
 const search = ref('');
 const tags = ref<string[]>([]);
 const favoritesOnly = ref(false);
@@ -163,14 +165,14 @@ function contents(card: Card): string {
             v-model="search"
             data-universe-search
             type="search"
-            autofocus
+            :autofocus="!touch"
             :icon="icons.search"
             placeholder="Search"
             title="Searches name, tag and scenario"
             aria-label="Search universes"
             :aria-activedescendant="shown[marked] ? `universe-card-${shown[marked]!.id}` : undefined"
             :ui="{ base: 'touch-target' }"
-            class="min-w-0 flex-1 basis-72"
+            class="min-w-0 flex-1 basis-48"
             @keydown="onKeydown"
           />
           <UToggle
@@ -182,6 +184,7 @@ function contents(card: Card): string {
             variant="outline"
             active-color="warning"
             class="touch-target"
+            :ui="{ label: 'max-md:sr-only' }"
           />
           <USelect
             v-model="sort"
@@ -189,10 +192,10 @@ function contents(card: Card): string {
             :items="sortItems"
             aria-label="Sort by"
             title="Sort the universes"
-            class="touch-target w-40"
+            class="touch-target min-w-0 max-w-48 flex-1 basis-32"
           />
+          <TagFilter v-model="tags" :tags="allTags" />
         </div>
-        <TagFilter v-model="tags" :tags="allTags" />
       </div>
     </template>
     <template v-if="error" #filters>
@@ -253,10 +256,11 @@ function contents(card: Card): string {
             :id="`universe-card-${asCard(item).id}`"
             type="button"
             :title="creatorsNotes(asCard(item)) || undefined"
-            class="min-w-0 flex-1 cursor-pointer text-left text-sm font-semibold wrap-anywhere text-highlighted after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-primary"
+            class="min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-primary"
             @click="emit('pick', asCard(item).id)"
           >
-            {{ adapter.label(asCard(item)) }}
+            <span class="block text-sm font-semibold wrap-anywhere text-highlighted">{{ adapter.label(asCard(item)) }}</span>
+            <span class="block text-xs text-muted">{{ contents(asCard(item)) || 'No scenarios' }}</span>
           </button>
           <UButton
             :data-universe-favorite="asCard(item).id"
@@ -272,9 +276,10 @@ function contents(card: Card): string {
             @click="collections.setFavorite('universes', asCard(item).id, !isFavorite(asCard(item)))"
           />
         </div>
-        <p class="m-0 text-xs text-muted">{{ contents(asCard(item)) || 'No scenarios' }}</p>
         <CreatorsNotes class="text-xs text-muted" :text="creatorsNotes(asCard(item))" />
-        <div v-if="asCard(item).tags?.length" class="flex min-w-0 flex-wrap gap-1">
+        <!-- One line on a phone. -->
+        <p v-if="asCard(item).tags?.length" class="m-0 truncate text-xs text-muted md:hidden">{{ asCard(item).tags!.join(', ') }}</p>
+        <div v-if="asCard(item).tags?.length" class="flex min-w-0 flex-wrap gap-1 max-md:hidden">
           <UBadge
             v-for="tag in asCard(item).tags"
             :key="tag"

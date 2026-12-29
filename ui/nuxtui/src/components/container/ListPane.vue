@@ -44,6 +44,8 @@ const props = withDefaults(
     frameless?: boolean;
     /** Stretch the list to its host width (splitter or narrow single pane). */
     fullWidth?: boolean;
+    /** False where the page already names the list: a phone then keeps the room for rows. */
+    narrowTitle?: boolean;
   }>(),
   {
     icon: undefined,
@@ -59,6 +61,7 @@ const props = withDefaults(
     currentKey: null,
     frameless: false,
     fullWidth: false,
+    narrowTitle: true,
   },
 );
 
@@ -217,7 +220,8 @@ defineExpose({ columns, reveal });
   >
     <div
       data-list-pane-header
-      class="flex min-h-11 shrink-0 items-center gap-2 border-b border-default px-3 py-1"
+      class="flex min-h-9 shrink-0 items-center gap-2 border-b border-default px-3 py-1 md:min-h-11"
+      :class="!narrowTitle && 'max-md:sr-only'"
     >
       <div class="flex min-w-0 flex-1 items-center gap-1.5">
         <slot name="leading" />

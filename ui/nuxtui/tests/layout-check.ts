@@ -204,7 +204,7 @@ export function checkCutOff(): LayoutProblem[] {
 
   document.querySelectorAll('[data-layout-hover]').forEach((el) => el.removeAttribute('data-layout-hover'));
   // Hidden for the eye only: a screen reader reads it.
-  const forReaders = [...document.querySelectorAll('.sr-only')];
+  const forReaders = [...document.querySelectorAll<HTMLElement>('[class*="sr-only"]')].filter((el) => el.offsetWidth <= 1);
   const visible = (el: Element) =>
     el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !forReaders.some((hidden) => hidden.contains(el));
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

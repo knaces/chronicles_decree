@@ -167,7 +167,7 @@ provide(
     :data-library-layout="narrowActive ? 'narrow' : 'split'"
     :data-library-narrow="narrowActive ? 'true' : 'false'"
   >
-    <UPageHeader data-container-header :as="{ title: 'h1' }">
+    <UPageHeader data-container-header class="max-md:sr-only" :as="{ title: 'h1' }">
       <template #title>
         <span data-container-title>Library</span>
       </template>

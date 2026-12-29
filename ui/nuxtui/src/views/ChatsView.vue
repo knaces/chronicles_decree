@@ -338,7 +338,7 @@ onMounted(() => {
 
 <template>
   <UPage data-view="chats">
-    <UPageHeader title="Chats" :as="{ title: 'h1' }">
+    <UPageHeader title="Chats" :as="{ title: 'h1' }" :ui="{ title: 'max-md:sr-only' }">
       <template #links>
         <UFileUpload
           v-slot="{ open }"
@@ -505,7 +505,7 @@ onMounted(() => {
                 title="Searches name, universe, scenario and character"
                 aria-label="Search chats"
                 :ui="{ base: 'touch-target' }"
-                class="min-w-0 max-w-xl flex-1 basis-72"
+                class="min-w-0 max-w-xl flex-1 basis-48"
               />
               <USelectMenu
                 v-if="universeOptions.length > 1 || universeFilter"

@@ -293,6 +293,7 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
     :column-width="CARD_WIDTH"
     :current-key="selectedId"
     :full-width="fullWidth"
+    :narrow-title="false"
   >
     <template #actions>
       <UButton
@@ -322,19 +323,6 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
         :loading="duplicating"
         @click="duplicateSelected"
       />
-      <UDropdownMenu v-if="moreItems.length > 0" :items="moreItems">
-        <UButton
-          data-library-overflow-trigger
-          :icon="icons.ellipsis"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          square
-          class="touch-target touch-square"
-          title="Export, templates and other imports"
-          aria-label="Export, templates and other imports"
-        />
-      </UDropdownMenu>
     </template>
 
     <template #search>
@@ -342,11 +330,11 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
         <UButton
           data-library-create
           :icon="icons.plus"
-          :label="createLabel"
+          :aria-label="createLabel"
           size="sm"
           class="touch-target"
           @click="createOpen = true"
-        />
+        >New<span class="-ms-0.5 max-md:hidden">{{ adapter.singularLabel }}</span></UButton>
         <GuidedAddButton
           v-if="guidedKind"
           data-library-guided-add
@@ -363,6 +351,19 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           class="touch-target"
           @click="openLibraryImport('import')"
         />
+        <UDropdownMenu v-if="moreItems.length > 0" :items="moreItems">
+          <UButton
+            data-library-overflow-trigger
+            :icon="icons.ellipsis"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            square
+            class="touch-target touch-square"
+            title="Export, templates and other imports"
+            aria-label="Export, templates and other imports"
+          />
+        </UDropdownMenu>
         <UInput
           data-library-search
           :model-value="view.search"
@@ -371,18 +372,9 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           placeholder="Search"
           title="Searches name, tag and text"
           aria-label="Search library records"
-          class="min-w-0 max-w-md flex-1 basis-56"
+          class="min-w-0 max-w-md flex-1 basis-48"
           :ui="{ base: 'touch-target' }"
           @update:model-value="onSearch"
-        />
-        <USelect
-          data-library-sort
-          :items="sortItems"
-          :model-value="view.sort"
-          aria-label="Sort by"
-          title="Sort the list"
-          class="touch-target min-w-0 max-w-48 flex-1 basis-32"
-          @update:model-value="onSort"
         />
         <UToggle
           v-if="canFavorite"
@@ -394,7 +386,17 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           variant="outline"
           active-color="warning"
           class="touch-target"
+          :ui="{ label: 'max-md:sr-only' }"
           @update:model-value="library.setFavoritesOnly(kind, $event === true)"
+        />
+        <USelect
+          data-library-sort
+          :items="sortItems"
+          :model-value="view.sort"
+          aria-label="Sort by"
+          title="Sort the list"
+          class="touch-target min-w-0 max-w-48 flex-1 basis-32"
+          @update:model-value="onSort"
         />
         <USelect
           v-if="filterItems.length > 0"
@@ -406,17 +408,15 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           class="touch-target min-w-0 max-w-48 flex-1 basis-32"
           @update:model-value="onFilter"
         />
+        <TagFilter
+          :tags="allTags"
+          :model-value="view.tags"
+          @update:model-value="library.setTags(kind, $event)"
+        />
         <p data-library-summary class="m-0 text-xs text-muted">{{ summaryText }}</p>
         <p v-if="refreshing" data-library-refreshing class="m-0 text-xs text-muted" aria-live="polite">
           Refreshing...
         </p>
-        <TagFilter
-          class="w-full"
-          :tags="allTags"
-          :folded="besideRecord ? 6 : 12"
-          :model-value="view.tags"
-          @update:model-value="library.setTags(kind, $event)"
-        />
       </div>
     </template>
 
@@ -539,7 +539,7 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
             </span>
             <span
               v-if="adapter.metaText(asEntity(item))"
-              class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted"
+              class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted max-md:line-clamp-1"
             >
               {{ adapter.metaText(asEntity(item)) }}
             </span>

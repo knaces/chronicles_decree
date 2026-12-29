@@ -71,7 +71,7 @@ function onTab(id: string): void {
 
 <template>
   <UPage data-view="server" :data-server-active-tab="activeTab">
-    <UPageHeader title="Server" :as="{ title: 'h1' }" />
+    <UPageHeader title="Server" class="max-md:sr-only" :as="{ title: 'h1' }" />
     <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="onTab" />
     <UPageBody :data-server-tab="activeTab" class="overflow-hidden">
       <component :is="active.component" v-if="active.layout === 'form'" />

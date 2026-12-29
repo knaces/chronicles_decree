@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import TagFilter from '@/components/library/TagFilter.vue';
 import { defineComponent, h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -514,11 +515,15 @@ describe('NewChatDialog', () => {
       await flushPromises();
       const ids = () => app.findAll('[data-universe-card]').map((el) => el.attributes('data-universe-card'));
       expect(ids()).toEqual(['u2', 'u1', 'u3']); // u2 is a favorite
-      await app.find('[data-filter-tag="dark"]').trigger('click');
+      const pick = async (tags: string[]) => {
+        app.findComponent(TagFilter).vm.$emit('update:modelValue', tags);
+        await nextTick();
+      };
+      await pick(['dark']);
       expect(ids()).toEqual(['u2', 'u1']);
-      await app.find('[data-filter-tag="city"]').trigger('click');
+      await pick(['dark', 'city']);
       expect(ids()).toEqual(['u1']);
-      await app.find('[data-filter-tag="city"]').trigger('click');
+      await pick(['dark']);
       const input = app.find('input[type="search"]');
       await input.trigger('keydown', { key: 'ArrowDown' });
       await input.trigger('keydown', { key: 'Enter' });

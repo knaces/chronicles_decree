@@ -18,10 +18,10 @@ onMounted(() => chats.init());
     :icon="icons.messageSquare"
     color="primary"
     variant="soft"
-    class="touch-target min-w-0 max-w-80"
+    class="touch-target min-w-0 max-w-80 max-md:gap-1 max-md:px-1.5"
     :title="`Return to ${last.name || 'the last chat'}`"
     data-return-to-chat
   >
-    <span class="truncate">Return to {{ last.name || 'the last chat' }}</span>
+    <span class="truncate">Return<span class="max-md:hidden"> to {{ last.name || 'the last chat' }}</span></span>
   </UButton>
 </template>

@@ -19,6 +19,8 @@ const props = defineProps<{
 }>();
 
 const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []);
+/** The bar names the page on a phone; a page of nothing but tabs hides its own title there. */
+const pageName = computed(() => props.navItems?.find((item) => item.active)?.label);
 </script>
 
 <template>
@@ -115,13 +117,20 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
               data-app-nav-toggle
             />
           </UDropdownMenu>
+          <span
+            v-if="pageName"
+            data-app-top-bar-page
+            class="self-center truncate px-1 text-sm font-semibold text-highlighted"
+            aria-hidden="true"
+          >{{ pageName }}</span>
         </div>
       </slot>
 
       <div
         v-if="$slots.chat"
         data-app-top-bar-chat
-        class="order-last flex min-h-0 min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-auto"
+        class="flex min-h-0 min-w-0 items-center gap-2 md:order-none md:flex-1 md:basis-auto"
+        :class="mobileItems.length ? 'flex-1' : 'order-last basis-full'"
       >
         <slot name="chat" />
       </div>

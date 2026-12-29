@@ -38,7 +38,7 @@ function onChange(value: string | number) {
     v-if="tabs.length"
     data-container-tabs
     class="min-w-0 max-w-full"
-    :class="bare ? '' : 'shrink-0 border-b border-default px-2 pt-1'"
+    :class="bare ? '' : 'shrink-0 border-b border-default px-2 pt-1 max-md:pt-0'"
   >
     <UTabs
       :items="items"
@@ -53,7 +53,7 @@ function onChange(value: string | number) {
         root: 'items-stretch',
         list: `${WRAPPING_TABS.list} border-b-0`,
         indicator: WRAPPING_TABS.indicator,
-        trigger: `${WRAPPING_TABS.trigger} px-2 py-2 sm:px-2.5`,
+        trigger: `${WRAPPING_TABS.trigger} px-1.5 py-2 sm:px-2.5`,
       }"
       @update:model-value="onChange"
     />

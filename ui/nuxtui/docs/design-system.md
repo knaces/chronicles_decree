@@ -68,7 +68,7 @@
 
 ## Responsive, states, accessibility
 
-- Breakpoints `sm 640 / md 768 / lg 1024 / xl 1280`; container queries where pane width matters; `md` is also the top-bar nav switch (inline destinations at `md+`, one hamburger below `md`). `<md`: chat panels become overlay drawers/slideovers from compact toggles; Connections/Library lists -> detail in the same page using measured container width, preserving state; tables drop low-priority columns or stack; dialogs full-height; toolbars overflow into menu (composer quick actions overflow into the overflow menu); touch targets use the recipe below: narrow (`<md`, `max-width: 767px`) or coarse pointer (`@media (pointer: coarse)`) get >=44px, desktop fine-pointer keeps compact layout with >=24px hit area, hit-slop never changes layout or visual thickness.
+- Breakpoints `sm 640 / md 768 / lg 1024 / xl 1280`; container queries where pane width matters; `md` is also the top-bar nav switch (inline destinations at `md+`, one hamburger below `md`). `<md`: chat panels become overlay drawers/slideovers from compact toggles; Connections/Library lists -> detail in the same page using measured container width, preserving state; tables drop low-priority columns or stack; dialogs full-height; toolbars overflow into menu (composer quick actions overflow into the overflow menu); touch targets use the recipe below: narrow (`<md`, `max-width: 767px`) or coarse pointer (`@media (pointer: coarse)`) get >=36px, desktop fine-pointer keeps compact layout with >=24px hit area, hit-slop never changes layout or visual thickness.
 - Wording: a label uses the known term of the design docs or the provider (transient, recursion depth, cooldown, cache breakpoints, timeout) and its tooltip explains it plainly. A simpler word replaces a term only where it says the same thing.
 - Feedback: skeletons mirror component geometry (composer skeleton mirrors the textarea row and the control row); inline `UAlert` errors with human message/recovery/copyable request id before toasts; canonical error meta (`stores/helpers.ts` `formatUiErrorMeta`) orders message then `Code: <code>` then `Request ID: <id>` when present (absent parts omitted; request id stays visible/copyable); toasts terminal-only; disabled controls explain reason inline/tooltip; busy buttons stable width; confirm dialogs state blast radius.
 - Clickable: one rule in `design/theme.css` gives every button, link, tab, choice and menu item the hand cursor and a 2px accent line on keyboard focus; `design/theme.ts` gives them `bg-accented/75` under the mouse, never `bg-elevated`, which is the color of a card and does not show on one. A hand-written button uses the same fill. `tests/layout.spec.ts` fails on a button that leaves the mouse an arrow.
@@ -78,12 +78,12 @@
 
 ## Touch-target recipe
 
-`src/design/theme.css` defines semantic utilities scoped to `@media (max-width: 767px), (pointer: coarse)`; desktop fine pointer stays compact (>=24px hit area). Never globally inflate xs buttons.
+`src/design/theme.css` defines semantic utilities scoped to `@media (max-width: 767px), (pointer: coarse)`; desktop fine pointer stays compact (>=24px hit area). Never globally inflate xs buttons. 36px with the usual 8px gap keeps neighbours 44px apart and shows more of a list on a phone. A phone also names the page in the top bar: a page of nothing but tabs (Library, Connections, Settings, Server) hides its own title there, and `ListPane` with `narrow-title` off hides the list's.
 
 | Class | Desktop fine pointer | Narrow `<md` / coarse pointer | Layout / usage |
 |---|---|---|---|
-| `touch-target` | min-height 24px | min-height 44px | text/action buttons, text inputs (`:ui="{ base: 'touch-target' }"`) |
-| `touch-square` | min-width 24px | min-width 44px | square controls paired with a height target |
+| `touch-target` | min-height 24px | min-height 36px | text/action buttons, text inputs (`:ui="{ base: 'touch-target' }"`) |
+| `touch-square` | min-width 24px | min-width 36px | square controls paired with a height target |
 | `hit-target` | centered pseudo hit box `max(100%, 24px)` | `max(100%, 44px)` | dense icon-only buttons; sets `position: relative`, zero layout shift |
 | Splitter handle | perpendicular margin 12px | 22px | USplitter hitAreaMargins; track thickness unchanged |
 

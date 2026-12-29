@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import TagFilter from '@/components/library/TagFilter.vue';
 import { h, nextTick, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -144,7 +145,7 @@ describe('LibraryCollectionList', () => {
     ]);
     expect(app.find('[data-library-summary]').text()).toBe('Showing 2 of 3');
 
-    await app.find('[data-filter-tag="tavern"]').trigger('click');
+    app.findComponent(TagFilter).vm.$emit('update:modelValue', ['tavern']);
     await settle();
     expect(useLibraryStore().viewFor('universes').tags).toEqual(['tavern']);
     expect(app.findAll('[data-library-row]').map((row) => row.attributes('data-library-row'))).toEqual([

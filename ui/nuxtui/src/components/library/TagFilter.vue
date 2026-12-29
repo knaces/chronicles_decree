@@ -1,56 +1,78 @@
 <script setup lang="ts">
-// Tags in use as chips to press: a list keeps what carries every picked one.
+// Tags in use as one menu with search: a list keeps what carries every picked one.
 import { computed, ref } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 
-const props = withDefaults(
-  defineProps<{
-    tags: readonly string[];
-    /** Tags shown before "All tags" is pressed; picked ones always show. */
-    folded?: number;
-  }>(),
-  { folded: 12 },
-);
+const props = defineProps<{ tags: readonly string[] }>();
 const picked = defineModel<string[]>({ required: true });
 
 const open = ref(false);
-// A picked tag that nothing carries any more must stay to be unpicked.
-const all = computed(() => [
-  ...props.tags,
-  ...picked.value.filter((tag) => !props.tags.includes(tag)),
+// On a phone the keyboard would cover the list before anyone wants to type.
+const touch = useMediaQuery('(pointer: coarse)');
+// Picked tags come first, as they were when the menu opened, so none moves away under a finger.
+const first = ref<string[]>([]);
+const items = computed(() => [
+  ...first.value,
+  ...props.tags.filter((tag) => !first.value.includes(tag)),
 ]);
-const folds = computed(() => all.value.length > props.folded + 1);
-const items = computed(() =>
-  all.value
-    .filter((tag, i) => !folds.value || open.value || i < props.folded || picked.value.includes(tag))
-    .map((tag) => ({ label: tag, value: tag, 'data-filter-tag': tag })),
-);
+// Picked elsewhere, or carried by nothing any more: it must stay to be unpicked.
+const all = computed(() => [
+  ...items.value,
+  ...picked.value.filter((tag) => !items.value.includes(tag)),
+]);
+const label = computed(() => {
+  if (picked.value.length === 0) return 'Tags';
+  return picked.value.length === 1 ? picked.value[0] : `${picked.value.length} tags`;
+});
+
+function onOpen(now: boolean): void {
+  if (now) first.value = [...picked.value];
+}
 </script>
 
 <template>
-  <div v-if="all.length > 0" data-tag-filter class="flex min-w-0 flex-wrap items-center gap-1">
-    <UToggleGroup
-      v-model="picked"
-      type="multiple"
-      :items="items"
-      aria-label="Filter by tags"
-      size="xs"
-      variant="outline"
-      active-variant="solid"
-      class="flex min-w-0 flex-wrap"
-      :ui="{ item: 'touch-target max-w-full', label: 'whitespace-normal wrap-anywhere text-clip' }"
-    />
-    <UButton
-      v-if="folds"
-      data-tag-filter-toggle
-      :label="open ? 'Fewer tags' : `All ${all.length} tags`"
-      :aria-expanded="open"
-      size="xs"
-      color="neutral"
-      variant="link"
-      class="touch-target"
-      @click="open = !open"
-    />
-  </div>
+  <USelectMenu
+    v-if="tags.length > 0 || picked.length > 0"
+    v-model="picked"
+    v-model:open="open"
+    data-tag-filter
+    multiple
+    clear
+    :items="all"
+    :search-input="{ placeholder: `Search ${all.length} tags`, autofocus: !touch }"
+    :reset-search-term-on-select="false"
+    :highlight="picked.length > 0"
+    aria-label="Filter by tags"
+    :title="picked.length > 0 ? `Shown: what has all of ${picked.join(', ')}` : 'Show only what has the tags you pick'"
+    class="touch-target min-w-0 max-w-56 flex-1 basis-32"
+    :ui="{ content: 'min-w-56 max-h-[min(26rem,var(--reka-combobox-content-available-height))]', trailingClear: 'hit-target' }"
+    @update:open="onOpen"
+  >
+    <span class="truncate" :class="picked.length === 0 && 'text-muted'" data-tag-filter-label>{{ label }}</span>
+    <template #content-bottom>
+      <div class="flex shrink-0 items-center justify-between gap-2 border-t border-default p-1">
+        <UButton
+          data-tag-filter-clear
+          label="Clear"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          class="touch-target"
+          :disabled="picked.length === 0"
+          @click="picked = []"
+        />
+        <UButton
+          data-tag-filter-done
+          label="Done"
+          size="sm"
+          color="neutral"
+          variant="soft"
+          class="touch-target"
+          @click="open = false"
+        />
+      </div>
+    </template>
+  </USelectMenu>
 </template>

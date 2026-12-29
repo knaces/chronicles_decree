@@ -257,7 +257,7 @@ html {
 
 /* Touch-target recipe (docs/design-system.md "Responsive, states,
    accessibility"). Scope: narrow (<md, max-width 767px) and coarse pointers
-   get >=44px (2.75rem) targets; desktop fine pointers keep compact layout
+   get >=36px (2.25rem) controls, >=44px hit areas on dense icons; desktop fine pointers keep compact layout
    with >=24px (1.5rem) hit areas. Feature code applies these semantic classes
    to listed controls instead of globally inflating xs buttons. */
 /* The chat's one layout: the column, and on both sides a gutter with a place
@@ -404,11 +404,11 @@ textarea.ring-inset:focus-visible {
 
 @media (max-width: 767px), (pointer: coarse) {
   .touch-target {
-    min-height: 2.75rem;
+    min-height: 2.25rem;
   }
 
   .touch-square {
-    min-width: 2.75rem;
+    min-width: 2.25rem;
   }
 
   .hit-target::before {

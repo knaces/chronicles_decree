@@ -64,7 +64,7 @@ function onTab(id: string): void {
 
 <template>
   <UPage data-view="settings" :data-settings-active-tab="activeTab">
-    <UPageHeader title="Settings" :as="{ title: 'h1' }" />
+    <UPageHeader title="Settings" class="max-md:sr-only" :as="{ title: 'h1' }" />
     <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="onTab" />
     <UPageBody :data-settings-tab="activeTab" class="overflow-hidden">
       <component :is="activeComponent" v-bind="activeTab === 'regex' ? { rule: wantedRule } : {}" />

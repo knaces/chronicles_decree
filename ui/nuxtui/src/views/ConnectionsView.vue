@@ -111,6 +111,7 @@ async function onBack(): Promise<void> {
     :data-connections-active-tab="activeTab"
   >
     <UPageHeader
+      :class="!(activeTab === 'connections' && narrowActive && hasSelection) && 'max-md:sr-only'"
       title="Connections"
       :as="{ title: 'h1' }"
       class="shrink-0"
