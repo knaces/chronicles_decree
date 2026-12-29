@@ -9,15 +9,6 @@
         "active_party": true,
         "chat": true
       }
-    },
-    "notes": {
-      "description": "",
-      "enabled": false,
-      "scope": {
-        "active_party": false,
-        "chat": true
-      },
-      "transient": true
     }
   },
   "name": "7L7_User",

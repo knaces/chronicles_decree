@@ -2547,6 +2547,7 @@ Type: `ChatLorebookEntryCreateRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `character_id` | CharacterID | `string` | no | - |
 | `key` | Key | `string` | yes | - |
 | `position` | Position | `int` | yes | - |
 | `spec` | Spec | `json.RawMessage` | yes | - |
@@ -2596,6 +2597,7 @@ Type: `ChatLorebookEntryUpdateRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `character_id` | CharacterID | `string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `key` | Key | `string` | yes | - |
 | `position` | Position | `int` | yes | - |
@@ -3074,6 +3076,7 @@ Type: `StarredCreateRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `book_scope` | BookScope | `string` | yes | - |
+| `character_id` | CharacterID | `string` | no | - |
 | `comment` | Comment | `string` | yes | - |
 | `enabled` | Enabled | `*bool` | no | - |
 | `entry_id` | EntryID | `string` | yes | - |
@@ -6262,6 +6265,7 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `character_id` | CharacterID | `string` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `key` | Key | `string` | yes | - |
@@ -6878,6 +6882,15 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `required` | Required | `bool` | no | - |
 | `scope` | Scope | `[]string` | no | - |
 
+### cardparts.LoreEntry
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `id` | ID | `string` | no | - |
+| `key` | Key | `string` | yes | - |
+| `position` | Position | `int` | yes | - |
+| `spec` | Spec | `json.RawMessage` | yes | - |
+
 ### catalog.EntitySource
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6934,14 +6947,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `transient` | Transient | `*bool` | no | - |
 | `turn_type` | TurnType | `string` | no | - |
 
-### character.LoreEntry
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `key` | Key | `string` | yes | - |
-| `position` | Position | `int` | yes | - |
-| `spec` | Spec | `json.RawMessage` | yes | - |
-
 ### character.Sheet
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6966,12 +6971,11 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `appearance` | Appearance | `string` | no | - |
 | `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
-| `entries` | Entries | `[]character.LoreEntry` | no | nested shape: character.LoreEntry |
+| `entries` | Entries | `[]cardparts.LoreEntry` | no | nested shape: cardparts.LoreEntry |
 | `example` | Example | `string` | no | - |
 | `extensions` | Extensions | `[]cardparts.ExtensionDefinition` | no | nested shape: cardparts.ExtensionDefinition |
 | `instructions` | Instructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
 | `note` | Note | `string` | no | - |
-| `notes` | Notes | `character.Entry` | yes | nested shape: character.Entry |
 | `personality` | Personality | `string` | no | - |
 | `post_instructions` | PostInstructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
 | `regex` | Regex | `json.RawMessage` | no | - |
@@ -7614,7 +7618,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `example` | Example | `string` | no | - |
 | `extensions` | Extensions | `[]cardparts.ExtensionDefinition` | no | nested shape: cardparts.ExtensionDefinition |
 | `instructions` | Instructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
-| `lorebook` | Lorebook | `[]universe.LoreEntry` | no | nested shape: universe.LoreEntry |
+| `lorebook` | Lorebook | `[]cardparts.LoreEntry` | no | nested shape: cardparts.LoreEntry |
 | `lorebook_default_off` | LorebookDefaultOff | `bool` | no | - |
 | `note` | Note | `string` | no | - |
 | `post_instructions` | PostInstructions | `[]cardparts.InstructionSet` | no | nested shape: cardparts.InstructionSet |
@@ -7646,15 +7650,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `persona` | Persona | `bool` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
-
-### universe.LoreEntry
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `id` | ID | `string` | no | - |
-| `key` | Key | `string` | yes | - |
-| `position` | Position | `int` | yes | - |
-| `spec` | Spec | `json.RawMessage` | yes | - |
 
 ### universe.Scenario
 

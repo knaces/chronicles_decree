@@ -45,7 +45,7 @@ import type {
   CardData,
   Character,
   Scenario,
-  UniverseLoreEntry,
+  LoreEntry,
 } from '@/contracts/wire.generated';
 import NestedList from './NestedList.vue';
 import ContentSize from './ContentSize.vue';
@@ -354,7 +354,7 @@ function addCharacter(): void {
       {
         key: bundledCharacterKey(name, list.map((row) => row.key)),
         name,
-        data: { description: { description: '' }, notes: { description: '' } },
+        data: { description: { description: '' } },
       },
     ];
   });
@@ -388,9 +388,9 @@ function setDefault(field: 'lorebook_default_off' | 'characters_default_on', on:
 
 // --- Embedded lorebook -----------------------------------------------------
 
-const loreEntries = computed<UniverseLoreEntry[]>(() => value.value?.data.lorebook ?? []);
+const loreEntries = computed<LoreEntry[]>(() => value.value?.data.lorebook ?? []);
 
-function setLorebookEntries(entries: UniverseLoreEntry[]): void {
+function setLorebookEntries(entries: LoreEntry[]): void {
   updateData((data) => ({ ...data, lorebook: entries }));
 }
 
@@ -801,7 +801,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             :items="characters"
             :title-of="(row) => row.name || 'Unnamed'"
             :summary-of="(row) => firstLine(row.data?.description?.description ?? '') || row.data?.note || ''"
-            :text-of="(row) => [row.data?.description?.description, row.data?.notes?.description].filter(Boolean).join('\n')"
+            :text-of="(row) => row.data?.description?.description ?? ''"
             :disabled="draft.saving.value"
             guided
             :landed="landedIn('characters')"
@@ -845,7 +845,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             variant="lorebook"
             list-key="universe"
             title="Lore entries"
-            hint="Facts that come with this card. An entry joins the prompt when its keywords come up, or always when it has none."
+            hint="Facts that come with this card. Each joins the story by its own triggers: every turn, or when its keywords come up."
             empty-text="No lore entries yet."
             guided
             ids

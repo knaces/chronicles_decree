@@ -57,6 +57,7 @@ const mediaLightbox = () => import('@/components/media/MediaLightbox.vue');
 const mediaInspector = () => import('@/components/media/MediaInspector.vue');
 const libraryEditorHost = () => import('@/components/library/LibraryEditorHost.vue');
 const connectionEditorHost = () => import('@/components/connections/ConnectionEditorHost.vue');
+const chatLorebooks = () => import('@/components/panels/ChatLorebooks.vue');
 const characterReader = () => import('@/components/library/CharacterReader.vue');
 const lorebookReader = () => import('@/components/library/lorebook/LorebookReader.vue');
 const libraryImportDialog = () => import('@/components/library/LibraryImportDialog.vue');
@@ -166,6 +167,18 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     instanceKey: chatInstanceKey,
     icon: icons.settings,
     load: chatSettingsForm,
+  },
+  {
+    // `extra.entry` is the entry it opens, `extra.source` the lorebook.
+    id: 'chat.lorebooks',
+    title: () => 'Lorebooks of this chat',
+    contexts: ['chat'],
+    hosts: ['page', 'window'],
+    defaultHost: 'page',
+    instanceKey: chatInstanceKey,
+    windowSize: { width: 1280, height: 820 },
+    icon: icons.book,
+    load: chatLorebooks,
   },
   {
     id: 'chat.state',

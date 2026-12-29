@@ -2,9 +2,9 @@
 // as those a chat has on; the server sizes whole lorebooks. Undefined until every
 // text is counted.
 import { computed, ref, watch } from 'vue';
-import { ALWAYS_ACTIVE_LABEL, entryDescription, entryReadingLabels } from '@/components/panels/lore-helpers';
+import { entryDescription } from '@/components/panels/lore-helpers';
 import type { LoreEntryText } from '@/components/panels/lore-helpers';
-import { normalizeLoreSpec } from '@/composables/entry-form';
+import { entryIsAlwaysActive, normalizeLoreSpec } from '@/composables/entry-form';
 import type { BookSize } from '@/contracts/wire.generated';
 import { CHAT_CONNECTION_ROLE, useSettingsStore, useTokenCountsStore } from '@/stores';
 
@@ -36,16 +36,14 @@ export function useLoreSize(entries: () => readonly LoreEntryText[]) {
     { immediate: true },
   );
 
-  /** The switch says that an entry is off, so its labels say the rest. */
-  const isAlways = (entry: LoreEntryText): boolean =>
-    entryReadingLabels({ key: entry.key, spec: { ...(entry.spec as object), enabled: true } }).includes(ALWAYS_ACTIVE_LABEL);
+  const isAlways = (entry: LoreEntryText): boolean => entryIsAlwaysActive(normalizeLoreSpec(entry.spec, 'lorebook'));
 
   function sizeOf(list: readonly LoreEntryText[]): BookSize | undefined {
     if (!list.every((entry) => tokens.value.has(entryDescription(entry)))) return undefined;
     const sum = (part: readonly LoreEntryText[]) =>
       part.reduce((total, entry) => total + (tokens.value.get(entryDescription(entry)) ?? 0), 0);
     const always = list.filter(isAlways);
-    const ignoring = list.filter((entry) => normalizeLoreSpec(entry.spec, 'lorebook', entry.key).ignore_budget);
+    const ignoring = list.filter((entry) => normalizeLoreSpec(entry.spec, 'lorebook').ignore_budget);
     return {
       entries: list.length,
       tokens: sum(list),

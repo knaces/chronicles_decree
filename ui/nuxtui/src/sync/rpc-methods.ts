@@ -441,6 +441,14 @@ async function mirrorNote(chatId: string, note: StarredEntry): Promise<void> {
   }
 }
 
+/** Like the server: the indent of the first of several lines stays, as in a table. */
+export function trimNoteText(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed.includes('\n')) return trimmed;
+  const start = text.length - text.trimStart().length;
+  return text.trimEnd().slice(text.lastIndexOf('\n', start - 1) + 1);
+}
+
 /**
  * Save the typed text of a note, creating the note when it is new. The user is
  * the author of both sides, so the newest typing wins over another change.
@@ -450,7 +458,7 @@ async function writeNoteText(params: JsonObject): Promise<StarredEntry> {
   const noteId = reqString(params, 'noteId');
   const typed: JsonObject = {};
   for (const field of ['title', 'text'] as const) {
-    if (typeof params[field] === 'string' && params[field].trim()) typed[field] = params[field].trim();
+    if (typeof params[field] === 'string' && params[field].trim()) typed[field] = trimNoteText(params[field]);
   }
   const noteOf = (err: unknown): StarredEntry => {
     const current = err instanceof ApiError && err.status === 409 ? err.current : undefined;
@@ -462,7 +470,7 @@ async function writeNoteText(params: JsonObject): Promise<StarredEntry> {
     try {
       const res = await requestRoute<StarredResponse>('chats.starred.create', {
         params: { id: chatId },
-        body: { id: noteId, entry_id: '', lorebook_id: '', book_scope: '', title: '', text: '', comment: '', ...typed },
+        body: { id: noteId, entry_id: '', lorebook_id: '', book_scope: '', title: '', text: '', comment: '', ...(params.character_id ? { character_id: params.character_id } : {}), ...typed },
       });
       await mirrorNote(chatId, res.note);
       return res.note;

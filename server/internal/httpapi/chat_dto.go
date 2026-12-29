@@ -85,13 +85,16 @@ type ChatSearchSnippetPart struct {
 
 // ChatLorebookEntry is one entry in a chat lorebook.
 type ChatLorebookEntry struct {
-	ID        string          `json:"id"`
-	Key       string          `json:"key"`
-	Position  int             `json:"position"`
-	Spec      json.RawMessage `json:"spec"`
-	CreatedAt int64           `json:"created_at"`
-	UpdatedAt int64           `json:"updated_at"`
-	Revision  int64           `json:"revision"`
+	ID       string          `json:"id"`
+	Key      string          `json:"key"`
+	Position int             `json:"position"`
+	Spec     json.RawMessage `json:"spec"`
+	// CharacterID is the character the entry is about, empty for none. It is
+	// not sent while that character is not in the party.
+	CharacterID string `json:"character_id"`
+	CreatedAt   int64  `json:"created_at"`
+	UpdatedAt   int64  `json:"updated_at"`
+	Revision    int64  `json:"revision"`
 }
 
 // StarredEntry is one starred entry reference with derived entry title/text and
@@ -216,9 +219,10 @@ type ChatSettingsPatchRequest struct {
 
 // ChatLorebookEntryCreateRequest is POST /chats/{id}/lorebook/entries.
 type ChatLorebookEntryCreateRequest struct {
-	Key      string          `json:"key"`
-	Position int             `json:"position"`
-	Spec     json.RawMessage `json:"spec"`
+	Key         string          `json:"key"`
+	Position    int             `json:"position"`
+	Spec        json.RawMessage `json:"spec"`
+	CharacterID string          `json:"character_id,omitempty"`
 }
 
 // ChatLorebookEntryUpdateRequest is PUT /chats/{id}/lorebook/entries/{entryID}.
@@ -227,6 +231,7 @@ type ChatLorebookEntryUpdateRequest struct {
 	Key              string          `json:"key"`
 	Position         int             `json:"position"`
 	Spec             json.RawMessage `json:"spec"`
+	CharacterID      string          `json:"character_id,omitempty"`
 }
 
 // ChatLorebookEntryDeleteRequest is DELETE /chats/{id}/lorebook/entries/{entryID}.
@@ -243,8 +248,10 @@ type StarredCreateRequest struct {
 	Title      string `json:"title"`
 	Text       string `json:"text"`
 	Comment    string `json:"comment"`
-	Position   *int   `json:"position,omitempty"`
-	Enabled    *bool  `json:"enabled,omitempty"`
+	// CharacterID links a new note to a character.
+	CharacterID string `json:"character_id,omitempty"`
+	Position    *int   `json:"position,omitempty"`
+	Enabled     *bool  `json:"enabled,omitempty"`
 }
 
 // StarredPatchRequest is PATCH /chats/{id}/starred/{noteID}.
@@ -448,13 +455,14 @@ func chatLorebookEntryDTO(e chat.ChatLorebookEntry) ChatLorebookEntry {
 		spec = append(json.RawMessage(nil), spec...)
 	}
 	return ChatLorebookEntry{
-		ID:        e.ID,
-		Key:       e.Key,
-		Position:  e.Position,
-		Spec:      spec,
-		CreatedAt: e.CreatedAt,
-		UpdatedAt: e.UpdatedAt,
-		Revision:  e.Revision,
+		ID:          e.ID,
+		Key:         e.Key,
+		Position:    e.Position,
+		Spec:        spec,
+		CharacterID: e.CharacterID,
+		CreatedAt:   e.CreatedAt,
+		UpdatedAt:   e.UpdatedAt,
+		Revision:    e.Revision,
 	}
 }
 

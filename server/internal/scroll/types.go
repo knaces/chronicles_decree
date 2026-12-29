@@ -216,7 +216,7 @@ type PromptbookEntry struct {
 
 // CharacterSheet is one reusable character sheet. Description is the raw
 // description text used by party member info and the active-party context;
-// DescriptionEntry/Notes/ExtraLore are normalized G5 insertion entries built
+// DescriptionEntry/ExtraLore are normalized G5 insertion entries built
 // through the shared lore variant defaults. DescriptionEntry also carries
 // Appearance and Personality, so its triggers count for all three; both go to
 // further calls their scope names (ScopedTexts). Example is party generation
@@ -229,7 +229,6 @@ type CharacterSheet struct {
 	Personality      string       `json:"personality,omitempty"`
 	Example          string       `json:"example,omitempty"`
 	DescriptionEntry *lore.Entry  `json:"description_entry,omitempty"`
-	Notes            []lore.Entry `json:"notes,omitempty"`
 	ExtraLore        []lore.Entry `json:"extra_lore,omitempty"`
 	// Instructions and PostInstructions reach the main story from every
 	// attached character, and party and universe calls from those they concern.

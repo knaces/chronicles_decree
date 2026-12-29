@@ -10,7 +10,7 @@ import type { EntryVariant } from '@/composables/entry-form';
 const props = defineProps<{ spec: unknown; variant: EntryVariant; entryKey: string }>();
 
 const kind = computed(() => {
-  const spec = normalizeLoreSpec(props.spec, props.variant, props.entryKey);
+  const spec = normalizeLoreSpec(props.spec, props.variant);
   if (!spec.enabled) return { label: 'Triggers off', help: 'Nothing triggers it, so it is not sent as lore.' };
   return entryIsTransient(spec)
     ? {

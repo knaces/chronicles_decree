@@ -6514,6 +6514,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "created_at",
           "go": "CreatedAt",
           "type": "int64",
@@ -6568,6 +6575,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "key",
           "go": "Key",
@@ -6632,6 +6646,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "expected_revision",
           "go": "ExpectedRevision",
@@ -12466,6 +12487,13 @@
           "nested": []
         },
         {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "comment",
           "go": "Comment",
           "type": "string",
@@ -13790,6 +13818,40 @@
         }
       ]
     },
+    "cardparts.LoreEntry": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "key",
+          "go": "Key",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "position",
+          "go": "Position",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "spec",
+          "go": "Spec",
+          "type": "json.RawMessage",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "catalog.EntitySource": {
       "custom": false,
       "empty": false,
@@ -14070,33 +14132,6 @@
         }
       ]
     },
-    "character.LoreEntry": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "key",
-          "go": "Key",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "position",
-          "go": "Position",
-          "type": "int",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "spec",
-          "go": "Spec",
-          "type": "json.RawMessage",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
     "character.Sheet": {
       "custom": false,
       "empty": false,
@@ -14219,10 +14254,10 @@
         {
           "json": "entries",
           "go": "Entries",
-          "type": "[]character.LoreEntry",
+          "type": "[]cardparts.LoreEntry",
           "required": false,
           "nested": [
-            "character.LoreEntry"
+            "cardparts.LoreEntry"
           ]
         },
         {
@@ -14256,15 +14291,6 @@
           "type": "string",
           "required": false,
           "nested": []
-        },
-        {
-          "json": "notes",
-          "go": "Notes",
-          "type": "character.Entry",
-          "required": true,
-          "nested": [
-            "character.Entry"
-          ]
         },
         {
           "json": "personality",
@@ -17864,10 +17890,10 @@
         {
           "json": "lorebook",
           "go": "Lorebook",
-          "type": "[]universe.LoreEntry",
+          "type": "[]cardparts.LoreEntry",
           "required": false,
           "nested": [
-            "universe.LoreEntry"
+            "cardparts.LoreEntry"
           ]
         },
         {
@@ -18035,40 +18061,6 @@
           "go": "Version",
           "type": "string",
           "required": false,
-          "nested": []
-        }
-      ]
-    },
-    "universe.LoreEntry": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "id",
-          "go": "ID",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "key",
-          "go": "Key",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "position",
-          "go": "Position",
-          "type": "int",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "spec",
-          "go": "Spec",
-          "type": "json.RawMessage",
-          "required": true,
           "nested": []
         }
       ]

@@ -39,7 +39,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 - Both PanelRegions render the same surface registry; per-chat/window tabs, width, and collapsed state persist (below). Panel surfaces are lazy-loaded registered applications; one definition renders in left/right panel, dialog/overlay, or real window:
   - `chat.party` (default left): party roster/settings.
   - `chat.card` (default left): the universe card and scenario of the chat.
-  - `chat.lore` (default left): starred entries + the chat's lorebooks + shared entry editor.
+  - `chat.lore` (default left): starred entries of the chat and of its party members, and the way to `chat.lorebooks`.
   - `chat.activity` (default right; also dialog and the Activity page): active/queued/completed jobs of this chat + notifications + media-completion thumbnails with per-job controls; without a chat (Activity page, Mod+J outside a chat) it lists the work of everything.
   - `chat.media` (default right): chat image gallery grouped by turn + media completion notifications.
   - `chat.prompts`, `chat.connection` (default right): switches for the instructions and promptbook entries, and the connection this chat uses; details and the choice of entries are in Chat settings (`?tab=prompts`).
@@ -56,6 +56,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `/` | Chats PageContainer | resume card; chat cards with search, filters, sort, pins; empty/loading/error |
 | `/chat/:id` | Chat workspace | top bar (Main Bar) + optional panels + center + composer |
 | `/chat/:id/settings` | Chat settings | a dialog of its own over that chat |
+| `/chat/:id/lorebooks?entry=` | Lorebooks of the chat | the same |
 | `/library/:kind?/:id?` | Library PageContainer | kinds `universes`, `characters`, `lorebooks`, `promptbook`, `quick-replies`; record deep links |
 | `/connections/:tab?` | Connections PageContainer | tabs `connections`, `defaults`, `global-queue`, `images` |
 | `/settings/:tab?` | Settings PageContainer | registry below; default `scroll` |
@@ -82,7 +83,8 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `chat.prompts` | chat | panel tab | panel, window | quick switches of instructions and promptbook entries |
 | `chat.connection` | chat | panel tab | panel, window | connection in use |
 | `chat.party` | chat | panel tab | panel, window, overlay | party roster/settings |
-| `chat.lore` | chat | panel tab | panel, window, overlay | Starred + the chat's lorebook + entry editor |
+| `chat.lore` | chat | panel tab | panel, window, overlay | Starred: this chat, then each party member |
+| `chat.lorebooks` | chat | page (over the chat) | page, window | lorebooks of the chat, entries, entry editor |
 | `chat.activity` | profile/chat | panel tab (chat) / Activity page (all) | panel, overlay, window | jobs/queue/notifications |
 | `chat.media` | chat | panel tab | panel, window | chat images + media completion notifications |
 | `chat.state` | chat | panel tab | panel, window, overlay | tracked card state; a window can hold one display (`display` in the query) |

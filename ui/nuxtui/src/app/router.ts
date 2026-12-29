@@ -1,7 +1,7 @@
 // App router (blueprint section 9). Routes are relative to the serving base
 // (import.meta.env.BASE_URL); API calls stay origin-root absolute.
 import { createRouter, createWebHistory } from 'vue-router';
-import type { RouteRecordRaw } from 'vue-router';
+import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router';
 import { useDraftsStore, useSessionStore } from '@/stores';
 import {
   DEFAULT_CONNECTIONS_TAB,
@@ -16,6 +16,7 @@ import {
   resolveAuthRedirect,
 } from './guards';
 import {
+  CHAT_LOREBOOKS_ROUTE,
   CHAT_SETTINGS_ROUTE,
   chatPath,
   followChatRoute,
@@ -38,6 +39,12 @@ declare module 'vue-router' {
   }
 }
 
+/** A page of the chat shows over it only, so a reload lands in the chat itself. */
+function overItsChat(to: RouteLocationNormalized) {
+  const chat = chatPath(String(to.params.id));
+  return isOpenChat(chat) || { path: chat, replace: true };
+}
+
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -56,11 +63,14 @@ const routes: RouteRecordRaw[] = [
     name: CHAT_SETTINGS_ROUTE,
     component: () => import('@/views/ChatSettingsView.vue'),
     meta: { layout: 'shell', title: 'Chat settings' },
-    // Shown over its chat only, so a reload lands in the chat itself.
-    beforeEnter: (to) => {
-      const chat = chatPath(String(to.params.id));
-      return isOpenChat(chat) || { path: chat, replace: true };
-    },
+    beforeEnter: overItsChat,
+  },
+  {
+    path: '/chat/:id/lorebooks',
+    name: CHAT_LOREBOOKS_ROUTE,
+    component: () => import('@/views/ChatLorebooksView.vue'),
+    meta: { layout: 'shell', title: 'Lorebooks of this chat' },
+    beforeEnter: overItsChat,
   },
   {
     path: '/library/:kind?/:id?',

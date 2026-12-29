@@ -117,7 +117,7 @@ func TestPromptWriterGetsTheLooksOfTheScene(t *testing.T) {
 func TestOwnPicturesOfACharacterUseTheAppearance(t *testing.T) {
 	env := newTestEnv(t)
 	env.mu.Lock()
-	env.entities["char1"] = EntityDetails{Name: "Mira", Description: "LIFE STORY", Note: "HABITS", Appearance: "MIRA LOOK"}
+	env.entities["char1"] = EntityDetails{Name: "Mira", Description: "LIFE STORY", Appearance: "MIRA LOOK"}
 	env.mu.Unlock()
 	env.releaseProvider()
 	for _, tc := range []struct {

@@ -27,7 +27,6 @@
       "data": {
         "note": "Keeps a mood and stamina of her own.",
         "description": { "description": "{{self}} is a careful scout who counts everything twice." },
-        "notes": { "description": "" },
 
         // {{= }} reads the values of this character.
         "post_instructions": [
@@ -96,7 +95,6 @@ When either changes, write a tag on its own line right after the words about {{s
       "data": {
         "note": "Keeps a mood and stamina of his own.",
         "description": { "description": "{{self}} is a loud ferryman who trusts nobody on dry land." },
-        "notes": { "description": "" },
 
         "post_instructions": [
           {

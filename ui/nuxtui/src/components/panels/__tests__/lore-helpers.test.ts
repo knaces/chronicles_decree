@@ -18,6 +18,8 @@ import {
   noteIdsAfterMove,
   readEntrySpecFlags,
   sortStarredEntries,
+  entryIsOn,
+  priorityAfterMove,
 } from '../lore-helpers';
 
 function makeNote(overrides: Partial<StarredEntry> = {}): StarredEntry {
@@ -44,6 +46,7 @@ function makeEntry(overrides: Partial<ChatLorebookEntry> = {}): ChatLorebookEntr
     id: 'e1',
     key: 'Entry',
     position: 0,
+    character_id: '',
     revision: 1,
     spec: { ...variantDefaults('lorebook'), description: 'Desc' },
     created_at: 1,
@@ -127,7 +130,7 @@ describe('lore-helpers', () => {
     };
     const entry = makeEntry({ id: 'e1', key: 'Entry', position: 4, revision: 9, spec });
     const body = buildEntryToggleUpdateBody(entry, false);
-    const expectedSpec = normalizeLoreSpec({ ...spec, enabled: false }, 'lorebook', 'Entry');
+    const expectedSpec = normalizeLoreSpec({ ...spec, enabled: false }, 'lorebook');
     expect(body).toEqual({
       expected_revision: 9,
       key: 'Entry',
@@ -141,7 +144,7 @@ describe('lore-helpers', () => {
   });
 
   it('searches entries by name, text and keyword', () => {
-    const base = normalizeLoreSpec({ ...variantDefaults('lorebook'), description: 'A cold port' }, 'lorebook', 'Harbor');
+    const base = normalizeLoreSpec({ ...variantDefaults('lorebook'), description: 'A cold port' }, 'lorebook');
     const keyed = structuredClone(base);
     keyed.description = 'Runs the inn';
     keyed.match.keyword.list = ['Innkeeper'];
@@ -158,18 +161,34 @@ describe('lore-helpers', () => {
 
   it('labels only what sets an entry apart', () => {
     const plain = makeEntry({ spec: { ...variantDefaults('lorebook'), description: 'Desc' } });
-    expect(entryLabels(plain)).toEqual([]);
+    expect(entryLabels(plain)).toEqual(['Every turn']);
     expect(noteDifferences(plain)).toEqual(['Not transient', 'Ignore budget off']);
-    const spec = normalizeLoreSpec({ ...variantDefaults('lorebook'), transient: true, ignore_budget: true }, 'lorebook', 'Entry');
+    const spec = normalizeLoreSpec({ ...variantDefaults('lorebook'), transient: true, ignore_budget: true }, 'lorebook');
     spec.match.keyword.list = ['key'];
+    spec.on_turn_count = 0;
     const keyed = makeEntry({ spec });
     expect(entryLabels(keyed)).toEqual(['Keyword', 'Ignore budget', 'At the end']);
     expect(noteDifferences(keyed)).toEqual(['Keyword']);
-    const tuned = { ...variantDefaults('starred'), probability: 30, cooldown: 2, priority: 500, surfaces: ['user' as const] };
+    const tuned = { ...variantDefaults('starred'), on_turn_count: 0, probability: 30, cooldown: 2, priority: 500, surfaces: ['user' as const] };
     expect(noteDifferences(makeEntry({ spec: tuned }))).toEqual([
       '30% chance', 'Does not repeat at once', 'Priority 500', 'Not for every reply',
     ]);
     expect(noteDifferences(makeEntry({ spec: { ...variantDefaults('starred'), surfaces: ['user', 'party', 'universe'] } }))).toEqual([]);
+  });
+
+  it('says that nothing brings an entry in, and that it is a secret', () => {
+    const off = makeEntry({ spec: { ...variantDefaults('lorebook'), on_turn_count: 0 } });
+    expect(entryLabels(off)).toEqual(['No trigger on']);
+    expect(entryIsOn(off)).toBe(false);
+    const secret = makeEntry({ spec: { ...variantDefaults('lorebook'), surfaces: ['self'] } });
+    expect(entryLabels(secret)).toContain('Own replies only');
+  });
+
+  it('gives a moved note a priority between its neighbours', () => {
+    const list = [2000, 2100, 2200].map((priority, i) => ({ id: `n${i}`, priority }));
+    expect(priorityAfterMove(list, 'n2', 'n1')).toBe(2050);
+    expect(priorityAfterMove(list, 'n2', 'n0')).toBe(1900);
+    expect(priorityAfterMove(list, 'n0', null)).toBe(2300);
   });
 
   it('reads entry descriptions safely', () => {

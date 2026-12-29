@@ -433,7 +433,6 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 		Name: "Rowan", CreatedBy: "Alice", Version: "1.1", Tags: []string{"healer"}, Persona: true,
 		Data: character.SheetData{
 			Description: character.Entry{Spec: lore.Spec{Description: "A healer."}},
-			Notes:       character.Entry{Spec: lore.Spec{Description: "Kind."}},
 			Entries:     []character.LoreEntry{{Key: "gear", Position: 1, Spec: json.RawMessage(`{"description":"kit"}`)}},
 			Personality: "warm", Example: "hi",
 		},

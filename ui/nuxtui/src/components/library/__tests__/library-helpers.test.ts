@@ -65,7 +65,6 @@ function sheet(id: string, label: string, overrides: Record<string, unknown> = {
     persona: overrides.persona === true,
     data: {
       description: { description: String(overrides.description ?? '') },
-      notes: { description: String(overrides.notes ?? '') },
     },
     tags: (overrides.tags as string[] | undefined) ?? [],
     created_at: Number(overrides.created_at ?? 1),
@@ -360,7 +359,6 @@ describe('library create defaults and strict bodies', () => {
       name: 'New Record',
       data: {
         description: { description: '' },
-        notes: { description: '' },
       },
     });
     expect(buildLibraryCreateBody('lorebooks', draft)).toEqual({ name: 'New Record' });

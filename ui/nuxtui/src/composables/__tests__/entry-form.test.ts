@@ -31,7 +31,7 @@ function specWith(base: LoreSpecValue, overrides: Record<string, unknown>): Entr
 }
 
 describe('entry-form variant defaults', () => {
-  it('lorebook defaults use standard server lore defaults with no trigger method configured', () => {
+  it('lorebook defaults use standard server lore defaults with cadence 1', () => {
     const defaults = variantDefaults('lorebook');
     expect(defaults).toMatchObject({
       enabled: true,
@@ -55,15 +55,14 @@ describe('entry-form variant defaults', () => {
         keyword: { list: [], fuzzy: true },
       },
     });
-    expect(defaults.on_turn_count).toBeUndefined();
+    expect(defaults.on_turn_count).toBe(1);
     expect(defaults.probability).toBeUndefined();
     expect(defaults.match.keyword.word_order).toBeUndefined();
-    expect('on_turn_count' in defaults).toBe(false);
     expect('probability' in defaults).toBe(false);
   });
 
   it('character-block description defaults: enabled, every-turn, user+party surfaces, chat+active_party scope', () => {
-    const defaults = variantDefaults('character-block', 'description');
+    const defaults = variantDefaults('character-block');
     expect(defaults.enabled).toBe(true);
     expect(defaults.transient).toBe(false);
     expect(defaults.ignore_budget).toBe(false);
@@ -80,33 +79,9 @@ describe('entry-form variant defaults', () => {
     expect(defaults.match.keyword.list).toEqual([]);
     expect(defaults.match.keyword.fuzzy).toBe(true);
     expect(defaults.priority).toBe(1000);
-    // Key matching for notes is trimmed + case-insensitive.
-    expect(variantDefaults('character-block', '  NoTeS ')).not.toEqual(defaults);
-    expect(variantDefaults('character-block', undefined)).toEqual(defaults);
   });
 
-  it('character-block notes defaults: transient, fuzzy {{self}}, user-only surface, chat-only scan scope', () => {
-    const notes = variantDefaults('character-block', '  NoTeS  ');
-    expect(notes.enabled).toBe(true);
-    expect(notes.transient).toBe(true);
-    expect(notes.ignore_budget).toBe(false);
-    expect(notes.priority).toBe(1000);
-    expect(notes.surfaces).toEqual(['user']);
-    expect(notes.turn_type).toBe('any');
-    expect(notes.scope).toEqual({
-      chat: true,
-      instructions: false,
-      active_party: false,
-      lorebooks: false,
-      recursion_max: 1,
-      recursion_only: 0,
-    });
-    expect(notes.match.keyword).toEqual({ list: ['{{self}}'], fuzzy: true });
-    expect(notes.on_turn_count).toBeUndefined();
-    expect(notes.probability).toBeUndefined();
-  });
-
-  it('starred defaults: transient + ignore_budget quick note, always-on, all surfaces, chat scope defaults', () => {
+  it('starred defaults: transient + ignore_budget quick note, every turn, all surfaces, chat scope defaults', () => {
     const starred = variantDefaults('starred');
     expect(starred.enabled).toBe(true);
     expect(starred.transient).toBe(true);
@@ -124,7 +99,7 @@ describe('entry-form variant defaults', () => {
     });
     expect(starred.match.keyword.list).toEqual([]);
     expect(starred.probability).toBeUndefined();
-    expect(starred.on_turn_count).toBeUndefined();
+    expect(starred.on_turn_count).toBe(1);
     expect(starred.match.keyword.word_order).toBeUndefined();
   });
 
@@ -154,7 +129,7 @@ describe('normalizeLoreSpec', () => {
         future_match: true,
       },
     };
-    const normalized = normalizeLoreSpec(raw, 'lorebook', 'Entry');
+    const normalized = normalizeLoreSpec(raw, 'lorebook');
     expect(normalized).toMatchObject({
       enabled: true,
       description: 'Scout report',
@@ -191,8 +166,7 @@ describe('normalizeLoreSpec', () => {
         on_turn_count: 3,
         match: { keyword: { list: [] } },
       },
-      'character-block',
-      'notes',
+      'starred',
     );
     expect(normalized.transient).toBe(false);
     expect(normalized.surfaces).toEqual([]);
@@ -201,13 +175,7 @@ describe('normalizeLoreSpec', () => {
     expect(normalized.match.keyword.list).toEqual([]);
   });
 
-  it('keeps variant defaults for notes and starred when fields are omitted', () => {
-    const notes = normalizeLoreSpec({ description: 'x' }, 'character-block', 'notes');
-    expect(notes.transient).toBe(true);
-    expect(notes.surfaces).toEqual(['user']);
-    expect(notes.match.keyword.list).toEqual(['{{self}}']);
-    expect(notes.scope.active_party).toBe(false);
-
+  it('keeps variant defaults for starred when fields are omitted', () => {
     const starred = normalizeLoreSpec({ description: 'scratch' }, 'starred');
     expect(starred.transient).toBe(true);
     expect(starred.ignore_budget).toBe(true);
@@ -240,7 +208,7 @@ describe('normalizeLoreSpec', () => {
 
     const bare = normalizeLoreSpec({ description: 'x' }, 'lorebook');
     expect('probability' in bare).toBe(false);
-    expect('on_turn_count' in bare).toBe(false);
+    expect(bare.on_turn_count).toBe(1);
     expect('word_order' in bare.match.keyword).toBe(false);
     expect('compressed' in bare).toBe(false);
   });
@@ -345,7 +313,7 @@ describe('validateEntryForm', () => {
         { key: 'e', spec: { description: 'x', surfaces: ['user', 'bogus'] } },
         'lorebook',
       ).surfaces,
-    ).toBe('Surfaces must be user, party, or universe');
+    ).toBe('Surfaces must be user, party, or universe, or self alone');
     expect(
       validateEntryForm(
         { key: 'e', spec: { description: 'x', surfaces: ['User', ' party '] } },
@@ -546,7 +514,6 @@ describe('specToJson and parseSpecJson', () => {
     const parsed = parseSpecJson(
       JSON.stringify({ description: 'x', future_flag: true }),
       'lorebook',
-      'Entry',
     );
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
@@ -619,21 +586,6 @@ describe('dirty helpers and form output', () => {
     expect(entryRecordsDirty(changedKey, baseline, 'lorebook')).toBe(true);
   });
 
-  it('variant defaults participate in output normalization for character-block notes', () => {
-    const output = entryFormOutput(
-      { key: ' notes ', spec: { description: 'secret' } },
-      'character-block',
-    );
-    expect(output.key).toBe('notes');
-    expect(output.spec.transient).toBe(true);
-    expect(output.spec.surfaces).toEqual(['user']);
-    expect(output.spec.match.keyword.list).toEqual(['{{self}}']);
-    const baseline: EntryEditorValue = { key: 'notes', spec: { description: 'secret' } };
-    expect(entryRecordsDirty(output, baseline, 'character-block')).toBe(false);
-    expect(
-      validateEntryForm(specWith(variantDefaults('lorebook'), { description: '' }), 'lorebook'),
-    ).toHaveProperty('description');
-  });
 });
 
 describe('probability gate, stay and cooldown', () => {
@@ -669,8 +621,9 @@ describe('entryIsTransient', () => {
 describe('entryJoinSentence', () => {
   const keyword = (...list: string[]) => ({ match: { keyword: { list } } });
   it.each([
-    ['Always on: it joins every turn.', {}],
-    ['Always on: it joins every turn.', { on_turn_count: 1, ...keyword('storm') }],
+    ['Joins every turn.', {}],
+    ['Joins every turn.', { on_turn_count: 1, ...keyword('storm') }],
+    ['No trigger is on, so it never joins.', { on_turn_count: 0 }],
     ['Triggers are off, so it never joins.', { enabled: false }],
     ['Joins every 3 turns, when "storm" or "ship" comes up or by a 30% chance.', { on_turn_count: 3, probability: 30, ...keyword('storm', 'ship') }],
     ['Joins when "a", "b" or 2 more comes up.', keyword('a', 'b', 'c', 'd')],
@@ -679,9 +632,9 @@ describe('entryJoinSentence', () => {
     ['Never joins: a 0% chance is rolled first.', { probability: 0, probability_gate: true, ...keyword('storm') }],
     ['Rolls a 30% chance first. If it passes, joins when "storm" comes up. Then it stays out for 1 turn.', { probability: 30, probability_gate: true, cooldown: 1, ...keyword('storm') }],
     ['Joins only by recursion, when "storm" comes up in an entry that joined.', { scope: { recursion_only: 1 }, ...keyword('storm') }],
-    ['Joins whenever it can. Then it stays out for 2 turns.', { transient: true, cooldown: 2 }],
-    ['Always on: it joins every turn.', { cooldown: 2 }],
-    ['Always on: it joins every turn.', { transient: true, sticky: 2 }],
+    ['Joins every turn. Then it stays out for 2 turns.', { transient: true, cooldown: 2 }],
+    ['Joins every turn.', { cooldown: 2 }],
+    ['Joins every turn.', { transient: true, sticky: 2 }],
     ['Joins when "storm" comes up. Then it stays for 1 more turn, and after that stays out for 2 turns.', { transient: true, sticky: 1, cooldown: 2, ...keyword('storm') }],
   ])('%s', (sentence, spec) => {
     expect(entryJoinSentence(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(sentence);

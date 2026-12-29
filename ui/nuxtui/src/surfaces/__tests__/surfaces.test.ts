@@ -52,6 +52,7 @@ import type { SurfaceContext, SurfaceHost } from '../types';
 const EXPECTED_IDS = [
   'chats.new',
   'chat.settings',
+  'chat.lorebooks',
   'chat.search',
   'chat.party',
   'chat.card',
@@ -227,6 +228,7 @@ describe('surface registry', () => {
   it('exposes window-capable and overlay-hosted surfaces', () => {
     const windows = windowSurfaces().map((def) => def.id);
     expect(windows).toContain('chat.settings');
+    expect(windows).toContain('chat.lorebooks');
     expect(windows).toContain('chat.party');
     expect(windows).toContain('chat.lore');
     expect(windows).toContain('chat.activity');

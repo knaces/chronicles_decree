@@ -174,9 +174,6 @@ function normalizedSheetData(raw: unknown): SheetData {
   if (!isRecord(data.description)) {
     (data as Record<string, unknown>).description = { description: '' };
   }
-  if (!isRecord(data.notes)) {
-    (data as Record<string, unknown>).notes = { description: '' };
-  }
   return data;
 }
 
@@ -219,7 +216,6 @@ export function bundledCharacterDraft(row: Character): CharacterDraftValue {
     data: {
       ...row.data,
       description: row.data?.description ?? { description: '' },
-      notes: row.data?.notes ?? { description: '' },
     },
   };
 }

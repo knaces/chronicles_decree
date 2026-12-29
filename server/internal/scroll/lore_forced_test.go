@@ -64,11 +64,11 @@ func timesInPrompt(p Payload, text string) int {
 // used up, and takes none of the room regular lore has there.
 func TestForcedLoreIgnoresAppendCap(t *testing.T) {
 	forced := forcedLore("1", "Forced", strings.Repeat("f", 900))
-	forced.Keywords = []string{"dragon"}
+	forced.TurnCount, forced.Keywords = 0, []string{"dragon"}
 	first := keyedLore("2", "First", 10, strings.Repeat("a", 120))
 	second := keyedLore("3", "Second", 20, strings.Repeat("b", 120))
 	small := keyedLore("4", "Small", 30, "s")
-	small.Keywords = []string{"dragon"}
+	small.TurnCount, small.Keywords = 0, []string{"dragon"}
 	// Append cap 184: First fills most of it, Second has to wait.
 	c := newForcedChat(t, 8192, nil, forced, first, second, small)
 	c.send("hello")

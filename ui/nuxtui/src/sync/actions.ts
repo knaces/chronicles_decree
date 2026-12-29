@@ -164,11 +164,16 @@ export interface NoteText {
   text?: string;
 }
 
+/** What a note is saved with; a new one can be about a character. */
+export type NoteWrite = NoteText & { create: boolean; character_id?: string };
+
 /** A note's typed text on its way to the server, shown in place of the stored one. */
 export interface NoteEdit extends NoteText {
   id: string;
   /** The note does not exist on the server yet. */
   create: boolean;
+  /** The character a new note is about. */
+  character_id?: string;
   failed: boolean;
   offline: boolean;
   message: string;
@@ -186,7 +191,7 @@ const noteKey = (chatId: string, noteId: string): string => `note:${chatId}:${no
 export async function queueNoteText(
   chatId: string,
   noteId: string,
-  { create, ...typed }: NoteText & { create: boolean },
+  { create, ...typed }: NoteWrite,
 ): Promise<void> {
   const messageKey = noteKey(chatId, noteId);
   await enqueueInSession(async () => {
@@ -225,6 +230,7 @@ export async function noteEdits(chatId: string): Promise<NoteEdit[]> {
     create: payload?.create === true,
     ...(typeof payload?.title === 'string' ? { title: payload.title } : {}),
     ...(typeof payload?.text === 'string' ? { text: payload.text } : {}),
+    ...(typeof payload?.character_id === 'string' ? { character_id: payload.character_id } : {}),
     failed: state === 'failed',
     offline: state !== 'failed' && isNetworkFailure(error),
     message: error?.message ?? '',

@@ -1840,7 +1840,7 @@ export function parseChatSettingValue(key, value) {
     case 'lore-changes':
       for (const [ref, change] of Object.entries(isPlainObject(value) ? value : { '': null })) {
         const named = isPlainObject(change) && change.name && change.book && isPlainObject(change.base);
-        if (!/^(card|book):/.test(ref) || !named || (!change.spec && !change.removed) || 'enabled' in (change.spec ?? {})) {
+        if (!/^(card|book|character):/.test(ref) || !named || (!change.spec && !change.removed) || 'enabled' in (change.spec ?? {})) {
           return { error: `${key}: must be an object of entry changes` };
         }
       }
@@ -1910,7 +1910,7 @@ const LORE_SPEC_KEYS = new Set([
   'cooldown',
   'match',
 ]);
-const LORE_SURFACES = new Set(['user', 'party', 'universe']);
+const LORE_SURFACES = new Set(['user', 'party', 'universe', 'self']);
 const LORE_SCOPE_KEYS = new Set([
   'chat',
   'instructions',
@@ -1963,6 +1963,9 @@ export function validateLoreSpec(key, rawSpec) {
       if (typeof surface !== 'string' || !LORE_SURFACES.has(surface.trim())) {
         return { error: `invalid surface "${surface}"` };
       }
+    }
+    if (rawSpec.surfaces.length > 1 && rawSpec.surfaces.some((surface) => surface.trim() === 'self')) {
+      return { error: 'surface self stands alone' };
     }
   }
   if (rawSpec.scope !== undefined && rawSpec.scope !== null) {

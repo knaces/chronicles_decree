@@ -55,7 +55,7 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_favorite", "entity_media", "entity_source", "image_day", "llm_call", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 9, Profile: 25, Chat: 20}
+	wantMaxVersion := map[Tier]int64{System: 9, Profile: 26, Chat: 21}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -836,8 +836,8 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 25 {
-		t.Fatalf("Profile SchemaSQL len = %d, want 25", len(prof))
+	if len(prof) != 26 {
+		t.Fatalf("Profile SchemaSQL len = %d, want 26", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
 		if !strings.Contains(prof[0], "CREATE TABLE "+want) {
@@ -877,7 +877,7 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	chat := SchemaSQL(Chat)
-	if len(chat) != 20 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
+	if len(chat) != 21 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
 		t.Fatalf("Chat baseline = %v", chat)
 	}
 	for _, want := range []string{"chat_settings", "chat_row", "compression_lease", "chat_lorebook_entry", "starred_note", "party_state", "party_member", "extension_store"} {
@@ -976,4 +976,78 @@ func TestChatLorebooksBecomeOne(t *testing.T) {
 			t.Errorf("%s\n got %s\nwant %s", query, got, want)
 		}
 	}
+}
+
+// Notes of a character become an entry of its lorebook with their settings, and
+// an entry without a trigger, which used to join always, gets the cadence that
+// says so. Entries with a trigger stay as they are.
+func TestNotesBecomeEntriesAndAlwaysIsACadence(t *testing.T) {
+	ctx := context.Background()
+	open := func(tier Tier, versions int, stmts ...string) *DB {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), string(tier)+".db")
+		old, err := newSQLDB(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := migrate(ctx, old, tierMigrations[tier][:versions]); err != nil {
+			t.Fatal(err)
+		}
+		for _, stmt := range stmts {
+			if _, err := old.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("%v in %s", err, stmt)
+			}
+		}
+		if err := old.Close(); err != nil {
+			t.Fatal(err)
+		}
+		db, err := Open(ctx, path, tier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		return db
+	}
+	check := func(db *DB, wants map[string]string) {
+		t.Helper()
+		for query, want := range wants {
+			var got string
+			if err := db.Read(ctx, func(tx Tx) error { return tx.QueryRow(ctx, query).Scan(&got) }); err != nil {
+				t.Fatalf("%v in %s", err, query)
+			}
+			if got != want {
+				t.Errorf("%s\n got %s\nwant %s", query, got, want)
+			}
+		}
+	}
+	mira := `{"personality":"calm","entries":[{"key":"Notes","position":3,"spec":{"description":"old"}}],"notes":{"description":"Owes Tom.","transient":true}}`
+	moved := `{"personality":"calm","entries":[{"key":"Notes","position":3,"spec":{"description":"old"}},{"key":"Notes of the character","position":4,"spec":{"description":"Owes Tom.","transient":true}}]}`
+	tom := `{"personality":"loud","notes":{"description":" "}}`
+	cast := `{"characters":[{"name":"Mira","data":` + mira + `},{"name":"Tom","data":` + tom + `}]}`
+	castMoved := `{"characters":[{"name":"Mira","data":` + moved + `},{"name":"Tom","data":{"personality":"loud"}}]}`
+	specs := `('always','%s','always',0,'{"description":"x"}',1,1), ('zero','%s','zero',0,'{"description":"x","on_turn_count":0,"match":{"keyword":{"list":[]}}}',1,1),
+		('gate','%s','gate',0,'{"description":"x","probability":50,"probability_gate":true}',1,1), ('chance','%s','chance',0,'{"description":"x","probability":50}',1,1),
+		('word','%s','word',0,'{"description":"x","match":{"keyword":{"list":["a"]}}}',1,1), ('about','%s','about',0,'{"description":"x","match":{"relevance":true}}',1,1),
+		('third','%s','third',0,'{"description":"x","on_turn_count":3}',1,1)`
+	cadence := `SELECT group_concat(id || '=' || coalesce(json_extract(spec_json, '$.on_turn_count'), '-'), ' ') FROM (SELECT * FROM %s ORDER BY id)`
+	const wantCadence = "about=- always=1 chance=- gate=- third=3 word=- zero=1"
+
+	check(open(Profile, 25,
+		`INSERT INTO character_sheet (id, name, display_name, fingerprint, data_json, created_at, updated_at) VALUES ('m', 'mira', 'Mira', 'm', '`+mira+`', 1, 1), ('t', 'tom', 'Tom', 't', '`+tom+`', 1, 1)`,
+		`INSERT INTO universe (id, name, display_name, fingerprint, data_json, created_at, updated_at) VALUES ('u', 'world', 'World', 'u', '`+cast+`', 1, 1)`,
+		`INSERT INTO lorebook (id, name, created_at, updated_at) VALUES ('b', 'Town', 1, 1)`,
+		`INSERT INTO lorebook_entry (id, book_id, entry_key, position, spec_json, created_at, updated_at) VALUES `+strings.ReplaceAll(specs, "%s", "b"),
+	), map[string]string{
+		`SELECT data_json FROM character_sheet WHERE id = 'm'`: moved,
+		`SELECT data_json FROM character_sheet WHERE id = 't'`: `{"personality":"loud"}`,
+		`SELECT data_json FROM universe`:                       castMoved,
+		strings.ReplaceAll(cadence, "%s", "lorebook_entry"):    wantCadence,
+	})
+	check(open(Chat, 20,
+		`INSERT INTO chat_lorebook_entry (id, entry_key, position, spec_json, created_at, updated_at) VALUES `+strings.ReplaceAll(specs, "'%s',", ""),
+		`INSERT INTO starred_note (id, entry_id, book_scope, created_at, updated_at) VALUES ('s', 'always', 'chat', 1, 1)`,
+	), map[string]string{
+		strings.ReplaceAll(cadence, "%s", "chat_lorebook_entry"): wantCadence,
+		`SELECT id || entry_id || book_scope FROM starred_note`:  "salwayschat",
+	})
 }

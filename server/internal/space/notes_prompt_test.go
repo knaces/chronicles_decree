@@ -76,6 +76,7 @@ func TestNotesInPrompt(t *testing.T) {
 	pull("add note B", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-A1 NOTE-B1")
 	g := must(sp.Chat.CreateStarred(ctx, created.ID, chat.StarredCreateInput{EntryID: entry.ID, BookScope: "chat"}))
 	pull("star entry", "GATE-LORE ROW-ONE ROW-TWO ROW-THREE NOTE-A1 NOTE-B1")
+	samePriority(t, sp, created.ID)
 	notes, err := sp.Chat.ReorderStarred(ctx, created.ID, []string{g.ID, b.ID, a.ID})
 	if err != nil {
 		t.Fatal(err)
@@ -169,10 +170,31 @@ func TestNoteOrderPastNine(t *testing.T) {
 		ids[i], ids[j] = ids[j], ids[i]
 		want[i], want[j] = want[j], want[i]
 	}
+	samePriority(t, sp, created.ID)
 	if _, err := sp.Chat.ReorderStarred(ctx, created.ID, ids); err != nil {
 		t.Fatal(err)
 	}
 	check("reorder")
 	sp.Scroll.ApplyChange(ctx, scroll.Change{ChatID: created.ID, Kind: scroll.ChangeSettings})
 	check("rebuild")
+}
+
+// samePriority leaves the order of the notes to their list alone.
+func samePriority(t *testing.T, sp *Space, chatID string) {
+	t.Helper()
+	entries, err := sp.Chat.LorebookEntries(context.Background(), chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		var spec map[string]any
+		if err := json.Unmarshal(e.Spec, &spec); err != nil {
+			t.Fatal(err)
+		}
+		spec["priority"] = 1000
+		raw, _ := json.Marshal(spec)
+		if _, err := sp.Chat.UpdateLorebookEntry(context.Background(), chatID, e.ID, e.Revision, chat.LorebookEntryInput{Key: e.Key, Position: e.Position, Spec: raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

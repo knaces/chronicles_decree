@@ -126,19 +126,25 @@ func characterVariantEntry(t *testing.T, variant lore.Variant, id, name string, 
 	return entry
 }
 
+// characterNote is a transient entry of a character that waits for its name.
+func characterNote(t *testing.T, id, name, text string) lore.Entry {
+	t.Helper()
+	on, off := true, false
+	return characterVariantEntry(t, lore.VariantCharacterDescription, id, name, lore.Spec{Description: text, Transient: &on,
+		Surfaces: []string{"user"}, Scope: lore.ScopeSpec{ActiveParty: &off}, Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"{{self}}"}, Fuzzy: &on}}})
+}
+
 func TestCharacterSynthesisAndSelfPrefix(t *testing.T) {
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
 	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet-1:description", "Mira",
 		lore.Spec{Description: "{{self}} is a scout."})
-	noteEntry := characterVariantEntry(t, lore.VariantCharacterNotes, "sheet-1:note:0", "Mira",
-		lore.Spec{Description: "{{self}} has an old scar."})
+	noteEntry := characterNote(t, "sheet-1:note:0", "Mira", "{{self}} has an old scar.")
 	sheet := CharacterSheet{
 		ID: "sheet-1", Name: "Mira",
 		Description:      "{{self}} is a scout.",
 		DescriptionEntry: &descEntry,
-		Notes:            []lore.Entry{noteEntry},
-		ExtraLore: []lore.Entry{{
+		ExtraLore: []lore.Entry{noteEntry, {
 			Home: lore.HomeCharacter, ID: "scar", Name: "scar", Enabled: true,
 			Description: "The scar is a map.",
 			Scope:       defaultLoreScope(), TurnType: lore.TurnAny,

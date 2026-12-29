@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // `chat.card` panel body: the universe card and scenario this chat plays, to
 // read while playing. It is edited in the library. Its instructions are at home
-// in the Prompts panel and its lore in the Lore panel; here is one line to each.
+// in the Prompts panel and its lore in the Lorebooks dialog; here is one line to each.
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { chatLorebooksPath } from '@/app/chat-route';
 import { useOpenInApp } from '@/app/open-in-app';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import CardAbout from './CardAbout.vue';
@@ -58,10 +59,14 @@ const instructionText = computed(() => {
   return optional > 0 ? `${count}, ${optional} optional` : count;
 });
 const panel = useChatPanelToggle();
+function openHome(surface: string): void {
+  if (surface === 'chat.lorebooks') void openInApp(chatLorebooksPath(chatId.value));
+  else panel.showPanel(chatId.value, surface);
+}
 /** The other homes of what the chat plays. */
 const elsewhere = computed(() => [
   { surface: 'chat.prompts', icon: icons.list, label: instructionText.value, title: 'Read and switch them in Prompts' },
-  { surface: 'chat.lore', icon: icons.book, label: `Lorebook for this chat (${onText(rows.value)})`, title: 'Read, change and switch entries in Lore' },
+  { surface: 'chat.lorebooks', icon: icons.book, label: `Lorebooks of this chat (${onText(rows.value)})`, title: 'Read, change and switch their entries' },
 ]);
 const reading = ref<ToRead | null>(null);
 
@@ -132,7 +137,7 @@ function editCard(): void {
             class="touch-target flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
             :title="line.title"
             :data-card-open="line.surface"
-            @click="panel.showPanel(chatId, line.surface)"
+            @click="openHome(line.surface)"
           >
             <UIcon :name="line.icon" class="size-4 shrink-0 text-muted" aria-hidden="true" />
             <span class="min-w-0 flex-1 wrap-anywhere text-default">{{ line.label }}</span>

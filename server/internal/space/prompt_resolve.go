@@ -115,7 +115,7 @@ func (r *promptProfileResolver) resolveRules(
 			}
 		}
 	}
-	if out.Characters, err = r.characterSheets(ctx, roster, chatStyle(settings)); err != nil {
+	if out.Characters, err = r.characterSheets(ctx, roster, chatStyle(settings), newChatOverrides(nil, nil)); err != nil {
 		return chat.PromptProfileData{}, err
 	}
 	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex, roster, out.Characters)
@@ -214,7 +214,9 @@ func (r *promptProfileResolver) resolve(
 		}
 	}
 
-	out.Characters, err = r.characterSheets(ctx, roster, chatStyle(settings))
+	changes := chat.LoreChanges(settings)
+	own := newChatOverrides(chat.LoreEntryToggles(settings), changes)
+	out.Characters, err = r.characterSheets(ctx, roster, chatStyle(settings), own)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -224,12 +226,12 @@ func (r *promptProfileResolver) resolve(
 	}
 
 	chatLoreRefs := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingLorebookRefs]))
-	loreCard, changes := card, chat.LoreChanges(settings)
+	loreCard := card
 	if chat.LorebookOff(settings, chat.LorebookToggleUniverse) {
 		loreCard = nil
 		maps.DeleteFunc(changes, func(_ string, change chat.LoreEntryChange) bool { return change.Book == chat.LorebookToggleUniverse })
 	}
-	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs, chat.LoreEntryToggles(settings), changes)
+	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs, own)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -382,41 +384,68 @@ func promptStringMapPath(values map[string]any, path string) map[string]string {
 	}
 }
 
+// chatOverrides are what a chat has of its own for entries that live in the
+// library. toggles are the entries it switched and changes those it has values
+// of its own for or removed, both by ref.
+type chatOverrides struct {
+	toggles map[string]bool
+	changes map[string]chat.LoreEntryChange
+	found   map[string]bool
+}
+
+func newChatOverrides(toggles map[string]bool, changes map[string]chat.LoreEntryChange) *chatOverrides {
+	return &chatOverrides{toggles: toggles, changes: changes, found: map[string]bool{}}
+}
+
+// apply gives an entry the chat's own values and switch; false when the chat
+// removed it.
+func (o *chatOverrides) apply(entry lore.Entry, ref string, raw json.RawMessage) (lore.Entry, bool) {
+	o.found[ref] = true
+	change, changed := o.changes[ref]
+	if change.Removed {
+		return lore.Entry{}, false
+	}
+	if changed {
+		if own, err := change.Entry(entry.Name, raw); err == nil {
+			entry = own
+		}
+	}
+	if on, switched := o.toggles[ref]; switched {
+		entry.Enabled = on
+	}
+	entry.Ref = ref
+	return entry, true
+}
+
+// lost returns the changed entries of a lorebook that no longer has them.
+func (o *chatOverrides) lost(book string) []lore.Entry {
+	var out []lore.Entry
+	for _, ref := range slices.Sorted(maps.Keys(o.changes)) {
+		if o.changes[ref].Book != book || o.found[ref] {
+			continue
+		}
+		if entry, kept := o.apply(lore.Entry{}, ref, nil); kept {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
 // profileLore resolves profile-owned lore in G2 -> G4 order: active universe
 // card lore (home universe, self = card display name, sequential ids matching
 // card lore views) followed by the user lorebooks attached to the chat
 // (creation snapshot lorebook.refs, in attachment order, literal {{self}}).
 // An attached entry that repeats a card entry (same key and content) is left
 // out: the card's lorebook has no book id, so a copy of it has refs of its own.
-// toggles are the entries the chat switched, by ref; a card entry that is off
-// or removed leaves the place to its copy. changes are the entries the chat
-// has values of its own for or removed: a changed one its lorebook lost stays in
-// the chat while that lorebook is part of it. Malformed stored entries are skipped, never break
-// prompts.
-func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string, toggles map[string]bool, changes map[string]chat.LoreEntryChange) ([]lore.Entry, error) {
+// A card entry that the chat switched off or removed leaves the place to its
+// copy. An entry the chat changed and its lorebook lost stays in the chat while
+// that lorebook is part of it. Malformed stored entries are skipped, never
+// break prompts.
+func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string, own *chatOverrides) ([]lore.Entry, error) {
 	out := []lore.Entry{}
-	found := map[string]bool{}
-	// apply gives an entry the chat's own values and switch.
-	apply := func(entry lore.Entry, ref string, raw json.RawMessage) lore.Entry {
-		found[ref] = true
-		if change, ok := changes[ref]; ok {
-			if changed, err := change.Entry(entry.Name, raw); err == nil {
-				entry = changed
-			}
-		}
-		if on, switched := toggles[ref]; switched {
-			entry.Enabled = on
-		}
-		entry.Ref = ref
-		return entry
-	}
 	// keep adds the changed entries of a lorebook that no longer has them.
 	keep := func(book, home, self string, id int64) {
-		for _, ref := range slices.Sorted(maps.Keys(changes)) {
-			if changes[ref].Book != book || changes[ref].Removed || found[ref] {
-				continue
-			}
-			entry := apply(lore.Entry{}, ref, nil)
+		for _, entry := range own.lost(book) {
 			id++
 			entry.Home, entry.ID, entry.Self = home, strconv.FormatInt(id, 10), self
 			out = append(out, entry)
@@ -447,12 +476,13 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 				continue
 			}
 			ref := "card:" + row.Ident()
-			if on, switched := toggles[ref]; (on || !switched) && !changes[ref].Removed {
-				fromCard[key] = entry
-			}
-			entry = apply(entry, ref, row.Spec)
-			if changes[ref].Removed {
+			original := entry
+			entry, kept := own.apply(entry, ref, row.Spec)
+			if !kept {
 				continue
+			}
+			if on, switched := own.toggles[ref]; on || !switched {
+				fromCard[key] = original
 			}
 			entry.Home = lore.HomeUniverse
 			entry.ID = strconv.FormatInt(int64(i+1), 10)
@@ -478,12 +508,12 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 		if err != nil {
 			continue
 		}
-		_, changed := changes[view.Ref]
+		_, changed := own.changes[view.Ref]
 		if same, ok := fromCard[key]; ok && !changed && reflect.DeepEqual(same, entry) {
 			continue
 		}
-		entry = apply(entry, view.Ref, view.Spec)
-		if changes[view.Ref].Removed {
+		entry, kept := own.apply(entry, view.Ref, view.Spec)
+		if !kept {
 			continue
 		}
 		entry.Home = lore.HomeUser
@@ -500,7 +530,7 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 	return out, nil
 }
 
-func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scroll.PartyRoster, style promptscope.Style) (map[string]scroll.CharacterSheet, error) {
+func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scroll.PartyRoster, style promptscope.Style, own *chatOverrides) (map[string]scroll.CharacterSheet, error) {
 	out := map[string]scroll.CharacterSheet{}
 	seen := map[string]bool{}
 	for _, member := range roster.Members {
@@ -516,7 +546,7 @@ func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scro
 			}
 			return nil, err
 		}
-		mapped, merr := mapCharacterSheet(sheet, id, style)
+		mapped, merr := mapCharacterSheet(sheet, id, style, own)
 		if merr != nil {
 			return nil, merr
 		}
@@ -525,7 +555,7 @@ func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scro
 	return out, nil
 }
 
-func mapCharacterSheet(sheet character.Sheet, fallbackID string, style promptscope.Style) (scroll.CharacterSheet, error) {
+func mapCharacterSheet(sheet character.Sheet, fallbackID string, style promptscope.Style, own *chatOverrides) (scroll.CharacterSheet, error) {
 	id := strings.TrimSpace(sheet.ID)
 	if id == "" {
 		id = fallbackID
@@ -566,39 +596,27 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string, style promptsco
 	if out.Regex, err = decodeCardRegex(sheet.Data.Regex); err != nil {
 		return out, err
 	}
-	if entry, ok := normalizeCharacterBlock(lore.VariantCharacterNotes, name, "notes", sheet.Data.Notes.Spec); ok {
-		entry.Home = lore.HomeCharacter
-		entry.ID = id + ":note:0"
-		entry.Name = ""
-		entry.Self = name
-		entry.Character = name
-		out.Notes = []lore.Entry{entry}
+	add := func(entry lore.Entry) {
+		entry.Home, entry.ID = lore.HomeCharacter, id+":entry:"+entry.Name
+		entry.Self, entry.Character = name, name
+		out.ExtraLore = append(out.ExtraLore, entry)
 	}
-	if len(sheet.Data.Entries) > 0 {
-		extra := make([]lore.Entry, 0, len(sheet.Data.Entries))
-		for _, row := range sheet.Data.Entries {
-			key := strings.TrimSpace(row.Key)
-			if key == "" {
-				continue
-			}
-			var spec lore.Spec
-			if err := json.Unmarshal(row.Spec, &spec); err != nil {
-				// Malformed stored extra entries are skipped, never break prompts.
-				continue
-			}
-			entry, err := lore.Normalize(key, spec)
-			if err != nil {
-				continue
-			}
-			entry.Home = lore.HomeCharacter
-			entry.ID = id + ":entry:" + key
-			entry.Self = name
-			entry.Character = name
-			extra = append(extra, entry)
+	for _, row := range sheet.Data.Entries {
+		var spec lore.Spec
+		if err := json.Unmarshal(row.Spec, &spec); err != nil {
+			// Malformed stored entries are skipped, never break prompts.
+			continue
 		}
-		if len(extra) > 0 {
-			out.ExtraLore = extra
+		entry, err := lore.Normalize(strings.TrimSpace(row.Key), spec)
+		if err != nil {
+			continue
 		}
+		if entry, kept := own.apply(entry, chat.CharacterLoreRef(id, row.Ident()), row.Spec); kept {
+			add(entry)
+		}
+	}
+	for _, entry := range own.lost(id) {
+		add(entry)
 	}
 	return out, nil
 }

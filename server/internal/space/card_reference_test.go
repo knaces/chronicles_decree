@@ -105,10 +105,10 @@ func TestCardReferences(t *testing.T) {
 		typ  reflect.Type
 		raw  map[string]reflect.Type
 	}{
-		// nil leaves a path out: description and notes share the fields of an
-		// entry's spec.
+		// nil leaves a path out: a description has the fields of an entry's
+		// spec, and the universe file explains the id of an entry.
 		{"character", reflect.TypeFor[character.SheetInput](), map[string]reflect.Type{
-			"data.description": nil, "data.notes": nil, "data.entries[].spec": spec,
+			"data.description": nil, "data.entries[].id": nil, "data.entries[].spec": spec,
 			// The universe file explains these; the character file only adds scope.
 			"data.instructions[]": nil, "data.post_instructions[]": nil, "data.extensions[]": nil,
 			"data.regex": reflect.TypeFor[characterRules](),
@@ -119,7 +119,7 @@ func TestCardReferences(t *testing.T) {
 		// enabled and raw are not card fields.
 		{"universe", reflect.TypeFor[universe.CardInput](), map[string]reflect.Type{
 			"data.lorebook[].spec": nil, "data.post_instructions[]": nil,
-			"data.characters[].data.description": nil, "data.characters[].data.notes": nil,
+			"data.characters[].data.description": nil, "data.characters[].data.entries[].id": nil,
 			"data.characters[].data.entries[].spec": nil,
 			"data.characters[].data.instructions[]": nil, "data.characters[].data.post_instructions[]": nil,
 			"data.characters[].data.extensions[]": nil, "data.characters[].data.regex": nil,

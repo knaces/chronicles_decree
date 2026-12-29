@@ -65,7 +65,7 @@ func newEngineForTest(clock *testClock, randFn func() float64) *ScrollEngine {
 
 func alwaysOnLore(id, name, desc string) lore.Entry {
 	return lore.Entry{
-		Home: lore.HomeChat, ID: id, Name: name, Enabled: true,
+		Home: lore.HomeChat, ID: id, Name: name, Enabled: true, TurnCount: 1,
 		Description: desc, Priority: lore.DefaultPriority,
 		Scope: defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
@@ -512,7 +512,7 @@ func TestPrefixHashBoundariesAndExclusions(t *testing.T) {
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
 	snap := richSnapshot()
 	snap.ChatLore = append(snap.ChatLore, lore.Entry{
-		Home: lore.HomeChat, ID: "trans", Name: "Trans", Enabled: true,
+		Home: lore.HomeChat, ID: "trans", Name: "Trans", Enabled: true, TurnCount: 1,
 		Description: "Transient text", Transient: true,
 		Scope: defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
@@ -539,7 +539,7 @@ func TestPrefixHashBoundariesAndExclusions(t *testing.T) {
 	// instructions, action writer, extension value, main text, volatile turn text.
 	mod := richSnapshot()
 	mod.ChatLore = append(mod.ChatLore, lore.Entry{
-		Home: lore.HomeChat, ID: "trans", Name: "Trans", Enabled: true,
+		Home: lore.HomeChat, ID: "trans", Name: "Trans", Enabled: true, TurnCount: 1,
 		Description: "DIFFERENT transient", Transient: true,
 		Scope: defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
@@ -1215,7 +1215,7 @@ func TestLoreTriggersOnMessageBeingSent(t *testing.T) {
 	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
 	entry := func(id, name, keyword string, transient bool) lore.Entry {
 		e := alwaysOnLore(id, name, name+" lore text")
-		e.Keywords, e.Transient = []string{keyword}, transient
+		e.TurnCount, e.Keywords, e.Transient = 0, []string{keyword}, transient
 		return e
 	}
 	src := &memSource{snap: Snapshot{
@@ -1413,7 +1413,7 @@ func TestChatLoreAppendOrderStable(t *testing.T) {
 		alwaysOnLore("2", "Two", "Two text."),
 	}
 	for i := range entries {
-		entries[i].Keywords = nil
+		entries[i].TurnCount, entries[i].Keywords = 1, nil
 	}
 	snap := Snapshot{
 		Rows:     []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},

@@ -38,7 +38,7 @@ function entry(
     position,
     revision,
     spec: {
-      ...variantDefaults('lorebook', key),
+      ...variantDefaults('lorebook'),
       description: `${key} description`,
       ...spec,
     },
@@ -97,13 +97,13 @@ describe('lorebook helpers', () => {
     expect((target.spec as Record<string, unknown>).enabled).toBe(true);
 
     const save = buildEntrySaveBody(
-      { key: ' Alpha Edited ', spec: variantDefaults('lorebook', 'Alpha Edited') },
+      { key: ' Alpha Edited ', spec: variantDefaults('lorebook') },
       9,
     );
     expect(save).toEqual({
       expected_revision: 9,
       key: ' Alpha Edited ',
-      spec: variantDefaults('lorebook', 'Alpha Edited'),
+      spec: variantDefaults('lorebook'),
     });
   });
 

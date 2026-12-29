@@ -49,7 +49,7 @@ func TestSentLoreEditsAndRemovals(t *testing.T) {
 
 	// Another entry added ahead of it does not move its number or repeat it.
 	other := alwaysOnLore("1", "Other", "other text")
-	other.Ref, other.Keywords = "chat:other", nil
+	other.Ref, other.TurnCount, other.Keywords = "chat:other", 1, nil
 	moved := entry("v3")
 	moved.ID = "2"
 	set(other, moved)

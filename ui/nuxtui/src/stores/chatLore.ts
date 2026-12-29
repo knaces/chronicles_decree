@@ -33,14 +33,18 @@ export interface ChatLore {
 }
 
 /** A note as the chat shows it: the stored one under the text being typed. */
-export type ChatNote = StarredEntry & { edit?: NoteEdit };
+export type ChatNote = StarredEntry & {
+  edit?: NoteEdit;
+  /** The character a note the server has not got yet is about. */
+  about?: string;
+};
 
 function normalizeChatId(id: string | null | undefined): string | null {
   return typeof id === 'string' && id.length > 0 ? id : null;
 }
 
 /** A note the server does not know yet: only what was typed. */
-export function newNote(edit: { id: string; title?: string; text?: string }): ChatNote {
+export function newNote(edit: { id: string; title?: string; text?: string; character_id?: string }): ChatNote {
   return {
     entry_id: '',
     lorebook_id: '',
@@ -55,6 +59,7 @@ export function newNote(edit: { id: string; title?: string; text?: string }): Ch
     id: edit.id,
     title: edit.title ?? '',
     text: edit.text ?? '',
+    ...(edit.character_id ? { about: edit.character_id } : {}),
     ...('create' in edit ? { edit: edit as NoteEdit } : {}),
   };
 }
@@ -227,11 +232,15 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     return mutate((id) => sync.chats.starredUpdate(id, noteId, body));
   }
 
-  /** Keep typed text of a note, creating the note `noteId` names when it is new. */
-  async function writeNote(noteId: string, typed: NoteText): Promise<boolean> {
+  /** Keep typed text of a note, creating the note `noteId` names, about `characterId` if any, when it is new. */
+  async function writeNote(noteId: string, typed: NoteText, characterId?: string): Promise<boolean> {
     const create = !starred.value.some((note) => note.id === noteId);
     const written = await mutate(async (id) => {
-      await sync.chats.starredWrite(id, noteId, { ...typed, create });
+      await sync.chats.starredWrite(id, noteId, {
+        ...typed,
+        create,
+        ...(create && characterId ? { character_id: characterId } : {}),
+      });
       return true;
     });
     return written === true;
@@ -280,8 +289,14 @@ export const useChatLoreStore = defineStore('chatLore', () => {
       const put = (list: readonly ChatLorebookEntry[]): Promise<ChatLorebookEntry> => {
         const entry = list.find((item) => item.id === entryId);
         if (!entry) throw new Error('This entry was deleted.');
-        const { key, position, revision, spec } = entry;
-        return sync.chats.lorebook.entries.update(id, entryId, { expected_revision: revision, key, position, spec: change(spec) });
+        const { key, position, revision, spec, character_id } = entry;
+        return sync.chats.lorebook.entries.update(id, entryId, {
+          expected_revision: revision,
+          key,
+          position,
+          character_id,
+          spec: change(spec),
+        });
       };
       try {
         return await put(entries.value);

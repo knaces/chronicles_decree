@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
@@ -75,6 +76,7 @@ type sheetFingerprint struct {
 }
 
 func fingerprintSheet(in SheetInput) (string, error) {
+	in.Data.Entries = cardparts.WithoutLoreIDs(in.Data.Entries)
 	return identity.Fingerprint(sheetFingerprint{
 		Name: in.Name, CreatedBy: in.CreatedBy, Version: in.Version,
 		Tags: in.Tags, Persona: in.Persona, Data: in.Data,
@@ -102,32 +104,13 @@ func (m *Manager) prepareFields(in SheetInput) (SheetInput, error) {
 }
 
 func (m *Manager) validateData(data *SheetData) error {
-	description, err := NormalizeEntry("description", data.Description)
+	description, err := NormalizeDescription(data.Description)
 	if err != nil {
 		return err
 	}
 	data.Description = description
-	notes, err := NormalizeEntry("notes", data.Notes)
-	if err != nil {
+	if err := cardparts.ValidateLore(data.Entries, "data.entries", m.hooks.normalizeLoreSpec); err != nil {
 		return err
-	}
-	data.Notes = notes
-	seen := map[string]bool{}
-	for i := range data.Entries {
-		entry := &data.Entries[i]
-		entry.Key = strings.TrimSpace(entry.Key)
-		if entry.Key == "" {
-			return apperr.Validation("lore entry key is required", fmt.Sprintf("data.entries[%d].key", i))
-		}
-		if seen[entry.Key] {
-			return apperr.Validation("duplicate lore entry key", entry.Key)
-		}
-		seen[entry.Key] = true
-		spec, err := m.hooks.normalizeLoreSpec(entry.Key, entry.Spec)
-		if err != nil {
-			return err
-		}
-		entry.Spec = spec
 	}
 	names := map[string]bool{}
 	if err := m.hooks.Instructions(data.Instructions, "instructions", names); err != nil {
@@ -261,6 +244,7 @@ func (m *Manager) CreateNamedTx(ctx context.Context, tx storage.Tx, prepared Pre
 }
 
 func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, in SheetInput, fp string) (Sheet, error) {
+	in.Data.Entries = cardparts.SettleLoreIDs(nil, in.Data.Entries)
 	now := m.now().UnixMilli()
 	sheet := Sheet{
 		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
@@ -440,6 +424,7 @@ func (m *Manager) ReplaceTx(ctx context.Context, tx storage.Tx, id string, expec
 }
 
 func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Sheet, in SheetInput, fp string, expectedRevision int64) (Sheet, error) {
+	in.Data.Entries = cardparts.SettleLoreIDs(current.Data.Entries, in.Data.Entries)
 	now := m.now().UnixMilli()
 	updated := Sheet{
 		ID: current.ID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
@@ -530,7 +515,7 @@ func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expect
 	return nil
 }
 
-// SheetLoreEntries returns the extra sheet entries (home G5) ordered by
+// SheetLoreEntries returns the entries of the lorebook of a sheet (home G5) ordered by
 // position then key with sequential stable numeric ids.
 func (m *Manager) SheetLoreEntries(ctx context.Context, id string) ([]LoreEntryView, error) {
 	sheet, err := m.Get(ctx, id)

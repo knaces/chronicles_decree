@@ -23,7 +23,6 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		Name: "Mira",
 		Data: character.SheetData{
 			Description: character.Entry{Spec: lore.Spec{Description: "{{self}} is a scout."}},
-			Notes:       character.Entry{Spec: lore.Spec{Description: "{{self}} carries a scar."}},
 			Appearance:  "MIRA APPEARANCE",
 			Personality: "MIRA PERSONALITY",
 			Example:     "MIRA EXAMPLE",
@@ -78,22 +77,11 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 	if !desc.Enabled || desc.Transient || desc.IgnoreBudget ||
 		!desc.Surfaces.Includes(promptscope.User) || !desc.Surfaces.Includes(promptscope.Party) ||
 		desc.Surfaces.Includes(promptscope.Universe) || len(desc.Keywords) != 0 ||
-		desc.ProbabilitySet || desc.TurnCount != 0 {
+		desc.ProbabilitySet || desc.TurnCount != 1 {
 		t.Fatalf("description entry = %+v surfaces=%v", desc, desc.Surfaces)
 	}
 	if desc.ID != sheet.ID+":description" || desc.Self != "Mira" || desc.Character != "Mira" || desc.Home != lore.HomeCharacter {
 		t.Fatalf("description identity = %+v", desc)
-	}
-	// Notes variant: transient, fuzzy {{self}}, chat-only surface and scope.
-	if len(mapped.Notes) != 1 {
-		t.Fatalf("notes mapping = %+v", mapped.Notes)
-	}
-	note := mapped.Notes[0]
-	if note.ID != sheet.ID+":note:0" || !note.Transient || note.IgnoreBudget ||
-		!note.Fuzzy || len(note.Keywords) != 1 || note.Keywords[0] != "{{self}}" ||
-		!note.Surfaces.Equal(promptscope.Set{promptscope.User}) ||
-		note.Scope.ActiveParty || note.Scope.Instructions || note.Scope.Lorebooks || !note.Scope.Chat {
-		t.Fatalf("notes entry = %+v surfaces=%v scope=%+v", note, note.Surfaces, note.Scope)
 	}
 	if mapped.Personality != "MIRA PERSONALITY" || mapped.Example != "MIRA EXAMPLE" {
 		t.Fatalf("party-only text mapping = personality=%q example=%q", mapped.Personality, mapped.Example)
@@ -108,7 +96,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 	}
 	mainText := joinPreviewBlocks(preview.Blocks)
 	// Appearance and personality join the story with the description.
-	for _, want := range []string{"Mira:\nMira is a scout.\nAppearance: MIRA APPEARANCE\nPersonality: MIRA PERSONALITY\n", "Mira carries a scar.", "HERO EXTRA"} {
+	for _, want := range []string{"Mira:\nMira is a scout.\nAppearance: MIRA APPEARANCE\nPersonality: MIRA PERSONALITY\n", "HERO EXTRA"} {
 		if !strings.Contains(mainText, want) {
 			t.Fatalf("main preview missing %q:\n%s", want, mainText)
 		}
@@ -146,16 +134,13 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 	if got := strings.Count(partyText, "Mira is a scout."); got != 1 {
 		t.Fatalf("party preview has the description %d times:\n%s", got, partyText)
 	}
-	if strings.Contains(partyText, "Mira carries a scar.") {
-		t.Fatalf("chat-only notes leaked into party preview:\n%s", partyText)
-	}
 	universePayload, ok := preview.PartyPrompts["universe:user"]
 	if !ok {
 		t.Fatalf("missing universe preview: %v", mapKeys(preview.PartyPrompts))
 	}
 	universeText := joinPreviewBlocks(universePayload.Blocks)
-	if strings.Contains(universeText, "Mira is a scout.") || strings.Contains(universeText, "Mira carries a scar.") {
-		t.Fatalf("character description/notes leaked into universe preview:\n%s", universeText)
+	if strings.Contains(universeText, "Mira is a scout.") {
+		t.Fatalf("character description leaked into universe preview:\n%s", universeText)
 	}
 
 	// Stored overrides on sheet blocks are honored through the resolver.
@@ -166,29 +151,18 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 				Description: "Universe desc.",
 				Surfaces:    []string{"universe"},
 			}},
-			Notes: character.Entry{Spec: lore.Spec{
-				Description: "Party note.",
-				Surfaces:    []string{"party"},
-				Transient:   internalBoolPtr(false),
-				Match:       &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"custom"}}},
-			}},
 		},
 	})
 	if err != nil {
 		t.Fatalf("override Characters.Create: %v", err)
 	}
-	mappedOverride, err := mapCharacterSheet(overridden, overridden.ID, promptscope.Narrative)
+	mappedOverride, err := mapCharacterSheet(overridden, overridden.ID, promptscope.Narrative, newChatOverrides(nil, nil))
 	if err != nil {
 		t.Fatalf("mapCharacterSheet override: %v", err)
 	}
 	if mappedOverride.DescriptionEntry == nil ||
 		!mappedOverride.DescriptionEntry.Surfaces.Equal(promptscope.Set{promptscope.Universe}) {
 		t.Fatalf("description override not honored: %+v", mappedOverride.DescriptionEntry)
-	}
-	if len(mappedOverride.Notes) != 1 || mappedOverride.Notes[0].Transient ||
-		!mappedOverride.Notes[0].Surfaces.Equal(promptscope.Set{promptscope.Party}) ||
-		len(mappedOverride.Notes[0].Keywords) != 1 || mappedOverride.Notes[0].Keywords[0] != "custom" {
-		t.Fatalf("notes override not honored: %+v", mappedOverride.Notes)
 	}
 }
 
@@ -205,7 +179,7 @@ func TestDescriptionEntryCarriesTheScopedTexts(t *testing.T) {
 		"no description":  {character.SheetData{Personality: "Dry."}, "Personality: Dry.", true},
 		"description off": {character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "A scout.", Enabled: &off}}, Appearance: "Tall."}, "A scout.\nAppearance: Tall.", false},
 	} {
-		got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira", Data: tc.data}, "", promptscope.Narrative)
+		got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira", Data: tc.data}, "", promptscope.Narrative, newChatOverrides(nil, nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,7 +187,7 @@ func TestDescriptionEntryCarriesTheScopedTexts(t *testing.T) {
 			t.Errorf("%s: entry = %+v, want %q", name, got.DescriptionEntry, tc.want)
 		}
 	}
-	got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira"}, "", promptscope.Narrative)
+	got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira"}, "", promptscope.Narrative, newChatOverrides(nil, nil))
 	if err != nil || got.DescriptionEntry != nil {
 		t.Errorf("empty sheet: entry = %+v, err %v", got.DescriptionEntry, err)
 	}

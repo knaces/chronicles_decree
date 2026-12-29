@@ -199,7 +199,14 @@ func TestMethodOrderAndAlwaysOn(t *testing.T) {
 
 	alwaysOn := placedEntry(t, lore.HomeChat, "always", "always", lore.Spec{Description: "x"})
 	if got := lore.Evaluate([]lore.Entry{alwaysOn}, lore.Context{}, fixed(0)); len(got) != 1 || got[0].Placement != lore.PlacementBaked {
-		t.Fatalf("no-method entry should be always-on: %v", got)
+		t.Fatalf("an entry that names no trigger should join every turn: %v", got)
+	}
+	if alwaysOn.TurnCount != 1 {
+		t.Fatalf("cadence = %d, want 1", alwaysOn.TurnCount)
+	}
+	off := placedEntry(t, lore.HomeChat, "off", "off", lore.Spec{Description: "x", OnTurnCount: ptrInt(0)})
+	if got := lore.Evaluate([]lore.Entry{off}, lore.Context{}, fixed(0)); len(got) != 0 {
+		t.Fatalf("every trigger is off, but it joined: %v", got)
 	}
 
 	zeroProb := placedEntry(t, lore.HomeChat, "zero", "zero", lore.Spec{

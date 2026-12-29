@@ -252,7 +252,7 @@ import {
   queueStopAndSend,
   saveResult,
 } from './actions';
-import type { ActionSubmitResult, NoteEdit, NoteText } from './actions';
+import type { ActionSubmitResult, NoteEdit, NoteWrite } from './actions';
 import {
   CONNECTION_TICK_MS,
   VIEWED_REFRESH_MS,
@@ -973,7 +973,7 @@ const chatsApi = {
     body: StarredPatchRequestStrict,
   ): Promise<StarredEntry> => queued('chats.starred.update', { chatId, noteId, body }, inChat(chatId)),
   /** Keep a note's typed text; it is sent once the typing pauses. */
-  starredWrite: (chatId: string, noteId: string, typed: NoteText & { create: boolean }): Promise<void> =>
+  starredWrite: (chatId: string, noteId: string, typed: NoteWrite): Promise<void> =>
     nudged(queueNoteText(chatId, noteId, typed)),
   starredForget: dropNoteText,
   starredDelete: (

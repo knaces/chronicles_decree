@@ -745,20 +745,6 @@ export const CharacterEntryStrictSchema = z.strictObject({
 });
 export type CharacterEntryStrict = z.infer<typeof CharacterEntryStrictSchema>;
 
-export const CharacterLoreEntrySchema = z.looseObject({
-  key: z.string(),
-  position: z.number().int(),
-  spec: z.unknown(),
-});
-export type CharacterLoreEntry = z.infer<typeof CharacterLoreEntrySchema>;
-
-export const CharacterLoreEntryStrictSchema = z.strictObject({
-  key: z.string(),
-  position: z.number().int(),
-  spec: z.unknown(),
-});
-export type CharacterLoreEntryStrict = z.infer<typeof CharacterLoreEntryStrictSchema>;
-
 export const ExtensionDefinitionSchema = z.looseObject({ ext_uid: z.string().optional() });
 export type ExtensionDefinition = z.infer<typeof ExtensionDefinitionSchema>;
 
@@ -785,15 +771,30 @@ export const InstructionSetStrictSchema = z.strictObject({
 });
 export type InstructionSetStrict = z.infer<typeof InstructionSetStrictSchema>;
 
+export const LoreEntrySchema = z.looseObject({
+  id: z.string().optional(),
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type LoreEntry = z.infer<typeof LoreEntrySchema>;
+
+export const LoreEntryStrictSchema = z.strictObject({
+  id: z.string().optional(),
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type LoreEntryStrict = z.infer<typeof LoreEntryStrictSchema>;
+
 export const SheetDataSchema = z.looseObject({
   appearance: z.string().optional(),
   description: CharacterEntrySchema,
-  entries: z.array(CharacterLoreEntrySchema).optional(),
+  entries: z.array(LoreEntrySchema).optional(),
   example: z.string().optional(),
   extensions: z.array(ExtensionDefinitionSchema).optional(),
   instructions: z.array(InstructionSetSchema).optional(),
   note: z.string().optional(),
-  notes: CharacterEntrySchema,
   personality: z.string().optional(),
   post_instructions: z.array(InstructionSetSchema).optional(),
   regex: z.unknown().optional(),
@@ -804,12 +805,11 @@ export type SheetData = z.infer<typeof SheetDataSchema>;
 export const SheetDataStrictSchema = z.strictObject({
   appearance: z.string().optional(),
   description: CharacterEntryStrictSchema,
-  entries: z.array(CharacterLoreEntryStrictSchema).optional(),
+  entries: z.array(LoreEntryStrictSchema).optional(),
   example: z.string().optional(),
   extensions: z.array(ExtensionDefinitionStrictSchema).optional(),
   instructions: z.array(InstructionSetStrictSchema).optional(),
   note: z.string().optional(),
-  notes: CharacterEntryStrictSchema,
   personality: z.string().optional(),
   post_instructions: z.array(InstructionSetStrictSchema).optional(),
   regex: z.unknown().optional(),
@@ -863,29 +863,13 @@ export const ScenarioStrictSchema = z.strictObject({
 });
 export type ScenarioStrict = z.infer<typeof ScenarioStrictSchema>;
 
-export const UniverseLoreEntrySchema = z.looseObject({
-  id: z.string().optional(),
-  key: z.string(),
-  position: z.number().int(),
-  spec: z.unknown(),
-});
-export type UniverseLoreEntry = z.infer<typeof UniverseLoreEntrySchema>;
-
-export const UniverseLoreEntryStrictSchema = z.strictObject({
-  id: z.string().optional(),
-  key: z.string(),
-  position: z.number().int(),
-  spec: z.unknown(),
-});
-export type UniverseLoreEntryStrict = z.infer<typeof UniverseLoreEntryStrictSchema>;
-
 export const CardDataSchema = z.looseObject({
   characters: z.array(CharacterSchema).optional(),
   characters_default_on: z.boolean().optional(),
   example: z.string().optional(),
   extensions: z.array(ExtensionDefinitionSchema).optional(),
   instructions: z.array(InstructionSetSchema).optional(),
-  lorebook: z.array(UniverseLoreEntrySchema).optional(),
+  lorebook: z.array(LoreEntrySchema).optional(),
   lorebook_default_off: z.boolean().optional(),
   note: z.string().optional(),
   post_instructions: z.array(InstructionSetSchema).optional(),
@@ -902,7 +886,7 @@ export const CardDataStrictSchema = z.strictObject({
   example: z.string().optional(),
   extensions: z.array(ExtensionDefinitionStrictSchema).optional(),
   instructions: z.array(InstructionSetStrictSchema).optional(),
-  lorebook: z.array(UniverseLoreEntryStrictSchema).optional(),
+  lorebook: z.array(LoreEntryStrictSchema).optional(),
   lorebook_default_off: z.boolean().optional(),
   note: z.string().optional(),
   post_instructions: z.array(InstructionSetStrictSchema).optional(),
@@ -1419,6 +1403,7 @@ export const ChatListResponseSchema = z.looseObject({
 export type ChatListResponse = z.infer<typeof ChatListResponseSchema>;
 
 export const ChatLorebookEntrySchema = z.looseObject({
+  character_id: z.string(),
   created_at: z.number().int(),
   id: z.string(),
   key: z.string(),
@@ -1430,6 +1415,7 @@ export const ChatLorebookEntrySchema = z.looseObject({
 export type ChatLorebookEntry = z.infer<typeof ChatLorebookEntrySchema>;
 
 export const ChatLorebookEntryCreateRequestSchema = z.looseObject({
+  character_id: z.string().optional(),
   key: z.string(),
   position: z.number().int(),
   spec: z.unknown(),
@@ -1437,6 +1423,7 @@ export const ChatLorebookEntryCreateRequestSchema = z.looseObject({
 export type ChatLorebookEntryCreateRequest = z.infer<typeof ChatLorebookEntryCreateRequestSchema>;
 
 export const ChatLorebookEntryCreateRequestStrictSchema = z.strictObject({
+  character_id: z.string().optional(),
   key: z.string(),
   position: z.number().int(),
   spec: z.unknown(),
@@ -1460,6 +1447,7 @@ export const ChatLorebookEntryResponseSchema = z.looseObject({
 export type ChatLorebookEntryResponse = z.infer<typeof ChatLorebookEntryResponseSchema>;
 
 export const ChatLorebookEntryUpdateRequestSchema = z.looseObject({
+  character_id: z.string().optional(),
   expected_revision: z.number().int(),
   key: z.string(),
   position: z.number().int(),
@@ -1468,6 +1456,7 @@ export const ChatLorebookEntryUpdateRequestSchema = z.looseObject({
 export type ChatLorebookEntryUpdateRequest = z.infer<typeof ChatLorebookEntryUpdateRequestSchema>;
 
 export const ChatLorebookEntryUpdateRequestStrictSchema = z.strictObject({
+  character_id: z.string().optional(),
   expected_revision: z.number().int(),
   key: z.string(),
   position: z.number().int(),
@@ -3686,6 +3675,7 @@ export type SillyTavernPreviewResponse = z.infer<typeof SillyTavernPreviewRespon
 
 export const StarredCreateRequestSchema = z.looseObject({
   book_scope: z.string(),
+  character_id: z.string().optional(),
   comment: z.string(),
   enabled: z.boolean().nullable().optional(),
   entry_id: z.string(),
@@ -3699,6 +3689,7 @@ export type StarredCreateRequest = z.infer<typeof StarredCreateRequestSchema>;
 
 export const StarredCreateRequestStrictSchema = z.strictObject({
   book_scope: z.string(),
+  character_id: z.string().optional(),
   comment: z.string(),
   enabled: z.boolean().nullable().optional(),
   entry_id: z.string(),

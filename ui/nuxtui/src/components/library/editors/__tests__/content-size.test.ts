@@ -30,7 +30,7 @@ describe('content size', () => {
     expect(byKey(parts.always)).toEqual({
       instructions: ['Instructions', ['core']],
       post: ['Post instructions', ['post']],
-      'lore-always': ['Always active lore (1)', ['sky']],
+      'lore-always': ['Lore on every turn (1)', ['sky']],
     });
     expect(parts.scenarios).toEqual([{ name: 'Inn', text: 'x\n\ny' }]);
     expect(byKey(parts.chosen)).toEqual({
@@ -53,7 +53,6 @@ describe('content size', () => {
   it('sends the description of a character always, and the rest when it applies', () => {
     const parts = sheetSizeParts({
       description: { description: 'tall' },
-      notes: { description: 'shy', match: { keyword: { list: ['{{self}}'] } } },
       appearance: 'grey coat',
       personality: 'dry',
       example: 'Aye.',
@@ -63,11 +62,10 @@ describe('content size', () => {
       description: ['Description, appearance and personality', ['tall', 'grey coat', 'dry']],
     });
     expect(byKey(parts.chosen)).toEqual({
-      notes: ['Reminders', ['shy']],
       entries: ['1 entry', ['home']],
       voice: ['Example dialogue', ['Aye.']],
     });
-    const off = sheetSizeParts({ description: { description: 'tall', enabled: false }, notes: { description: '' }, personality: 'dry' } as unknown as SheetData);
+    const off = sheetSizeParts({ description: { description: 'tall', enabled: false }, personality: 'dry' } as unknown as SheetData);
     expect(off.always).toEqual([]);
     expect(byKey(off.chosen)).toEqual({ voice: ['Appearance, personality and example', ['dry']] });
   });

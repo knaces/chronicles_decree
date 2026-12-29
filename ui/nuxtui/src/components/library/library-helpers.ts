@@ -238,7 +238,6 @@ function searchTextFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
     const data = sheet.data;
     parts.push(
       stringField(data?.description?.description),
-      stringField(data?.notes?.description),
       stringField(data?.appearance),
       stringField(data?.personality),
       stringField(data?.example),
@@ -554,7 +553,6 @@ export function buildLibraryCreateBody(
         name,
         data: {
           description: { description: '' },
-          notes: { description: '' },
         },
       } satisfies SheetInputStrict;
     case 'lorebooks':
@@ -578,7 +576,6 @@ export function buildPersonaCreateBody(draft: LibraryCreateDraft): SheetInputStr
     persona: true,
     data: {
       description: { description: draft.text.trim() },
-      notes: { description: '' },
     },
   };
 }

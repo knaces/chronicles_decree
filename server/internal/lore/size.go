@@ -14,7 +14,7 @@ import (
 type BookSize struct {
 	Entries int `json:"entries"`
 	Tokens  int `json:"tokens"`
-	// Always* are the entries without a trigger: they join every prompt.
+	// Always* are the entries that join every prompt.
 	AlwaysEntries int `json:"always_entries"`
 	AlwaysTokens  int `json:"always_tokens"`
 	// IgnoreBudget* are the entries the lore limits do not hold back.
@@ -22,10 +22,10 @@ type BookSize struct {
 	IgnoreBudgetTokens  int `json:"ignore_budget_tokens"`
 }
 
-// alwaysOn reports whether the entry has no trigger that could miss and no
+// alwaysOn reports whether the entry joins every turn: no trigger that could miss and no
 // cooldown that keeps it out.
 func (e Entry) alwaysOn() bool {
-	return e.Enabled && len(e.Keywords) == 0 && e.TurnCount == 0 && !e.ProbabilitySet && e.Cooldown == 0
+	return e.Enabled && e.TurnCount == 1 && !e.ProbabilityGate && e.Cooldown == 0
 }
 
 // maxSizedEntries bounds the remembered counts; past it they start over.

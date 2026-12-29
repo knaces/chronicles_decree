@@ -49,7 +49,6 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 		Data: character.SheetData{
 			Note:        creatorsNote,
 			Description: character.Entry{Spec: lore.Spec{Description: "{{self}} is a scout."}},
-			Notes:       character.Entry{Spec: lore.Spec{Description: "{{self}} carries an old scar."}},
 			Entries: []character.LoreEntry{{
 				Key: "scar", Spec: json.RawMessage(`{"description":"The scar is a map."}`),
 			}},
@@ -159,7 +158,6 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	if gotSheet.ID != sheet.ID || gotSheet.Name != "Mira" ||
 		gotSheet.Description != "{{self}} is a scout." ||
 		gotSheet.DescriptionEntry == nil || gotSheet.DescriptionEntry.Description != "{{self}} is a scout." ||
-		len(gotSheet.Notes) != 1 || gotSheet.Notes[0].Description != "{{self}} carries an old scar." ||
 		len(gotSheet.ExtraLore) != 1 {
 		t.Fatalf("mapped sheet = %+v", gotSheet)
 	}
@@ -228,7 +226,7 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	for _, want := range []string{
 		"Card rules Preview World", "Card example text", "Profile promptbook text",
 		"Night scenario Preview World", "Night post", "Chat promptbook post",
-		"Mira opens the door.", "The scar is a map.", "Mira carries an old scar.", "The reef glows at night.",
+		"Mira opens the door.", "The scar is a map.", "The reef glows at night.",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("preview blocks missing %q:\n%s", want, joined)
@@ -243,10 +241,6 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	}
 	if !containsString(preview.LoreActivation.Baked, "scar") {
 		t.Fatalf("lore Baked = %v, want scar", preview.LoreActivation.Baked)
-	}
-	noteID := sheet.ID + ":note:0"
-	if !containsString(preview.LoreActivation.Transient, noteID) {
-		t.Fatalf("lore Transient = %v, want %s", preview.LoreActivation.Transient, noteID)
 	}
 	if preview.LoreActivation.Budget <= 0 || preview.LoreActivation.Used <= 0 ||
 		preview.LoreActivation.Warnings == nil {

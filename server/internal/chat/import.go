@@ -196,7 +196,7 @@ func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript
 			return nil, err
 		}
 		entry := ChatLorebookEntry{ID: library.NewID(), Key: key, Position: e.Position,
-			Spec: spec, CreatedAt: now, UpdatedAt: now, Revision: 1}
+			Spec: spec, CharacterID: strings.TrimSpace(e.CharacterID), CreatedAt: now, UpdatedAt: now, Revision: 1}
 		if err := m.insertEntryTx(ctx, tx, entry); err != nil {
 			return nil, err
 		}
@@ -215,6 +215,8 @@ func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript
 			}
 		case "universe":
 			book, found = "", true
+		case "character":
+			found = true
 		default:
 			return nil, apperr.Validation("invalid starred entry", noteScopes)
 		}

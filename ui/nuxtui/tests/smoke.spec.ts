@@ -1401,6 +1401,40 @@ test('settings compression tab: add the LLM method, pick a connection, save + re
   await expect(page.locator('[data-compression-llm-no-connection]')).toHaveCount(0);
 });
 
+test('the lorebooks of a chat: sources, entries and the form over the chat, or in a window', async ({ page }) => {
+  await login(page);
+  await openChat(page, 'c1');
+  const left = page.locator('[data-panel-side="left"]');
+  await openPanelTab(page, 'left', 'chat.lore', 'Lore');
+  await left.locator('[data-lore-open-lorebooks]').click();
+  const books = page.locator('[data-chat-page-pane]');
+  await expect(books.locator('[data-lore-source-group="chat"]')).toBeVisible();
+  await books.locator('[data-entry-edit="chat:cen1"]').click();
+  const text = books.locator('[data-lorebooks-editor] [data-entry-description]');
+  await text.fill('Changed for the smoke.');
+
+  // Closing asks about the unsaved entry, and staying keeps the text.
+  await page.keyboard.press('Escape');
+  await books.getByRole('alert').getByRole('button', { name: 'Stay', exact: true }).click();
+  await expect(text).toHaveValue('Changed for the smoke.');
+  await books.locator('[data-lorebooks-editor] [data-footer-save]').click();
+  await expect(books.locator('[data-lorebooks-editor] [data-footer-save]')).toHaveAttribute('data-dirty', 'false');
+
+  // On a phone the three columns are three steps.
+  await page.setViewportSize({ width: 420, height: 850 });
+  await books.locator('[data-lorebooks-entry-back]').click();
+  await expect(books.locator('[data-lorebook-entry="chat:cen1"]')).toContainText('Changed for the smoke.');
+  await books.locator('[data-lorebooks-back]').click();
+  await expect(books.locator('[data-lorebooks-select="chat"]')).toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const opened = page.context().waitForEvent('page');
+  await books.locator('[data-chat-page-popout]').click();
+  const window = await opened;
+  await expect(window.locator('[data-lorebook-entry="chat:cen1"]')).toBeVisible();
+  await expect(books).toHaveCount(0);
+});
+
 test('manual lore compression: review one entry, then the whole lorebook', async ({ page }) => {
   await login(page);
   await page.goto('/library/lorebooks/lb1');
@@ -1694,16 +1728,11 @@ test('side panels: bodies render, move/collapse survival, narrow drawer', async 
     .poll(async () => right.locator('[data-context-summary], [data-context-empty]').count())
     .toBeGreaterThan(0);
 
-  // Lore shows the notes and the chat's own lorebook from the seeded chat.
+  // Lore shows the starred entries of the seeded chat, folded.
   await openPanelTab(page, 'left', 'chat.lore', 'Lore');
   await expect(left.locator('[data-lore-panel]')).toBeVisible();
   await expect(left.locator('[data-starred-section]')).toBeVisible();
   await expect(left.locator('[data-starred-note="sn1"]')).toBeVisible();
-  await expect(left.locator('[data-lorebooks-section]')).toBeVisible();
-  await left.locator('[data-lorebooks-select]').first().click();
-  await expect(left.locator('[data-lorebook-entry="chat:cen1"]')).toBeVisible();
-  await left.getByRole('button', { name: /back/i }).first().click();
-  await expect(left.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 
   // Move the visited Lore body to the other side: content survives in place.
   await left.locator('[data-tab-menu]').click();
@@ -2390,7 +2419,6 @@ test('a character of a universe is read from New chat, on top or in its own wind
               name: 'Mira',
               data: {
                 description: { description: '{{self}} keeps the light.' },
-                notes: { description: 'Afraid of fog.' },
                 personality: 'Dry and patient.',
               },
             },

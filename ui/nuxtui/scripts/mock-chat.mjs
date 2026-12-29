@@ -226,6 +226,7 @@ export function chatLorebookEntryDto(entry) {
     id: entry.id,
     key: entry.key,
     position: entry.position,
+    character_id: entry.character_id ?? '',
     spec: cloneJson(entry.spec),
     created_at: entry.created_at,
     updated_at: entry.updated_at,
@@ -1069,7 +1070,6 @@ function guidedArtifactFor(kind, brief) {
       personality: 'Practical and observant.',
       example: '"Let us see what the day brings."',
       description: 'A reusable character generated from the brief.',
-      notes: 'Speaks plainly and notices small details.',
     };
   }
   if (kind === 'lorebook') {

@@ -80,7 +80,6 @@ func seedSpaceFixtures(t *testing.T, sp *space.Space) spaceFixtures {
 		Name: "Reset Hero",
 		Data: character.SheetData{
 			Description: character.Entry{Spec: lore.Spec{Description: "desc"}},
-			Notes:       character.Entry{Spec: lore.Spec{Description: "notes"}},
 		},
 	}); err != nil {
 		t.Fatalf("Characters.Create: %v", err)

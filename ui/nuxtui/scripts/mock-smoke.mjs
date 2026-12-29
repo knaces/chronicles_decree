@@ -2362,7 +2362,6 @@ async function main() {
             name: 'The Harbor Master',
             data: {
               description: { description: 'A weathered man with a ledger.' },
-              notes: { description: 'Knows every ship that docks.' },
             },
           },
         ],
@@ -2422,7 +2421,7 @@ async function main() {
   const uBadKey = await request('POST', '/universes', {
     body: {
       name: 'bad-key-card',
-      data: { characters: [{ key: 'Not A Key', name: 'N', data: { description: { description: '' }, notes: { description: '' } } }] },
+      data: { characters: [{ key: 'Not A Key', name: 'N', data: { description: { description: '' } } }] },
     },
   });
   expectError('POST /universes invalid character key -> 400', uBadKey, 400, 'validation');
@@ -2532,7 +2531,6 @@ async function main() {
       created_date: '2024-02-29',
       data: {
         description: { description: 'A traveler looking for work.' },
-        notes: { description: 'Keeps a small knife.' },
         entries: [{ key: 'Hero Lore', position: 0, spec: { description: 'Hero lore text.' } }],
       },
     },
@@ -2547,23 +2545,23 @@ async function main() {
   assertSchema('CharacterResponseSchema', chCreate.body);
   const chId = chCreate.body.character.id;
   const chBadDate = await request('POST', '/characters', {
-    body: { name: 'Bad Date Hero', created_date: '2024-02-30', data: { description: { description: 'x' }, notes: { description: 'y' } } },
+    body: { name: 'Bad Date Hero', created_date: '2024-02-30', data: { description: { description: 'x' } } },
   });
   expectError('POST /characters invalid created_date -> 400', chBadDate, 400, 'validation');
   const chUpdStale = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 4, name: 'Smoke Hero', data: { description: { description: 'x' }, notes: { description: 'y' } } },
+    body: { expected_revision: 4, name: 'Smoke Hero', data: { description: { description: 'x' } } },
   });
   expectError('PUT /characters/{id} stale -> 409', chUpdStale, 409, 'conflict');
   const chPutExtra = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'x' }, notes: { description: 'y' } }, extra: 1 },
+    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'x' } }, extra: 1 },
   });
   expectError('PUT /characters/{id} unknown body field -> 400', chPutExtra, 400, 'validation');
   const chPutBadData = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { content: 'legacy' }, notes: { description: 'y' } } },
+    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { content: 'legacy' } } },
   });
   expectError('PUT /characters/{id} legacy data shape -> 400', chPutBadData, 400, 'validation');
   const chUpdate = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'Updated description.' }, notes: { description: 'Updated notes.' } } },
+    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'Updated description.' } } },
   });
   check(
     'PUT /characters/{id} updates sheet and preserves identity',
@@ -2574,7 +2572,7 @@ async function main() {
       chUpdate.body.character.created_date === '2024-02-29',
   );
   const chRecode = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 2, name: 'Smoke Hero', created_date: '2025-01-02', data: { description: { description: 'Updated description.' }, notes: { description: 'Updated notes.' } } },
+    body: { expected_revision: 2, name: 'Smoke Hero', created_date: '2025-01-02', data: { description: { description: 'Updated description.' } } },
   });
   check(
     'PUT /characters/{id} created_date recomputes code',
@@ -2585,7 +2583,7 @@ async function main() {
       chRecode.body.character.created_date === '2025-01-02',
   );
   const chBadEntry = await request('POST', '/characters', {
-    body: { name: 'Bad Entry Hero', data: { description: { description: 'x' }, notes: { description: 'y' }, entries: [{ key: 'E', position: 0, spec: { description: 'x', bogus: 1 } }] } },
+    body: { name: 'Bad Entry Hero', data: { description: { description: 'x' }, entries: [{ key: 'E', position: 0, spec: { description: 'x', bogus: 1 } }] } },
   });
   expectError('POST /characters unknown lore spec field -> 400', chBadEntry, 400, 'validation');
   const chDelStale = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 1 } });
@@ -6033,7 +6031,7 @@ async function main() {
       ),
   );
   const picturePrompt = await request('POST', '/media/picture-prompt', {
-    body: { character: { name: 'Ada', data: { description: { description: 'A baker.' }, notes: { description: '' } } } },
+    body: { character: { name: 'Ada', data: { description: { description: 'A baker.' } } } },
   });
   check(
     'POST /media/picture-prompt describes an unsaved card',

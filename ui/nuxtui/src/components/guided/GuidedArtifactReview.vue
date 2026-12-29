@@ -86,7 +86,6 @@ const fields = computed(() => {
     { label: "Creator's notes", text: text(value.note) },
     { label: 'Played by', text: value.persona === true ? 'You (persona)' : 'The model' },
     { label: 'Description', text: text(value.description) },
-    { label: 'Reminders', text: text(value.notes) },
     { label: 'Appearance', text: text(value.appearance) },
     { label: 'Personality', text: text(value.personality) },
     { label: 'Example', text: text(value.example) },

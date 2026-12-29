@@ -2,9 +2,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { mountInApp } from '@/components/container/__tests__/mount';
-import { chat, collections, makeEntry, resetLore, useUniverse } from './lore-mock';
+import { chat, collections, makeEntry, openInApp, resetLore, useUniverse } from './lore-mock';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
+vi.mock('@/app/open-in-app', async () => {
+  const { openInApp } = await import('./lore-mock');
+  return { useOpenInApp: () => openInApp };
+});
 const showPanel = vi.hoisted(() => vi.fn());
 vi.mock('@/components/chat/chat-panel-drawer', () => ({ useChatPanelToggle: () => ({ showPanel }) }));
 vi.mock('@/components/library/ReaderDialog.vue', () => ({ default: { template: '<i />' } }));
@@ -32,12 +36,13 @@ it('has one line to the home of the instructions and one to the lorebook, and no
   const panel = mountInApp(CardPanel);
   expect(panel.findAll('[data-card-open]').map((line) => line.text())).toEqual([
     '3 instructions, 2 optional',
-    'Lorebook for this chat (2 of 3 on)',
+    'Lorebooks of this chat (2 of 3 on)',
   ]);
   expect(panel.find('[role="switch"]').exists()).toBe(false);
-  await panel.find('[data-card-open="chat.lore"]').trigger('click');
+  await panel.find('[data-card-open="chat.lorebooks"]').trigger('click');
   await panel.find('[data-card-open="chat.prompts"]').trigger('click');
-  expect(showPanel.mock.calls).toEqual([['c1', 'chat.lore'], ['c1', 'chat.prompts']]);
+  expect(showPanel.mock.calls).toEqual([['c1', 'chat.prompts']]);
+  expect(openInApp).toHaveBeenCalledWith('/chat/c1/lorebooks');
   expect(panel.text()).toContain('Changes the card for every chat that uses it.');
   expect(chat.updateSettings).not.toHaveBeenCalled();
 });

@@ -45,7 +45,6 @@ export function characterTexts(data: SheetData, character: string): CharacterTex
   });
   return [
     entry('description', 'Description', 'description', data.description, 'character-block'),
-    entry('notes', 'Reminders', 'notes', data.notes, 'character-block'),
     played('appearance', 'Appearance', data.appearance, ...joining, 'In pictures'),
     played('personality', 'Personality', data.personality, ...joining),
     played('example', 'Example dialogue', data.example),

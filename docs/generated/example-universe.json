@@ -10,9 +10,6 @@
             "data": {
               "description": {
                 "description": "{{self}} is the miller's son and knows every stair."
-              },
-              "notes": {
-                "description": ""
               }
             },
             "key": "guide",

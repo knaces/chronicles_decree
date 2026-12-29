@@ -1,5 +1,5 @@
-// Package character owns character sheet entities (description, notes, extra
-// lore entries, personality/example text, persona flag, tags) in the
+// Package character owns character sheet entities (description, lorebook,
+// personality/example text, persona flag, tags) in the
 // character_sheet table. It is the sole writer of that table.
 package character
 
@@ -12,42 +12,32 @@ import (
 	"chronicles-decree/server/internal/lore"
 )
 
-// Entry is one character sheet insertion block (description or notes). It
-// shares the lore.Spec shape and is validated through the lore variant
-// defaults: description is enabled/every-turn/chat+active-party; notes are
-// transient/fuzzy {{self}}/chat-only.
+// Entry is the description of a character sheet. It shares the lore.Spec shape
+// and is validated through the lore variant defaults: enabled, every turn,
+// chat and active party.
 type Entry struct {
 	lore.Spec
 }
 
-// NormalizeEntry validates a description or notes block through the shared
-// lore insertion variant defaults and returns the canonical stored block.
-func NormalizeEntry(role string, entry Entry) (Entry, error) {
-	variant := lore.VariantCharacterDescription
-	if role == "notes" {
-		variant = lore.VariantCharacterNotes
-	}
-	canonical, _, err := lore.NormalizeVariant(variant, role, entry.Spec)
+// NormalizeDescription validates the description block and returns it as stored.
+func NormalizeDescription(entry Entry) (Entry, error) {
+	canonical, _, err := lore.NormalizeVariant(lore.VariantCharacterDescription, "description", entry.Spec)
 	if err != nil {
 		return Entry{}, err
 	}
 	return Entry{Spec: canonical}, nil
 }
 
-// LoreEntry is one extra character-sheet lore entry (home G5).
-type LoreEntry struct {
-	Key      string          `json:"key"`
-	Position int             `json:"position"`
-	Spec     json.RawMessage `json:"spec"`
-}
+// LoreEntry is one entry of the character's lorebook (home G5).
+type LoreEntry = cardparts.LoreEntry
 
 // SheetData is the validated card content stored in data_json.
 type SheetData struct {
 	// Note is a one-line label for people; it never reaches a prompt.
-	Note        string      `json:"note,omitempty"`
-	Description Entry       `json:"description"`
-	Notes       Entry       `json:"notes"`
-	Entries     []LoreEntry `json:"entries,omitempty"`
+	Note        string `json:"note,omitempty"`
+	Description Entry  `json:"description"`
+	// Entries is the character's lorebook.
+	Entries []LoreEntry `json:"entries,omitempty"`
 	// Appearance is what a picture of the character shows. Like Personality and
 	// Example it is no lore entry: scroll.CharacterSheet says which calls get it.
 	Appearance  string `json:"appearance,omitempty"`
@@ -115,7 +105,7 @@ const Home = "character"
 // default to structural validation only (JSON object shape, non-blank keys).
 type Hooks struct {
 	cardparts.Hooks
-	// NormalizeLoreSpec validates/normalizes an extra lore entry spec.
+	// NormalizeLoreSpec validates/normalizes the spec of a lorebook entry.
 	NormalizeLoreSpec func(key string, spec json.RawMessage) (json.RawMessage, error)
 }
 

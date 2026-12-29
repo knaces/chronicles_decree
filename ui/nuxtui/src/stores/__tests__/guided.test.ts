@@ -196,7 +196,6 @@ const CHARACTER_ARTIFACT = {
   personality: 'new personality',
   example: 'new example',
   description: 'new description',
-  notes: 'new notes',
 };
 
 function universeDraft(): UniverseDraftValue {
@@ -219,7 +218,7 @@ function universeDraft(): UniverseDraftValue {
         {
           key: 'mara',
           name: 'Mara',
-          data: { description: { description: 'desc' }, notes: { description: 'notes' } },
+          data: { description: { description: 'desc' } },
         },
       ],
       regex: { request: [{ name: 'rule' }] },
@@ -241,11 +240,6 @@ function characterDraft(): CharacterDraftValue {
         description: 'old description',
         enabled: true,
         priority: 777,
-      },
-      notes: {
-        description: 'old notes',
-        enabled: true,
-        transient: true,
       },
       entries: [{ key: 'secret', position: 2, spec: { description: 'secret lore' } }],
       personality: 'old personality',
@@ -1611,7 +1605,6 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     expect(merged.data.description.description).toBe('new description');
     expect(merged.data.description.enabled).toBe(true);
     expect(merged.data.description.priority).toBe(777);
-    expect(merged.data.notes.transient).toBe(true);
     expect(merged.data.entries).toEqual(characterDraft().data.entries);
     expect(merged.data.personality).toBe('new personality');
     expect(merged.data.example).toBe('new example');
@@ -1883,7 +1876,6 @@ describe('guided lorebook and character results', () => {
       data: {
         note: 'harbormaster',
         description: { description: 'Keeps the ledger.' },
-        notes: { description: '' },
       },
     });
     expect(mocks.importBundle).not.toHaveBeenCalled();
@@ -2087,7 +2079,7 @@ describe('guided drafts are never lost', () => {
     mocks.charactersCreate
       .mockResolvedValueOnce({ id: 'c1', name: 'Ana' })
       .mockResolvedValueOnce({ id: 'c2', name: 'Bo' });
-    const sheet = { description: 'x', notes: '' };
+    const sheet = { description: 'x' };
     await make('character', { name: 'Ana', ...sheet });
     await make('character', { name: 'Bo', ...sheet });
     expect(await store.finishGuided()).toEqual({ ok: true, created: { kind: 'character', id: 'c2' } });

@@ -118,7 +118,6 @@ function sheet(revision = 1, name = 'Mara Vell'): Sheet {
     created_date: '2026-01-01',
     data: {
       description: { description: 'desc' },
-      notes: { description: 'notes' },
     },
     display_name: name,
     fingerprint: 'fp-ch1',
@@ -250,7 +249,6 @@ describe('library store mutations and CAS conflicts', () => {
         name: 'ch',
         data: {
           description: { description: 'desc' },
-          notes: { description: 'notes' },
         },
       }),
     ).resolves.toEqual(character);
@@ -260,7 +258,6 @@ describe('library store mutations and CAS conflicts', () => {
       name: 'ch',
       data: {
         description: { description: 'desc' },
-        notes: { description: 'notes' },
       },
     };
     mocks.library.characters.update.mockResolvedValueOnce(sheet(5));
@@ -378,7 +375,6 @@ describe('library store mutations and CAS conflicts', () => {
         name: '',
         data: {
           description: { description: '' },
-          notes: { description: '' },
         },
       }),
     ).resolves.toBeNull();

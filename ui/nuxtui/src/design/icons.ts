@@ -75,6 +75,7 @@ export const icons = {
   arrowDown: 'i-lucide-arrow-down',
   chevronsDown: 'i-lucide-chevrons-down',
   chevronsUp: 'i-lucide-chevrons-up',
+  maximize: 'i-lucide-maximize-2',
   eye: 'i-lucide-eye',
   eyeOff: 'i-lucide-eye-off',
   image: 'i-lucide-image',

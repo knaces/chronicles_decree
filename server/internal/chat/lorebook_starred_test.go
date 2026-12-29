@@ -240,14 +240,14 @@ func TestStarredQuickNotesAlwaysOnAndSync(t *testing.T) {
 		spec.Transient == nil || !*spec.Transient || spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("quick note spec = %+v", spec)
 	}
-	if spec.Probability != nil || spec.OnTurnCount != nil || (spec.Match != nil && spec.Match.Keyword != nil) {
-		t.Fatalf("quick note configured a trigger method: %+v", spec)
+	if spec.Probability != nil || spec.OnTurnCount == nil || *spec.OnTurnCount != 1 || (spec.Match != nil && spec.Match.Keyword != nil) {
+		t.Fatalf("quick note is not on a cadence of every turn: %+v", spec)
 	}
 	ne, err := lore.Normalize("Hero", spec)
 	if err != nil {
 		t.Fatalf("lore.Normalize quick spec: %v", err)
 	}
-	if !ne.Enabled || !ne.Transient || !ne.IgnoreBudget || len(ne.Keywords) != 0 || ne.ProbabilitySet || ne.TurnCount != 0 {
+	if !ne.Enabled || !ne.Transient || !ne.IgnoreBudget || len(ne.Keywords) != 0 || ne.ProbabilitySet || ne.TurnCount != 1 || ne.Priority != 2000 {
 		t.Fatalf("normalized quick note not always-on/ignore-budget: %+v", ne)
 	}
 

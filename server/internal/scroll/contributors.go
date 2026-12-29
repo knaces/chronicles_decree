@@ -437,14 +437,21 @@ func defaultLoreScope() lore.Scope {
 }
 
 // collectLoreEntries assembles the normalized entry set: Snapshot.ChatLore
-// plus character sheet description/notes/extra entries. Character sheet blocks
+// plus character sheet descriptions and lorebooks. Character sheet blocks
 // are already normalized by the resolver through the shared lore variant
 // defaults; the contributor only fills identity fallbacks and preserves stored
-// overrides. Map iteration is made deterministic by sheet id/name order.
-func collectLoreEntries(snap Snapshot) []lore.Entry {
+// overrides. Map iteration is made deterministic by sheet id/name order. An entry
+// only its character may know is left out of every other call, before anything
+// reads it.
+func collectLoreEntries(snap Snapshot, surface promptscope.Surface) []lore.Entry {
 	out := make([]lore.Entry, 0, len(snap.ChatLore))
 	cardName := cardSelf(snap)
+	alone := writtenAlone(snap, surface)
+	hidden := func(e lore.Entry) bool { return e.Private && (e.Owner == "" || e.Owner != alone) }
 	for _, e := range snap.ChatLore {
+		if hidden(e) {
+			continue
+		}
 		switch e.Home {
 		case lore.HomeUniverse:
 			if strings.TrimSpace(e.Self) == "" {
@@ -457,9 +464,6 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 			if strings.TrimSpace(e.Character) == "" && strings.TrimSpace(e.Self) != "" {
 				e.Character = strings.TrimSpace(e.Self)
 			}
-		}
-		if e.Priority == 0 {
-			e.Priority = lore.DefaultPriority
 		}
 		e.Order = len(out)
 		out = append(out, e)
@@ -489,7 +493,8 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 			sheetKey = display
 		}
 		appendCharacterEntry := func(entry lore.Entry, fallbackID string) {
-			if strings.TrimSpace(entry.Description) == "" {
+			entry.Owner = sheetKey
+			if strings.TrimSpace(entry.Description) == "" || hidden(entry) {
 				return
 			}
 			if entry.Home == "" {
@@ -504,23 +509,31 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 			if strings.TrimSpace(entry.ID) == "" {
 				entry.ID = fallbackID
 			}
-			if entry.Priority == 0 {
-				entry.Priority = lore.DefaultPriority
-			}
 			entry.Order = len(out)
 			out = append(out, entry)
 		}
 		if sheet.DescriptionEntry != nil {
 			appendCharacterEntry(*sheet.DescriptionEntry, sheetKey+":description")
 		}
-		for i, note := range sheet.Notes {
-			appendCharacterEntry(note, fmt.Sprintf("%s:note:%d", sheetKey, i))
-		}
 		for i, extra := range sheet.ExtraLore {
 			appendCharacterEntry(extra, fmt.Sprintf("%s:extra:%d", sheetKey, i))
 		}
 	}
 	return out
+}
+
+// writtenAlone is the character a party call writes for when it writes for no
+// one else, empty for every other call.
+func writtenAlone(snap Snapshot, surface promptscope.Surface) string {
+	if surface != promptscope.Party || len(snap.PartyPrompts.Speakers) != 1 {
+		return ""
+	}
+	for _, member := range snap.Party.Members {
+		if member.ID == snap.PartyPrompts.Speakers[0] {
+			return strings.TrimSpace(member.CharacterID)
+		}
+	}
+	return ""
 }
 
 // renderActiveParty is the party text lore triggers scan: every attached
@@ -646,7 +659,7 @@ type loreEvaluation struct {
 }
 
 func evaluateLoreRebuild(snap Snapshot, surface promptscope.Surface, rows []Row, count func(string) int, rand func() float64, mcw int) loreEvaluation {
-	entries := collectLoreEntries(snap)
+	entries := collectLoreEntries(snap, surface)
 	ctx := buildLoreContext(snap, surface, rows, count)
 	matches := lore.EvaluateSurface(entries, surface, ctx, rand)
 	var baked, transient []lore.Entry

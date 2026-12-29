@@ -20,7 +20,8 @@ import { useChatLoreStore } from '@/stores';
 import { ENTRY_CONFLICT_MESSAGE, nextEntryPosition } from './lore-helpers';
 
 const props = defineProps<{ row?: LoreRow | null }>();
-const emit = defineEmits<{ close: [] }>();
+/** `close`: nothing is open any more; `saved`: the entry by its ref, stored. */
+const emit = defineEmits<{ close: []; saved: [ref: string] }>();
 
 const lore = useChatLoreStore();
 const { rowOf, saveChange, reset, libraryPath } = useLoreRows();
@@ -36,6 +37,8 @@ const value: EntryEditorValue = opened
 /** Revision the editor opened with; null once its user chose to replace a newer one. */
 let revision: number | null = opened?.own?.revision ?? null;
 
+const footerTarget = ref<HTMLElement | null>(null);
+let storedRef = opened?.ref ?? '';
 const saving = ref(false);
 const error = ref<string | null>(null);
 
@@ -45,7 +48,9 @@ leaveGuard.track(opened?.ref ?? 'new:chat', value, save);
 async function write({ key, spec }: EntryEditorOutput): Promise<string | null> {
   if (!opened) {
     const created = await lore.createEntry({ key, position: nextEntryPosition(lore.entries), spec });
-    return created ? null : (lore.error?.message ?? 'The entry could not be added');
+    if (!created) return lore.error?.message ?? 'The entry could not be added';
+    storedRef = `chat:${created.id}`;
+    return null;
   }
   if (inherited) return (await saveChange(opened, spec)) ? null : 'The change could not be saved';
   const entry = current.value?.own;
@@ -54,6 +59,7 @@ async function write({ key, spec }: EntryEditorOutput): Promise<string | null> {
     expected_revision: revision ?? entry.revision,
     key,
     position: entry.position,
+    character_id: entry.character_id,
     spec,
   });
   if (updated) return null;
@@ -73,69 +79,77 @@ async function save(output: EntryEditorOutput): Promise<void> {
     saving.value = false;
   }
   if (error.value) throw { message: error.value, code: 'save_failed' };
-  emit('close');
+  emit('saved', storedRef);
 }
 
 async function toOriginal(): Promise<void> {
   if (!current.value) return;
   await reset(current.value);
-  emit('close');
+  if (opened?.gone) emit('close');
+  else emit('saved', storedRef);
 }
 </script>
 
 <template>
-  <div data-chat-entry-editor class="flex min-w-0 flex-col gap-3">
-    <div class="flex min-w-0 items-center gap-2">
-      <h2 class="m-0 min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted">
-        {{ opened ? opened.key : 'New entry for this chat' }}
-      </h2>
-      <StarToggle v-if="current" :row="current" />
+  <div data-chat-entry-editor class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div class="min-h-0 flex-1 overflow-y-auto p-3">
+      <div class="flex min-w-0 max-w-3xl flex-col gap-3">
+        <div class="flex min-w-0 items-center gap-2">
+          <h2 class="m-0 min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted">
+            {{ opened ? opened.key : 'New entry for this chat' }}
+          </h2>
+          <StarToggle v-if="current" :row="current" />
+        </div>
+        <div v-if="opened && inherited" data-chat-entry-inherited class="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-elevated p-2 text-xs text-muted">
+          <p class="m-0 min-w-0 flex-1 basis-48">
+            <template v-if="opened.gone">{{ opened.source.name }} no longer has this entry. This chat keeps it as you changed it.</template>
+            <template v-else>Changes count <strong class="font-medium text-default">for this chat only</strong>. {{ opened.source.name }} keeps its own version.</template>
+          </p>
+          <UButton
+            v-if="current?.change"
+            data-chat-entry-reset
+            :icon="icons.rotateCcw"
+            label="Reset"
+            :title="opened.gone ? 'Drop this chat\'s version; nothing is left of the entry' : `Use it as ${opened.source.name} has it`"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            class="touch-target"
+            @click="toOriginal"
+          />
+          <UButton
+            v-if="!opened.gone"
+            data-chat-entry-library
+            label="Edit in library"
+            title="Edit the original, for every chat that uses it"
+            size="xs"
+            color="neutral"
+            variant="link"
+            class="touch-target"
+            @click="openInApp(libraryPath(opened.source))"
+          />
+        </div>
+        <UAlert
+          v-if="error"
+          data-chat-entry-error
+          color="error"
+          variant="subtle"
+          :title="error"
+          role="alert"
+        />
+        <EntryEditor
+          :value="value"
+          variant="lorebook"
+          :unnamed="inherited"
+          :of-character="opened?.character !== undefined"
+          :saving="saving"
+          :footer-target="footerTarget"
+          @save="leaveGuard.save"
+          @change="leaveGuard.change"
+          @cancel="emit('close')"
+        />
+      </div>
     </div>
-    <div v-if="opened && inherited" data-chat-entry-inherited class="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-elevated p-2 text-xs text-muted">
-      <p class="m-0 min-w-0 flex-1 basis-48">
-        <template v-if="opened.gone">{{ opened.source.name }} no longer has this entry. This chat keeps it as you changed it.</template>
-        <template v-else>Changes count <strong class="font-medium text-default">for this chat only</strong>. {{ opened.source.name }} keeps its own version.</template>
-      </p>
-      <UButton
-        v-if="current?.change"
-        data-chat-entry-reset
-        :icon="icons.rotateCcw"
-        label="Reset"
-        :title="opened.gone ? 'Drop this chat\'s version; nothing is left of the entry' : `Use it as ${opened.source.name} has it`"
-        size="xs"
-        color="neutral"
-        variant="outline"
-        class="touch-target"
-        @click="toOriginal"
-      />
-      <UButton
-        v-if="!opened.gone"
-        data-chat-entry-library
-        label="Open in library"
-        title="Edit the original, for every chat that uses it"
-        size="xs"
-        color="neutral"
-        variant="link"
-        class="touch-target"
-        @click="openInApp(libraryPath(opened.source))"
-      />
-    </div>
-    <UAlert
-      v-if="error"
-      data-chat-entry-error
-      color="error"
-      variant="subtle"
-      :title="error"
-      role="alert"
-    />
-    <EntryEditor
-      :value="value"
-      variant="lorebook"
-      :unnamed="inherited"
-      :saving="saving"
-      @save="leaveGuard.save"
-      @change="leaveGuard.change"
-      @cancel="emit('close')"
-    />
+    <div ref="footerTarget" class="shrink-0" />
   </div>
 </template>

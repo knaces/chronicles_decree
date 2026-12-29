@@ -43,7 +43,7 @@ import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
 import { WORLD_ID, lineText } from '@/shared/party-run';
 import type { SurfaceContext } from '@/surfaces/types';
-import { useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
+import { useChatLoreStore, useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
 import { getByPath } from '@/stores/helpers';
 import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
@@ -87,6 +87,7 @@ type PartyViewState = 'unavailable' | 'loading' | 'error' | 'ready';
 const props = defineProps<{ context?: SurfaceContext }>();
 
 const chat = useChatStore();
+const lore = useChatLoreStore();
 const run = usePartyRunStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
@@ -345,7 +346,9 @@ watch(chatId, () => {
 watch(
   () => [props.context?.chatId ?? '', chat.activeChatId ?? ''] as const,
   () => {
-    if (chatId.value) void chat.loadParty(chatId.value);
+    if (!chatId.value) return;
+    void chat.loadParty(chatId.value);
+    void lore.load(chatId.value);
   },
   { immediate: true },
 );

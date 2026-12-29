@@ -550,7 +550,7 @@ describe('LorebookEditor', () => {
     const { app } = mountEditor();
     await settle();
     expect(app.get('[data-lorebook-size]').text()).toBe(
-      '1 entry, about 40 tokensAlways active: 1 entry, about 40 tokens',
+      '1 entry, about 40 tokensEvery turn: 1 entry, about 40 tokens',
     );
     // An entry save changes the size but not the revision of the book.
     emitRecords('lorebook', [

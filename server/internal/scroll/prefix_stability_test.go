@@ -75,7 +75,7 @@ func reusable(p Payload) string {
 
 func keywordLore(id, keyword, text string) lore.Entry {
 	e := alwaysOnLore(id, "Entry"+id, text)
-	e.Keywords = []string{keyword}
+	e.TurnCount, e.Keywords = 0, []string{keyword}
 	return e
 }
 

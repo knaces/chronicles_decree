@@ -3560,9 +3560,8 @@ function validateCardData(data) {
 function validateSheetData(data) {
   if (!isPlainObject(data)) throw bad('invalid character data', 'data must be a JSON object');
   const out = cloneJson(data);
-  for (const field of ['description', 'notes']) {
-    if (out[field] !== undefined) out[field] = validateCharacterEntryBlock(field, out[field]);
-  }
+  if (out.notes !== undefined) throw bad('invalid character data', 'unknown field "notes"');
+  if (out.description !== undefined) out.description = validateCharacterEntryBlock('description', out.description);
   if (out.entries !== undefined) {
     if (!Array.isArray(out.entries)) throw bad('invalid character data', 'entries must be an array');
     const seen = new Set();
@@ -3630,12 +3629,9 @@ function bookSize(entries = []) {
     const tokens = countTokens(spec.description ?? '');
     size.tokens += tokens;
     if (spec.enabled === false) continue;
-    const triggered =
-      (spec.match?.keyword?.list ?? []).length > 0 ||
-      (spec.on_turn_count ?? 0) > 0 ||
-      (spec.probability ?? null) !== null ||
-      (spec.cooldown ?? 0) > 0;
-    if (!triggered) {
+    const triggered = (spec.match?.keyword?.list ?? []).length > 0 || (spec.probability ?? null) !== null;
+    const every = spec.on_turn_count ?? (triggered ? 0 : 1);
+    if (every === 1 && !spec.probability_gate && !spec.cooldown) {
       size.always_entries += 1;
       size.always_tokens += tokens;
     }
@@ -4902,7 +4898,6 @@ function templateItemFor(kind, name) {
     persona: false,
     data: {
       description: { description: `${tpl.display_name} template description.` },
-      notes: { description: `${tpl.display_name} template notes.` },
     },
   };
 }
@@ -7060,7 +7055,7 @@ function deriveStarred(chat, note) {
     } else {
       missing = true;
     }
-  } else if (note.book_scope === 'universe') {
+  } else if (note.book_scope === 'universe' || note.book_scope === 'character') {
     title = note.entry_id;
   } else {
     missing = true;
@@ -7116,12 +7111,12 @@ function sortedChatEntries(chat) {
 }
 
 /** Add an entry to the lorebook of the chat; the name must be free. */
-function addChatEntry(chat, { key, position, spec }) {
+function addChatEntry(chat, { key, position, spec, character_id = '' }) {
   const existing = chat.entries.find((e) => e.key === key);
   if (existing) throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(existing));
   const now = tick();
   const last = chat.entries.reduce((max, e) => Math.max(max, e.position), -1);
-  const entry = { id: allocId('cen'), key, position: position ?? last + 1, spec, created_at: now, updated_at: now, revision: 1 };
+  const entry = { id: allocId('cen'), key, position: position ?? last + 1, spec, character_id, created_at: now, updated_at: now, revision: 1 };
   chat.entries.push(entry);
   return entry;
 }
@@ -7781,7 +7776,12 @@ handlers['chats.lorebook.entries.create'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const key = String(ctx.body.key ?? '').trim();
   if (!key) throw bad('chat lorebook entry key is required', 'key');
-  const entry = addChatEntry(chat, { key, position: ctx.body.position, spec: validateLoreSpec(key, ctx.body.spec) });
+  const entry = addChatEntry(chat, {
+    key,
+    position: ctx.body.position,
+    character_id: String(ctx.body.character_id ?? '').trim(),
+    spec: validateLoreSpec(key, ctx.body.spec),
+  });
   return ok({ entry: chatLorebookEntryDto(entry), size: bookSize(chat.entries) });
 };
 
@@ -7804,6 +7804,7 @@ handlers['chats.lorebook.entries.update'] = (ctx) => {
   const spec = validateLoreSpec(key, ctx.body.spec);
   current.key = key;
   current.position = ctx.body.position;
+  current.character_id = String(ctx.body.character_id ?? '').trim();
   current.spec = spec;
   current.updated_at = tick();
   current.revision += 1;
@@ -7828,6 +7829,22 @@ handlers['chats.lorebook.entries.delete'] = (ctx) => {
 
 // --- Starred entries ------------------------------------------------------------
 
+/** Like the server: the indent of the first of several lines stays. */
+function trimText(raw) {
+  const text = String(raw).trimEnd();
+  if (!text.trim().includes('\n')) return text.trim();
+  const start = text.length - text.trimStart().length;
+  return text.slice(text.lastIndexOf('\n', start - 1) + 1);
+}
+
+/** Notes come after normal lore, in steps of 100. */
+function nextNotePriority(chat) {
+  const last = (chat.starred ?? [])
+    .filter((note) => note.book_scope === 'chat')
+    .map((note) => chat.entries.find((entry) => entry.id === note.entry_id)?.spec.priority ?? 0);
+  return Math.max(2000, 100 + Math.max(0, ...last));
+}
+
 handlers['chats.starred.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   return ok({ notes: sortedStarred(chat).map((n) => deriveStarred(chat, n)) });
@@ -7843,7 +7860,7 @@ handlers['chats.starred.create'] = (ctx) => {
     b.enabled !== undefined && b.enabled !== null ? b.enabled : true;
   const entryId = String(b.entry_id ?? '').trim();
   const scope = String(b.book_scope ?? '').trim();
-  const bookId = scope === 'profile' ? String(b.lorebook_id ?? '').trim() : '';
+  const bookId = scope === 'profile' || scope === 'character' ? String(b.lorebook_id ?? '').trim() : '';
   if (entryId === '') {
     const noteId = String(b.id ?? '').trim();
     if (noteId && !/^[A-Za-z0-9-]{8,64}$/.test(noteId)) {
@@ -7853,13 +7870,14 @@ handlers['chats.starred.create'] = (ctx) => {
     if (sent) throw conflict('starred entry already exists', deriveStarred(chat, sent));
     let title = String(b.title ?? '').trim();
     const unnamed = !title;
-    const text = String(b.text ?? '').trim();
+    const text = trimText(b.text ?? '');
     if (!text) throw bad('invalid quick note', 'text is required');
     if (unnamed) title = 'Note';
     for (let n = 2; unnamed && chat.entries.some((e) => e.key === title); n++) title = `Note ${n}`;
     const entry = addChatEntry(chat, {
       key: title,
-      spec: { enabled, description: text, transient: true, ignore_budget: true },
+      character_id: String(b.character_id ?? '').trim(),
+      spec: { enabled, description: text, transient: true, ignore_budget: true, on_turn_count: 1, priority: nextNotePriority(chat) },
     });
     const now = entry.created_at;
     const note = {
@@ -7880,13 +7898,13 @@ handlers['chats.starred.create'] = (ctx) => {
     chat.starred.push(note);
     return ok({ note: deriveStarred(chat, note) });
   }
-  if (scope !== 'chat' && scope !== 'profile' && scope !== 'universe') {
-    throw bad('invalid starred entry', 'book_scope must be chat, profile or universe');
+  if (!['chat', 'profile', 'universe', 'character'].includes(scope)) {
+    throw bad('invalid starred entry', 'book_scope must be chat, profile, universe or character');
   }
-  if (scope === 'profile' && !bookId) throw bad('invalid starred entry', 'lorebook_id is required');
+  if ((scope === 'profile' || scope === 'character') && !bookId) throw bad('invalid starred entry', 'lorebook_id is required');
   let title = '';
   let text = '';
-  if (scope === 'universe') title = entryId;
+  if (scope === 'universe' || scope === 'character') title = entryId;
   else {
     const entry = (scope === 'chat' ? chat.entries : (state.lorebookEntries[bookId] ?? [])).find((e) => e.id === entryId);
     if (!entry) throw bad('invalid starred entry', 'entry not found');
@@ -7952,7 +7970,7 @@ handlers['chats.starred.update'] = (ctx) => {
       }
     }
     if (textPatch !== null) {
-      const newText = textPatch.trim();
+      const newText = trimText(textPatch);
       if (!newText) throw bad('invalid starred entry', 'text must not be blank');
       const spec = cloneJson(entry.spec);
       spec.description = newText;
