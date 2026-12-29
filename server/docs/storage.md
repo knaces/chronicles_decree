@@ -38,7 +38,7 @@
 | Profile config aggregate (`user.config`) | profile-config manager | single writer; domains mutate through it |
 | Profile lifecycle (seeding, materialization, backfills) | profile bootstrap manager | idempotent steps, transactional per step |
 | System config (`system_config`) | system-config manager | one owner for listen/auth/limits keys |
-| Backup/restore state machine | backup manager | snapshot (files are copied before the databases and again after them when changed, so every file a row names is present; closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback |
+| Backup/restore state machine | backup manager | snapshot (files are copied before the databases and again after them when changed, so every file a row names is present; closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback. A marker that cannot be replaced keeps its former content |
 | Chat log positions | chat manager | single allocator for chat rows and image rows |
 | Card extension data | extension manager | definitions on cards; per-chat records validated/revisioned; branch/delete hooks |
 | Commands/actions | command/action manager | registry/parser; mutate only through owning managers |
@@ -50,6 +50,7 @@
 
 ## Invariants
 
+- A new staged restore is built beside the one already waiting (`.restore-staging`, `.restore-staging-next`); only the pending marker says which is applied, so a failure keeps the former.
 - One writer per aggregate; transactions are short; no provider, HTTP, or lock wait inside a write transaction.
 - No cross-tier transactions: cross-tier effects are ordered (write tier A, then tier B) and reconciled by idempotent operations.
 - Every handle opens with the same pragmas; read-only opens never migrate or checkpoint.
@@ -58,6 +59,8 @@
 
 ## Failure modes
 
+- A name for a backup or for the replaced data is tried again only when it is taken; any other error of the file system ends the operation before anything is moved.
+- A restore rolled back at its very end may have changed its staged files: they are checked again, and if so the user is told to stage from the backup again.
 - Lock contention -> busy timeout then typed conflict/timeout error; never an unbounded retry loop.
 - Crash mid-migration -> all missing migrations share one transaction, so the database stays at the prior version, or empty when it was new.
 - Disk or handle failure -> typed error; manager state stays consistent; callers see failure, not partial success.

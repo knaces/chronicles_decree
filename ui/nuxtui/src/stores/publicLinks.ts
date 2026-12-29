@@ -16,12 +16,18 @@ export const usePublicLinksStore = defineStore('publicLinks', () => {
   const allowed = ref(false);
   const links = ref<PublicLinkResponse[]>([]);
   const error = ref<UiError | null>(null);
+  let revision = 0;
   let inFlight: Promise<void> | null = null;
 
   function load(): Promise<void> {
     inFlight ??= (async () => {
       try {
-        const res = await sync.publicLinks.list();
+        let start = revision;
+        let res = await sync.publicLinks.list();
+        while (revision !== start) {
+          start = revision;
+          res = await sync.publicLinks.list();
+        }
         allowed.value = res.allowed;
         links.value = res.links;
         error.value = null;
@@ -34,16 +40,15 @@ export const usePublicLinksStore = defineStore('publicLinks', () => {
     return inFlight;
   }
 
-  /** The new link's path on this server, or null. The address is shown only once. */
-  async function create(body: PublicLinkCreateRequestStrict): Promise<string | null> {
-    error.value = null;
+  /** Creation feedback belongs to the requesting picture. */
+  async function create(body: PublicLinkCreateRequestStrict): Promise<{ path: string } | { error: UiError }> {
     try {
       const res = await withStepUp(() => sync.publicLinks.create(body));
-      links.value = [res.link, ...links.value];
-      return res.path;
+      revision++;
+      links.value = [res.link, ...links.value.filter((link) => link.id !== res.link.id)];
+      return { path: res.path };
     } catch (cause) {
-      error.value = toUiError(cause);
-      return null;
+      return { error: toUiError(cause) };
     }
   }
 
@@ -51,6 +56,7 @@ export const usePublicLinksStore = defineStore('publicLinks', () => {
     error.value = null;
     try {
       await withStepUp(() => sync.publicLinks.revoke(id));
+      revision++;
       links.value = links.value.filter((link) => link.id !== id);
     } catch (cause) {
       error.value = toUiError(cause);

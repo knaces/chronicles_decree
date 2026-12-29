@@ -6,7 +6,7 @@
 // Select, draft token count, optional secondary Stop, primary action). Slash caret menu + trigger
 // palette from one buildSlashItems source, draft restore chip above the prompt,
 // and commands help / image job dialogs.
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useElementSize, useMediaQuery } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -89,6 +89,8 @@ const IMAGE_DIALOG_PROMPT_ERROR = 'Enter a prompt for the image.';
 // Tailwind `md` breakpoint (matches the chat narrow breakpoint): below it the
 // inline quick actions overflow into the composer overflow menu.
 const COMPOSER_NARROW_MEDIA_QUERY = '(max-width: 767px)';
+/** Below this the connection's name no longer fits beside the buttons of a wide window. */
+const COMPOSER_TIGHT_PX = 400;
 
 // One source for every primary action label; the hidden sizer buttons render
 // the same labels so the fixed-width cluster always covers the longest.
@@ -110,10 +112,6 @@ const router = useRouter();
 const guard = useDisposed();
 
 const platform = detectPlatform();
-const isNarrow = useMediaQuery(COMPOSER_NARROW_MEDIA_QUERY);
-const placeholder = computed(() =>
-  isNarrow.value ? NARROW_PLACEHOLDER : WIDE_PLACEHOLDER,
-);
 const sendKeys = shortcutKeys('composer.send');
 const newlineKeys = shortcutKeys('composer.newline');
 const forceSendKeys = shortcutKeys('composer.forceSend');
@@ -137,6 +135,14 @@ const textareaAnchor = ref<HTMLDivElement | null>(null);
 // breaks the lines elsewhere, and right after loading it can be very narrow.
 const { width: textWidth } = useElementSize(textareaAnchor);
 watch(textWidth, () => textareaRef.value?.autoResize?.(), { flush: 'post' });
+const narrowViewport = useMediaQuery(COMPOSER_NARROW_MEDIA_QUERY);
+/** On a phone, or squeezed between side panels. */
+const isNarrow = computed(
+  () => narrowViewport.value || (textWidth.value > 0 && textWidth.value < COMPOSER_TIGHT_PX),
+);
+const placeholder = computed(() =>
+  isNarrow.value ? NARROW_PLACEHOLDER : WIDE_PLACEHOLDER,
+);
 const commandsAnchor = ref<HTMLSpanElement | null>(null);
 const caret = ref(0);
 const selectionEnd = ref(0);
@@ -219,6 +225,11 @@ function applyDraftWithCaret(text: string, caretPosition: number): void {
 // --- Local composer state ---------------------------------------------------
 
 const submitting = ref(false);
+// A command that ends after its chat was left must not touch the next one's box.
+let commandScope = 0;
+onBeforeUnmount(() => {
+  commandScope++;
+});
 const composerError = ref('');
 const composerErrorRequestId = ref<string | null>(null);
 /** About the text in the box, such as a roll that was filled in. */
@@ -242,6 +253,15 @@ function commandFailed(message: string, error?: UiError | null): void {
     errorReason(error) ||
       (error?.requestId && (error.status ?? 0) >= 500 ? `Request ID: ${error.requestId}` : undefined),
   );
+}
+
+function openChatName(): string {
+  return chat.chat?.name || 'Another chat';
+}
+
+/** A command that ended after its chat was left: only a failure is told, and which chat it was. */
+function endedElsewhere(chatName: string, failure: string | null): void {
+  if (failure) outcome.failed(`${chatName}: ${failure}`);
 }
 
 function dropFailedToast(): void {
@@ -888,11 +908,17 @@ async function runImageJob(
   submitting.value = true;
   if (surface === 'dialog') imageDialogError.value = '';
   else clearComposerError();
+  const scope = commandScope;
+  const chatName = openChatName();
   const res = await chat.generateImage({
     mode: args.mode,
     prompt,
     ...(args.withoutAvatars?.length ? { without_avatars: args.withoutAvatars } : {}),
   });
+  if (scope !== commandScope) {
+    endedElsewhere(chatName, res.ok ? null : res.reason ?? res.error?.message ?? 'Image generation failed');
+    return false;
+  }
   submitting.value = false;
   if (!res.ok) {
     const message = res.reason ?? res.error?.message ?? 'Image generation failed';
@@ -921,6 +947,8 @@ async function handleSlashSubmission(
   parsed: ParsedSlash,
   originalDraft: string | null = chat.draftText,
 ): Promise<void> {
+  const scope = commandScope;
+  const chatName = openChatName();
   if (parsed.name === 'lastreply') {
     commandFailed(
       '/lastreply is a server/rule-only command and cannot be run from the composer.',
@@ -937,12 +965,11 @@ async function handleSlashSubmission(
         openImageDialog(args.mode, '', originalDraft ?? '');
         return;
       }
-      const ok = await runImageJob(
+      await runImageJob(
         { mode: args.mode, prompt: args.prompt },
         originalDraft,
         'composer',
       );
-      if (!ok) void nextTick(focusTextarea);
       return;
     }
     case 'party': {
@@ -951,6 +978,10 @@ async function handleSlashSubmission(
       clearComposerError();
       composerInfo.value = '';
       const res = await chat.generateParty();
+      if (scope !== commandScope) {
+        endedElsewhere(chatName, res.ok ? null : res.reason ?? res.error?.message ?? 'Party generation failed');
+        return;
+      }
       submitting.value = false;
       if (res.ok) {
         clearIfUnchanged(originalDraft);
@@ -988,6 +1019,14 @@ async function handleSlashSubmission(
       composerInfo.value = '';
       const commandText = parsed.args ? `/${canonical} ${parsed.args}` : `/${canonical}`;
       const res = await chat.runCommand(commandText);
+      if (scope !== commandScope) {
+        const described = res && res.kind !== 'error' ? describeCommandResult(res) : null;
+        endedElsewhere(
+          chatName,
+          described?.ok ? null : described?.text ?? res?.message ?? chat.commandError?.message ?? 'Command failed',
+        );
+        return;
+      }
       submitting.value = false;
       if (!res) {
         commandFailed(
@@ -1229,6 +1268,8 @@ function onHelpOpen(open: boolean): void {
 watch(
   () => chat.activeChatId,
   () => {
+    commandScope++;
+    submitting.value = false;
     slashDismissed.value = false;
     commandsPaletteOpen.value = false;
     dictation.cancel();
@@ -1262,7 +1303,7 @@ onMounted(() => {
 
 <template>
   <section
-    class="chat-column flex min-w-0 flex-col gap-2 bg-default pb-3 pt-1"
+    class="chat-column @container/composer flex min-w-0 flex-col gap-2 bg-default pb-3 pt-1"
     aria-label="Message composer"
     data-chat-composer
   >
@@ -1393,7 +1434,7 @@ onMounted(() => {
       <template #footer>
         <div
           data-composer-footer-row
-          class="flex w-full min-w-0 items-center gap-1"
+          class="flex w-full min-w-0 items-center gap-1 @max-[16rem]/composer:flex-wrap"
         >
           <UDropdownMenu :items="overflowItems" :content="{ align: 'start' }">
             <UButton
@@ -1429,7 +1470,8 @@ onMounted(() => {
             />
           </span>
 
-          <ConnectionPicker compact />
+          <!-- Where the buttons alone fill a row, the connection has one of its own. -->
+          <ConnectionPicker compact class="@max-[16rem]/composer:order-first @max-[16rem]/composer:basis-full" />
 
           <span class="min-w-0 flex-1" aria-hidden="true" />
 

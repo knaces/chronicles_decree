@@ -4,7 +4,7 @@
 // commands trigger button; selection/active index are owned by ChatComposer so
 // the caret menu keeps textarea focus and textarea-driven keyboard navigation.
 // Items are vendor buttons; no hand-rolled listbox/listbox roles.
-import { computed } from 'vue';
+import { computed, ref, watchPostEffect } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
@@ -43,6 +43,13 @@ const emit = defineEmits<{
 
 const visible = computed(() => props.open && props.items.length > 0);
 const activeId = computed(() => props.items[props.activeIndex]?.id ?? null);
+const menu = ref<HTMLElement>();
+watchPostEffect(() => {
+  if (!visible.value || !activeId.value) return;
+  menu.value?.querySelector<HTMLElement>('[aria-current="true"]')
+    ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
+
 const content = computed(() => ({
   side: props.side,
   align: props.align,
@@ -93,12 +100,14 @@ function hover(index: number): void {
     :open="visible"
     :reference="props.reference ?? undefined"
     :content="content"
+    :ui="{ content: 'flex max-h-(--reka-popover-content-available-height)' }"
     @update:open="onOpen"
   >
     <template #content>
       <div
+        ref="menu"
         :id="props.listId"
-        class="flex w-72 max-w-[min(22rem,80vw)] flex-col gap-0.5 p-1"
+        class="flex min-h-0 overflow-y-auto overscroll-contain w-72 max-w-[min(22rem,80vw)] flex-col gap-0.5 p-1"
         data-slash-menu
         :data-slash-menu-active="activeId ?? undefined"
         role="group"
@@ -106,6 +115,9 @@ function hover(index: number): void {
         @mousedown.prevent
         @keydown="onContentKeydown"
       >
+        <span v-if="!autoFocus" class="sr-only" role="status" aria-atomic="true">
+          {{ items[activeIndex]?.label }}, {{ activeIndex + 1 }} of {{ items.length }}
+        </span>
         <UButton
           v-for="(item, index) in props.items"
           :key="item.id"
@@ -113,7 +125,7 @@ function hover(index: number): void {
           :color="index === props.activeIndex ? 'primary' : 'neutral'"
           :variant="index === props.activeIndex ? 'soft' : 'ghost'"
           size="sm"
-          class="w-full justify-start whitespace-normal text-left touch-target"
+          class="w-full shrink-0 justify-start whitespace-normal text-left touch-target"
           :aria-label="`${item.label}, ${item.kind === 'command' ? 'command' : 'quick reply'}: ${item.detail}`"
           :aria-current="index === props.activeIndex ? 'true' : undefined"
           :data-slash-item="item.id"

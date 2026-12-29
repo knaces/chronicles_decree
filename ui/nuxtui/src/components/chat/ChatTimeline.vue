@@ -128,6 +128,7 @@ let lastProgrammaticScrollTop = -1;
 // from a user scroll that unpins.
 let lastObservedScrollTop = -1;
 let lastObservedScrollHeight = -1;
+let lastObservedClientHeight = -1;
 
 interface ActivePrependAnchor {
   key: string;
@@ -705,11 +706,13 @@ function metricsOf(el: HTMLElement) {
 function recordObservedMetrics(el: HTMLElement): void {
   lastObservedScrollTop = el.scrollTop;
   lastObservedScrollHeight = el.scrollHeight;
+  lastObservedClientHeight = el.clientHeight;
 }
 
 function resetObservedMetrics(): void {
   lastObservedScrollTop = -1;
   lastObservedScrollHeight = -1;
+  lastObservedClientHeight = -1;
 }
 
 /**
@@ -723,8 +726,8 @@ function unmovedScrollTop(clientHeight: number): number {
 
 /**
  * True when content grew under the pinned viewport without the user moving:
- * the offset is still the last observed or clamped one and scrollHeight grew past
- * the last observed height. Late layout (turn action bar mounting, markdown
+ * the offset is still the last observed or clamped one and either content grew
+ * or the visible area shrank before ResizeObserver delivery. Late layout (turn action bar mounting, markdown
  * settling) grows scrollHeight after the last bottom write; the queued scroll
  * echo or ResizeObserver callback follows the new bottom instead of unpinning.
  * Prepend operations own their anchor and are excluded.
@@ -740,7 +743,7 @@ function shouldFollowLayoutGrowth(metrics: {
   return (
     metrics.scrollTop <= lastObservedScrollTop &&
     metrics.scrollTop >= unmovedScrollTop(metrics.clientHeight) - 0.5 &&
-    metrics.scrollHeight > lastObservedScrollHeight
+    (metrics.scrollHeight > lastObservedScrollHeight || metrics.clientHeight < lastObservedClientHeight)
   );
 }
 

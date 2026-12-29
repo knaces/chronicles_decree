@@ -15,12 +15,13 @@ const mocks = vi.hoisted(() => ({
   uiState: null as any,
   draft: null as any,
   narrow: false,
+  composerWidth: 0,
 }));
 
 vi.mock('@vueuse/core', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { ref } = await import('vue');
-  return { ...actual, useMediaQuery: () => ref(mocks.narrow) };
+  return { ...actual, useMediaQuery: () => ref(mocks.narrow), useElementSize: () => ({ width: ref(mocks.composerWidth), height: ref(0) }) };
 });
 
 function connection(overrides: Record<string, unknown> = {}) {
@@ -253,6 +254,7 @@ function resetMocks(): void {
     return true;
   });
   mocks.narrow = false;
+  mocks.composerWidth = 0;
 }
 
 function mountComposer(props: Record<string, unknown> = {}) {
@@ -791,6 +793,47 @@ describe('ChatComposer connection guidance', () => {
 });
 
 describe('ChatComposer slash + quick reply palette', () => {
+  it.each([
+    ['/party', 'generateParty', { ok: true }],
+    ['/image mountain', 'generateImage', { ok: true }],
+    ['/db list', 'runCommand', { kind: 'error', message: 'refused' }],
+  ] as const)('ignores late %s after changing chats', async (text, method, result) => {
+    mountComposer();
+    let finish!: (value: unknown) => void;
+    mocks.chat[method].mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    Object.assign(mocks.chat, { draftText: text, canSend: true, sendState: 'text' });
+    await settle();
+    primaryButton().click();
+    await settle();
+    expect(mocks.chat[method]).toHaveBeenCalled();
+    mocks.chat.activeChatId = 'c2';
+    await settle();
+    finish(result);
+    await settle();
+    expect(mocks.chat.draftText).toBe(text);
+    expect(query('[data-composer-info]')).toBeNull();
+    expect(document.body.textContent).not.toContain('refused');
+  });
+  it.each([
+    ['/party', 'generateParty', { ok: false, reason: 'no room' }],
+    ['/image mountain', 'generateImage', { ok: false, reason: 'no room' }],
+    ['/db list', 'runCommand', { kind: 'error', message: 'no room' }],
+  ] as const)('tells that %s was refused after changing chats, and in which chat', async (text, method, result) => {
+    mountComposer();
+    let finish!: (value: unknown) => void;
+    mocks.chat[method].mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    Object.assign(mocks.chat, { chat: { name: 'The Long Archive' }, draftText: text, canSend: true, sendState: 'text' });
+    await settle();
+    primaryButton().click();
+    await settle();
+    mocks.chat.activeChatId = 'c2';
+    mocks.chat.chat = { name: 'Docking Bay' };
+    await settle();
+    finish(result);
+    await settle();
+    expect(mocks.chat.draftText).toBe(text);
+    expect(toastText()).toContain('The Long Archive: no room');
+  });
   it('uses the same buildSlashItems source for the caret menu and commands trigger and inserts commands', async () => {
     mocks.collections.quickReplies = [nodReply];
     mocks.chat.sendState = 'text';
@@ -1108,7 +1151,8 @@ describe('ChatComposer restore chip + slash submission', () => {
     // The first toast leaves after its animation, and the second stays.
     await vi.waitFor(() => expect(toastText()).not.toContain('/lastreply'));
     expect(toastText()).toContain('no picture named harbour');
-    expect(useToast().toasts.value.at(-1)?.duration).toBe(0); // until it is closed
+    const notice = useToast().toasts.value.find((toast) => String(toast.id).startsWith('errors:'));
+    expect(notice?.duration).toBe(0); // until it is closed
     expect(query('[data-composer-error]')).toBeNull();
     expect(mocks.chat.draftText).toBe('/background harbour');
     expect(mocks.chat.send).not.toHaveBeenCalled();
@@ -1226,6 +1270,14 @@ describe('ChatComposer layout', () => {
     }
     expect(query('[data-composer-hint]')?.textContent).toContain('Enter sends');
     expect(textarea().getAttribute('aria-describedby')).toBe(query('[data-composer-hint]')?.id);
+  });
+
+  it('uses compact controls between rails even on a wide viewport', async () => {
+    mocks.composerWidth = 320;
+    mountComposer();
+    await settle();
+    expect(textarea().getAttribute('placeholder')).toBe('Write a message...');
+    expect(query('[data-composer-draft]')).toBeNull();
   });
 
   it('uses the short placeholder and folds quick replies into the menu when narrow', async () => {

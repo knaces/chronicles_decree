@@ -815,6 +815,22 @@ describe('branch error ownership', () => {
 });
 
 describe('composer draft echo guard', () => {
+  it('keeps the full draft when a peer sends a shorter quick reply', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    chat.setDraft('Yes but wait');
+    const row = outboxRow({
+      messageKey: 'quick', group: 'chat:c1:turn', chatId: 'c1',
+      actionType: 'send', state: 'inflight', payload: { text: 'Yes' }, fromDraft: false,
+    });
+    mocks.outbox$.next([row]);
+    await nextTick();
+    mocks.outbox$.next([{ ...row, jobId: 'accepted' }]);
+    await nextTick();
+    expect(chat.draftText).toBe('Yes but wait');
+    expect(mocks.setDraft).toHaveBeenLastCalledWith('c1', 'Yes but wait');
+  });
+
   it('strips the sent text when the user types while the send is being queued', async () => {
     mocks.profileEffective.mockResolvedValue({ values: { chat: { connection_id: 'conn-1' } } });
     const chat = useChatStore();
@@ -864,6 +880,13 @@ describe('composer draft echo guard', () => {
     mocks.draft$.next({ text: 'remote', updatedAt: Date.now() + 20_000 });
     await nextTick();
     expect(chat.draftText).toBe('remote');
+
+    mocks.draft$.next(undefined);
+    await nextTick();
+    expect(chat.draftText).toBe('');
+    mocks.draft$.next({ text: 'hello', updatedAt: Date.now() + 30_000 });
+    await nextTick();
+    expect(chat.draftText).toBe('hello');
   });
 
   it('clears local echo tracking on chat close/reset so later server drafts adopt', async () => {

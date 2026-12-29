@@ -1,4 +1,5 @@
 import type { HttpMethod, JsonObject } from '../contracts/common';
+import { unsentSuffix } from '../shared/draft';
 import { prefixedId } from '../shared/ids';
 import { isSideJobKind, isTextAction } from '../shared/jobs';
 import { db } from './db';
@@ -631,8 +632,9 @@ async function dropSentTextWithin(row: OutboxRow): Promise<void> {
   if (!row.fromDraft || !row.chatId || typeof text !== 'string' || text === '') return;
   const key = `chat:${row.chatId}`;
   const draft = await db.drafts.get(key);
-  if (!draft || !draftHolds(draft.text, text)) return;
-  const rest = draft.text.trimStart().slice(text.length).trimStart();
+  if (!draft) return;
+  const rest = unsentSuffix(draft.text, text);
+  if (rest === null) return;
   if (rest === '') await db.drafts.delete(key);
   else await db.drafts.put({ ...draft, text: rest, updatedAt: Date.now() });
 }

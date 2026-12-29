@@ -5,6 +5,7 @@
 // shown.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useIntervalFn, useNow } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
@@ -50,6 +51,8 @@ const CARD_WIDTH = 400;
 
 const route = useRoute();
 const router = useRouter();
+/** One clock for all cards: "5 minutes ago" stays true on a page left open. */
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) });
 const chats = useChatsStore();
 const session = useSessionStore();
 const collections = useCollectionsStore();
@@ -477,6 +480,7 @@ onMounted(() => {
           v-if="resumeItem"
           resume
           :item="resumeItem"
+          :now="now"
           :menu="resumeMenuItems(resumeItem)"
           @open="openChat(resumeItem.chat)"
         />
@@ -514,10 +518,10 @@ onMounted(() => {
                 :items="universeOptions"
                 value-key="value"
                 clear
-                placeholder="Any universe"
+                placeholder="Universe"
                 aria-label="Filter by universe"
                 title="Show the chats of one universe"
-                class="touch-target min-w-0 max-w-56 flex-1 basis-32"
+                class="touch-target min-w-0 max-w-56 flex-auto"
                 @update:model-value="setUniverse"
               />
               <USelectMenu
@@ -527,10 +531,10 @@ onMounted(() => {
                 :items="whoOptions"
                 value-key="value"
                 clear
-                placeholder="Any scenario or character"
+                placeholder="Scenario, cast"
                 aria-label="Filter by scenario or character"
                 title="Show the chats with this scenario or character"
-                class="touch-target min-w-0 max-w-56 flex-1 basis-32"
+                class="touch-target min-w-0 max-w-56 flex-auto"
                 @update:model-value="setWho"
               />
               <USelect
@@ -559,6 +563,7 @@ onMounted(() => {
           <template #row="{ item }">
             <ChatCard
               :item="asItem(item)"
+              :now="now"
               :menu="rowMenuItems(asItem(item))"
               @open="openChat(asItem(item).chat)"
               @pin="chats.setPinned(asItem(item).chat.id, !asItem(item).pinned)"

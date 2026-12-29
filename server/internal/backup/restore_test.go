@@ -14,6 +14,22 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
+func TestBackupRestoreNameLookupFailure(t *testing.T) {
+	for _, base := range []string{testClock().Format(nameTimeLayout), oldPrefix + "1"} {
+		calls := 0
+		_, err := availableName(t.TempDir(), base, func(string) (os.FileInfo, error) {
+			calls++
+			if calls > 1 {
+				t.Fatal("retried a failed filesystem lookup")
+			}
+			return nil, os.ErrPermission
+		})
+		if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), base) {
+			t.Fatalf("lookup failure = %v", err)
+		}
+	}
+}
+
 func readFileString(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -333,6 +349,21 @@ func TestStageRestoreLatestWinsAndKeepsPreviousOnFailure(t *testing.T) {
 	if _, err := m.StageRestore(ctx, first.Name); err != nil {
 		t.Fatalf("Stage first: %v", err)
 	}
+	// Block the final marker write after the replacement passes validation.
+	blocker := filepath.Join(f.dataDir, pendingName+".tmp")
+	if err := os.Mkdir(blocker, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.StageRestore(ctx, second.Name); err == nil {
+		t.Fatal("replacement succeeded without publishing its marker")
+	}
+	if old, ok, err := m.Pending(); err != nil || !ok || old.Source != first.Name ||
+		readFileString(t, filepath.Join(f.dataDir, old.Staged, "shared", "note.txt")) != "original" {
+		t.Fatalf("first stage lost: %+v %v", old, err)
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := m.StageRestore(ctx, second.Name); err != nil {
 		t.Fatalf("Stage second: %v", err)
 	}
@@ -340,7 +371,7 @@ func TestStageRestoreLatestWinsAndKeepsPreviousOnFailure(t *testing.T) {
 	if err != nil || !ok || got.Source != second.Name {
 		t.Fatalf("Pending after replace = %+v %v %v", got, ok, err)
 	}
-	stagedNote := readFileString(t, filepath.Join(f.dataDir, stagingName, "shared", "note.txt"))
+	stagedNote := readFileString(t, filepath.Join(f.dataDir, got.Staged, "shared", "note.txt"))
 	if stagedNote != "second" {
 		t.Fatalf("staged note = %q, want second", stagedNote)
 	}
@@ -356,8 +387,17 @@ func TestStageRestoreLatestWinsAndKeepsPreviousOnFailure(t *testing.T) {
 	if err != nil || !ok || got.Source != second.Name {
 		t.Fatalf("Pending after failed replace = %+v %v %v", got, ok, err)
 	}
-	if _, err := os.Stat(filepath.Join(f.dataDir, stagingName, "shared", "note.txt")); err != nil {
+	if _, err := os.Stat(filepath.Join(f.dataDir, got.Staged, "shared", "note.txt")); err != nil {
 		t.Fatalf("previous staging lost: %v", err)
+	}
+	if err := f.systemDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPending(ctx, f.dataDir); err != nil {
+		t.Fatal(err)
+	}
+	if readFileString(t, filepath.Join(f.dataDir, "shared", "note.txt")) != "second" {
+		t.Fatal("startup selected the wrong stage")
 	}
 }
 
@@ -492,6 +532,12 @@ func TestApplyPendingInterruptedSwapRollback(t *testing.T) {
 			Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseMovingOld, MovedOld: []string{"shared"},
 		}); err != nil {
 			t.Fatal(err)
+		}
+		// Simulate a failed journal replacement after shared has moved.
+		if err := replaceMarker(restoreStatePath(dataDir), []byte("{}"), func(string, string) error {
+			return os.ErrPermission
+		}); !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("journal replacement = %v", err)
 		}
 		err := ApplyPending(ctx, dataDir)
 		if err == nil || !strings.Contains(err.Error(), "rolled back") || !strings.Contains(err.Error(), "restart") {

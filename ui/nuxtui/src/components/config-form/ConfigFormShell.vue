@@ -6,7 +6,8 @@
 // root, a subtle refreshing status, an inline refresh error, a stale banner
 // with Refresh, a header Refresh action, and a saved status announcement. The
 // data-profile-* hooks and copy are the existing config-form surface contract.
-// The footer slot is a sibling of the sole scroll body, not sticky content.
+// The footer slot is a sibling of the scroll body; on a short screen the whole
+// form scrolls and the footer sticks to its end (`short-form` in theme.css).
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -38,7 +39,7 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
   <div
     :data-profile-form="props.tab"
     :aria-busy="props.loading || props.refreshing ? 'true' : undefined"
-    class="flex h-full min-h-0 min-w-0 flex-col"
+    class="short-form flex h-full min-h-0 min-w-0 flex-col"
   >
     <div
       v-if="props.loading"

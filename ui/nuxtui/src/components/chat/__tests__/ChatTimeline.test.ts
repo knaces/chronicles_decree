@@ -877,6 +877,26 @@ describe('ChatTimeline scroll owner', () => {
     expect((scroller.element as HTMLElement).scrollTop).toBe(1000);
   });
 
+  it('keeps the bottom on a height-only resize before observer delivery', async () => {
+    const row = makeRow({ id: 'row-1', position: 1 });
+    mocks.chat.rows = [row];
+    mocks.chat.turns = [makeTurn('turn-1', [row])];
+    const { child } = mountTimeline();
+    await settle();
+    const log = child.get('[role="log"]');
+    const scroll = async (clientHeight: number, scrollTop: number) => {
+      defineScroller(log.element, { scrollHeight: 1200, clientHeight, scrollTop });
+      await log.trigger('scroll');
+    };
+    await scroll(500, 700);
+    await scroll(250, 700);
+    expect(jumpButton(child).exists()).toBe(false);
+    await scroll(250, 350);
+    await scroll(350, 350);
+    expect(jumpButton(child).exists()).toBe(true);
+    expect((log.element as HTMLElement).scrollTop).toBe(350);
+  });
+
   it.each([30, 80])('keeps following when a taller viewport clamps the offset and content grows by %i', async (growth) => {
     const row = makeRow({ id: 'row-1', position: 1 });
     mocks.chat.rows = [row];

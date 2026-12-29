@@ -8,6 +8,41 @@ import (
 	"testing"
 )
 
+// Recreate the journal and database just before the done marker is published.
+func TestRestoreInterruptedAfterSessionReset(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	m := newTestManager(f.dataDir, f.systemDB, nil, Options{})
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	created, err := m.Create(ctx)
+	check(err)
+	_, err = m.StageRestore(ctx, created.Name)
+	check(err)
+	check(f.systemDB.Close())
+	state := RestoreState{Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseVerifying,
+		MovedOld: []string{systemFile}, MovedNew: []string{systemFile}}
+	live := filepath.Join(f.dataDir, systemFile)
+	before := readFileString(t, live)
+	check(os.Mkdir(filepath.Join(f.dataDir, state.Old), 0o755))
+	check(os.Rename(live, filepath.Join(f.dataDir, state.Old, systemFile)))
+	check(os.Rename(filepath.Join(f.dataDir, stagingName, systemFile), live))
+	check(writeRestoreState(f.dataDir, state))
+	check(endRestoredSessions(ctx, f.dataDir))
+	err = ApplyPending(ctx, f.dataDir)
+	if err == nil || !strings.Contains(err.Error(), "stage again") {
+		t.Errorf("late rollback = %v, want instructions to stage again", err)
+	}
+	check(ApplyPending(ctx, f.dataDir))
+	if readFileString(t, live) != before {
+		t.Fatal("live database changed")
+	}
+}
+
 // ctxUntilVerify is canceled once the swap is done and being checked.
 type ctxUntilVerify struct {
 	context.Context

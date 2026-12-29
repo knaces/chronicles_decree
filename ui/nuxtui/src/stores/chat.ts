@@ -127,7 +127,7 @@ interface PendingSend {
   messageKey: string;
   /** Exact attempt text (draft is cleared/restored relative to this). */
   text: string;
-  /** The attempt was the composer's content (unknown after a reload). */
+  /** The attempt was the composer's content (also carried by peer outbox rows). */
   fromDraft?: boolean;
 }
 
@@ -406,16 +406,23 @@ export const useChatStore = defineStore('chat', () => {
   const pendingRestore = ref<{ text: string } | null>(null);
   const attemptRestore = computed(() => pendingRestore.value);
   /** The open chat's latest local edit; older emissions never overwrite it. */
-  let lastEdit: { text: string; at: number } | null = null;
+  let lastEdit: { pending: boolean; at: number } | null = null;
 
   /** Set the composer draft for the active chat (persists to Dexie immediately). */
   function setDraft(text: string): void {
     const id = activeChatId.value;
     if (!id) return;
     draftText.value = text;
-    lastEdit = { text, at: Date.now() };
+    const edit = { pending: true, at: Date.now() };
+    lastEdit = edit;
     const write = text.length === 0 ? sync.clearDraft(id) : sync.setDraft(id, text);
-    void write.catch((err: unknown) => health.noteError(toUiError(err)));
+    void write.then(
+      () => { edit.pending = false; },
+      (err: unknown) => {
+        edit.pending = false;
+        health.noteError(toUiError(err));
+      },
+    );
   }
 
   /** Add text below what is already written in the message box. */
@@ -444,11 +451,11 @@ export const useChatStore = defineStore('chat', () => {
     const id = activeChatId.value;
     if (!id || emission.chatId !== id) return;
     const doc = emission.doc;
-    // Our own write (or clear) coming back, or a snapshot from before it.
-    if (lastEdit && (!doc || doc.text === lastEdit.text || doc.updatedAt <= lastEdit.at)) return;
+    // A committed peer edit can delete the document or repeat our earlier text.
+    if (lastEdit && (lastEdit.pending || (doc && doc.updatedAt < lastEdit.at))) return;
     const next = doc?.text ?? '';
     if (next !== draftText.value) draftText.value = next;
-  });
+  }, { flush: 'sync' });
 
   // --- Pending sends --------------------------------------------------------
 
@@ -558,7 +565,7 @@ export const useChatStore = defineStore('chat', () => {
       if (!sent && !settledSends.has(row.messageKey)) {
         const text = unsettledSendText(row, id);
         if (text !== null) {
-          sent = { messageKey: row.messageKey, text };
+          sent = { messageKey: row.messageKey, text, fromDraft: row.fromDraft };
           pendingSends.value.push(sent);
         }
       }
@@ -1611,8 +1618,10 @@ export const useChatStore = defineStore('chat', () => {
     const fail = (ui: UiError): void => {
       const normalized = normalizeChatActionError(ui);
       normalizedError = normalized;
-      actionError.value = normalized;
       health.noteError(normalized);
+      // Another chat is open: only the caller tells of it.
+      if (activeChatId.value !== id) return;
+      actionError.value = normalized;
       if (normalized.code === 'busy' || normalized.status === 409) void resyncChat();
     };
     const result = await runStoreMutation(() => call(id, options), {

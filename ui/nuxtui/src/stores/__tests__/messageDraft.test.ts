@@ -69,6 +69,57 @@ describe('drafting the next message', () => {
     expect(mocks.chat.draftText).toBe('I study the door.');
   });
 
+  it('keeps the exact original through repeated drafts until dismissed', async () => {
+    const draft = useMessageDraftStore();
+    const original = '  My paragraph.\nSecond line.  ';
+    mocks.chat.draftText = original;
+    for (const text of ['First', 'Second']) {
+      draft.start();
+      await flush();
+      mocks.progress.next(written(text));
+      expect(mocks.chat.draftText).toBe(text);
+    }
+    draft.swap();
+    expect(mocks.chat.draftText).toBe(original);
+    expect(draft.other?.text).toBe('Second');
+    draft.dropOther();
+    expect(draft.other).toBeNull();
+  });
+
+  it('keeps what the user wrote between two drafts, and the text before it', async () => {
+    const draft = useMessageDraftStore();
+    draft.start();
+    await flush();
+    mocks.progress.next(written('First'));
+    mocks.chat.draftText = 'A new paragraph of mine';
+    draft.start();
+    await flush();
+    mocks.progress.next(written('Second'));
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      draft.swap();
+      seen.push(mocks.chat.draftText);
+    }
+    expect(seen).toEqual(['A new paragraph of mine', 'look at the door', 'Second']);
+  });
+
+  it('keeps what was typed during a second draft when that draft is used', async () => {
+    const draft = useMessageDraftStore();
+    draft.start();
+    await flush();
+    mocks.progress.next(written('First'));
+    draft.start();
+    await flush();
+    mocks.chat.draftText = 'typed meanwhile';
+    mocks.progress.next(written('Second'));
+    draft.swap();
+    expect(mocks.chat.draftText).toBe('Second');
+    draft.swap();
+    expect(mocks.chat.draftText).toBe('look at the door');
+    draft.swap();
+    expect(mocks.chat.draftText).toBe('typed meanwhile');
+  });
+
   it('offers the draft instead of replacing what was typed meanwhile', async () => {
     const draft = useMessageDraftStore();
     draft.start();

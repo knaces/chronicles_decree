@@ -99,7 +99,11 @@ func (m *Manager) checkStageAllowed() error {
 	return nil
 }
 
-// StageRestore validates one backup and stages it under <dataDir>/.restore-staging
+func validStage(name string) bool {
+	return name == stagingName || name == stagingAlternate
+}
+
+// StageRestore validates one backup and stages it in the inactive slot
 // with a pending marker. It never swaps live data; the swap runs on the next
 // startup through ApplyPending.
 func (m *Manager) StageRestore(ctx context.Context, name string) (PendingRestore, error) {
@@ -138,44 +142,41 @@ func (m *Manager) StageRestore(ctx context.Context, name string) (PendingRestore
 		return PendingRestore{}, err
 	}
 
-	// Build the new staging tree beside the final location, validate it, then
-	// replace the old staging directory and marker atomically.
-	tmpStage := filepath.Join(m.dataDir, stagingTempName)
-	if err := os.RemoveAll(tmpStage); err != nil {
-		return PendingRestore{}, internalErr(err)
-	}
-	if err := copyTreeSafe(ctx, src, tmpStage); err != nil {
-		_ = os.RemoveAll(tmpStage)
-		return PendingRestore{}, internalErr(err)
-	}
-	removeSQLiteSidecars(tmpStage)
-	if err := validateStageCompat(ctx, tmpStage, manifest); err != nil {
-		_ = os.RemoveAll(tmpStage)
+	// Only the marker selects a tree. Never modify the selected tree before
+	// publishing its replacement, even if startup interrupts staging.
+	previous, exists, err := readPendingMarker(m.dataDir)
+	if err != nil {
 		return PendingRestore{}, err
 	}
-	removeSQLiteSidecars(tmpStage)
-
-	if err := os.Remove(filepath.Join(m.dataDir, pendingName)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		_ = os.RemoveAll(tmpStage)
-		return PendingRestore{}, internalErr(err)
+	target := stagingName
+	if previous.Staged == stagingName {
+		target = stagingAlternate
 	}
-	stage := filepath.Join(m.dataDir, stagingName)
+	stage := filepath.Join(m.dataDir, target)
 	if err := os.RemoveAll(stage); err != nil {
-		_ = os.RemoveAll(tmpStage)
 		return PendingRestore{}, internalErr(err)
 	}
-	if err := os.Rename(tmpStage, stage); err != nil {
-		_ = os.RemoveAll(tmpStage)
+	if err := copyTreeSafe(ctx, src, stage); err != nil {
+		_ = os.RemoveAll(stage)
 		return PendingRestore{}, internalErr(err)
 	}
+	removeSQLiteSidecars(stage)
+	if err := validateStageCompat(ctx, stage, manifest); err != nil {
+		_ = os.RemoveAll(stage)
+		return PendingRestore{}, err
+	}
+	removeSQLiteSidecars(stage)
 	pending := PendingRestore{
 		Source:    name,
-		Staged:    stagingName,
+		Staged:    target,
 		CreatedAt: m.clock().UTC().UnixMilli(),
 	}
 	if err := writePendingMarker(m.dataDir, pending); err != nil {
 		_ = os.RemoveAll(stage)
 		return PendingRestore{}, internalErr(err)
+	}
+	if exists {
+		_ = os.RemoveAll(filepath.Join(m.dataDir, previous.Staged))
 	}
 	return pending, nil
 }
@@ -195,7 +196,7 @@ func (m *Manager) CancelRestore() error {
 		}
 		return internalErr(err)
 	}
-	if err := os.RemoveAll(filepath.Join(m.dataDir, stagingName)); err != nil {
+	if err := errors.Join(os.RemoveAll(filepath.Join(m.dataDir, stagingName)), os.RemoveAll(filepath.Join(m.dataDir, stagingAlternate))); err != nil {
 		return internalErr(err)
 	}
 	return nil
@@ -227,20 +228,7 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 		if state.Phase == restorePhaseDone {
 			return cleanupRestore(dataDir, state)
 		}
-		if err := rollbackRestore(dataDir, &state); err != nil {
-			return recordRestoreFailure(dataDir, state, fmt.Errorf("interrupted swap rollback: %w", err))
-		}
-		if cerr := clearRestoreState(dataDir); cerr != nil {
-			// The journal still exists; a restart re-runs the idempotent
-			// rollback, so the retry instruction stays actionable.
-			return fmt.Errorf("restore: an interrupted swap was rolled back; restart to retry (clearing %s failed: %v)", restoreStateName, cerr)
-		}
-		if safeOldName(state.Old) {
-			// Remove only an empty old directory: any remaining entry was not
-			// journaled and must never be deleted by crash recovery.
-			_ = os.Remove(filepath.Join(dataDir, state.Old))
-		}
-		return fmt.Errorf("restore: an interrupted swap was rolled back; restart to retry")
+		return failRestore(dataDir, &state, errors.New("interrupted swap"))
 	}
 
 	pending, ok, err := readPendingMarker(dataDir)
@@ -264,7 +252,10 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 	}
 	removeSQLiteSidecars(stage)
 
-	oldName := pickOldName(dataDir)
+	oldName, err := availableName(dataDir, fmt.Sprintf("%s%d", oldPrefix, time.Now().UnixNano()), os.Lstat)
+	if err != nil {
+		return internalErr(err)
+	}
 	oldDir := filepath.Join(dataDir, oldName)
 	if err := os.MkdirAll(oldDir, 0o755); err != nil {
 		return internalErr(err)
@@ -383,6 +374,7 @@ func rejectStage(dataDir string, cause error) error {
 	var failures []string
 	rejectPathRemove(filepath.Join(dataDir, pendingName), &failures)
 	rejectPathRemoveAll(filepath.Join(dataDir, stagingName), &failures)
+	rejectPathRemoveAll(filepath.Join(dataDir, stagingAlternate), &failures)
 	rejectPathRemoveAll(filepath.Join(dataDir, stagingTempName), &failures)
 	return joinCleanupFailures(fmt.Errorf("staged restore rejected: %w", cause), failures)
 }
@@ -418,17 +410,6 @@ func verifyRestored(ctx context.Context, dataDir string, manifest Manifest) erro
 	return nil
 }
 
-func pickOldName(dataDir string) string {
-	base := fmt.Sprintf("%s%d", oldPrefix, time.Now().UnixNano())
-	name := base
-	for i := 2; ; i++ {
-		if _, err := os.Lstat(filepath.Join(dataDir, name)); errors.Is(err, os.ErrNotExist) {
-			return name
-		}
-		name = fmt.Sprintf("%s-%d", base, i)
-	}
-}
-
 // failRestore attempts a verified rollback of a failed swap. A successful
 // rollback keeps the pending marker so the restore can be retried; a failed
 // rollback writes the failure marker and blocks subsequent starts.
@@ -438,14 +419,23 @@ func failRestore(dataDir string, state *RestoreState, cause error) error {
 		return recordRestoreFailure(dataDir, *state, fmt.Errorf("%s; rollback: %w", cause.Error(), rollbackErr))
 	}
 	if cerr := clearRestoreState(dataDir); cerr != nil {
-		// The journal still exists; a restart re-runs the idempotent rollback
-		// and then reports the same retry instruction.
-		return fmt.Errorf("restore failed and was rolled back: %v; restart to retry (clearing %s failed: %v)",
+		return fmt.Errorf("restore failed and was rolled back: %v; restart to finish recovery (clearing %s failed: %v)",
 			cause, restoreStateName, cerr)
 	}
 	if safeOldName(state.Old) {
 		// Remove only an empty old directory; never delete unjournaled data.
 		_ = os.Remove(filepath.Join(dataDir, state.Old))
+	}
+	// Session invalidation can modify the verified database before done.
+	if state.Phase == restorePhaseVerifying || state.Phase == restorePhaseDone {
+		stage := filepath.Join(dataDir, state.Stage)
+		manifest, err := readManifest(stage)
+		if err == nil {
+			err = validateStageFiles(stage, manifest)
+		}
+		if err != nil {
+			return fmt.Errorf("restore failed and was rolled back: %v; stage again from the original backup: %w", cause, rejectStage(dataDir, err))
+		}
 	}
 	return fmt.Errorf("restore failed and was rolled back: %v; restart to retry", cause)
 }
@@ -587,9 +577,8 @@ func cleanupRestore(dataDir string, state RestoreState) error {
 	if cerr := clearRestoreState(dataDir); cerr != nil {
 		failures = append(failures, fmt.Sprintf("clear %s: %v", restoreStateName, cerr))
 	}
-	if state.Stage == stagingName {
-		rejectPathRemoveAll(filepath.Join(dataDir, state.Stage), &failures)
-	}
+	rejectPathRemoveAll(filepath.Join(dataDir, stagingName), &failures)
+	rejectPathRemoveAll(filepath.Join(dataDir, stagingAlternate), &failures)
 	if safeOldName(state.Old) {
 		rejectPathRemoveAll(filepath.Join(dataDir, state.Old), &failures)
 	}
@@ -612,7 +601,7 @@ func readRestoreState(dataDir string) (RestoreState, bool, error) {
 	if err := json.Unmarshal(raw, &state); err != nil {
 		return RestoreState{}, false, fmt.Errorf("restore state: decode %s: %w", restoreStateName, err)
 	}
-	if !safeDirName(state.Stage) || state.Stage != stagingName {
+	if !validStage(state.Stage) {
 		return RestoreState{}, false, fmt.Errorf("restore state: %s has an invalid staged directory", restoreStateName)
 	}
 	if !safeOldName(state.Old) {
@@ -681,20 +670,18 @@ func checkRestoreFailure(dataDir string) error {
 
 // writeAtomic writes one small marker through a temp file and rename.
 func writeAtomic(path string, data []byte) error {
+	return replaceMarker(path, data, os.Rename)
+}
+
+func replaceMarker(path string, data []byte, rename func(string, string) error) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		// Windows does not replace an existing target with Rename.
-		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			_ = os.Remove(tmp)
-			return err
-		}
-		if retryErr := os.Rename(tmp, path); retryErr != nil {
-			_ = os.Remove(tmp)
-			return retryErr
-		}
+	if err := rename(tmp, path); err != nil {
+		// The previous marker is the only recovery record during a swap.
+		_ = os.Remove(tmp)
+		return err
 	}
 	return nil
 }

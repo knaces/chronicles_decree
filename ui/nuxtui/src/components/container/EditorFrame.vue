@@ -47,6 +47,7 @@ const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
   <section
     v-else
     data-app-container
+    :class="!split && 'short-form'"
     class="flex min-h-0 min-w-0 flex-1 flex-col bg-default text-default"
   >
     <EditorBar

@@ -81,7 +81,9 @@ describe('accepted send and the saved draft', () => {
     ['removes the sent text', job, 'hello', undefined],
     ['removes it when the send settles without a job', async () => ({ result: {} }), 'hello', undefined],
     ['keeps text typed after it', job, 'hello\nmore', 'more'],
-    ['keeps other text', job, 'hellos', 'hellos'],
+    ['keeps an appended letter', job, 'hellos', 's'],
+    ['keeps punctuation', job, 'hello!', '!'],
+    ['keeps unspaced text', job, 'hello世界', '世界'],
     ['keeps a refused message', refused, 'hello', 'hello'],
     ['keeps a message stopped before it was written', async () => ({ result: { kind: 'cancelled' } }), 'hello', 'hello'],
   ])('%s', async (_, execute, draft, expected) => {

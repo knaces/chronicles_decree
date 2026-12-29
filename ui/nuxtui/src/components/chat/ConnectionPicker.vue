@@ -127,9 +127,9 @@ onMounted(() => {
       :title="resolution.lockReason ?? buttonTitle"
       :size="props.compact ? 'sm' : 'md'"
       :variant="props.compact ? 'ghost' : 'outline'"
-      :class="props.compact ? 'touch-target min-w-0 max-w-96 max-[400px]:shrink-0' : 'w-full'"
+      :class="props.compact ? 'touch-target min-w-0 max-w-96 @min-[16rem]/composer:@max-[22.5rem]/composer:shrink-0' : 'w-full'"
       :icon="props.compact ? icons.plug : undefined"
-      :ui="props.compact ? { leading: 'min-[400px]:hidden', base: 'min-[400px]:ps-2.5' } : undefined"
+      :ui="props.compact ? { leading: '@min-[22.5rem]/composer:hidden', base: '@min-[22.5rem]/composer:ps-2.5' } : undefined"
       @update:model-value="onSelect"
     >
       <template #default>
@@ -138,13 +138,13 @@ onMounted(() => {
           v-if="chosen"
           data-connection-chosen
           class="flex min-w-0 items-baseline gap-1.5"
-          :class="props.compact ? 'max-[400px]:sr-only' : ''"
+          :class="props.compact ? '@min-[16rem]/composer:@max-[22.5rem]/composer:sr-only' : ''"
         >
           <span class="min-w-0 truncate">{{ chosen.name }}</span>
           <span v-if="chosen.temperature" class="shrink-0 font-medium">{{ chosen.temperature }}</span>
           <span v-if="chosen.model" class="min-w-0 shrink-[9999] truncate text-muted">{{ chosen.model }}</span>
         </span>
-        <span v-else class="truncate text-dimmed" :class="props.compact ? 'max-[400px]:sr-only' : ''">
+        <span v-else class="truncate text-dimmed" :class="props.compact ? '@min-[16rem]/composer:@max-[22.5rem]/composer:sr-only' : ''">
           {{ placeholder }}
         </span>
       </template>

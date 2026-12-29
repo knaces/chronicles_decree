@@ -78,7 +78,11 @@ describe('SlashMenu vendor popover + buttons palette', () => {
     expect(buttons[0]?.getAttribute('aria-current')).toBe('true');
     expect(buttons[1]?.getAttribute('aria-current')).toBeNull();
 
+    const reveal = vi.spyOn(buttons[1]!, 'scrollIntoView');
     state.activeIndex = 1;
+    await settle();
+    expect(reveal).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('/roll');
     await settle();
     const updated = itemButtons();
     expect(updated[0]?.getAttribute('aria-current')).toBeNull();

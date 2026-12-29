@@ -11,7 +11,7 @@ import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import type { ChatListItem } from '@/stores';
 
-const props = defineProps<{ item: ChatListItem; menu: DropdownMenuItem[]; resume?: boolean }>();
+const props = defineProps<{ item: ChatListItem; menu: DropdownMenuItem[]; now: Date; resume?: boolean }>();
 const emit = defineEmits<{ open: []; pin: [] }>();
 
 const about = computed(() => {
@@ -60,7 +60,7 @@ const about = computed(() => {
       <p class="m-0 flex shrink-0 flex-wrap justify-end gap-x-1 pt-0.5 text-meta text-muted max-sm:flex-col max-sm:items-end">
         <span v-if="item.turns > 0" data-chat-turns>{{ item.turns }} {{ item.turns === 1 ? 'turn' : 'turns' }}</span>
         <span v-if="item.turns > 0" aria-hidden="true" class="max-sm:hidden">&middot;</span>
-        <time :title="formatTimestamp(item.chat.active_at)">{{ formatTimeAgo(new Date(item.chat.active_at)) }}</time>
+        <time :title="formatTimestamp(item.chat.active_at)">{{ formatTimeAgo(new Date(item.chat.active_at), {}, now) }}</time>
       </p>
       <UButton
         v-if="!resume"

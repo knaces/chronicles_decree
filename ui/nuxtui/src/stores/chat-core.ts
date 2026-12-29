@@ -1,3 +1,4 @@
+import { unsentSuffix } from '@/shared/draft';
 import { deriveTurns } from '@/shared/turns';
 import { isTextAction, stageMemberId } from '@/shared/jobs';
 import type { LiveDoc, LiveStageDoc, OutboxRow, StageState } from '@/sync';
@@ -702,10 +703,16 @@ export function evaluateDraftAfterSend(
   fromDraft?: boolean,
 ): DraftOutcomeDecision {
   if (outcome === 'accepted') {
+    if (fromDraft === false) return { draft: 'keep', restoreChip: null };
     if (currentDraft === attemptText) return { draft: 'clear', restoreChip: null };
-    if (fromDraft !== false && currentDraft.startsWith(attemptText)) {
+    if (fromDraft) {
+      const rest = unsentSuffix(currentDraft, attemptText);
+      if (rest === null) return { draft: 'keep', restoreChip: null };
+      return rest ? { draft: 'strip', rest, restoreChip: null } : { draft: 'clear', restoreChip: null };
+    }
+    if (currentDraft.startsWith(attemptText)) {
       const tail = currentDraft.slice(attemptText.length);
-      if (fromDraft || /^\s/.test(tail)) {
+      if (/^\s/.test(tail)) {
         return { draft: 'strip', rest: tail.trimStart(), restoreChip: null };
       }
     }

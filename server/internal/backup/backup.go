@@ -32,6 +32,7 @@ const (
 	manifestName      = "manifest.json"
 	pendingName       = "restore.pending.json"
 	stagingName       = ".restore-staging"
+	stagingAlternate  = ".restore-staging-next"
 	stagingTempName   = ".restore-staging.tmp"
 	oldPrefix         = ".restore-old-"
 	restoreStateName  = "restore.state.json"
@@ -180,7 +181,10 @@ func (m *Manager) Create(ctx context.Context) (Backup, error) {
 		return Backup{}, internalErr(err)
 	}
 	now := m.clock().UTC()
-	name := m.pickName(now)
+	name, err := availableName(m.root, now.Format(nameTimeLayout), os.Lstat)
+	if err != nil {
+		return Backup{}, internalErr(err)
+	}
 	tmpDir, err := os.MkdirTemp(m.root, ".creating-")
 	if err != nil {
 		return Backup{}, internalErr(err)
@@ -212,12 +216,13 @@ func (m *Manager) Create(ctx context.Context) (Backup, error) {
 	return summarize(name, manifest), nil
 }
 
-func (m *Manager) pickName(now time.Time) string {
-	base := now.Format(nameTimeLayout)
+func availableName(dir, base string, lookup func(string) (os.FileInfo, error)) (string, error) {
 	name := base
 	for i := 2; ; i++ {
-		if _, err := os.Lstat(filepath.Join(m.root, name)); errors.Is(err, os.ErrNotExist) {
-			return name
+		if _, err := lookup(filepath.Join(dir, name)); errors.Is(err, os.ErrNotExist) {
+			return name, nil
+		} else if err != nil {
+			return "", fmt.Errorf("check availability of %s: %w", name, err)
 		}
 		name = fmt.Sprintf("%s-%d", base, i)
 	}
@@ -343,7 +348,7 @@ func readPendingMarker(dataDir string) (PendingRestore, bool, error) {
 	if !validName(pending.Source) {
 		return PendingRestore{}, false, validationErr("restore marker is invalid", errors.New("invalid source backup name"))
 	}
-	if pending.Staged != stagingName || !safeDirName(pending.Staged) {
+	if !validStage(pending.Staged) {
 		return PendingRestore{}, false, validationErr("restore marker is invalid", errors.New("invalid staged directory"))
 	}
 	return pending, true, nil

@@ -8,8 +8,8 @@ import { toUiError } from './helpers';
 
 // "Draft my next message": the model writes what the user could say next, and
 // the text goes into the message box of the window that asked. It is never sent
-// from here, and no text is lost: whichever of the two texts is not in the box is
-// kept beside it until the user drops it or sends.
+// from here, and no text of the user is lost: what is not in the box is kept beside
+// it until the user drops it or sends. Only a draft nobody changed gives way to the next.
 
 /** The text that is not in the box. */
 export interface OtherText {
@@ -35,10 +35,13 @@ export const useMessageDraftStore = defineStore('messageDraft', () => {
 
   const run = shallowRef<Run | null>(null);
   const error = shallowRef('');
-  const others = reactive(new Map<string, OtherText>());
+  /** Per chat, the next one to swap in first. */
+  const others = reactive(new Map<string, OtherText[]>());
+  /** The last draft put in each chat's box, to tell it from text the user changed. */
+  const placed = new Map<string, string>();
 
   const writing = computed(() => run.value !== null);
-  const other = computed(() => others.get(chat.activeChatId ?? '') ?? null);
+  const other = computed(() => others.get(chat.activeChatId ?? '')?.[0] ?? null);
 
   /** Why no draft can be written now (null = it can). */
   const blockedReason = computed(() => {
@@ -63,12 +66,19 @@ export const useMessageDraftStore = defineStore('messageDraft', () => {
 
   function deliver(done: Run, text: string): void {
     end(done);
+    const own = (others.get(done.chatId) ?? []).filter((kept) => kept.of === 'user');
     // Typing went on meanwhile: the box stays as it is and the draft is offered.
     if (chat.draftText !== done.typed) {
-      others.set(done.chatId, { text, of: 'model' });
+      others.set(done.chatId, [{ text, of: 'model' }, ...own]);
       return;
     }
-    others.set(done.chatId, { text: done.typed, of: 'user' });
+    const isDraft = done.typed === placed.get(done.chatId);
+    others.set(done.chatId, isDraft && own.length > 0 ? own : [{ text: done.typed, of: 'user' }, ...own]);
+    place(done.chatId, text);
+  }
+
+  function place(chatId: string, text: string): void {
+    placed.set(chatId, text);
     chat.setDraft(text);
   }
 
@@ -117,13 +127,18 @@ export const useMessageDraftStore = defineStore('messageDraft', () => {
     cancel(current);
   }
 
-  /** Put the kept text in the box and keep the one that was there. */
+  /** Put the next kept text in the box and keep the one that was there, after the others. */
   function swap(): void {
     const chatId = chat.activeChatId;
-    const kept = other.value;
+    const [kept, ...rest] = others.get(chatId ?? '') ?? [];
     if (!chatId || !kept) return;
-    others.set(chatId, { text: chat.draftText, of: kept.of === 'user' ? 'model' : 'user' });
-    chat.setDraft(kept.text);
+    const inBox: OtherText = {
+      text: chat.draftText,
+      of: chat.draftText === placed.get(chatId) ? 'model' : 'user',
+    };
+    others.set(chatId, [...rest, inBox]);
+    if (kept.of === 'model') place(chatId, kept.text);
+    else chat.setDraft(kept.text);
   }
 
   function dropOther(): void {
