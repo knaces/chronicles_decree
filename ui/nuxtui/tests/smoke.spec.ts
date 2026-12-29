@@ -476,6 +476,8 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await createTrigger.click();
   await expect(createDialog).toBeVisible();
   await createDialog.locator('[data-library-create-name]').fill('Smoke Universe');
+  // Firefox under test does not take the reduced motion above, so it fades in.
+  await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
   await assertRenderedContrast(
     page,
     [
@@ -878,7 +880,7 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
 // and solid/soft button rendered in both light and dark, measured through
 // computed styles + ancestor background compositing.
 test('rendered contrast: dev token gallery light + dark, splitter and dialog fit', async ({
-  page, browser,
+  page, browser, browserName,
 }) => {
   await page.goto('/dev/skeletons');
   await expect(page.locator('[data-view="skeletons"]')).toBeVisible();
@@ -970,7 +972,8 @@ test('rendered contrast: dev token gallery light + dark, splitter and dialog fit
   await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
   await expect(dialog).toBeHidden();
 
-  // The splitter takes a finger beside its line.
+  // The splitter takes a finger beside its line. Firefox under test has no touch.
+  if (browserName === 'firefox') return;
   const touch = await browser.newContext({ viewport: { width: 1024, height: 600 }, hasTouch: true });
   try {
     const touchPage = await touch.newPage();
@@ -1002,7 +1005,7 @@ test('rendered contrast: dev token gallery light + dark, splitter and dialog fit
 
 // Tabs float over the chat as windows: by menu and by dropping them on the chat.
 // They keep what is typed, stay in reach, come back after a reload, and are tabs on a phone.
-test('side panel tabs float over the chat; a side can be emptied and filled', async ({ page }) => {
+test('side panel tabs float over the chat; a side can be emptied and filled', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   await openChat(page, 'c1');
@@ -1021,12 +1024,19 @@ test('side panel tabs float over the chat; a side can be emptied and filled', as
   // Dropped on the chat; the front window is the one pressed last. The page takes no
   // pointer until the menu has faded out, and a scripted drag fits inside that moment.
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await left.locator('[data-panel-tab-id="chat.lore"]').hover();
+  const loreTab = (await left.locator('[data-panel-tab-id="chat.lore"]').elementHandle())!;
+  await loreTab.hover();
   await page.mouse.down();
   await page.mouse.move(600, 300, { steps: 5 });
-  await expect(page.locator('[data-chat-drop]')).toBeVisible();
+  const dropZone = page.locator('[data-chat-drop]');
+  await expect(dropZone).toBeVisible();
   await page.mouse.move(620, 320, { steps: 3 });
   await page.mouse.up();
+  // Firefox under test sends no page the end of a drag, so it is sent here.
+  if (browserName === 'firefox') {
+    await dropZone.dispatchEvent('drop', { clientX: 620, clientY: 320 });
+    await loreTab.dispatchEvent('dragend');
+  }
   const lore = windowOf('chat.lore');
   await expect(lore).toBeVisible();
 

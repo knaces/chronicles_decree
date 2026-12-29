@@ -25,7 +25,9 @@ func (m *Manager) ResolveTargetLock(ctx context.Context, tx storage.Tx, owner ge
 			if err != nil {
 				return generation.TargetLock{}, false, err
 			}
-			member := ""
+			// An automatic picture has its id already and locks like its later
+			// variants, so while it is made its turn is free for others.
+			member := p.ID
 			if variantOf := strings.TrimSpace(p.VariantOf); variantOf != "" {
 				root, err := variantRootTx(ctx, tx, variantOf)
 				if err != nil {

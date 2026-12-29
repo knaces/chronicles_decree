@@ -345,15 +345,10 @@ const NOT_OPENED: Record<string, string> = {
   LorebookCompressDialog: 'needs a compression method; covered by the smoke',
 };
 
-test('every dialog', async ({ page }) => {
-  test.setTimeout(240_000);
-  const files = readdirSync('src/components', { recursive: true, encoding: 'utf8' })
-    .map((file) => /([A-Za-z]+Dialog)\.vue$/.exec(file)?.[1])
-    .filter((name) => name !== undefined);
-  expect(files.filter((name) => !(name in DIALOGS) && !(name in NOT_OPENED)), 'dialogs without a way to open').toEqual([]);
-
+/** Opens dialogs one after another and looks at each. */
+function dialogLooker(page: Page): { found: Found; lookAtDialog: (path: string, place: string, open: Opener) => Promise<void> } {
   const found: Found = new Map();
-  const lookAtDialog = async (path: string, place: string, open: Opener) => {
+  const lookAtDialog = async (path: string, place: string, open: Opener): Promise<void> => {
     await page.setViewportSize({ width: 1440, height: HEIGHT });
     await page.goto(path);
     if (path.startsWith('/chat/')) await expect(page.getByRole('textbox', { name: 'Message text' })).toBeVisible();
@@ -362,6 +357,13 @@ test('every dialog', async ({ page }) => {
     await expect(page.getByRole('dialog').first()).toBeVisible();
     await lookAtTabs(page, place, found, '[role="dialog"]');
   };
+  return { found, lookAtDialog };
+}
+
+// Two tests, so that each stays well inside its time in Firefox too, which takes twice as long.
+test('every dialog of a surface', async ({ page }) => {
+  test.setTimeout(480_000);
+  const { found, lookAtDialog } = dialogLooker(page);
   // Panel surfaces look the same here as in the panel.
   const panels = new Set(panelSurfaces().map((surface) => surface.id));
   for (const surface of SURFACES) {
@@ -379,6 +381,17 @@ test('every dialog', async ({ page }) => {
       await lookAtDialog('/chat/c1', `${surface.id} dialog`, SELF_DIALOGS[surface.id]!);
     }
   }
+  expectNone(found);
+});
+
+test('every other dialog', async ({ page }) => {
+  test.setTimeout(480_000);
+  const files = readdirSync('src/components', { recursive: true, encoding: 'utf8' })
+    .map((file) => /([A-Za-z]+Dialog)\.vue$/.exec(file)?.[1])
+    .filter((name) => name !== undefined);
+  expect(files.filter((name) => !(name in DIALOGS) && !(name in NOT_OPENED)), 'dialogs without a way to open').toEqual([]);
+
+  const { found, lookAtDialog } = dialogLooker(page);
   for (const [name, [path, open]] of Object.entries(DIALOGS)) await lookAtDialog(path, name, open);
   expectNone(found);
 });

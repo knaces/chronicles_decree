@@ -779,6 +779,7 @@ No test functions.
 - TestAskedReplyWithHiddenMain
 - TestAuthStatusSetupLoopbackOnly
 - TestAutomaticPictureFollowsEveryNthReply
+- TestAutomaticPictureLeavesRoomForOthers
 - TestAvatarsGoAlongAsReferences
 - TestAvatarsLeftOut
 - TestAvatarsStayUnlessSwitchedOn

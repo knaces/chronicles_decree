@@ -832,7 +832,7 @@ onBeforeUnmount(() => {
                     :disabled="mutationsDisabled"
                     :title="mutationsDisabled ? disabledReason : undefined"
                     aria-label="Width override"
-                    class="w-28"
+                    class="w-32"
                     @update:model-value="setRegenField('width', $event)"
                   />
                 </FormField>
@@ -846,7 +846,7 @@ onBeforeUnmount(() => {
                     :disabled="mutationsDisabled"
                     :title="mutationsDisabled ? disabledReason : undefined"
                     aria-label="Height override"
-                    class="w-28"
+                    class="w-32"
                     @update:model-value="setRegenField('height', $event)"
                   />
                 </FormField>
@@ -860,7 +860,7 @@ onBeforeUnmount(() => {
                     :disabled="mutationsDisabled"
                     :title="mutationsDisabled ? disabledReason : undefined"
                     aria-label="Seed override"
-                    class="w-28"
+                    class="w-32"
                     @update:model-value="setRegenField('seed', $event)"
                   />
                 </FormField>
@@ -874,7 +874,7 @@ onBeforeUnmount(() => {
                     :disabled="mutationsDisabled"
                     :title="mutationsDisabled ? disabledReason : undefined"
                     aria-label="Steps override"
-                    class="w-28"
+                    class="w-32"
                     @update:model-value="setRegenField('steps', $event)"
                   />
                 </FormField>
@@ -888,7 +888,7 @@ onBeforeUnmount(() => {
                     :disabled="mutationsDisabled"
                     :title="mutationsDisabled ? disabledReason : undefined"
                     aria-label="CFG override"
-                    class="w-28"
+                    class="w-32"
                     @update:model-value="setRegenField('cfg', $event)"
                   />
                 </FormField>

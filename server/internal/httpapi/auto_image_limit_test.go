@@ -172,3 +172,26 @@ func TestDailyMaximumOfPictures(t *testing.T) {
 	}
 	today(3)
 }
+
+// An automatic picture still being made refuses no other of its turn: neither
+// one asked for by hand nor a second one the reply asked for.
+func TestAutomaticPictureLeavesRoomForOthers(t *testing.T) {
+	f := newPictureFixture(t, nil)
+	chatID := f.newChat(t, "beside")
+	f.patchSettings(t, chatID, map[string]any{"image.auto_every": 0})
+	entered := e2eRegisterBlockingImageExecutor(t, f.sp)
+	f.say(t, chatID, "1", "One. <image>pier</image> <image>boat</image>")
+	e2eWaitBlockedCall(t, entered)
+	f.submitAction(t, chatID, "image", map[string]any{"prompt": "by hand"}, "hand").expect(t, http.StatusAccepted)
+	queued, err := f.sp.Generation.QueuedImages(f.ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, p := range queued {
+		got = append(got, p.Prompt)
+	}
+	if want := []string{"boat", "by hand"}; !slices.Equal(got, want) {
+		t.Fatalf("queued after pier: %v, want %v", got, want)
+	}
+}
