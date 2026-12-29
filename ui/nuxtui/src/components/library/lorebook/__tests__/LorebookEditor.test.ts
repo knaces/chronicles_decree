@@ -132,6 +132,7 @@ function bookFixture(id: string, label: string, revision: number): Book {
     created_by: 'admin',
     version: '1.0',
     tags: [],
+    note: '',
     home: 'user',
     created_at: 1,
     updated_at: 1,
@@ -549,7 +550,7 @@ describe('LorebookEditor', () => {
     const { app } = mountEditor();
     await settle();
     expect(app.get('[data-lorebook-size]').text()).toBe(
-      '1 entry, about 40 tokensAlways active: 1 entry, about 40 tokens',
+      '1 entry, about 40 tokensEvery turn: 1 entry, about 40 tokens',
     );
     // An entry save changes the size but not the revision of the book.
     emitRecords('lorebook', [
@@ -1147,6 +1148,7 @@ describe('LorebookEditor', () => {
         created_date: string;
         version: string;
         tags: string[];
+        note: string;
       },
     ];
     expect(id).toBe('b1');
@@ -1157,6 +1159,7 @@ describe('LorebookEditor', () => {
       created_date: '2026-01-01',
       version: '2.0',
       tags: ['alpha', 'beta'],
+      note: '',
     });
     expect(server.server.book.display_name).toBe('Renamed Lore');
     expect(server.server.book.revision).toBe(4);

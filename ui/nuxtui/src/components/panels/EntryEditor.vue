@@ -48,6 +48,8 @@ import {
   entryFormDirty,
   entryJoinSentence,
   entryFormOutput,
+  entryHasNoTrigger,
+  entryIsSecret,
   entryRecordsDirty,
   normalizeLoreSpec,
   parseSpecJson,
@@ -83,6 +85,8 @@ const props = withDefaults(
     unnamed?: boolean;
     /** The host has the name, the text and the switch; only the settings show. */
     settingsOnly?: boolean;
+    /** The entry is about one character, so it can be kept to that character's own replies. */
+    ofCharacter?: boolean;
     /** What the Triggers enabled switch does here, when that is more than for any entry. */
     enabledHelp?: string;
   }>(),
@@ -111,7 +115,9 @@ const HELP = {
   surfaces:
     'Which replies get the entry: the one written for you, those of party members, or the universe reacting to them. Nothing ticked means all.',
   cadence: 'Joins every so many universe replies, whatever is said. The greeting counts as the first.',
-  every: '1 is every turn. 3 is the greeting and then every third reply.',
+  every: '1 is every turn: the entry is always there. 3 is the greeting and then every third reply.',
+  secret:
+    "Only the AI's reply as this character gets it: not the story, other members, world turns, suggestions or summaries. It is left out too when one call writes for several members.",
   keywords: 'Joins when any one of the keywords comes up in a scanned message, as a whole word. Plurals count too: "sword" finds "swords".',
   relevance:
     'Also joins when the last few messages are about what the entry says, even if no keyword is written there. It needs two telling words in common with them, or one from the name or keywords, and only takes lore room that other entries left. Where matching by meaning is set up, other words for the same thing count too.',
@@ -141,7 +147,7 @@ const platform = detectPlatform();
 const saveKeys = shortcutKeys('editor.save');
 const escapeKeys = shortcutKeys('editor.escape');
 
-const initialSpec = normalizeLoreSpec(props.value.spec, props.variant, props.value.key);
+const initialSpec = normalizeLoreSpec(props.value.spec, props.variant);
 const draftKey = ref(typeof props.value.key === 'string' ? props.value.key : '');
 const draftSpec = ref<LoreSpecValue>(initialSpec);
 const form = ref<HTMLFormElement | null>(null);
@@ -176,7 +182,7 @@ const modeItems: { label: string; value: EditorMode }[] = [
 ];
 
 const jsonParse = computed<SpecJsonParseResult | null>(() =>
-  mode.value === 'json' ? parseSpecJson(jsonText.value, props.variant, draftKey.value) : null,
+  mode.value === 'json' ? parseSpecJson(jsonText.value, props.variant) : null,
 );
 const jsonErrors = computed<string[]>(() => {
   const parsed = jsonParse.value;
@@ -258,16 +264,18 @@ const triggers = computed<TriggerName[]>(() => {
 });
 /** Switched off as a whole there is nothing to set, but an error stays in sight. */
 const showTriggers = computed(() => effectiveSpec.value.enabled || Object.keys(formErrors.value).length > 0);
+const noTrigger = computed(() => entryHasNoTrigger(effectiveSpec.value));
+const secret = computed(() => entryIsSecret(effectiveSpec.value));
 const joinSentence = computed(() => entryJoinSentence(effectiveSpec.value));
 const orderNote = computed(() => {
-  if (onlyByRecursion.value) return '';
+  if (onlyByRecursion.value || noTrigger.value) return '';
   return gated.value
     ? 'Checked from top to bottom. A failed roll keeps the entry out; after a passed one, the first that hits brings it in.'
     : 'Checked from top to bottom. The first that hits brings the entry in.';
 });
 const turnCount = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
 const summaries = computed(() => {
-  const { on_turn_count: every = 0, probability, scope, sticky = 0, cooldown = 0 } = effectiveSpec.value;
+  const { on_turn_count: every, probability, scope, sticky = 0, cooldown = 0 } = effectiveSpec.value;
   return {
     cadence: !on.value.cadence ? 'Off' : every === 1 ? 'Every turn' : `Every ${every} turns`,
     keywords: byRelevance.value
@@ -315,7 +323,7 @@ function hasScope(field: ScopeBooleanField): boolean {
 function adopt(value: EntryEditorValue): void {
   const key = typeof value?.key === 'string' ? value.key : '';
   draftKey.value = key;
-  const spec = normalizeLoreSpec(value?.spec, props.variant, key);
+  const spec = normalizeLoreSpec(value?.spec, props.variant);
   draftSpec.value = spec;
   guardOpen.value = false;
   compressing.value = false;
@@ -362,7 +370,7 @@ watch(isReadonly, (readonlyMode) => {
 
 function patchSpec(mutator: (next: LoreSpecValue) => void): void {
   if (isReadonly.value) return;
-  const next = normalizeLoreSpec(draftSpec.value, props.variant, draftKey.value);
+  const next = normalizeLoreSpec(draftSpec.value, props.variant);
   mutator(next);
   draftSpec.value = next;
   emitChange();
@@ -461,12 +469,16 @@ function setIgnoreBudget(value: unknown): void {
 function toggleSurface(surface: LoreSurface, checked: unknown): void {
   const on = checked === true;
   patchSpec((next) => {
-    const selected = new Set<LoreSurface>(
-      next.surfaces.filter((item) => (LORE_SURFACES as readonly string[]).includes(item)),
-    );
+    const selected = new Set<LoreSurface>(next.surfaces);
     if (on) selected.add(surface);
     else selected.delete(surface);
     next.surfaces = LORE_SURFACES.filter((item) => selected.has(item));
+  });
+}
+
+function setSecret(checked: unknown): void {
+  patchSpec((next) => {
+    next.surfaces = checked === true ? ['self'] : [];
   });
 }
 
@@ -497,11 +509,25 @@ function setCadence(value: unknown): void {
   });
 }
 
+/** Another trigger took over from "every turn", which would leave it nothing to do. */
+let tookOver = false;
+
 function switchCadence(enabled: boolean): void {
+  tookOver = false;
   patchSpec((next) => {
-    if (enabled) next.on_turn_count = 2;
-    else delete next.on_turn_count;
+    next.on_turn_count = enabled ? 1 : 0;
   });
+}
+
+function takeOver(next: LoreSpecValue): void {
+  if (next.on_turn_count !== 1) return;
+  tookOver = true;
+  next.on_turn_count = 0;
+}
+/** The trigger that took over is off again: back to every turn. */
+function handBack(): void {
+  if (!tookOver || !noTrigger.value || keywordsStarted.value) return;
+  switchCadence(true);
 }
 
 function setMatchTurns(value: unknown): void {
@@ -545,6 +571,7 @@ function setRelevance(value: unknown): void {
 
 function switchKeywords(enabled: boolean): void {
   if (enabled) {
+    patchSpec(takeOver);
     setKeywords(removedKeywords.value);
     if (removedRelevance.value) setRelevance(true);
     removedKeywords.value = [];
@@ -556,6 +583,7 @@ function switchKeywords(enabled: boolean): void {
   setKeywords([]);
   setRelevance(false);
   keywordsStarted.value = false;
+  handBack();
 }
 
 function setWordOrder(value: unknown): void {
@@ -576,12 +604,15 @@ function setProbability(value: unknown): void {
 
 function switchProbability(enabled: boolean): void {
   patchSpec((next) => {
-    if (enabled) next.probability = 50;
-    else {
+    if (enabled) {
+      takeOver(next);
+      next.probability = 50;
+    } else {
       delete next.probability;
       delete next.probability_gate;
     }
   });
+  if (!enabled) handBack();
 }
 
 /** The row moves with its place in the order; the keyboard stays on it. */
@@ -645,7 +676,7 @@ function setJsonText(value: unknown): void {
   if (isReadonly.value) return;
   const text = toText(value);
   jsonText.value = text;
-  const parsed = parseSpecJson(text, props.variant, draftKey.value);
+  const parsed = parseSpecJson(text, props.variant);
   if (!parsed.ok) return;
   draftSpec.value = parsed.spec;
   emitChange();
@@ -658,7 +689,7 @@ function switchMode(next: EditorMode): void {
     mode.value = 'json';
     return;
   }
-  const parsed = parseSpecJson(jsonText.value, props.variant, draftKey.value);
+  const parsed = parseSpecJson(jsonText.value, props.variant);
   if (!parsed.ok) return;
   draftSpec.value = parsed.spec;
   mode.value = 'form';
@@ -841,11 +872,20 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 :key="option.value"
                 :label="option.label"
                 :model-value="hasSurface(option.value)"
-                :disabled="isReadonly"
+                :disabled="isReadonly || secret"
                 :data-entry-surface="option.value"
                 @update:model-value="toggleSurface(option.value, $event)"
               />
             </div>
+            <WithHelp v-if="ofCharacter || secret" label="Only this character's own replies" :text="HELP.secret" class="mt-2">
+              <UCheckbox
+                data-entry-surface="self"
+                label="Only this character's own replies"
+                :model-value="secret"
+                :disabled="isReadonly"
+                @update:model-value="setSecret"
+              />
+            </WithHelp>
           </FormField>
         </FieldGroup>
       </div>
@@ -863,7 +903,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
               @update:model-value="setEnabled"
             />
           </WithHelp>
-          <p class="m-0 text-sm text-toned" data-entry-joins aria-live="polite">{{ joinSentence }}</p>
+          <p class="m-0 text-sm" :class="noTrigger ? 'text-warning' : 'text-toned'" data-entry-joins aria-live="polite">{{ joinSentence }}</p>
           <p v-if="showTriggers && orderNote" class="m-0 text-xs text-muted">{{ orderNote }}</p>
           <p v-if="err('match')" class="m-0 text-xs text-error" role="alert">{{ err('match') }}</p>
         </div>

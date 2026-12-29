@@ -209,7 +209,7 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 		if profileData.Card != nil {
 			chatSettings.UniverseDisplayName = profileData.Card.Name
 		}
-		chatLore := mapChatLoreEntries(loreViews)
+		chatLore := mapChatLoreEntries(loreViews, roster, profileData.Characters)
 		if len(profileData.ProfileLore) > 0 {
 			combined := make([]lore.Entry, 0, len(chatLore)+len(profileData.ProfileLore))
 			combined = append(combined, chatLore...)
@@ -352,6 +352,8 @@ func numberNotes(entries []lore.Entry, notes []StarredEntry) {
 			prefix = "book:"
 		case "universe":
 			prefix = "card:"
+		case "character":
+			prefix = CharacterLoreRef(n.LorebookID, "")
 		}
 		places[prefix+n.EntryID] = i + 1
 	}
@@ -360,7 +362,9 @@ func numberNotes(entries []lore.Entry, notes []StarredEntry) {
 	}
 }
 
-func mapChatLoreEntries(views []LoreEntryView) []lore.Entry {
+// mapChatLoreEntries leaves out what is about a character who is not in the
+// party; the rest of those entries read like the character's own.
+func mapChatLoreEntries(views []LoreEntryView, roster scroll.PartyRoster, sheets map[string]scroll.CharacterSheet) []lore.Entry {
 	out := make([]lore.Entry, 0, len(views))
 	for _, view := range views {
 		var spec lore.Spec
@@ -375,6 +379,17 @@ func mapChatLoreEntries(views []LoreEntryView) []lore.Entry {
 		entry.Home = view.Home
 		entry.ID = strconv.FormatInt(view.ID, 10)
 		entry.Ref = view.Ref
+		if entry.Owner = view.Owner; entry.Owner != "" {
+			at := slices.IndexFunc(roster.Members, func(m scroll.PartyMember) bool { return m.CharacterID == entry.Owner })
+			if at < 0 {
+				continue
+			}
+			name := strings.TrimSpace(sheets[entry.Owner].Name)
+			if name == "" {
+				name = roster.Members[at].Name
+			}
+			entry.Self, entry.Character = name, name
+		}
 		out = append(out, entry)
 	}
 	return out

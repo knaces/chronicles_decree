@@ -31,10 +31,12 @@ type Entry struct {
 	CreatedBy   string   `json:"created_by"`
 	Version     string   `json:"version"`
 	Tags        []string `json:"tags"`
-	Fingerprint string   `json:"fingerprint"`
-	CreatedAt   int64    `json:"created_at"`
-	UpdatedAt   int64    `json:"updated_at"`
-	Revision    int64    `json:"revision"`
+	// Note is the creator's notes: for people, never in a prompt.
+	Note        string `json:"note"`
+	Fingerprint string `json:"fingerprint"`
+	CreatedAt   int64  `json:"created_at"`
+	UpdatedAt   int64  `json:"updated_at"`
+	Revision    int64  `json:"revision"`
 }
 
 // Input is the create/update/import/export surface for a promptbook entry.
@@ -46,6 +48,7 @@ type Input struct {
 	CreatedBy string   `json:"created_by,omitempty"`
 	Version   string   `json:"version,omitempty"`
 	Tags      []string `json:"tags,omitempty"`
+	Note      string   `json:"note,omitempty"`
 }
 
 // PreparedEntry is a normalized and validated promptbook import input.
@@ -132,12 +135,13 @@ type entryFingerprint struct {
 	CreatedBy string   `json:"created_by"`
 	Version   string   `json:"version"`
 	Tags      []string `json:"tags"`
+	Note      string   `json:"note,omitempty"`
 }
 
 func fingerprintEntry(in Input) (string, error) {
 	return identity.Fingerprint(entryFingerprint{
 		Name: in.Name, Placement: in.Placement, Text: in.Text, Scope: in.Scope,
-		CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags,
+		CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Note: in.Note,
 	})
 }
 
@@ -169,6 +173,7 @@ func prepareInput(in Input, hooks Hooks) (Input, error) {
 	}
 	in.Version = version
 	in.Tags = library.CleanTags(in.Tags)
+	in.Note = strings.TrimSpace(in.Note)
 	return in, nil
 }
 
@@ -345,7 +350,7 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, explicitID string
 	entry := Entry{
 		ID: entryID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
 		Placement: in.Placement, Text: in.Text,
-		Scope: in.Scope, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags,
+		Scope: in.Scope, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Note: in.Note,
 		Fingerprint: fp, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	if entry.Scope == nil {
@@ -359,10 +364,10 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, explicitID string
 		return Entry{}, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO promptbook_entry
-		(id, name, display_name, placement, text, scope_json, created_by, version, tags_json, fingerprint, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, name, display_name, placement, text, scope_json, created_by, version, tags_json, note, fingerprint, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.Name, entry.DisplayName, entry.Placement, entry.Text, scopeJSON, entry.CreatedBy, entry.Version,
-		tagsJSON, entry.Fingerprint, entry.CreatedAt, entry.UpdatedAt, entry.Revision)
+		tagsJSON, entry.Note, entry.Fingerprint, entry.CreatedAt, entry.UpdatedAt, entry.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			if current, gerr := m.getByNameTx(ctx, tx, entry.Name); gerr == nil {
@@ -531,7 +536,7 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Entry,
 	updated := Entry{
 		ID: current.ID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
 		Placement: in.Placement, Text: in.Text,
-		Scope: in.Scope, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags,
+		Scope: in.Scope, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Note: in.Note,
 		Fingerprint: fp, CreatedAt: current.CreatedAt, UpdatedAt: now, Revision: current.Revision + 1,
 	}
 	if updated.Scope == nil {
@@ -545,10 +550,10 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Entry,
 		return Entry{}, err
 	}
 	matched, err := storage.ExecCAS(ctx, tx, `UPDATE promptbook_entry SET name = ?, display_name = ?, placement = ?, text = ?, scope_json = ?,
-		created_by = ?, version = ?, tags_json = ?, fingerprint = ?, updated_at = ?, revision = ?
+		created_by = ?, version = ?, tags_json = ?, note = ?, fingerprint = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
 		updated.Name, updated.DisplayName, updated.Placement, updated.Text, scopeJSON, updated.CreatedBy, updated.Version,
-		tagsJSON, updated.Fingerprint, updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
+		tagsJSON, updated.Note, updated.Fingerprint, updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return Entry{}, apperr.Conflict(fmt.Sprintf("promptbook entry %q already exists", updated.Name), nil)
@@ -641,7 +646,7 @@ func (m *Manager) Resolve(ctx context.Context, ids []string) ([]Entry, error) {
 	return out, nil
 }
 
-const entryColumns = `SELECT id, name, display_name, placement, text, scope_json, created_by, version, tags_json, fingerprint, created_at, updated_at, revision`
+const entryColumns = `SELECT id, name, display_name, placement, text, scope_json, created_by, version, tags_json, note, fingerprint, created_at, updated_at, revision`
 
 func scanEntry(row storage.Row) (Entry, error) {
 	var (
@@ -650,7 +655,7 @@ func scanEntry(row storage.Row) (Entry, error) {
 		tagsJSON  string
 	)
 	if err := row.Scan(&entry.ID, &entry.Name, &entry.DisplayName, &entry.Placement, &entry.Text, &scopeJSON,
-		&entry.CreatedBy, &entry.Version, &tagsJSON, &entry.Fingerprint,
+		&entry.CreatedBy, &entry.Version, &tagsJSON, &entry.Note, &entry.Fingerprint,
 		&entry.CreatedAt, &entry.UpdatedAt, &entry.Revision); err != nil {
 		return Entry{}, err
 	}

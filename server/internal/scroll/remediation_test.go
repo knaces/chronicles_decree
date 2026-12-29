@@ -171,7 +171,7 @@ func TestIgnoreBudgetSelectionParityAndAppendCap(t *testing.T) {
 	ignoreBig := alwaysOnLore("big1", "BigPinned", strings.Repeat("P", 450))
 	ignoreBig.IgnoreBudget = true
 	regularGate := alwaysOnLore("g1", "Gate", strings.Repeat("g", 140))
-	regularGate.Keywords = []string{"gate"}
+	regularGate.TurnCount, regularGate.Keywords = 0, []string{"gate"}
 	snap2 := Snapshot{
 		Rows:     []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},
 		ChatLore: []lore.Entry{ignoreBig, regularGate},
@@ -366,7 +366,7 @@ func TestBudgetRegimesHardMinimumTightAndNormal(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		keyword := "gate" + string(rune('1'+i))
 		entry := alwaysOnLore("n"+string(rune('1'+i)), "Append"+string(rune('1'+i)), "Small lore "+keyword)
-		entry.Keywords = []string{keyword}
+		entry.TurnCount, entry.Keywords = 0, []string{keyword}
 		normalSnap.ChatLore = append(normalSnap.ChatLore, entry)
 		normalSnap.Rows = append(normalSnap.Rows, Row{ID: "nt" + string(rune('1'+i)), Position: i + 2, Role: "user", Text: "the " + keyword + " opens"})
 		normalSrc.snap = normalSnap
@@ -449,7 +449,7 @@ func TestAppendAndTransientGrowthForcesRebuildOrError(t *testing.T) {
 		},
 	}
 	gateEntry := alwaysOnLore("4", "Gate4", "gate info")
-	gateEntry.Keywords = []string{"gate"}
+	gateEntry.TurnCount, gateEntry.Keywords = 0, []string{"gate"}
 	base3.ChatLore = []lore.Entry{gateEntry}
 	// The small entry must fit the pool of a 200-token context.
 	base3.Scroll = ScrollSettings{Lore: LoreSettings{
@@ -558,7 +558,7 @@ func TestPendingBakedLoreTransientAndSurfaceEdges(t *testing.T) {
 	// An appended entry edited to transient drops the stale append and renders
 	// through the transient refresh.
 	triggered := alwaysOnLore("3", "Gate3", "Gate opens.")
-	triggered.Keywords = []string{"gate"}
+	triggered.TurnCount, triggered.Keywords = 0, []string{"gate"}
 	snap3 := Snapshot{
 		Rows:     []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},
 		ChatLore: []lore.Entry{triggered},
@@ -596,8 +596,7 @@ func TestDroppedSynthesizedEntryNames(t *testing.T) {
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
 	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet1:description", "Mira",
 		lore.Spec{Description: strings.Repeat("d", 200)})
-	noteEntry := characterVariantEntry(t, lore.VariantCharacterNotes, "sheet1:note:0", "Mira",
-		lore.Spec{Description: strings.Repeat("n", 200)})
+	noteEntry := characterNote(t, "sheet1:note:0", "Mira", strings.Repeat("n", 200))
 	snap := Snapshot{
 		Rows: []Row{{ID: "r1", Position: 1, Role: "user", Text: "Mira hello"}},
 		Characters: map[string]CharacterSheet{
@@ -605,7 +604,7 @@ func TestDroppedSynthesizedEntryNames(t *testing.T) {
 				ID: "sheet1", Name: "Mira",
 				Description:      strings.Repeat("d", 200),
 				DescriptionEntry: &descEntry,
-				Notes:            []lore.Entry{noteEntry},
+				ExtraLore:        []lore.Entry{noteEntry},
 			},
 		},
 		Scroll: ScrollSettings{Lore: LoreSettings{
@@ -781,13 +780,12 @@ func TestCharacterNoteScopeIsChatOnly(t *testing.T) {
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
 	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet-notes:description", "Mira",
 		lore.Spec{Description: "Quiet scout."})
-	noteEntry := characterVariantEntry(t, lore.VariantCharacterNotes, "sheet-notes:note:0", "Mira",
-		lore.Spec{Description: "{{self}} has a secret note."})
+	noteEntry := characterNote(t, "sheet-notes:note:0", "Mira", "{{self}} has a secret note.")
 	sheet := CharacterSheet{
 		ID: "sheet-notes", Name: "Mira",
 		Description:      "Quiet scout.",
 		DescriptionEntry: &descEntry,
-		Notes:            []lore.Entry{noteEntry},
+		ExtraLore:        []lore.Entry{noteEntry},
 	}
 	snap := Snapshot{
 		Rows:       []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},

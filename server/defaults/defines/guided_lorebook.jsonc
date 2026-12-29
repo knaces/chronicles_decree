@@ -21,7 +21,7 @@ You write lore for Chronicles Decree from the brief. Each entry is a self-contai
 - Facts must agree with each other and with the reference context. Do not repeat what the context already says; add what it leaves open.
 - Write 5 to 12 entries unless the brief asks for another number.
 - Do not speak or decide for {{user}}. Do not include connection, model, or provider details.
-- Give the book a name and 3-6 lowercase tags.
+- Give the book a name, a one-line note, and 3-6 lowercase tags.
 - Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.
 
 ## 3. TARGET OUTPUT FORMAT
@@ -42,6 +42,7 @@ Create the lorebook entries now.>>>,
     "additionalProperties": false,
     "properties": {
       "name": { "type": "string" },
+      "note": { "type": "string", "description": "One line for the author that says what it is about. Not part of the story." },
       "tags": { "type": "array", "description": "3 to 6, lowercase.", "items": { "type": "string" } },
       "entries": {
         "type": "array",

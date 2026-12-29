@@ -63,7 +63,7 @@ func (s *chatSim) newEntry() lore.Entry {
 		MatchTurns: 1 + s.r.Intn(3), MatchTokenWindow: 0,
 	}
 	if s.r.Intn(3) > 0 {
-		e.Keywords = []string{kw}
+		e.TurnCount, e.Keywords = 0, []string{kw}
 	}
 	e.Transient = s.r.Intn(4) == 0
 	e.IgnoreBudget = s.r.Intn(6) == 0
@@ -179,7 +179,7 @@ func (s *chatSim) pull(main Main, profile ProfileKind, scope string) {
 	}
 	// forced lore that triggers must be in: compare with a fresh evaluation
 	rows := loreRows(s.snap.Rows, main)
-	for _, m := range lore.EvaluateSurface(collectLoreEntries(s.snap), p.Surface, buildLoreContext(s.snap, p.Surface, rows, tokenizerCount(s.conn)), func() float64 { return .5 }) {
+	for _, m := range lore.EvaluateSurface(collectLoreEntries(s.snap, p.Surface), p.Surface, buildLoreContext(s.snap, p.Surface, rows, tokenizerCount(s.conn)), func() float64 { return .5 }) {
 		if m.Entry.IgnoreBudget && last[m.Entry.Name] == "" {
 			s.fail("forced %s missing", m.Entry.Name)
 		}

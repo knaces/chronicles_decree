@@ -1,6 +1,6 @@
 // Every lorebook entry of the open chat, whoever owns it: the chat's own ones,
-// and those of its universe and of the attached library lorebooks with this
-// chat's changes over them. Nothing here writes to a universe or the library.
+// and those of its universe, of the characters in the party and of the attached
+// library lorebooks with this chat's changes over them. Nothing here writes to a universe or the library.
 import { computed, watch } from 'vue';
 import { createSharedComposable } from '@vueuse/core';
 import { useToast } from '@nuxt/ui/composables/useToast';
@@ -9,6 +9,7 @@ import { useChatSettingSaver } from '@/composables/chat-switches';
 import { normalizeLoreSpec } from '@/composables/entry-form';
 import type { LoreSpecValue } from '@/composables/entry-form';
 import { applyPatch, changedFields, loreEntryId, readLoreChanges } from '@/composables/lore-changes';
+import { entryIsOn } from '@/components/panels/lore-helpers';
 import type { LoreEntryChange } from '@/composables/lore-changes';
 import type { ChatLorebookEntry, StarredEntry } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
@@ -19,14 +20,22 @@ import { isRecord } from '@/stores/helpers';
 export const CHAT_SOURCE = 'chat';
 export const UNIVERSE_SOURCE = 'universe';
 
-/** Where entries of the chat come from; `id` is `chat`, `universe` or a library book. */
+/** Where entries of the chat come from; `id` is `chat`, `universe`, or that of a character or a library book. */
 export interface LoreSource {
   id: string;
   name: string;
+  kind: 'chat' | 'universe' | 'character' | 'book';
+}
+
+export interface LoreCharacter {
+  id: string;
+  name: string;
+  /** Not in the party, so entries about them rest. */
+  away: boolean;
 }
 
 export interface LoreRow {
-  /** `chat:<id>`, `card:<key>` or `book:<id>`; the server names entries alike. */
+  /** `chat:<id>`, `card:<key>`, `character:<id>:<key>` or `book:<id>`; the server names entries alike. */
   ref: string;
   source: LoreSource;
   key: string;
@@ -41,9 +50,12 @@ export interface LoreRow {
   removed: boolean;
   /** Its lorebook no longer has it; the chat keeps what it changed. */
   gone: boolean;
+  /** Whom the entry is about: the character it belongs to, or the one a note was made for. */
+  character?: LoreCharacter;
 }
 
-export function noteRef(note: Pick<StarredEntry, 'book_scope' | 'entry_id'>): string {
+export function noteRef(note: Pick<StarredEntry, 'book_scope' | 'entry_id' | 'lorebook_id'>): string {
+  if (note.book_scope === 'character') return `character:${note.lorebook_id}:${note.entry_id}`;
   const prefix = { universe: 'card', profile: 'book' }[note.book_scope] ?? 'chat';
   return `${prefix}:${note.entry_id}`;
 }
@@ -66,6 +78,25 @@ export const useLoreRows = createSharedComposable(() => {
     const refs = values.value['lorebook.refs'];
     return Array.isArray(refs) ? refs.filter((id): id is string => typeof id === 'string') : [];
   });
+  /** The characters in the party, the user's persona included. */
+  const cast = computed(() => {
+    const members = chat.party?.members ?? [];
+    return [...new Set([...members, ...(chat.party ? [chat.party.user] : [])].map((one) => one.character_id).filter(Boolean))];
+  });
+  watch(
+    () => cast.value.length > 0 || lore.entries.some((entry) => entry.character_id),
+    (needed) => needed && void collections.ensureLoaded('characters'),
+    { immediate: true },
+  );
+  function characterOf(id: string): LoreCharacter {
+    const sheet = collections.characters?.find((item) => item.id === id);
+    const inParty = chat.party?.members.find((member) => member.character_id === id);
+    return {
+      id,
+      name: (sheet && entityDisplayName(sheet)) || inParty?.name || 'A character no longer in your library',
+      away: chat.party != null && !cast.value.includes(id),
+    };
+  }
   watch(universeId, (id) => id && void collections.ensureLoaded('universes'), { immediate: true });
   watch(
     () => attached.value.join('|'),
@@ -86,18 +117,19 @@ export const useLoreRows = createSharedComposable(() => {
   const books = computed<LoreSource[]>(() =>
     attached.value.flatMap((id) => {
       const book = collections.lorebooks?.find((item) => item.id === id);
-      return book ? [{ id, name: entityDisplayName(book) || id }] : [];
+      return book ? [{ id, name: entityDisplayName(book) || id, kind: 'book' as const }] : [];
     }),
   );
-  const universe = computed<LoreSource>(() => ({ id: UNIVERSE_SOURCE, name: cardName.value }));
+  const universe = computed<LoreSource>(() => ({ id: UNIVERSE_SOURCE, name: cardName.value, kind: 'universe' }));
 
   function inherited(source: LoreSource, prefix: string, entries: { id: string; key: string; spec: unknown }[]): LoreRow[] {
+    const about = source.kind === 'character' ? { character: characterOf(source.id) } : {};
     const row = (ref: string, key: string, base: unknown, gone: boolean): LoreRow => {
       const change = changes.value[ref];
       const stored = isRecord(base) ? base : {};
-      const spec = normalizeLoreSpec(change?.spec ? applyPatch(stored, change.spec) : stored, 'lorebook', key);
+      const spec = normalizeLoreSpec(change?.spec ? applyPatch(stored, change.spec) : stored, 'lorebook');
       spec.enabled = switches.value[ref] ?? spec.enabled;
-      return { ref, source, key, spec, base, change, removed: change?.removed === true, gone };
+      return { ref, source, key, spec, base, change, removed: change?.removed === true, gone, ...about };
     };
     const there = new Set(entries.map((entry) => prefix + entry.id));
     return [
@@ -113,13 +145,14 @@ export const useLoreRows = createSharedComposable(() => {
   const own = computed<LoreRow[]>(() =>
     lore.entries.map((entry) => ({
       ref: `chat:${entry.id}`,
-      source: { id: CHAT_SOURCE, name: 'This chat' },
+      source: { id: CHAT_SOURCE, name: 'This chat', kind: 'chat' },
       key: entry.key,
-      spec: normalizeLoreSpec(entry.spec, 'lorebook', entry.key),
+      spec: normalizeLoreSpec(entry.spec, 'lorebook'),
       own: entry,
       base: entry.spec,
       removed: false,
       gone: false,
+      ...(entry.character_id ? { character: characterOf(entry.character_id) } : {}),
     })),
   );
   const shared = computed<LoreRow[]>(() => {
@@ -134,6 +167,16 @@ export const useLoreRows = createSharedComposable(() => {
             byPosition(card.value.data?.lorebook ?? []).map((entry) => ({ ...entry, id: loreEntryId(entry) })),
           )
         : []),
+      ...cast.value.flatMap((id) => {
+        const sheet = collections.characters?.find((item) => item.id === id);
+        if (!sheet) return [];
+        const source: LoreSource = { id, name: characterOf(id).name, kind: 'character' };
+        return inherited(
+          source,
+          `character:${id}:`,
+          byPosition(sheet.data?.entries ?? []).map((entry) => ({ ...entry, id: loreEntryId(entry) })),
+        );
+      }),
       ...books.value.flatMap((book) => {
         const entries = library.entriesForBook(book.id);
         const size = collections.lorebooks?.find((item) => item.id === book.id)?.size?.entries ?? 0;
@@ -144,10 +187,13 @@ export const useLoreRows = createSharedComposable(() => {
   const rows = computed(() => [...own.value, ...shared.value]);
   const byRef = computed(() => new Map(rows.value.map((row) => [row.ref, row])));
   const rowOf = (ref: string): LoreRow | undefined => byRef.value.get(ref);
-  /** The universe when it has a lorebook, then the attached library lorebooks. */
+  /** The lorebooks beside the chat's own, also those without an entry: universe, attached ones, characters. */
   const sources = computed<LoreSource[]>(() => [
-    ...(shared.value.some(({ source }) => source.id === UNIVERSE_SOURCE) ? [universe.value] : []),
+    ...(card.value ? [universe.value] : []),
     ...books.value,
+    ...cast.value.flatMap((id) =>
+      collections.characters?.some((item) => item.id === id) ? [{ id, name: characterOf(id).name, kind: 'character' as const }] : [],
+    ),
   ]);
 
   // --- Changes -----------------------------------------------------------------
@@ -163,7 +209,7 @@ export const useLoreRows = createSharedComposable(() => {
   function switchesWith(list: readonly LoreRow[], on: boolean): Record<string, boolean> {
     let next = switches.value;
     for (const row of list) {
-      const initial = normalizeLoreSpec(row.base, 'lorebook', row.key).enabled;
+      const initial = normalizeLoreSpec(row.base, 'lorebook').enabled;
       next = initial === on ? without(next, row.ref) : { ...next, [row.ref]: on };
     }
     return next;
@@ -172,7 +218,13 @@ export const useLoreRows = createSharedComposable(() => {
   function putOwn(row: LoreRow, spec: LoreSpecValue): Promise<boolean> {
     const entry = row.own!;
     return lore
-      .updateEntry(entry.id, { expected_revision: entry.revision, key: entry.key, position: entry.position, spec })
+      .updateEntry(entry.id, {
+        expected_revision: entry.revision,
+        key: entry.key,
+        position: entry.position,
+        character_id: entry.character_id,
+        spec,
+      })
       .then(Boolean);
   }
 
@@ -205,7 +257,7 @@ export const useLoreRows = createSharedComposable(() => {
     const row = rowOf(ref);
     if (!row) return Promise.resolve(false);
     const changed = (spec: unknown): LoreSpecValue =>
-      normalizeLoreSpec(applyPatch(isRecord(spec) ? spec : {}, patch), 'lorebook', row.key);
+      normalizeLoreSpec(applyPatch({ ...normalizeLoreSpec(spec, 'lorebook') }, patch), 'lorebook');
     return row.own ? lore.patchEntry(row.own.id, changed).then(Boolean) : saveChange(row, changed(row.spec));
   }
 
@@ -271,10 +323,12 @@ export const useLoreRows = createSharedComposable(() => {
 
   const starOf = (row: LoreRow): StarredEntry | undefined => lore.starred.find((note) => noteRef(note) === row.ref);
   function star(row: LoreRow): Promise<StarredEntry | null> {
+    const { kind, id } = row.source;
+    const owned = kind === 'book' || kind === 'character';
     return lore.createStarred({
-      book_scope: row.own ? 'chat' : row.source.id === UNIVERSE_SOURCE ? 'universe' : 'profile',
-      lorebook_id: row.own || row.source.id === UNIVERSE_SOURCE ? '' : row.source.id,
-      entry_id: row.ref.slice(row.ref.indexOf(':') + 1),
+      book_scope: kind === 'book' ? 'profile' : kind,
+      lorebook_id: owned ? id : '',
+      entry_id: row.ref.slice(kind === 'character' ? `character:${id}:`.length : row.ref.indexOf(':') + 1),
       title: '',
       text: '',
       comment: '',
@@ -283,20 +337,31 @@ export const useLoreRows = createSharedComposable(() => {
 
   /** Where the entry itself is edited, for every chat that uses it. */
   function libraryPath(source: LoreSource): string {
-    return source.id === UNIVERSE_SOURCE
-      ? `/library/universes/${encodeURIComponent(universeId.value)}`
-      : `/library/lorebooks/${encodeURIComponent(source.id)}`;
+    if (source.kind === 'universe') return `/library/universes/${encodeURIComponent(universeId.value)}`;
+    return `/library/${source.kind === 'character' ? 'characters' : 'lorebooks'}/${encodeURIComponent(source.id)}`;
   }
 
   return {
-    rows, rowOf, sources, attached, universeId, saving,
+    rows, rowOf, sources, characterOf, attached, universeId, saving,
     setOn, saveChange, patchSettings, makeTransient, reset, remove, restore,
     attach, detach, starOf, star, libraryPath,
   };
 });
 
+/** Whether the AI can get it: switched on with a trigger, and not about someone who is not in the party. */
+export function rowIsOn(row: LoreRow): boolean {
+  return entryIsOn(row) && !row.character?.away;
+}
+
+/** "4 lorebooks, 52 of 58 entries on"; the chat's own always counts. */
+export function loreSummary(rows: readonly LoreRow[]): string {
+  const used = rows.filter((row) => !row.removed);
+  const books = new Set([CHAT_SOURCE, ...used.map((row) => row.source.id)]).size;
+  return `${books === 1 ? '1 lorebook' : `${books} lorebooks`}, ${used.filter(rowIsOn).length} of ${used.length} entries on`;
+}
+
 /** "31 of 37 on" */
 export function onText(rows: readonly LoreRow[]): string {
   const used = rows.filter((row) => !row.removed);
-  return `${used.filter((row) => row.spec.enabled).length} of ${used.length} on`;
+  return `${used.filter(rowIsOn).length} of ${used.length} on`;
 }

@@ -190,6 +190,7 @@ export function makeChatLorebookEntry(overrides: Record<string, unknown> = {}): 
     id: 'cen1',
     key: 'entry-key',
     position: 0,
+    character_id: '',
     spec: { enabled: true, description: 'entry text' },
     created_at: 1_700_000_000_000,
     updated_at: 1_700_000_000_000,

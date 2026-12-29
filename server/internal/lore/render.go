@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // BakedHeader heads the consolidated references block. Budget accounting in
@@ -25,15 +26,26 @@ func EntryName(e Entry) string {
 	return e.Tag()
 }
 
+// TrimText takes empty lines off the start and blanks off the end. The indent of
+// the first of several lines stays: in a table or a drawing the spaces matter.
+func TrimText(text string) string {
+	text = strings.TrimRightFunc(text, unicode.IsSpace)
+	if !strings.Contains(strings.TrimSpace(text), "\n") {
+		return strings.TrimSpace(text)
+	}
+	start := len(text) - len(strings.TrimLeftFunc(text, unicode.IsSpace))
+	return text[strings.LastIndexByte(text[:start], '\n')+1:]
+}
+
 // RenderEntryText renders the entry's description, with {{self}} expanded for
 // universe and character books. A character entry (Character non-empty) is prefixed
 // with "Character / Name:\n" using the entry's Name.
 func RenderEntryText(e Entry) string {
 	text := e.Description
-	if selfExpands(e.Home) {
+	if e.selfExpands() {
 		text = expandSelf(text, e.Self)
 	}
-	text = strings.TrimSpace(text)
+	text = TrimText(text)
 	if character := strings.TrimSpace(e.Character); character != "" {
 		prefix := character
 		if name := strings.TrimSpace(e.Name); name != "" {
@@ -79,17 +91,13 @@ func RenderBaked(entries []Entry) string {
 }
 
 // RenderTransient renders the late transient block: entries ordered priority
-// -> read order, then the starred entries in the order the user set, each with
-// its tag line and rendered text.
+// -> read order, each with its tag line and rendered text. Of equal priority the
+// starred ones come last, in the order of their list.
 func RenderTransient(entries []Entry) string {
 	if len(entries) == 0 {
 		return ""
 	}
 	ordered := sortByPriority(entries)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		a, b := ordered[i].Note, ordered[j].Note
-		return b != 0 && (a == 0 || a < b)
-	})
 	var b strings.Builder
 	b.WriteString(TransientHeader)
 	for _, e := range ordered {
@@ -175,6 +183,9 @@ func sortByPriority(entries []Entry) []Entry {
 	sort.SliceStable(ordered, func(i, j int) bool {
 		if ordered[i].Priority != ordered[j].Priority {
 			return ordered[i].Priority < ordered[j].Priority
+		}
+		if a, b := ordered[i].Note, ordered[j].Note; a != b {
+			return b != 0 && (a == 0 || a < b)
 		}
 		return ReadOrderLess(ordered[i], ordered[j])
 	})

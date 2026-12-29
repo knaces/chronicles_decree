@@ -17,6 +17,7 @@ import type {
 } from '@/contracts/wire.generated';
 import { chatConnectionLabel } from '@/components/chat/connection-helpers';
 import { isRecord, jsonEqual } from '@/stores/helpers';
+import { creatorsNotes } from '@/shared/entities';
 import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
 
 export type PartyTriggerMode = 'normal' | 'sticky';
@@ -30,6 +31,8 @@ export type PartyTriggerTurnBasis = 'universe' | 'round' | 'any' | 'party';
 export interface PartySelectOption<Value extends string = string> {
   label: string;
   value: Value;
+  /** A character's creator's notes. */
+  description?: string;
 }
 
 /** Non-empty sentinel for USelect's inherit/none connection option (Reka forbids '' values). */
@@ -852,7 +855,7 @@ export function characterSelectItems(
       continue;
     }
     seen.add(character.id);
-    items.push({ label: characterLabel(character), value: character.id });
+    items.push({ label: characterLabel(character), value: character.id, description: creatorsNotes(character) });
   }
   const current = typeof currentId === 'string' ? currentId.trim() : '';
   if (current.length > 0 && !seen.has(current)) {

@@ -2,7 +2,7 @@
 // setting `lorebook.changes`): a patch over the entry as its lorebook has it now,
 // or that the chat does not have it. The server applies the same rules
 // (server/internal/lore/override.go).
-import { entryFormOutput, normalizeLoreSpec } from '@/composables/entry-form';
+import { entryFormOutput, entryHasNoTrigger, normalizeLoreSpec } from '@/composables/entry-form';
 import type { LoreSpecValue } from '@/composables/entry-form';
 import { isRecord } from '@/stores/helpers';
 
@@ -50,8 +50,10 @@ export function patchBetween(from: Fields, to: Fields): Fields {
 /** What the chat's text changes of `source`, both in full so that defaults do not count. */
 export function changedFields(key: string, source: unknown, spec: LoreSpecValue): Fields {
   const full = (value: unknown): Fields =>
-    entryFormOutput({ key, spec: normalizeLoreSpec(value, 'lorebook', key) }, 'lorebook').spec as unknown as Fields;
+    entryFormOutput({ key, spec: normalizeLoreSpec(value, 'lorebook') }, 'lorebook').spec as unknown as Fields;
   const { enabled: _, ...patch } = patchBetween(full(source), full(spec));
+  // An entry that names no trigger joins every turn, so "none" has to be said.
+  if (entryHasNoTrigger(spec)) patch.on_turn_count = 0;
   return patch;
 }
 

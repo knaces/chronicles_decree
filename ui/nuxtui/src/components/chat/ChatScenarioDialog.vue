@@ -9,11 +9,13 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import GreetingPicker from './GreetingPicker.vue';
 import ScenarioCover from '@/components/media/ScenarioCover.vue';
 import type { Card } from '@/contracts/wire.generated';
 import { useChatStore } from '@/stores';
+import { PICKER_FIELDS } from '@/shared/entities';
 import {
   NO_SCENARIO_VALUE,
   buildScenarioOptions,
@@ -102,13 +104,16 @@ async function apply(): Promise<void> {
       >
         <FormField label="Scenario" help="A scenario sets the situation and rules on top of the card." name="scenario">
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             v-model="picked"
             value-key="value"
             :items="scenarioOptions"
             :disabled="busy"
             data-chat-scenario-select
             class="w-full"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
           <p v-if="note" class="mt-2 whitespace-pre-wrap break-words text-sm text-muted">{{ note }}</p>
           <ScenarioCover v-if="props.universe" class="mt-2" :universe-id="props.universe.id" :scenario="pickedName" :label="pickedName" />
         </FormField>

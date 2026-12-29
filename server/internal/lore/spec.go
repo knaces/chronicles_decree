@@ -64,6 +64,41 @@ const (
 	DefaultRecursionMax     = 1
 )
 
+// SurfaceSelf limits an entry of a character to the replies the AI writes for
+// that character and nobody else. It is no surface of its own: whose call it is
+// decides, so it cannot be combined with one.
+const SurfaceSelf = "self"
+
+// parseSurfaces reads the surfaces of a spec; private says that it is SurfaceSelf.
+func parseSurfaces(raw []string) (set promptscope.Set, private bool, err error) {
+	for _, item := range raw {
+		private = private || strings.EqualFold(strings.TrimSpace(item), SurfaceSelf)
+	}
+	if !private {
+		set, err = promptscope.NormalizeStrings(raw)
+		return set, false, err
+	}
+	if len(raw) > 1 {
+		return nil, false, apperr.Validation("invalid prompt scope", "self cannot be combined with another surface")
+	}
+	return promptscope.Set{promptscope.Party}, true, nil
+}
+
+func canonicalSurfaces(raw []string) ([]string, error) {
+	set, private, err := parseSurfaces(raw)
+	if err != nil {
+		return nil, err
+	}
+	if private {
+		return []string{SurfaceSelf}, nil
+	}
+	out := make([]string, len(set))
+	for i, surface := range set {
+		out[i] = string(surface)
+	}
+	return out, nil
+}
+
 // ScopeSpec is the JSON shape; nil fields take the documented defaults.
 type ScopeSpec struct {
 	Chat          *bool `json:"chat,omitempty"`
@@ -113,6 +148,7 @@ type Spec struct {
 	IgnoreBudget *bool  `json:"ignore_budget,omitempty"`
 	// Surfaces are the prompt surfaces the entry may be placed in. Omitted or
 	// empty means every surface; an explicit unknown value rejects the write.
+	// SurfaceSelf stands alone.
 	Surfaces    []string  `json:"surfaces,omitempty"`
 	Scope       ScopeSpec `json:"scope,omitempty"`
 	TurnType    string    `json:"turn_type,omitempty"`
@@ -141,6 +177,10 @@ type Entry struct {
 	Order int
 	// Note is the entry's place among the starred entries, from 1; 0 is none.
 	Note int
+	// Owner is the id of the character the entry belongs to, empty for none.
+	// Private keeps it to the replies the AI writes for that character alone.
+	Owner   string
+	Private bool
 	// Name is the entry name/display label; Self is the owning card or
 	// character name used to expand {{self}}; Character is the character
 	// prefix name for G5 entries (empty for other homes).
@@ -295,13 +335,9 @@ func NormalizeSpecJSON(key string, raw json.RawMessage) (json.RawMessage, error)
 		return nil, err
 	}
 	if len(spec.Surfaces) > 0 {
-		set, err := promptscope.NormalizeStrings(spec.Surfaces)
-		if err != nil {
+		var err error
+		if spec.Surfaces, err = canonicalSurfaces(spec.Surfaces); err != nil {
 			return nil, err
-		}
-		spec.Surfaces = make([]string, len(set))
-		for i, surface := range set {
-			spec.Surfaces[i] = string(surface)
 		}
 	}
 	out, err := json.Marshal(spec)
@@ -342,7 +378,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		return Entry{}, apperr.Validation(
 			fmt.Sprintf("lorebook %q: turn_type %q must be user|universe|any", name, turnType), "turn_type")
 	}
-	surfaces, err := promptscope.NormalizeStrings(s.Surfaces)
+	surfaces, private, err := parseSurfaces(s.Surfaces)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -365,7 +401,9 @@ func Normalize(name string, s Spec) (Entry, error) {
 		return Entry{}, apperr.Validation(
 			fmt.Sprintf("lorebook %q: cooldown must be >= 0", name), "cooldown")
 	}
-	transient := boolValue(s.Transient, false) || gate
+	// The calls of a party share one cached start; what only one of them may see
+	// has to stand after it.
+	transient := boolValue(s.Transient, false) || gate || private
 	if !transient && probability <= 0 {
 		// Ordinary lore stays in the prompt once sent: there is nothing to keep
 		// or to hold back, and at a rebuild it would only drop out.
@@ -392,16 +430,22 @@ func Normalize(name string, s Spec) (Entry, error) {
 			fmt.Sprintf("lorebook %q: recursion_only %d exceeds recursion_max %d",
 				name, scope.RecursionOnly, scope.RecursionMax), "recursion_only")
 	}
-	turnCount := intValue(s.OnTurnCount, 0)
-	if matchTurns < 0 || matchTokens < 0 || turnCount < 0 {
-		return Entry{}, apperr.Validation(
-			fmt.Sprintf("lorebook %q: match/turn values must be >= 0", name), "match")
-	}
 	keywords := make([]string, 0, len(keyword.List))
 	for _, kw := range keyword.List {
 		if kw = strings.TrimSpace(kw); kw != "" {
 			keywords = append(keywords, kw)
 		}
+	}
+	// An entry that names no trigger at all has the cadence of every turn. A
+	// stored 0 is a cadence that was switched off.
+	everyTurn := 0
+	if len(keywords) == 0 && !relevance && s.Probability == nil {
+		everyTurn = 1
+	}
+	turnCount := intValue(s.OnTurnCount, everyTurn)
+	if matchTurns < 0 || matchTokens < 0 || turnCount < 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: match/turn values must be >= 0", name), "match")
 	}
 	if scope.RecursionOnly > 0 && len(keywords) == 0 {
 		return Entry{}, apperr.Validation(
@@ -422,11 +466,12 @@ func Normalize(name string, s Spec) (Entry, error) {
 	return Entry{
 		Name:             name,
 		Enabled:          boolValue(s.Enabled, true),
-		Description:      strings.TrimSpace(s.Description),
+		Description:      TrimText(s.Description),
 		Transient:        transient || sticky > 0 || cooldown > 0,
 		Priority:         intValue(s.Priority, DefaultPriority),
 		IgnoreBudget:     boolValue(s.IgnoreBudget, false),
 		Surfaces:         surfaces,
+		Private:          private,
 		Scope:            scope,
 		TurnType:         turnType,
 		MatchTurns:       matchTurns,

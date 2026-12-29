@@ -99,6 +99,7 @@ function entry(overrides: Partial<ChatLorebookEntry> = {}): ChatLorebookEntry {
     id: 'e1',
     key: 'key',
     position: 0,
+    character_id: '',
     revision: 1,
     spec: {},
     created_at: 1,
@@ -314,7 +315,7 @@ describe('chat lore mutations', () => {
     mocks.entryUpdate.mockRejectedValueOnce({ status: 409, code: 'conflict', message: 'entry conflict' }).mockResolvedValueOnce(after);
     await expect(lore.patchEntry('e1', (spec) => ({ ...(spec as object), probability: 30 }))).resolves.toEqual(after);
     expect(mocks.entryUpdate).toHaveBeenLastCalledWith('c1', 'e1', {
-      expected_revision: 5, key: 'renamed', position: after.position, spec: { description: 'New', probability: 30 },
+      expected_revision: 5, key: 'renamed', position: after.position, character_id: '', spec: { description: 'New', probability: 30 },
     });
     expect(lore.error).toBeNull();
   });

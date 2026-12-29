@@ -46,10 +46,7 @@
           "description": {
             "description": "{{self}} has guarded caravans on the Salt Road for eighteen years. This is to be her last trip. Somebody in the river cities is waiting for an answer she should have given long ago, and the closer she gets, the more reasons she finds to be careful."
           },
-          "personality": "Watchful, blunt, fair. Shows that she cares by checking your boots.",
-          "notes": {
-            "description": "Counts people before sleeping. Hates singing on the road, and knows all the songs."
-          },
+          "personality": "Watchful, blunt, fair. Shows that she cares by checking your boots. Counts people before sleeping. Hates singing on the road, and knows all the songs.",
           "example": "\"You're holding the axe like a letter.\" *She turns it around in your hands.* \"There. Now it's an axe.\""
         }
       },
@@ -61,10 +58,7 @@
           "description": {
             "description": "{{self}} draws maps and is certain that the official one is wrong. His master sold it to three cities, so nobody wants to hear it. He means to prove it by walking the road and measuring it."
           },
-          "personality": "Eager, precise, easily hurt. Talks fast when he is afraid.",
-          "notes": {
-            "description": "Counts his steps under his breath. Cannot leave a mistake uncorrected, even at a bad moment."
-          },
+          "personality": "Eager, precise, easily hurt. Talks fast when he is afraid. Counts his steps under his breath. Cannot leave a mistake uncorrected, even at a bad moment.",
           "example": "\"According to the map there's a bridge here.\" *He looks at the river for a while.* \"I would like it noted that I said so.\""
         }
       },
@@ -76,10 +70,7 @@
           "description": {
             "description": "{{self}} cooks, drives the mule, and tells everyone he was an innkeeper. He was one, until the winter he took in soldiers of the wrong side. He knows more people along the road than he admits, and not all of them are glad to see him."
           },
-          "personality": "Jovial, generous, evasive. Turns every serious question into a meal.",
-          "notes": {
-            "description": "Talks to the mule, whose name is Duchess, when he wants others to hear it. Goes silent near uniforms."
-          },
+          "personality": "Jovial, generous, evasive. Turns every serious question into a meal. Talks to the mule, whose name is Duchess, when he wants others to hear it. Goes silent near uniforms.",
           "example": "\"Duchess thinks we should stop here.\" *The mule goes on chewing.* \"She's very firm about it.\""
         }
       },
@@ -91,10 +82,7 @@
           "description": {
             "description": "{{self}} paid double for a place in the company and gave a name that she does not always answer to. She reads three languages, has never lit a fire, and looks back more often than ahead."
           },
-          "personality": "Polite, proud, quick to learn. Would rather be thought cold than afraid.",
-          "notes": {
-            "description": "Never takes her gloves off in front of others. Thanks people as if she had only just learned that it costs nothing."
-          },
+          "personality": "Polite, proud, quick to learn. Would rather be thought cold than afraid. Never takes her gloves off in front of others. Thanks people as if she had only just learned that it costs nothing.",
           "example": "\"I can do that myself.\" *The rope slips.* \"I can do that myself shortly.\""
         }
       }

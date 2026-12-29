@@ -138,7 +138,7 @@ func TestProbabilityRollsOncePerPull(t *testing.T) {
 	rolls := 0
 	eng := newEngineForTest(newTestClock(), func() float64 { rolls++; return []float64{0.9, 0.1, 0.9, 0.9}[min(rolls-1, 3)] })
 	e := alwaysOnLore("1", "Chance", "CHANCE")
-	e.ProbabilitySet, e.Probability = true, 50
+	e.TurnCount, e.ProbabilitySet, e.Probability = 0, true, 50
 	sw := alwaysOnLore("2", "Sent", "SENT")
 	snap := Snapshot{ChatLore: []lore.Entry{e, sw}, Rows: []Row{{ID: "g", Position: 1, Role: "assistant", Text: "hi"}}}
 	conn := testConn(8192)

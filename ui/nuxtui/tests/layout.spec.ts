@@ -213,6 +213,15 @@ test('the pages of the dialog over a chat', async ({ page }) => {
   await openChat(page, 'c1');
   await openChatSettings(page);
   await lookAtTabs(page, 'the settings of the chat', found, '[data-chat-page-pane]');
+  for (const entry of [false, true]) {
+    await page.setViewportSize({ width: 1440, height: HEIGHT });
+    await openChat(page, 'c1');
+    await openPanelTab(page, 'left', 'chat.lore', 'Lore');
+    await page.locator('[data-lore-open-lorebooks]').click();
+    await expect(page.locator('[data-lore-source-group]').first()).toBeVisible();
+    if (entry) await page.locator('[data-entry-edit]').first().click();
+    await lookAtTabs(page, `the lorebooks of the chat${entry ? ' with an entry open' : ''}`, found, '[data-chat-page-pane]');
+  }
   await page.setViewportSize({ width: 1440, height: HEIGHT });
   await page.goto('/chat/c1');
   await page.locator('[data-chat-tool="pages"]').click();

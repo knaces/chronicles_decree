@@ -26,7 +26,7 @@ describe('changes of a chat to a lorebook entry', () => {
 
   it('do not count defaults the source leaves out, nor the switch', () => {
     const source = { description: 'A' };
-    const form = normalizeLoreSpec(source, 'lorebook', 'Reef');
+    const form = normalizeLoreSpec(source, 'lorebook');
     expect(changedFields('Reef', source, form)).toEqual({});
     expect(changedFields('Reef', source, { ...form, enabled: false, transient: true })).toEqual({ transient: true });
   });

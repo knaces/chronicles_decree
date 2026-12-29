@@ -99,11 +99,12 @@ function makeConnection(overrides: Partial<ConnectionDTO> = {}): ConnectionDTO {
   } as unknown as ConnectionDTO;
 }
 
-function makeSheet(overrides: { id: string; name?: string; display_name?: string }): Sheet {
+function makeSheet(overrides: { id: string; name?: string; display_name?: string; note?: string }): Sheet {
   return {
     id: overrides.id,
     name: overrides.name ?? '',
     display_name: overrides.display_name ?? '',
+    ...(overrides.note && { data: { note: overrides.note } }),
   } as unknown as Sheet;
 }
 
@@ -840,7 +841,7 @@ describe('display and option helpers', () => {
 
   it('builds character select items, labels, and addable characters deduped by roster', () => {
     const sheets = [
-      makeSheet({ id: 'char-1', display_name: 'Mira', name: 'mira' }),
+      makeSheet({ id: 'char-1', display_name: 'Mira', name: 'mira', note: ' Innkeeper ' }),
       makeSheet({ id: 'char-2', display_name: '', name: 'nolan' }),
       makeSheet({ id: 'char-3', display_name: '', name: '' }),
     ];
@@ -852,9 +853,9 @@ describe('display and option helpers', () => {
     const items = characterSelectItems(sheets, 'No character');
     expect(items).toEqual([
       { label: 'No character', value: NO_CHARACTER_VALUE },
-      { label: 'Mira', value: 'char-1' },
-      { label: 'nolan', value: 'char-2' },
-      { label: 'char-3', value: 'char-3' },
+      { label: 'Mira', value: 'char-1', description: 'Innkeeper' },
+      { label: 'nolan', value: 'char-2', description: '' },
+      { label: 'char-3', value: 'char-3', description: '' },
     ]);
     expect(characterSelectItems(sheets, 'No character', 'char-1')).toHaveLength(4);
     const fallback = characterSelectItems(sheets, 'No character', 'ghost');

@@ -40,7 +40,7 @@ function sheet(): Sheet {
     version: '1.0',
     tags: [],
     persona: false,
-    data: { description: { description: '' }, notes: { description: '' } },
+    data: { description: { description: '' } },
     fingerprint: 'fp',
     created_at: 1,
     updated_at: 1,
@@ -57,6 +57,7 @@ function book(): Book {
     created_by: 'admin',
     version: '1.0',
     tags: [],
+    note: '',
     home: 'user',
     created_at: 1,
     updated_at: 1,
@@ -72,6 +73,7 @@ function promptbook(): PromptbookEntry {
     created_by: 'admin',
     version: '1.0',
     tags: [],
+    note: '',
     placement: 'instruction',
     scope: [],
     text: 'Text',
@@ -224,7 +226,7 @@ describe('LibraryCreateDialog', () => {
         fill: [['[data-library-create-name]', 'My Hero']],
         expected: {
           name: 'My Hero',
-          data: { description: { description: '' }, notes: { description: '' } },
+          data: { description: { description: '' } },
         },
       },
       {

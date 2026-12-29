@@ -11,12 +11,14 @@ import type {
   StarredPatchRequestStrict,
 } from '@/contracts/wire.generated';
 import {
+  DEFAULT_PRIORITY,
   IGNORE_BUDGET_HELP,
   IGNORE_BUDGET_LABEL,
   LORE_SURFACES,
   entryComesAndGoes,
+  entryHasNoTrigger,
+  entryIsSecret,
   normalizeLoreSpec,
-  variantDefaults,
 } from '@/composables/entry-form';
 import type { EntryVariant, LoreSpecValue } from '@/composables/entry-form';
 import { idsAfterMove } from '@/shared/list-order';
@@ -42,7 +44,7 @@ const NOT_TRANSIENT_LABEL = 'Not transient';
 
 /** Whether the entry joins the part of the prompt that stays: neither transient nor by chance. */
 export function isNormalEntry(entry: LoreEntryText): boolean {
-  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook');
   return !spec.transient && spec.probability === undefined;
 }
 
@@ -60,7 +62,7 @@ export function sortStarredEntries(notes: readonly StarredEntry[]): StarredEntry
 }
 
 /** Next append position: max existing position + 1, or 0 when empty. */
-export function nextEntryPosition(entries: readonly ChatLorebookEntry[]): number {
+export function nextEntryPosition(entries: readonly Pick<ChatLorebookEntry, 'position'>[]): number {
   let max = -1;
   for (const entry of entries) {
     if (Number.isInteger(entry.position) && entry.position > max) max = entry.position;
@@ -80,6 +82,31 @@ export function buildStarredCommentPatch(
   comment: string,
 ): StarredPatchRequestStrict {
   return { expected_revision: note.revision, comment: comment.trim() };
+}
+
+/** The step the server leaves between the priorities of notes. */
+const NOTE_STEP = 100;
+
+/**
+ * The priority that puts one entry before another (null: last) in a list that is
+ * in prompt order; undefined when the one it has fits there.
+ */
+export function priorityAfterMove(
+  list: readonly { id: string; priority: number }[],
+  id: string,
+  beforeId: string | null,
+): number | undefined {
+  const moved = list.find((item) => item.id === id);
+  if (!moved || beforeId === id) return undefined;
+  const rest = list.filter((item) => item !== moved);
+  const found = rest.findIndex((item) => item.id === beforeId);
+  const at = found < 0 ? rest.length : found;
+  const before = rest[at - 1]?.priority;
+  const after = rest[at]?.priority;
+  if ((before ?? -Infinity) <= moved.priority && moved.priority <= (after ?? Infinity)) return undefined;
+  if (before === undefined) return after! - NOTE_STEP;
+  if (after === undefined) return before + NOTE_STEP;
+  return Math.floor((before + after) / 2);
 }
 
 /** Full id list with `noteId` placed before `beforeId` (null = last); null when that changes nothing. */
@@ -113,7 +140,7 @@ export function buildEntryToggleUpdateBody(
   entry: Pick<EntryRecord, 'key' | 'position' | 'revision' | 'spec'>,
   enabled: boolean,
 ): LorebookEntryUpdateRequestStrict {
-  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook');
   spec.enabled = enabled;
   return { expected_revision: entry.revision, key: entry.key, position: entry.position, spec };
 }
@@ -136,7 +163,7 @@ export const ENTRY_CONFLICT_MESSAGE =
   'This entry was changed somewhere else. Save again to replace that change with your text, or cancel to keep it.';
 
 export function entryKeywords(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
-  return normalizeLoreSpec(entry.spec, variant, entry.key).match.keyword.list;
+  return normalizeLoreSpec(entry.spec, variant).match.keyword.list;
 }
 
 export function entryDescription(entry: LoreEntryText): string {
@@ -145,13 +172,20 @@ export function entryDescription(entry: LoreEntryText): string {
   return spec.description;
 }
 
-/** What decides that an entry joins the prompt; empty when it is always in. */
+/** The label of an entry whose cadence is 1: the one way to be always there. */
+export const EVERY_TURN_LABEL = 'Every turn';
+const NO_TRIGGER_LABEL = 'No trigger on';
+const SECRET_LABEL = 'Own replies only';
+
+/** What decides that an entry joins the prompt. */
 function entryTriggers(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
-  const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
+  const spec = normalizeLoreSpec(entry.spec, variant);
+  if (entryHasNoTrigger(spec)) return [NO_TRIGGER_LABEL];
   const labels: string[] = [];
   if (spec.match.keyword.list.length > 0) labels.push('Keyword');
-  if (spec.on_turn_count !== undefined) {
-    labels.push(spec.on_turn_count === 1 ? 'Every turn' : `Every ${spec.on_turn_count} turns`);
+  if (spec.match.relevance) labels.push('Relevance');
+  if (spec.on_turn_count > 0) {
+    labels.push(spec.on_turn_count === 1 ? EVERY_TURN_LABEL : `Every ${spec.on_turn_count} turns`);
   }
   if (spec.probability !== undefined) labels.push(`${spec.probability}% chance`);
   return labels;
@@ -165,47 +199,65 @@ function comesAndGoesLabels(spec: LoreSpecValue): string[] {
 /** Tooltip of a label from `entryLabels` or `noteDifferences`. */
 export function entryLabelHelp(label: string): string | undefined {
   if (label === NOT_TRANSIENT_LABEL) return NOT_TRANSIENT_HELP;
+  if (label === NO_TRIGGER_LABEL) return 'Every trigger is off, so it never joins. Cadence with 1 turn makes it join always.';
+  if (label === SECRET_LABEL) {
+    return "Only the AI's reply as this character gets it. The story, other members, world turns and suggestions do not.";
+  }
   return label.startsWith(IGNORE_BUDGET_LABEL) ? IGNORE_BUDGET_HELP : undefined;
 }
 
+/** Labels that say an entry is not used the way one would expect. */
+export function entryLabelColor(label: string): 'warning' | 'neutral' {
+  return label === NO_TRIGGER_LABEL || label === SECRET_LABEL ? 'warning' : 'neutral';
+}
+
+/** Whether anything can bring the entry in: it is on and has a trigger. */
+export function entryIsOn(entry: LoreEntryText): boolean {
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook');
+  return spec.enabled && !entryHasNoTrigger(spec);
+}
+
+/** Notes start at 2000 and go up; 1000 is every other entry. A lower one was set by hand. */
+const FIRST_NOTE_PRIORITY = 2000;
+
 /** How a starred entry differs from what "Add note" creates; empty for a plain note. */
 export function noteDifferences(entry: LoreEntryText): string[] {
-  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
-  const plain = variantDefaults('starred');
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook');
   // None ticked means all of them.
   const everyReply = [0, LORE_SURFACES.length].includes(spec.surfaces.length);
   return [
-    ...entryTriggers(entry),
+    ...entryTriggers(entry).filter((label) => label !== EVERY_TURN_LABEL),
     ...comesAndGoesLabels(spec),
     ...(isNormalEntry(entry) ? [NOT_TRANSIENT_LABEL] : []),
     ...(spec.ignore_budget ? [] : [`${IGNORE_BUDGET_LABEL} off`]),
-    ...(spec.priority === plain.priority ? [] : [`Priority ${spec.priority}`]),
-    ...(everyReply ? [] : ['Not for every reply']),
+    ...(spec.priority === DEFAULT_PRIORITY || spec.priority >= FIRST_NOTE_PRIORITY ? [] : [`Priority ${spec.priority}`]),
+    ...(entryIsSecret(spec) ? [SECRET_LABEL] : everyReply ? [] : ['Not for every reply']),
   ];
 }
 
-/** Labels of a lorebook entry row; an ordinary always-on entry has none. */
+/** Labels of a lorebook entry row. */
 export function entryLabels(entry: LoreEntryText): string[] {
   const flags = entrySpecFlags(entry);
   return [
+    ...(entryIsSecret(normalizeLoreSpec(entry.spec, 'lorebook')) ? [SECRET_LABEL] : []),
     ...entryTriggers(entry),
     ...(flags.ignoreBudget ? [IGNORE_BUDGET_LABEL] : []),
     ...(flags.transient ? ['At the end'] : []),
   ];
 }
 
-export const ALWAYS_ACTIVE_LABEL = 'Always active';
-
-/** Every label of an entry for someone who only reads, "Always active" included. */
+/** Every label of an entry for someone who only reads. */
 export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
-  const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
-  const triggers = [...entryTriggers(entry, variant), ...comesAndGoesLabels(spec)];
+  const spec = normalizeLoreSpec(entry.spec, variant);
+  const triggers = [...entryTriggers(entry, variant), ...comesAndGoesLabels(spec)].filter(
+    (label) => spec.enabled || label !== EVERY_TURN_LABEL,
+  );
   const labels = [
+    ...(entryIsSecret(spec) ? [SECRET_LABEL] : []),
     ...(spec.ignore_budget ? [IGNORE_BUDGET_LABEL] : []),
     ...(spec.transient ? ['At the end'] : []),
   ];
-  if (!spec.enabled) return ['Triggers off', ...triggers, ...labels];
-  return [...(triggers.length > 0 ? triggers : [ALWAYS_ACTIVE_LABEL]), ...labels];
+  return [...(spec.enabled ? [] : ['Triggers off']), ...triggers, ...labels];
 }
 
 // --- Lorebook size ----------------------------------------------------------
@@ -234,7 +286,7 @@ const LARGE_IGNORE_SHARE = 0.1;
 
 export interface BookSizeLines {
   total: string;
-  /** Entries without a trigger, beside the chat's lore limit when it is known. */
+  /** Entries that join every turn, beside the chat's lore limit when it is known. */
   always: string;
   ignoreBudget: string;
   /** Why the ignore-budget entries are marked; empty when they are not. */
@@ -251,7 +303,7 @@ export function bookSizeLines(
     total: groupText(size.entries, size.tokens),
     always:
       size.always_entries > 0
-        ? `Always active: ${groupText(size.always_entries, size.always_tokens)}${limit}`
+        ? `Every turn: ${groupText(size.always_entries, size.always_tokens)}${limit}`
         : '',
     ignoreBudget:
       size.ignore_budget_entries > 0
@@ -269,3 +321,14 @@ export function bookSizeLines(
 export const ALL_ENTRIES = '*';
 export const CHANGED_ENTRIES = '*changed';
 export const REMOVED_ENTRIES = '*removed';
+
+/** Whether a row belongs to a source, or to one of the filters above. */
+export function entryMatchesSource(
+  row: { source: { id: string }; removed: boolean; change?: unknown },
+  by: string,
+): boolean {
+  if (by === REMOVED_ENTRIES) return row.removed;
+  if (row.removed) return false;
+  if (by === CHANGED_ENTRIES) return row.change !== undefined;
+  return by === ALL_ENTRIES || row.source.id === by;
+}

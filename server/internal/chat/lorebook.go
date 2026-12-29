@@ -20,13 +20,16 @@ const LorebookToggleChat = "chat"
 
 // ChatLorebookEntry is one entry of the chat's lorebook.
 type ChatLorebookEntry struct {
-	ID        string          `json:"id"`
-	Key       string          `json:"key"`
-	Position  int             `json:"position"`
-	Spec      json.RawMessage `json:"spec"`
-	CreatedAt int64           `json:"created_at"`
-	UpdatedAt int64           `json:"updated_at"`
-	Revision  int64           `json:"revision"`
+	ID       string          `json:"id"`
+	Key      string          `json:"key"`
+	Position int             `json:"position"`
+	Spec     json.RawMessage `json:"spec"`
+	// CharacterID is the character the entry is about, empty for none. While
+	// that character is not in the party the entry is kept and not sent.
+	CharacterID string `json:"character_id"`
+	CreatedAt   int64  `json:"created_at"`
+	UpdatedAt   int64  `json:"updated_at"`
+	Revision    int64  `json:"revision"`
 }
 
 // LorebookEntryInput is the create/update surface for an entry of the chat's lorebook.
@@ -35,6 +38,8 @@ type LorebookEntryInput struct {
 	Key      string
 	Position int
 	Spec     json.RawMessage
+	// CharacterID is the character the entry is about; empty for none.
+	CharacterID string
 }
 
 // LoreEntryView is the shared lore read view for chat G1 entries (matching
@@ -47,16 +52,17 @@ type LoreEntryView struct {
 	Position int             `json:"position"`
 	Spec     json.RawMessage `json:"spec"`
 	Ref      string          `json:"-"`
+	Owner    string          `json:"-"`
 }
 
-const chatEntryColumns = `SELECT id, entry_key, position, spec_json, created_at, updated_at, revision FROM chat_lorebook_entry`
+const chatEntryColumns = `SELECT id, entry_key, position, spec_json, character_id, created_at, updated_at, revision FROM chat_lorebook_entry`
 
 func scanChatEntry(row storage.Row) (ChatLorebookEntry, error) {
 	var (
 		e        ChatLorebookEntry
 		specJSON string
 	)
-	if err := row.Scan(&e.ID, &e.Key, &e.Position, &specJSON, &e.CreatedAt, &e.UpdatedAt, &e.Revision); err != nil {
+	if err := row.Scan(&e.ID, &e.Key, &e.Position, &specJSON, &e.CharacterID, &e.CreatedAt, &e.UpdatedAt, &e.Revision); err != nil {
 		return ChatLorebookEntry{}, err
 	}
 	e.Spec = json.RawMessage(append([]byte(nil), specJSON...))
@@ -104,9 +110,9 @@ func (m *Manager) getEntryByKeyTx(ctx context.Context, tx storage.Tx, key string
 
 func (m *Manager) insertEntryTx(ctx context.Context, tx storage.Tx, e ChatLorebookEntry) error {
 	_, err := tx.Exec(ctx,
-		`INSERT INTO chat_lorebook_entry (id, entry_key, position, spec_json, created_at, updated_at, revision)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.Key, e.Position, string(e.Spec), e.CreatedAt, e.UpdatedAt, e.Revision)
+		`INSERT INTO chat_lorebook_entry (id, entry_key, position, spec_json, character_id, created_at, updated_at, revision)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.ID, e.Key, e.Position, string(e.Spec), e.CharacterID, e.CreatedAt, e.UpdatedAt, e.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			if current, gerr := m.getEntryByKeyTx(ctx, tx, e.Key); gerr == nil {
@@ -187,13 +193,14 @@ func (m *Manager) CreateLorebookEntry(ctx context.Context, chatID string, in Lor
 			return gerr
 		}
 		entry := ChatLorebookEntry{
-			ID:        library.NewID(),
-			Key:       key,
-			Position:  in.Position,
-			Spec:      spec,
-			CreatedAt: now,
-			UpdatedAt: now,
-			Revision:  1,
+			ID:          library.NewID(),
+			Key:         key,
+			Position:    in.Position,
+			Spec:        spec,
+			CharacterID: strings.TrimSpace(in.CharacterID),
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			Revision:    1,
 		}
 		if err := m.insertEntryTx(ctx, tx, entry); err != nil {
 			return err
@@ -249,9 +256,9 @@ func (m *Manager) UpdateLorebookEntry(ctx context.Context, chatID, entryID strin
 		}
 		matched, err := storage.ExecCAS(ctx, tx,
 			`UPDATE chat_lorebook_entry
-			 SET entry_key = ?, position = ?, spec_json = ?, updated_at = ?, revision = revision + 1
+			 SET entry_key = ?, position = ?, spec_json = ?, character_id = ?, updated_at = ?, revision = revision + 1
 			 WHERE id = ? AND revision = ?`,
-			key, in.Position, string(spec), now, current.ID, expectedRevision)
+			key, in.Position, string(spec), strings.TrimSpace(in.CharacterID), now, current.ID, expectedRevision)
 		if err != nil {
 			if errors.Is(err, storage.ErrConstraint) {
 				if other, gerr := m.getEntryByKeyTx(ctx, tx, key); gerr == nil {
@@ -274,6 +281,7 @@ func (m *Manager) UpdateLorebookEntry(ctx context.Context, chatID, entryID strin
 		current.Key = key
 		current.Position = in.Position
 		current.Spec = spec
+		current.CharacterID = strings.TrimSpace(in.CharacterID)
 		current.UpdatedAt = now
 		current.Revision = current.Revision + 1
 		out = current
@@ -335,6 +343,7 @@ func (m *Manager) ChatLoreEntriesTx(ctx context.Context, tx storage.Tx) ([]LoreE
 		out[i] = LoreEntryView{
 			ID:       int64(i + 1),
 			Ref:      "chat:" + e.ID,
+			Owner:    e.CharacterID,
 			Home:     lore.HomeChat,
 			Key:      e.Key,
 			Position: e.Position,

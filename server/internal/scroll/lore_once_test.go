@@ -70,7 +70,7 @@ func (c *onceChat) rebuild() {
 
 func onceEntries() []lore.Entry {
 	always := alwaysOnLore("1", "Always", "ALWAYS-1")
-	always.Keywords = []string{"gate"}
+	always.TurnCount, always.Keywords = 0, []string{"gate"}
 	always.TurnCount = 1
 	forced := keyedLore("3", "Forced", 1000, "FORCED-1")
 	forced.IgnoreBudget = true
@@ -127,7 +127,7 @@ func TestEditedLoreIsSentAsUpdate(t *testing.T) {
 		set(1)
 		c.turn(name+" reverted before sending", "the gate", false, 0, counts(1, 0, 0))
 		c.snap.ChatLore[i].Priority = 5
-		c.snap.ChatLore[i].Keywords = []string{"gate", "door"}
+		c.snap.ChatLore[i].TurnCount, c.snap.ChatLore[i].Keywords = 0, []string{"gate", "door"}
 		c.turn(name+" settings only", "the gate", false, 0, counts(1, 0, 0))
 
 		set(2)

@@ -9,7 +9,8 @@ type StoredNote = StarredEntry & { edit?: Record<string, unknown> };
 
 export const chat = reactive({
   activeChatId: 'c1' as string | null,
-  contextPreview: null as { budget: { mcw: number; lore_ceiling?: number } } | null,
+  contextPreview: null as { budget?: { mcw: number; lore_ceiling?: number }; lore_activation?: { dropped?: string[] } } | null,
+  party: null as { members: { character_id: string; name: string }[]; user: { character_id: string } } | null,
   chat: { name: 'Night train' },
   error: null as { message: string } | null,
   settings: null as { values: Record<string, unknown> } | null,
@@ -18,7 +19,8 @@ export const chat = reactive({
 export const collections = reactive({
   universes: [] as unknown[],
   lorebooks: [] as unknown[],
-  loading: { universes: false, lorebooks: false },
+  characters: [] as unknown[],
+  loading: { universes: false, lorebooks: false, characters: false },
   ensureLoaded: vi.fn(async () => {}),
 });
 /** Entries of library lorebooks, by book. */
@@ -57,11 +59,15 @@ const uiState = {
   },
 };
 
-export const guided = { openGuidedLoreEntry: vi.fn() };
+export const guided = reactive({ openGuidedLoreEntry: vi.fn(), landed: null as unknown });
+
+/** Where `useOpenInApp` was asked to go. */
+export const openInApp = vi.fn(async (_to: unknown) => {});
 
 /** What `vi.mock('@/stores')` returns in these tests. */
 export async function storesMock(): Promise<Record<string, unknown>> {
   const { newNote } = await vi.importActual<typeof import('@/stores/chatLore')>('@/stores/chatLore');
+  const { useDraftsStore } = await vi.importActual<typeof import('@/stores/drafts')>('@/stores/drafts');
   return {
     newNote,
     useManualCompression: () => ({ method: 'preview', hint: '' }),
@@ -79,6 +85,7 @@ export async function storesMock(): Promise<Record<string, unknown>> {
     useTokenCountsStore: () => ({ count: async (text: string) => ({ count: text.length }) }),
     useCollectionsStore: () => collections,
     useGuidedStore: () => guided,
+    useDraftsStore,
   };
 }
 
@@ -90,6 +97,9 @@ export function resetLore(
   chat.activeChatId = 'c1';
   chat.contextPreview = null;
   chat.settings = null;
+  chat.party = null;
+  openInApp.mockClear();
+  localStorage.clear();
   // As the store does: what is given is kept, `clear` takes keys out.
   chat.updateSettings.mockReset().mockImplementation(async (patch: Record<string, unknown>, options?: { clear?: string[] }) => {
     const values: Record<string, unknown> = { ...chat.settings?.values, ...patch };
@@ -98,6 +108,7 @@ export function resetLore(
   });
   collections.universes = [];
   collections.lorebooks = [];
+  collections.characters = [];
   for (const key of Object.keys(uiValues)) delete uiValues[key];
   for (const id of Object.keys(libraryEntries)) delete libraryEntries[id];
   for (const value of Object.values(lore)) if (vi.isMockFunction(value)) value.mockReset().mockResolvedValue(null);
@@ -156,6 +167,19 @@ export function useUniverse(entries: Record<string, Record<string, unknown>>, va
   chat.settings = { values: { universe_id: 'u1', ...values } };
 }
 
+/** Characters in the party, each with these entries. */
+export function useParty(characters: Record<string, string[]>): void {
+  collections.characters = Object.entries(characters).map(([id, keys]) => ({
+    id,
+    name: id[0]!.toUpperCase() + id.slice(1),
+    data: { entries: keys.map((key, position) => ({ key, position, spec: { description: `About ${key}` } })) },
+  }));
+  chat.party = {
+    members: Object.keys(characters).map((id) => ({ character_id: id, name: id })),
+    user: { character_id: '' },
+  };
+}
+
 /** A library lorebook attached to the chat. */
 export function attachBook(id: string, name: string, keys: string[]): void {
   collections.lorebooks = [...collections.lorebooks, { id, name, size: makeSize({ entries: keys.length }) }];
@@ -172,6 +196,7 @@ export function makeEntry(
     id: 'e1',
     key: 'Harbor',
     position: 0,
+    character_id: '',
     revision: 3,
     spec: { ...variantDefaults('lorebook'), description: 'A cold port', ...spec },
     created_at: 1,

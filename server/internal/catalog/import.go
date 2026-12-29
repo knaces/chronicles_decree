@@ -859,7 +859,7 @@ func (s *Service) exportEntityItemTx(ctx context.Context, tx storage.Tx, kind, i
 		}
 		return promptbook.Input{
 			Name: entry.Name, Placement: entry.Placement, Text: entry.Text, Scope: entry.Scope,
-			CreatedBy: entry.CreatedBy, Version: entry.Version, Tags: entry.Tags,
+			CreatedBy: entry.CreatedBy, Version: entry.Version, Tags: entry.Tags, Note: entry.Note,
 		}, entry.Name, nil
 	case kindLorebook:
 		book, err := s.lorebooks.GetBookTx(ctx, tx, id)
@@ -876,7 +876,7 @@ func (s *Service) exportEntityItemTx(ctx context.Context, tx storage.Tx, kind, i
 			entries[i] = lorebook.EntryInput{ID: record.ID, Key: record.Key, Position: &pos, Spec: record.Spec}
 		}
 		return lorebook.BundleItem{
-			Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Entries: entries,
+			Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Note: book.Note, Entries: entries,
 		}, book.Name, nil
 	}
 	return nil, "", sourceKind(kind)

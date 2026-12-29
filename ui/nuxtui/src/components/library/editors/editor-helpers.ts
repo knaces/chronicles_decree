@@ -150,6 +150,7 @@ export interface PromptbookDraftValue {
   tags: string[];
   created_by: string;
   version: string;
+  note: string;
 }
 
 export interface QuickReplyDraftValue {
@@ -172,9 +173,6 @@ function normalizedSheetData(raw: unknown): SheetData {
   const data = isRecord(raw) ? (cloneValue(raw) as SheetData) : ({} as SheetData);
   if (!isRecord(data.description)) {
     (data as Record<string, unknown>).description = { description: '' };
-  }
-  if (!isRecord(data.notes)) {
-    (data as Record<string, unknown>).notes = { description: '' };
   }
   return data;
 }
@@ -218,7 +216,6 @@ export function bundledCharacterDraft(row: Character): CharacterDraftValue {
     data: {
       ...row.data,
       description: row.data?.description ?? { description: '' },
-      notes: row.data?.notes ?? { description: '' },
     },
   };
 }
@@ -245,6 +242,7 @@ export function promptbookDraftValueFromEntry(entry: PromptbookEntry): Promptboo
     text: entry.text ?? '',
     scope: [...(entry.scope ?? [])],
     tags: [...(entry.tags ?? [])],
+    note: entry.note ?? '',
     created_by: entry.created_by ?? '',
     version: entry.version ?? '',
   };
@@ -390,6 +388,7 @@ export function buildPromptbookUpdateBody(
     created_by: value.created_by.trim(),
     version: value.version.trim(),
     tags: [...value.tags],
+    note: value.note.trim(),
   };
 }
 

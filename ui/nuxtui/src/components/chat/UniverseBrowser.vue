@@ -11,6 +11,7 @@ import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UToggle from '@nuxt/ui/components/Toggle.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import {
   LIBRARY_ADAPTERS,
@@ -25,6 +26,7 @@ import { useAvatarsStore, useCollectionsStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import { recommendedFirst, styleTagsFirst } from '@/shared/chat-style';
 import type { ChatStyle } from '@/shared/chat-style';
+import { creatorsNotes } from '@/shared/entities';
 import { countLabel } from './new-chat-helpers';
 
 const CARD_WIDTH = 250;
@@ -250,6 +252,7 @@ function contents(card: Card): string {
           <button
             :id="`universe-card-${asCard(item).id}`"
             type="button"
+            :title="creatorsNotes(asCard(item)) || undefined"
             class="min-w-0 flex-1 cursor-pointer text-left text-sm font-semibold wrap-anywhere text-highlighted after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-primary"
             @click="emit('pick', asCard(item).id)"
           >
@@ -270,6 +273,7 @@ function contents(card: Card): string {
           />
         </div>
         <p class="m-0 text-xs text-muted">{{ contents(asCard(item)) || 'No scenarios' }}</p>
+        <CreatorsNotes class="text-xs text-muted" :text="creatorsNotes(asCard(item))" />
         <div v-if="asCard(item).tags?.length" class="flex min-w-0 flex-wrap gap-1">
           <UBadge
             v-for="tag in asCard(item).tags"

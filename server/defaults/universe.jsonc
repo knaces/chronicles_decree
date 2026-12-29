@@ -172,8 +172,7 @@
             "key": "guide", // [required] [app] fixed id, unique in the card: a-z, 0-9, _ and -
             "name": "Bram", // [required] [model] unique in the card
             "data": {
-              "description": { "description": "{{self}} is the miller's son and knows every stair." }, // [model]
-              "notes": { "description": "" }
+              "description": { "description": "{{self}} is the miller's son and knows every stair." } // [model]
             }
           }
         ],

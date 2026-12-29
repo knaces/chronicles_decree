@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // What a character is like: its lore (description with appearance and
-// personality, notes, extra entries), then the example dialogue that only the AI
+// personality, its lorebook), then the example dialogue that only the AI
 // playing it gets. Used by the character editor and for the characters of a
 // universe; the owner applies each `update` to its draft.
 import TokenCount from '@/components/tokens/TokenCount.vue';
@@ -11,7 +11,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import LoreKind from './LoreKind.vue';
-import type { CharacterEntry, CharacterLoreEntry, SheetData } from '@/contracts/wire.generated';
+import type { CharacterEntry, LoreEntry, SheetData } from '@/contracts/wire.generated';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 import { LONG_TEXT_PROPS, firstLine } from './editor-helpers';
 import type { CharacterDraftValue } from './editor-helpers';
@@ -37,15 +37,8 @@ function descriptionBlock(): CharacterEntry {
   return props.value.data.description ?? { description: '' };
 }
 
-function notesBlock(): CharacterEntry {
-  return props.value.data.notes ?? { description: '' };
-}
-
-function handleBlockChange(section: 'description' | 'notes', output: EntryEditorOutput): void {
-  updateData((data) => ({
-    ...data,
-    [section]: output.spec as unknown as CharacterEntry,
-  }));
+function setDescription(output: EntryEditorOutput): void {
+  updateData((data) => ({ ...data, description: output.spec as unknown as CharacterEntry }));
 }
 
 function setOptionalDataText(field: 'appearance' | 'personality' | 'example', next: unknown): void {
@@ -56,9 +49,9 @@ function setOptionalDataText(field: 'appearance' | 'personality' | 'example', ne
   });
 }
 
-const extraEntries = computed<CharacterLoreEntry[]>(() => props.value.data.entries ?? []);
+const lorebook = computed<LoreEntry[]>(() => props.value.data.entries ?? []);
 
-function setExtraEntries(entries: CharacterLoreEntry[]): void {
+function setLorebook(entries: LoreEntry[]): void {
   updateData((data) => ({ ...data, entries }));
 }
 </script>
@@ -85,7 +78,7 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
           embedded
           unnamed
           enabled-help="Off: nothing triggers the Description, so it never joins the story, and neither do Appearance and Personality, which go with it. The AI still gets those two when it plays the character or the universe reacts to them, and pictures still use Appearance."
-          @change="handleBlockChange('description', $event)"
+          @change="setDescription"
         >
           <template #more-text>
             <div class="long-text-grid">
@@ -124,32 +117,15 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
         </EntryEditor>
       </FormSection>
 
-      <FormSection
-        title="Reminders"
-        data-character-block="notes"
-        :summary="firstLine(notesBlock().description)"
-        closed
-      >
-        <template #actions>
-          <LoreKind :spec="notesBlock()" variant="character-block" entry-key="notes" />
-        </template>
-        <p class="m-0 mb-3 text-xs text-muted">For the AI, when the character is involved. Unless you change the triggers, they join when the name comes up.</p>
-        <EntryEditor
-          :value="{ key: 'notes', spec: notesBlock() }"
-          variant="character-block"
-          embedded
-          unnamed
-          @change="handleBlockChange('notes', $event)"
-        />
-      </FormSection>
-
       <EmbeddedLoreEntries
-        :model-value="extraEntries"
-        variant="character-block"
+        :model-value="lorebook"
+        variant="lorebook"
         :list-key="props.listKey"
-        title="Extra entries"
-        hint="More lore about this character, each entry with its own triggers. Normal lore unless you set it to transient."
-        @update:model-value="setExtraEntries"
+        title="Lorebook"
+        hint="Facts about this character, in every chat they are in. A chat can change them for itself."
+        ids
+        of-character
+        @update:model-value="setLorebook"
       />
     </section>
 

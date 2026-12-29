@@ -15,15 +15,19 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import type { DragOrder } from '@/composables/use-drag-order';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
+import { PICKER_FIELDS } from '@/shared/entities';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import type { Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
+import { useAfterMenu } from '@/composables/use-after-menu';
 import { useCollectionsStore, useSettingsStore } from '@/stores';
 import type { PartyMemberActivity } from '@/stores/chat-core';
 import CardPictureDialog from '@/components/library/CardPictureDialog.vue';
 import { characterDraftValueFromSheet, characterPictureCard } from '@/components/library/editors/editor-helpers';
+import MemberNotes from './MemberNotes.vue';
 import PartyRow from './PartyRow.vue';
 import PartyTriggers from './PartyTriggers.vue';
 import {
@@ -83,6 +87,7 @@ const status = computed(() => {
 const row = ref<InstanceType<typeof PartyRow> | null>(null);
 const whenSection = ref<InstanceType<typeof FormSection> | null>(null);
 const connectionSection = ref<InstanceType<typeof FormSection> | null>(null);
+const memberNotes = ref<InstanceType<typeof MemberNotes> | null>(null);
 const instructionSection = ref<InstanceType<typeof FormSection> | null>(null);
 
 async function openSection(section: InstanceType<typeof FormSection> | null): Promise<void> {
@@ -90,6 +95,12 @@ async function openSection(section: InstanceType<typeof FormSection> | null): Pr
   section?.show();
   await nextTick();
   (section?.$el as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
+}
+
+const { afterMenu, onCloseAutoFocus } = useAfterMenu();
+function addNote(): void {
+  row.value?.show();
+  memberNotes.value?.add();
 }
 
 const connectionItems = (blank: string, id: string) =>
@@ -117,6 +128,7 @@ function onPictureSent(): void {
 
 const menu = computed<DropdownMenuItem[][]>(() => [
   [
+    ...(props.member.characterId ? [{ label: 'Add note', icon: icons.star, onSelect: afterMenu(addNote) }] : []),
     ...(props.partyChat
       ? []
       : [{ label: 'When they reply', icon: icons.clock, onSelect: () => void openSection(whenSection.value) }]),
@@ -231,7 +243,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         :title="!props.member.id ? 'Save the party first' : props.askBlockedReason || 'Reply now, muted or not'"
         @click="emit('ask')"
       />
-      <UDropdownMenu :items="menu" :content="{ align: 'end' }">
+      <UDropdownMenu :items="menu" :content="{ align: 'end', onCloseAutoFocus }">
         <UButton
           data-party-member-menu
           :icon="icons.ellipsis"
@@ -241,7 +253,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           size="sm"
           class="touch-target touch-square justify-center"
           :aria-label="`More for ${props.name}`"
-          title="Connection, instructions, move or remove"
+          title="Notes, connection, instructions, move or remove"
         />
       </UDropdownMenu>
     </template>
@@ -271,9 +283,12 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </WithHelp>
     </FormSection>
 
+    <MemberNotes v-if="props.member.characterId" ref="memberNotes" :character-id="props.member.characterId" :name="props.name" />
+
     <FormSection title="Character" row closed :summary="props.character?.display_name || 'None'" body-class="flex min-w-0 flex-col gap-3">
       <FormField label="Character" help="The character sheet this member plays. The AI gets its description." :name="`party-member-${props.member.key}-character`">
         <USelectMenu
+          :filter-fields="PICKER_FIELDS"
           data-party-member-character
           value-key="value"
           :items="characterSelectItems(collections.characters, 'No character', props.member.characterId)"
@@ -281,7 +296,9 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           :loading="collections.loading.characters && !collections.loaded.characters"
           class="w-full"
           @update:model-value="props.member.characterId = characterValueFromSelect($event)"
-        />
+        >
+          <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+        </USelectMenu>
       </FormField>
       <FormField label="Name" help="What the story calls them. Empty takes the character's name." :name="`party-member-${props.member.key}-name`">
         <UInput

@@ -1509,6 +1509,7 @@ test('guided rewrite replaces one greeting, and a guided entry joins a library a
 
     await gotoChat(page, origin, world.chatId);
     await page.getByRole('button', { name: 'Open Lore' }).click();
+    await page.locator('[data-lore-open-lorebooks]').click();
     await page.locator('[data-lorebooks-select="chat"]').click();
     await page.locator('[data-lorebooks-guided-add]').click();
     const chatSent = await generate('a drowned bell', entry('Drowned bell'));

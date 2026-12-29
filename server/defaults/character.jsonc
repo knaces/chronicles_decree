@@ -21,7 +21,7 @@
   "kind": "character",           // [required]
   "items": [                     // [required] one or more characters
     {
-      "name": "Mira Vale",          // [required] [model] shown name; also the notes trigger
+      "name": "Mira Vale",          // [required] [model] shown name
       "created_date": "2026-01-15", // [optional] [app] default: the day it is added
       "created_by": "Example",      // [optional] [app] same creator + higher version updates on import
       "version": "1.0.0",           // [optional] [app] version of your content
@@ -38,12 +38,7 @@
 She says "twice is once, and once is never.">>> // [model]
         },
 
-        // Smaller facts, sent only when the character's name comes up.
-        "notes": {
-          "description": "{{self}} taps the map twice before choosing a path." // [model]
-        },
-
-        // More facts, each with its own trigger. "key" and "spec.description"
+        // The character's lorebook: facts for certain moments, each with its own trigger. "key" and "spec.description"
         // are required, everything else is optional. Values shown are the
         // defaults unless a comment says otherwise.
         "entries": [
@@ -56,10 +51,12 @@ She says "twice is once, and once is never.">>> // [model]
               "transient": false,      // true: placed near the end and worked out again each turn
               "priority": 1000,        // order among entries
               "ignore_budget": false,  // true: always sent, even when lore is over its share
-              "surfaces": ["user", "party", "universe"], // which replies see it: main, party, universe reaction
+              // which replies see it: main, party, universe reaction. ["self"] alone: only the
+              // replies the AI writes for this character by itself, and nothing else.
+              "surfaces": ["user", "party", "universe"],
 
               // An entry is sent when ANY of these is met. With none set, it is always sent.
-              "on_turn_count": 0,      // every N turns; 1 = always, 0 = off
+              "on_turn_count": 0,      // every N turns; 1 = always, 0 = off; left out in an entry without any trigger, it is 1
               "match": {
                 "match_turns": 4,           // how many turns back to look for keywords
                 "relevance": false,         // also when the recent messages are about the text

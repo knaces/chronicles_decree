@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   settings: null as any,
   collections: null as any,
   run: null as any,
+  lore: null as any,
   library: { error: null as any, addUniverseCharacters: vi.fn() },
 }));
 
@@ -46,6 +47,7 @@ vi.mock('@/stores', async () => {
       mocks.chat.error = null;
     }),
   });
+  mocks.lore = { load: vi.fn(async () => undefined) };
   mocks.run = makeReactive({ run: null as any });
   mocks.settings = makeReactive({
     loaded: true,
@@ -73,10 +75,15 @@ vi.mock('@/stores', async () => {
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
     useLibraryStore: () => mocks.library,
+    useChatLoreStore: () => mocks.lore,
     useAvatarsStore: () => ({ urlFor: () => '' }),
   };
 });
 
+// Its starred entries have tests of their own (StarredSection).
+vi.mock('../MemberNotes.vue', () => ({
+  default: { props: ['characterId'], template: '<i data-member-notes>{{ characterId }}</i>' },
+}));
 vi.mock('@/stores/session', () => ({ useSessionStore: () => ({ account: null }) }));
 
 import PartyPanel from '../PartyPanel.vue';
@@ -404,7 +411,7 @@ describe('PartyPanel', () => {
       'More for Mira',
     ]);
     expect(menuLabels(wrapper, 0)).toEqual([
-      'When they reply', 'Connection', 'Extra instructions', 'Generate picture', 'Remove',
+      'Add note', 'When they reply', 'Connection', 'Extra instructions', 'Generate picture', 'Remove',
     ]);
     expect(cards[0]!.findAll('[data-party-trigger][data-on="true"]')).toHaveLength(1);
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
@@ -505,7 +512,7 @@ describe('PartyPanel', () => {
     await flush();
 
     expect(selectItems(wrapper, 'data-party-add-character')).toEqual([
-      { label: 'Zel', value: 'char-3' },
+      { label: 'Zel', value: 'char-3', description: '' },
     ]);
     await chooseSelect(wrapper, 'data-party-add-character', 'char-3');
     expect(wrapper.find('[data-party-add-member]').attributes('disabled')).toBeUndefined();

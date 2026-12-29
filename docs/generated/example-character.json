@@ -98,9 +98,6 @@
           }
         ],
         "note": "Example scout.",
-        "notes": {
-          "description": "{{self}} taps the map twice before choosing a path."
-        },
         "personality": "Dry, patient, and slow to trust.",
         "post_instructions": [
           {

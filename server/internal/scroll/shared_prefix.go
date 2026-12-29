@@ -41,7 +41,7 @@ func (e *ScrollEngine) sharePrefix(entry *entryState, res pullContext, conn Conn
 		}
 		if entries == nil {
 			static = buildStaticBeforeLore(res.snap, res.surface, res.count)
-			entries = collectLoreEntries(res.snap)
+			entries = collectLoreEntries(res.snap, res.surface)
 		}
 		if s.sameStatic(static) && s.loreFits(entries, res) {
 			source = s

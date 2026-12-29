@@ -21,6 +21,8 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckboxGroup from '@nuxt/ui/components/CheckboxGroup.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
+import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import FormField from '@/components/container/FormField.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -41,7 +43,7 @@ import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
 import { WORLD_ID, lineText } from '@/shared/party-run';
 import type { SurfaceContext } from '@/surfaces/types';
-import { useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
+import { useChatLoreStore, useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
 import { getByPath } from '@/stores/helpers';
 import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
@@ -85,6 +87,7 @@ type PartyViewState = 'unavailable' | 'loading' | 'error' | 'ready';
 const props = defineProps<{ context?: SurfaceContext }>();
 
 const chat = useChatStore();
+const lore = useChatLoreStore();
 const run = usePartyRunStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
@@ -267,6 +270,7 @@ const addCharacterItems = computed(() =>
   addableRosterCharacters.value.map((character) => ({
     label: characterLabel(character),
     value: character.id,
+    description: creatorsNotes(character),
   })),
 );
 const addCharacterId = ref('');
@@ -342,7 +346,9 @@ watch(chatId, () => {
 watch(
   () => [props.context?.chatId ?? '', chat.activeChatId ?? ''] as const,
   () => {
-    if (chatId.value) void chat.loadParty(chatId.value);
+    if (!chatId.value) return;
+    void chat.loadParty(chatId.value);
+    void lore.load(chatId.value);
   },
   { immediate: true },
 );
@@ -657,6 +663,7 @@ onMounted(() => {
             </FormField>
             <FormField label="Your persona" help="The character you play. The AI gets their description." name="party-user-character">
               <USelectMenu
+                :filter-fields="PICKER_FIELDS"
                 data-party-user-character
                 value-key="value"
                 :items="userCharacterItems"
@@ -664,7 +671,9 @@ onMounted(() => {
                 :loading="collections.loading.characters && !collections.loaded.characters"
                 class="w-full"
                 @update:model-value="setUserCharacter"
-              />
+              >
+                <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+              </USelectMenu>
             </FormField>
           </PartyRow>
 
@@ -713,6 +722,7 @@ onMounted(() => {
               "
             >
               <USelectMenu
+                :filter-fields="PICKER_FIELDS"
                 data-party-add-character
                 value-key="value"
                 :items="addCharacterItems"
@@ -722,7 +732,9 @@ onMounted(() => {
                 :disabled="addCharacterItems.length === 0"
                 class="w-full"
                 @update:model-value="setAddCharacter"
-              />
+              >
+                <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+              </USelectMenu>
             </FormField>
             <UAlert
               v-if="charactersError"

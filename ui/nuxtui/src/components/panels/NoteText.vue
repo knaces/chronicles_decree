@@ -7,6 +7,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import DialogContainer from '@/components/container/DialogContainer.vue';
+import TokenCount from '@/components/tokens/TokenCount.vue';
+import { icons } from '@/design/icons';
 import { useChatLoreStore } from '@/stores';
 import type { ChatNote } from '@/stores';
 
@@ -18,6 +21,8 @@ const props = defineProps<{
   readonly?: boolean;
   /** Start with the cursor in the text. */
   autofocus?: boolean;
+  /** In a dialog of its own, where the text takes all the height there is. */
+  large?: boolean;
 }>();
 
 const SAVED_SHOWN_MS = 2000;
@@ -39,7 +44,10 @@ function focus(field: Field): void {
   typed.value = { ...typed.value, [field]: shown(field) };
 }
 function write(field: Field, value: string): void {
-  written = lore.writeNote(props.note.id, { [field]: value });
+  // Without any text there is nothing to save yet; the name goes along with it.
+  if (!shown('text').trim() && !props.note.text.trim()) return;
+  const title = props.note.text.trim() ? undefined : typed.value.title?.trim();
+  written = lore.writeNote(props.note.id, { ...(title && { title }), [field]: value }, props.note.about);
 }
 function type(field: Field, value: unknown): void {
   const next = String(value ?? '');
@@ -82,14 +90,20 @@ const state = computed(() => {
   return saved.value ? 'Saved' : '';
 });
 
+const largeOpen = ref(false);
+
 const textField = ref<{ textareaRef?: HTMLTextAreaElement | null } | null>(null);
 onMounted(() => {
-  if (props.autofocus) textField.value?.textareaRef?.focus();
+  const field = props.autofocus ? textField.value?.textareaRef : null;
+  field?.focus();
+  // Browsers differ on where the cursor starts: a long text is read from its top.
+  if (props.large) field?.setSelectionRange(0, 0);
+  if (props.large && field) field.scrollTop = 0;
 });
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col">
+  <div class="flex min-w-0 flex-col" :class="large && 'min-h-0 flex-1 p-3'">
     <div class="flex min-w-0 items-center gap-1">
       <slot name="before" />
       <UInput
@@ -116,24 +130,49 @@ onMounted(() => {
       <span data-note-state class="shrink-0 text-xs text-muted" role="status">{{ state }}</span>
       <slot name="after" />
     </div>
-    <p v-if="readonly" data-note-text class="m-0 whitespace-pre-wrap break-words px-2.5 py-1.5 text-sm text-default">{{ note.text }}</p>
     <UTextarea
-      v-else
       ref="textField"
+      :readonly="readonly"
       data-note-text
       :model-value="shown('text')"
       :rows="1"
-      :maxrows="14"
-      autoresize
+      :maxrows="large ? 0 : 14"
+      :autoresize="!large"
       variant="ghost"
       placeholder="What the AI should keep in mind"
       :aria-label="`Text of ${note.title || 'the new note'}`"
       class="w-full"
-      :ui="{ base: ['field-sizing-content max-h-80', note.enabled ? 'text-default' : 'text-muted'] }"
-      @focus="focus('text')"
-      @blur="leave('text')"
+      :class="large && 'min-h-0 flex-1'"
+      :ui="{ base: [large ? 'h-full min-h-[50dvh] resize-none' : 'field-sizing-content max-h-80', note.enabled ? 'text-default' : 'text-muted'] }"
+      @focus="!readonly && focus('text')"
+      @blur="!readonly && leave('text')"
       @update:model-value="type('text', $event)"
     />
+    <div class="flex min-w-0 items-center gap-2 px-2.5">
+      <TokenCount data-note-tokens :text="shown('text')" />
+      <UButton
+        v-if="!large"
+        data-note-large
+        :icon="icons.maximize"
+        label="Open large"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        class="touch-target ms-auto"
+        @click="largeOpen = true"
+      />
+    </div>
+    <DialogContainer
+      v-if="largeOpen"
+      open
+      page
+      :title="note.title || 'New note'"
+      @update:open="largeOpen = false"
+    >
+      <template #body>
+        <NoteText :note="note" :named="named" :readonly="readonly" large autofocus />
+      </template>
+    </DialogContainer>
     <p v-if="hint" data-note-hint class="m-0 px-2.5 text-xs text-muted" role="status">{{ hint }}</p>
     <div v-if="note.edit?.failed" data-note-error class="flex flex-wrap items-center gap-2 px-2.5 text-xs text-error" role="alert">
       <span class="min-w-0 flex-1 basis-40 break-words">Not saved: {{ note.edit.message }}</span>

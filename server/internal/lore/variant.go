@@ -15,9 +15,6 @@ const (
 	// VariantCharacterDescription is a character sheet description block:
 	// enabled, every turn (always-on), chat + active party surfaces.
 	VariantCharacterDescription Variant = "character-description"
-	// VariantCharacterNotes is a character sheet notes block: transient,
-	// fuzzy {{self}} keyword, chat-only surface and scan scope.
-	VariantCharacterNotes Variant = "character-notes"
 )
 
 func boolPtr(v bool) *bool { return &v }
@@ -73,50 +70,6 @@ func applyVariantDefaults(v Variant, s Spec) Spec {
 		if s.Scope.ActiveParty == nil {
 			s.Scope.ActiveParty = boolPtr(true)
 		}
-	case VariantCharacterNotes:
-		if s.Enabled == nil {
-			s.Enabled = boolPtr(true)
-		}
-		if s.Transient == nil {
-			s.Transient = boolPtr(true)
-		}
-		if s.IgnoreBudget == nil {
-			s.IgnoreBudget = boolPtr(false)
-		}
-		if s.Surfaces == nil {
-			s.Surfaces = []string{string(promptscope.User)}
-		}
-		if strings.TrimSpace(s.TurnType) == "" {
-			s.TurnType = TurnAny
-		}
-		if s.Scope.Chat == nil {
-			s.Scope.Chat = boolPtr(true)
-		}
-		if s.Scope.ActiveParty == nil {
-			s.Scope.ActiveParty = boolPtr(false)
-		}
-		if s.Scope.Instructions == nil {
-			s.Scope.Instructions = boolPtr(false)
-		}
-		if s.Scope.Lorebooks == nil {
-			s.Scope.Lorebooks = boolPtr(false)
-		}
-		var m MatchSpec
-		if s.Match != nil {
-			m = *s.Match
-		}
-		var kw Keyword
-		if m.Keyword != nil {
-			kw = *m.Keyword
-		}
-		if kw.List == nil {
-			kw.List = []string{"{{self}}"}
-		}
-		if kw.Fuzzy == nil {
-			kw.Fuzzy = boolPtr(true)
-		}
-		m.Keyword = &kw
-		s.Match = &m
 	}
 	return s
 }
@@ -127,7 +80,7 @@ func applyVariantDefaults(v Variant, s Spec) Spec {
 // variants because callers omit empty blocks; all field validation still runs.
 func NormalizeVariant(v Variant, name string, spec Spec) (Spec, Entry, error) {
 	s := applyVariantDefaults(v, spec)
-	trimmed := strings.TrimSpace(s.Description)
+	trimmed := TrimText(s.Description)
 	check := s
 	if trimmed == "" {
 		check.Description = name
@@ -144,13 +97,8 @@ func NormalizeVariant(v Variant, name string, spec Spec) (Spec, Entry, error) {
 		s.TurnType = strings.TrimSpace(s.TurnType)
 	}
 	if s.Surfaces != nil {
-		set, err := promptscope.NormalizeStrings(s.Surfaces)
-		if err != nil {
+		if s.Surfaces, err = canonicalSurfaces(s.Surfaces); err != nil {
 			return Spec{}, Entry{}, err
-		}
-		s.Surfaces = make([]string, len(set))
-		for i, surface := range set {
-			s.Surfaces[i] = string(surface)
 		}
 	}
 	entry.Description = trimmed

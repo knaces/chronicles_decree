@@ -1,6 +1,7 @@
 package lore_test
 
 import (
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/internal/lore"
@@ -64,96 +65,19 @@ func TestCharacterDescriptionVariantDefaults(t *testing.T) {
 	}
 }
 
-func TestCharacterNotesVariantDefaults(t *testing.T) {
+// "self" stands alone, keeps the entry out of every surface but the party's, and
+// puts it behind the text the calls of a party share.
+func TestSurfaceSelf(t *testing.T) {
 	t.Parallel()
-	canonical, entry, err := lore.NormalizeVariant(lore.VariantCharacterNotes, "notes", lore.Spec{
-		Description: "{{self}} has a secret.",
-	})
-	if err != nil {
-		t.Fatalf("NormalizeVariant: %v", err)
+	raw, err := lore.NormalizeSpecJSON("secret", []byte(`{"description":"x","surfaces":["Self"]}`))
+	if err != nil || !strings.Contains(string(raw), `"surfaces":["self"]`) {
+		t.Fatalf("stored = %s, %v", raw, err)
 	}
-	if canonical.Transient == nil || !*canonical.Transient ||
-		canonical.IgnoreBudget == nil || *canonical.IgnoreBudget ||
-		canonical.TurnType != lore.TurnAny {
-		t.Fatalf("notes canonical defaults = %+v", canonical)
+	entry, err := lore.Normalize("secret", lore.Spec{Description: "x", Surfaces: []string{"self"}})
+	if err != nil || !entry.Private || !entry.Transient || !entry.Surfaces.Equal(promptscope.Set{promptscope.Party}) {
+		t.Fatalf("entry = %+v, %v", entry, err)
 	}
-	if len(canonical.Surfaces) != 1 || canonical.Surfaces[0] != "user" {
-		t.Fatalf("notes surfaces = %v, want chat-only", canonical.Surfaces)
-	}
-	if canonical.Scope.Chat == nil || !*canonical.Scope.Chat ||
-		canonical.Scope.ActiveParty == nil || *canonical.Scope.ActiveParty ||
-		canonical.Scope.Instructions == nil || *canonical.Scope.Instructions ||
-		canonical.Scope.Lorebooks == nil || *canonical.Scope.Lorebooks {
-		t.Fatalf("notes scope = %+v", canonical.Scope)
-	}
-	if canonical.Match == nil || canonical.Match.Keyword == nil ||
-		len(canonical.Match.Keyword.List) != 1 || canonical.Match.Keyword.List[0] != "{{self}}" ||
-		canonical.Match.Keyword.Fuzzy == nil || !*canonical.Match.Keyword.Fuzzy {
-		t.Fatalf("notes keyword default = %+v", canonical.Match)
-	}
-	entry.Home = lore.HomeCharacter
-	entry.ID = "n"
-	entry.Self = "Mira"
-	entry.Character = "Mira"
-	if !entry.Transient || len(entry.Keywords) != 1 || entry.Keywords[0] != "{{self}}" || !entry.Fuzzy {
-		t.Fatalf("notes normalized = %+v", entry)
-	}
-	ctx := lore.Context{Chat: []lore.Turn{{Text: "Mira walks in.", Role: "user"}}}
-	got := lore.EvaluateSurface([]lore.Entry{entry}, promptscope.User, ctx, fixed(0.99))
-	if len(got) != 1 || got[0].Placement != lore.PlacementTransient {
-		t.Fatalf("notes self keyword on user surface = %+v", got)
-	}
-	for _, surface := range []promptscope.Surface{promptscope.Party, promptscope.Universe} {
-		if got := lore.EvaluateSurface([]lore.Entry{entry}, surface, ctx, fixed(0.99)); len(got) != 0 {
-			t.Fatalf("notes fired on %s surface: %+v", surface, got)
-		}
-	}
-	// Active-party text mentioning the name is outside the chat-only scan scope.
-	partyOnly := lore.Context{ActiveParty: "Mira waits by the gate."}
-	if got := lore.EvaluateSurface([]lore.Entry{entry}, promptscope.User, partyOnly, fixed(0.99)); len(got) != 0 {
-		t.Fatalf("notes scanned active party: %+v", got)
-	}
-
-	// Explicit overrides: non-transient, extra surfaces, custom keyword.
-	notTransient := false
-	canonical2, entry2, err := lore.NormalizeVariant(lore.VariantCharacterNotes, "notes", lore.Spec{
-		Description: "Note.",
-		Transient:   &notTransient,
-		Surfaces:    []string{"user", "party"},
-		Match:       &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"custom"}}},
-	})
-	if err != nil {
-		t.Fatalf("override NormalizeVariant: %v", err)
-	}
-	if canonical2.Transient == nil || *canonical2.Transient ||
-		len(canonical2.Surfaces) != 2 ||
-		canonical2.Match == nil || canonical2.Match.Keyword == nil ||
-		len(canonical2.Match.Keyword.List) != 1 || canonical2.Match.Keyword.List[0] != "custom" {
-		t.Fatalf("notes canonical overrides = %+v", canonical2)
-	}
-	if entry2.Transient || !entry2.Surfaces.Includes(promptscope.Party) || len(entry2.Keywords) != 1 || entry2.Keywords[0] != "custom" {
-		t.Fatalf("notes normalized overrides = %+v", entry2)
-	}
-	// Explicit empty keyword list disables the self-trigger default.
-	empty := []string{}
-	canonical3, entry3, err := lore.NormalizeVariant(lore.VariantCharacterNotes, "notes", lore.Spec{
-		Description: "Note.", Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: empty}},
-	})
-	if err != nil {
-		t.Fatalf("empty keyword NormalizeVariant: %v", err)
-	}
-	if canonical3.Match == nil || canonical3.Match.Keyword == nil || len(canonical3.Match.Keyword.List) != 0 {
-		t.Fatalf("explicit empty keyword list overwritten: %+v", canonical3.Match)
-	}
-	if len(entry3.Keywords) != 0 {
-		t.Fatalf("entry keywords = %v, want none", entry3.Keywords)
-	}
-	// Blank descriptions are accepted for character blocks (callers omit them).
-	canonical4, blank, err := lore.NormalizeVariant(lore.VariantCharacterNotes, "notes", lore.Spec{})
-	if err != nil {
-		t.Fatalf("blank description NormalizeVariant: %v", err)
-	}
-	if canonical4.Description != "" || blank.Description != "" {
-		t.Fatalf("blank description kept text: spec=%q entry=%q", canonical4.Description, blank.Description)
+	if _, err := lore.Normalize("secret", lore.Spec{Description: "x", Surfaces: []string{"self", "user"}}); err == nil {
+		t.Fatal("self was accepted beside another surface")
 	}
 }

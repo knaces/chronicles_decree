@@ -5,15 +5,15 @@
 //
 // Exports:
 //   - EntryVariant / EntryEditorValue / EntryEditorOutput / LoreSpecValue types
-//   - variantDefaults(variant, key?) -> full default spec for one host variant
-//   - normalizeLoreSpec(raw, variant, key?) -> full spec with defaults filled,
+//   - variantDefaults(variant) -> full default spec for one host variant
+//   - normalizeLoreSpec(raw, variant) -> full spec with defaults filled,
 //     known fields coerced/kept, unknown extra keys preserved
 //   - validateEntryForm(value, variant) -> field -> message map (UX only)
 //   - entryFormOutput(value, variant) -> normalized {key, spec} output
 //   - entryFormDirty(value, baseline) -> deep diff on {key, spec}
 //   - entryRecordsDirty(output, baselineValue, variant?) -> output vs baseline
 //   - entryJoinSentence(spec) -> when the entry joins, in one sentence
-//   - specToJson(spec) / parseSpecJson(text, variant, key?) -> Form/JSON helpers
+//   - specToJson(spec) / parseSpecJson(text, variant) -> Form/JSON helpers
 
 import { errorMessage } from '@/shared/errors';
 import { cloneValue } from '@/shared/json';
@@ -25,7 +25,8 @@ export const IGNORE_BUDGET_HELP =
 
 export type EntryVariant = 'lorebook' | 'character-block' | 'starred';
 
-export type LoreSurface = 'user' | 'party' | 'universe';
+/** `self` stands alone: only the reply that writes the entry's own character. */
+export type LoreSurface = 'user' | 'party' | 'universe' | 'self';
 export const LORE_SURFACES: readonly LoreSurface[] = ['user', 'party', 'universe'];
 
 export type LoreTurnType = 'user' | 'universe' | 'any';
@@ -98,7 +99,8 @@ export interface LoreSpecValue {
   surfaces: LoreSurface[];
   scope: LoreScopeValue;
   turn_type: LoreTurnType;
-  on_turn_count?: number;
+  /** 1 is every turn, 0 is off. An entry that names no trigger at all has 1. */
+  on_turn_count: number;
   probability?: number;
   /** Probability filters the pull instead of triggering it. */
   probability_gate?: boolean;
@@ -124,6 +126,28 @@ export type EntryFormErrors = Record<string, string>;
  */
 export function entryComesAndGoes(spec: Pick<LoreSpecValue, 'transient' | 'probability' | 'probability_gate'>): boolean {
   return spec.transient || spec.probability_gate === true || (spec.probability ?? 0) > 0;
+}
+
+/** Whether nothing can bring the entry in: every trigger is off. */
+export function entryHasNoTrigger(
+  spec: Pick<LoreSpecValue, 'on_turn_count' | 'probability' | 'match'>,
+): boolean {
+  return (
+    spec.on_turn_count === 0 &&
+    spec.match.keyword.list.length === 0 &&
+    spec.match.relevance !== true &&
+    spec.probability === undefined
+  );
+}
+
+/** Like the server: every turn, with no roll before it and no cooldown that keeps it out. */
+export function entryIsAlwaysActive(spec: LoreSpecValue): boolean {
+  return spec.on_turn_count === 1 && !spec.probability_gate && !(spec.cooldown && entryComesAndGoes(spec));
+}
+
+/** Whether only the reply that writes the entry's own character gets it. */
+export function entryIsSecret(spec: Pick<LoreSpecValue, 'surfaces'>): boolean {
+  return spec.surfaces.includes('self');
 }
 
 export type SpecJsonParseResult =
@@ -156,7 +180,7 @@ const SCOPE_KEYS = new Set([
 ]);
 const MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword', 'relevance']);
 const KEYWORD_KEYS = new Set(['list', 'fuzzy', 'word_order']);
-const SURFACE_SET = new Set<string>(LORE_SURFACES);
+const SURFACE_SET = new Set<string>([...LORE_SURFACES, 'self']);
 const TURN_TYPE_SET = new Set<string>(LORE_TURN_TYPES);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -196,7 +220,7 @@ function normalizeSurfaces(raw: unknown, fallback: LoreSurface[]): LoreSurface[]
     const normalized = item.trim().toLowerCase();
     if (SURFACE_SET.has(normalized)) selected.add(normalized as LoreSurface);
   }
-  return LORE_SURFACES.filter((surface) => selected.has(surface));
+  return selected.has('self') ? ['self'] : LORE_SURFACES.filter((surface) => selected.has(surface));
 }
 
 function defaultScope(): LoreScopeValue {
@@ -275,37 +299,16 @@ function baseMatch(keywordList: string[]): LoreMatchValue {
 
 /**
  * Variant defaults applied when optional spec fields are missing.
- * - lorebook: standard lore defaults (always-on, user turn type, all surfaces)
- * - character-block: description defaults (enabled, always-on, user+party
- *   surfaces, chat+active_party scope); key 'notes' (trimmed, case-insensitive)
- *   uses notes defaults (transient, fuzzy {{self}}, user-only surface, chat-only
- *   scan scope, no instructions/lorebooks)
- * - starred: quick-note semantics (transient, ignore_budget, always-on, all
- *   surfaces, standard chat scope defaults)
+ * All of them join every turn, which is a cadence of 1.
+ * - lorebook: standard lore defaults (user turn type, all surfaces)
+ * - character-block: description defaults (user+party surfaces,
+ *   chat+active_party scope)
+ * - starred: quick-note semantics (transient, ignore_budget, all surfaces); the
+ *   server adds the priority, after the notes that are there
  */
-export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecValue {
+export function variantDefaults(variant: EntryVariant): LoreSpecValue {
   const scope = defaultScope();
   if (variant === 'character-block') {
-    const isNotes = typeof key === 'string' && key.trim().toLowerCase() === 'notes';
-    if (isNotes) {
-      return {
-        enabled: true,
-        description: '',
-        transient: true,
-        priority: DEFAULT_PRIORITY,
-        ignore_budget: false,
-        surfaces: ['user'],
-        scope: {
-          ...scope,
-          chat: true,
-          instructions: false,
-          active_party: false,
-          lorebooks: false,
-        },
-        turn_type: 'any',
-        match: baseMatch(['{{self}}']),
-      };
-    }
     return {
       enabled: true,
       description: '',
@@ -319,6 +322,7 @@ export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecVa
         active_party: true,
       },
       turn_type: 'any',
+      on_turn_count: 1,
       match: baseMatch([]),
     };
   }
@@ -332,6 +336,7 @@ export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecVa
       surfaces: [],
       scope: { ...scope },
       turn_type: 'any',
+      on_turn_count: 1,
       match: baseMatch([]),
     };
   }
@@ -344,6 +349,7 @@ export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecVa
     surfaces: [],
     scope: { ...scope },
     turn_type: 'any',
+    on_turn_count: 1,
     match: baseMatch([]),
   };
 }
@@ -353,12 +359,8 @@ export function variantDefaults(variant: EntryVariant, key?: string): LoreSpecVa
  * field values, and preserve unknown extra keys (top-level and nested objects).
  * The input is never mutated.
  */
-export function normalizeLoreSpec(
-  raw: unknown,
-  variant: EntryVariant,
-  key?: string,
-): LoreSpecValue {
-  const defaults = variantDefaults(variant, key);
+export function normalizeLoreSpec(raw: unknown, variant: EntryVariant): LoreSpecValue {
+  const defaults = variantDefaults(variant);
   const record = isPlainObject(raw) ? raw : {};
   const out: LoreSpecValue = {
     enabled: readBoolean(record.enabled, defaults.enabled),
@@ -369,12 +371,12 @@ export function normalizeLoreSpec(
     surfaces: normalizeSurfaces(record.surfaces, defaults.surfaces),
     scope: normalizeScope(record.scope, defaults.scope),
     turn_type: readTurnType(record.turn_type, defaults.turn_type),
+    on_turn_count: 0,
     match: normalizeMatch(record.match, defaults.match),
   };
-  const onTurnCount = readFiniteNumber(record.on_turn_count);
-  if (onTurnCount !== undefined) out.on_turn_count = onTurnCount;
   const probability = readFiniteNumber(record.probability);
   if (probability !== undefined) out.probability = probability;
+  out.on_turn_count = readFiniteNumber(record.on_turn_count) ?? (entryHasNoTrigger(out) ? defaults.on_turn_count : 0);
   // These default to off and are omitted then.
   if (record.probability_gate === true) out.probability_gate = true;
   const sticky = readFiniteNumber(record.sticky);
@@ -491,7 +493,9 @@ function validateSpecObject(
           typeof surface !== 'string' || !SURFACE_SET.has(surface.trim().toLowerCase()),
       )
     ) {
-      errors.surfaces = 'Surfaces must be user, party, or universe';
+      errors.surfaces = 'Surfaces must be user, party, or universe, or self alone';
+    } else if (spec.surfaces.length > 1 && spec.surfaces.some((surface) => String(surface).trim().toLowerCase() === 'self')) {
+      errors.surfaces = 'self stands alone: only the replies of the character of this entry';
     }
   }
 
@@ -625,10 +629,9 @@ export function entryFormOutput(
   variant: EntryVariant,
 ): EntryEditorOutput {
   const key = typeof value.key === 'string' ? value.key.trim() : '';
-  const rawKey = typeof value.key === 'string' ? value.key : key;
   return {
     key,
-    spec: normalizeLoreSpec(value.spec, variant, rawKey),
+    spec: normalizeLoreSpec(value.spec, variant),
   };
 }
 
@@ -691,7 +694,7 @@ export function entryRecordsDirty(
   if (!variant) {
     return !deepEqual(output.spec, baselineValue.spec ?? {});
   }
-  const baselineSpec = normalizeLoreSpec(baselineValue.spec, variant, baselineValue.key);
+  const baselineSpec = normalizeLoreSpec(baselineValue.spec, variant);
   return !deepEqual(output.spec, baselineSpec);
 }
 
@@ -719,14 +722,14 @@ export function entryIsTransient(spec: LoreSpecValue): boolean {
 /** When the entry joins the prompt, following the server's trigger order. */
 export function entryJoinSentence(spec: LoreSpecValue): string {
   if (!spec.enabled) return 'Triggers are off, so it never joins.';
-  const { on_turn_count: every = 0, probability } = spec;
+  const { on_turn_count: every, probability } = spec;
   const { sticky = 0, cooldown = 0 } = entryComesAndGoes(spec) ? spec : {};
   const turns = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
   const words = spec.match.keyword.list;
   const mention = words.length > 0 ? `when ${quotedKeywords(words)} comes up` : '';
   const about = spec.match.relevance === true ? 'when the recent messages are about it' : '';
   // Staying longer says nothing about an entry that joins every turn anyway.
-  const everyTurn = every === 1 || (every === 0 && !mention && !about && !probability);
+  const everyTurn = every === 1;
   const after = [
     sticky > 0 && !(everyTurn && cooldown === 0) ? `stays for ${turns(sticky).replace(' ', ' more ')}` : '',
     cooldown > 0 ? `stays out for ${turns(cooldown)}` : '',
@@ -746,9 +749,8 @@ export function entryJoinSentence(spec: LoreSpecValue): string {
       ? `Rolls a ${probability}% chance first. If it passes, joins ${joinWords(ways)}.${rest}`
       : `Joins by a ${probability}% chance.${rest}`;
   }
-  if (ways.length > 0 && (every !== 1 || rest)) return `Joins ${joinWords(ways)}.${rest}`;
-  if (every !== 1 && probability !== undefined) return 'Never joins: a 0% chance is its only trigger.';
-  return rest ? `Joins whenever it can.${rest}` : 'Always on: it joins every turn.';
+  if (ways.length > 0) return `Joins ${joinWords(ways)}.${rest}`;
+  return probability !== undefined ? 'Never joins: a 0% chance is its only trigger.' : 'No trigger is on, so it never joins.';
 }
 
 /** Serialize a spec for the JSON editor segment. */
@@ -766,7 +768,6 @@ export function specToJson(spec: unknown): string {
 export function parseSpecJson(
   text: string,
   variant: EntryVariant,
-  key?: string,
 ): SpecJsonParseResult {
   if (typeof text !== 'string' || text.trim().length === 0) {
     return { ok: false, errors: ['Spec JSON is empty'] };
@@ -784,5 +785,5 @@ export function parseSpecJson(
   const errorMap = validateSpecObject(parsed, variant);
   const errors = Object.entries(errorMap).map(([field, message]) => `${field}: ${message}`);
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, spec: normalizeLoreSpec(parsed, variant, key) };
+  return { ok: true, spec: normalizeLoreSpec(parsed, variant) };
 }

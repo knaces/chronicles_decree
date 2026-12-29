@@ -481,9 +481,10 @@ func (h *handlers) createChatLorebookEntry(c *Call, req ChatLorebookEntryCreateR
 		return ChatLorebookEntryResponse{}, err
 	}
 	entry, err := m.CreateLorebookEntry(c.Context, chatID, chat.LorebookEntryInput{
-		Key:      req.Key,
-		Position: req.Position,
-		Spec:     req.Spec,
+		Key:         req.Key,
+		Position:    req.Position,
+		Spec:        req.Spec,
+		CharacterID: req.CharacterID,
 	})
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
@@ -507,7 +508,7 @@ func (h *handlers) updateChatLorebookEntry(c *Call, req ChatLorebookEntryUpdateR
 		return ChatLorebookEntryResponse{}, err
 	}
 	entry, err := m.UpdateLorebookEntry(c.Context, chatID, entryID, req.ExpectedRevision,
-		chat.LorebookEntryInput{Key: req.Key, Position: req.Position, Spec: req.Spec})
+		chat.LorebookEntryInput{Key: req.Key, Position: req.Position, Spec: req.Spec, CharacterID: req.CharacterID})
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
@@ -561,15 +562,16 @@ func (h *handlers) createStarred(c *Call, req StarredCreateRequest) (StarredResp
 		return StarredResponse{}, err
 	}
 	note, err := m.CreateStarred(c.Context, chatID, chat.StarredCreateInput{
-		ID:         req.ID,
-		EntryID:    req.EntryID,
-		LorebookID: req.LorebookID,
-		BookScope:  req.BookScope,
-		Title:      req.Title,
-		Text:       req.Text,
-		Comment:    req.Comment,
-		Position:   req.Position,
-		Enabled:    req.Enabled,
+		ID:          req.ID,
+		EntryID:     req.EntryID,
+		LorebookID:  req.LorebookID,
+		BookScope:   req.BookScope,
+		Title:       req.Title,
+		Text:        req.Text,
+		Comment:     req.Comment,
+		CharacterID: req.CharacterID,
+		Position:    req.Position,
+		Enabled:     req.Enabled,
 	})
 	if err != nil {
 		return StarredResponse{}, err

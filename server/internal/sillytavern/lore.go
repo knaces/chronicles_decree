@@ -403,7 +403,10 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 	if cooldown > 0 {
 		spec.Cooldown = &cooldown
 	}
-	if !constant && len(keys) > 0 {
+	if constant {
+		everyTurn := 1
+		spec.OnTurnCount = &everyTurn
+	} else if len(keys) > 0 {
 		spec.Match = &lore.MatchSpec{Keyword: &lore.Keyword{List: keys}}
 	}
 	specRaw, err := json.Marshal(spec)

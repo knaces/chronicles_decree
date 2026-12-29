@@ -9,13 +9,14 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
-import { entityDisplayName } from '@/shared/entities';
+import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
 import {
   downloadBlob,
   downloadJson,
@@ -45,7 +46,7 @@ const exporting = ref<'bundle' | 'archive' | null>(null);
 const errorMessage = ref<string | null>(null);
 const failedAction = ref<'bundle' | 'archive' | null>(null);
 
-function entitiesFor(kindValue: BundleExportKind): Array<{ label: string; value: string }> {
+function entitiesFor(kindValue: BundleExportKind): Array<{ label: string; value: string; description: string }> {
   const list =
     kindValue === 'connection'
       ? (settingsStore().connections ?? [])
@@ -55,6 +56,7 @@ function entitiesFor(kindValue: BundleExportKind): Array<{ label: string; value:
   return list.map((entity) => ({
     label: entityDisplayName(entity) || entity.id,
     value: entity.id,
+    description: creatorsNotes(entity),
   }));
 }
 
@@ -208,6 +210,7 @@ function retryFailed(): void {
         :help="`Choose the ${kindLabel.toLowerCase()} to export.`"
       >
         <USelectMenu
+          :filter-fields="PICKER_FIELDS"
           data-export-entity
           value-key="value"
           :items="entityOptions"
@@ -221,7 +224,9 @@ function retryFailed(): void {
           :disabled="busy || (loadingEntities && !loadedEntities)"
           class="w-full"
           @update:model-value="setEntity"
-        />
+        >
+          <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+        </USelectMenu>
         <div v-if="entitiesError" class="mt-2">
           <UAlert
             data-export-entities-error

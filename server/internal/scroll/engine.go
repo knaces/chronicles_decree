@@ -345,7 +345,7 @@ func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSour
 	if e.meaning != nil && profileIncludesLore(profile) {
 		turns := buildLoreContext(snap, surface, loreRows(snap.Rows, req.Window.Main), count)
 		var shown []lore.Entry
-		for _, entry := range collectLoreEntries(snap) {
+		for _, entry := range collectLoreEntries(snap, surface) {
 			if entry.Surfaces.Includes(surface) {
 				shown = append(shown, entry)
 			}
@@ -1537,7 +1537,7 @@ func (e *ScrollEngine) rollAppendEntry(
 	entry.loreDeferred = nil
 	entry.loreAppendWarning = ""
 
-	entries := entry.keepSentNumbers(collectLoreEntries(snap))
+	entries := entry.keepSentNumbers(collectLoreEntries(snap, surface))
 	scanRows := loreRows(snap.Rows, main)
 	ctx := buildLoreContext(snap, surface, scanRows, count)
 	// The same evaluation as a rebuild, so recursion agrees on both paths and

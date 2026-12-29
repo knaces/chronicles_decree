@@ -3606,9 +3606,8 @@ function validateCardData(data) {
 function validateSheetData(data) {
   if (!isPlainObject(data)) throw bad('invalid character data', 'data must be a JSON object');
   const out = cloneJson(data);
-  for (const field of ['description', 'notes']) {
-    if (out[field] !== undefined) out[field] = validateCharacterEntryBlock(field, out[field]);
-  }
+  if (out.notes !== undefined) throw bad('invalid character data', 'unknown field "notes"');
+  if (out.description !== undefined) out.description = validateCharacterEntryBlock('description', out.description);
   if (out.entries !== undefined) {
     if (!Array.isArray(out.entries)) throw bad('invalid character data', 'entries must be an array');
     const seen = new Set();
@@ -3676,12 +3675,9 @@ function bookSize(entries = []) {
     const tokens = countTokens(spec.description ?? '');
     size.tokens += tokens;
     if (spec.enabled === false) continue;
-    const triggered =
-      (spec.match?.keyword?.list ?? []).length > 0 ||
-      (spec.on_turn_count ?? 0) > 0 ||
-      (spec.probability ?? null) !== null ||
-      (spec.cooldown ?? 0) > 0;
-    if (!triggered) {
+    const triggered = (spec.match?.keyword?.list ?? []).length > 0 || (spec.probability ?? null) !== null;
+    const every = spec.on_turn_count ?? (triggered ? 0 : 1);
+    if (every === 1 && !spec.probability_gate && !spec.cooldown) {
       size.always_entries += 1;
       size.always_tokens += tokens;
     }
@@ -3703,6 +3699,7 @@ function bookDto(book) {
     created_by: book.created_by ?? '',
     version: book.version ?? '1.0',
     tags: cleanTags(book.tags),
+    note: book.note ?? '',
     created_at: book.created_at,
     updated_at: book.updated_at,
     revision: book.revision,
@@ -3734,6 +3731,7 @@ function promptbookDto(entry) {
     created_by: entry.created_by ?? '',
     version: entry.version ?? '1.0',
     tags: cleanTags(entry.tags),
+    note: entry.note ?? '',
     fingerprint: entry.fingerprint,
     created_at: entry.created_at,
     updated_at: entry.updated_at,
@@ -3905,6 +3903,7 @@ function prepareBookCreate(ctx, body) {
     created_by: creatorLabel(ctx, body),
     version: normalizedVersion(body.version),
     tags: cleanTags(body.tags),
+    note: String(body.note ?? '').trim(),
   };
 }
 
@@ -3924,6 +3923,7 @@ function prepareBookUpdate(ctx, current, body) {
     created_by: creatorLabel(ctx, body),
     version: normalizedVersion(body.version),
     tags: cleanTags(body.tags),
+    note: String(body.note ?? '').trim(),
   };
 }
 
@@ -4092,6 +4092,7 @@ handlers['lorebooks.update'] = (ctx) => {
   if (ctx.body.created_by !== undefined) current.created_by = prepared.created_by;
   if (ctx.body.version !== undefined) current.version = prepared.version;
   if (ctx.body.tags !== undefined) current.tags = prepared.tags;
+  current.note = prepared.note;
   current.updated_at = tick();
   current.revision += 1;
   return ok({ lorebook: bookDto(current) });
@@ -4250,7 +4251,7 @@ function validatePromptbookInput(ctx, body) {
   const createdBy = String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin';
   const version = String(body.version ?? '1.0').trim() || '1.0';
   const tags = cleanTags(body.tags);
-  return { name, placement, text, scope, created_by: createdBy, version, tags };
+  return { name, placement, text, scope, created_by: createdBy, version, tags, note: String(body.note ?? '').trim() };
 }
 
 handlers['promptbook.list'] = () =>
@@ -4943,7 +4944,6 @@ function templateItemFor(kind, name) {
     persona: false,
     data: {
       description: { description: `${tpl.display_name} template description.` },
-      notes: { description: `${tpl.display_name} template notes.` },
     },
   };
 }
@@ -5102,6 +5102,7 @@ function normalizeBookImport(raw) {
     created_by: String(raw.created_by ?? '').trim() || 'admin',
     version: normalizedVersion(raw.version),
     tags: cleanTags(raw.tags),
+    note: String(raw.note ?? '').trim(),
     entries,
   };
 }
@@ -5123,14 +5124,14 @@ function normalizeBundleItem(kind, raw) {
     return normalizeSheetImport(raw);
   }
   if (kind === 'lorebook') {
-    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'entries'];
+    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'note', 'entries'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `lorebook item: unknown field "${key}"`);
     }
     return normalizeBookImport(raw);
   }
   if (kind === 'promptbook') {
-    const allowed = ['name', 'created_by', 'version', 'tags', 'placement', 'text', 'scope'];
+    const allowed = ['name', 'created_by', 'version', 'tags', 'note', 'placement', 'text', 'scope'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `promptbook item: unknown field "${key}"`);
     }
@@ -5152,7 +5153,7 @@ function findImportTarget(kind, name) {
     const book = state.lorebooks.find((b) => b.name === name);
     if (!book) return null;
     const entries = state.lorebookEntries[book.id] ?? [];
-    const fp = lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries);
+    const fp = lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries, book.note);
     return { entity: book, id: book.id, name: book.name, fingerprint: fp };
   }
   if (kind === 'promptbook') {
@@ -5172,19 +5173,20 @@ function normalizeLoreEntriesForFingerprint(entries) {
     .sort((a, b) => a.position - b.position || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-function lorebookFingerprint(name, createdBy, version, tags, entries) {
+function lorebookFingerprint(name, createdBy, version, tags, entries, note = '') {
   return simpleFingerprint({
     name,
     created_by: createdBy ?? '',
     version: version || '1.0',
     tags: cleanTags(tags),
+    note,
     entries: normalizeLoreEntriesForFingerprint(entries),
   });
 }
 
 function itemFingerprint(kind, item) {
   if (kind === 'lorebook') {
-    return lorebookFingerprint(item.name, item.created_by, item.version, item.tags, item.entries);
+    return lorebookFingerprint(item.name, item.created_by, item.version, item.tags, item.entries, item.note);
   }
   return simpleFingerprint(item);
 }
@@ -5283,6 +5285,7 @@ function applyImportItem(kind, item, mode, index) {
         created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
+        note: item.note,
         created_at: now,
         updated_at: now,
         revision: 1,
@@ -5310,6 +5313,7 @@ function applyImportItem(kind, item, mode, index) {
         created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
+        note: item.note,
         fingerprint: fp,
         created_at: now,
         updated_at: now,
@@ -5361,6 +5365,7 @@ function applyImportItem(kind, item, mode, index) {
     target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
+    target.note = item.note;
     target.updated_at = now;
     target.revision += 1;
     state.lorebookEntries[target.id] = (item.entries ?? []).map((entry, i) => ({
@@ -5382,6 +5387,7 @@ function applyImportItem(kind, item, mode, index) {
     target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
+    target.note = item.note;
     target.fingerprint = fp;
     target.updated_at = now;
     target.revision += 1;
@@ -5533,6 +5539,7 @@ function exportItemFor(kind, id) {
       created_by: book.created_by ?? '',
       version: book.version ?? '1.0',
       tags: cleanTags(book.tags),
+      note: book.note ?? '',
       entries: (state.lorebookEntries[book.id] ?? []).map((e) => ({
         key: e.key,
         position: e.position,
@@ -5551,6 +5558,7 @@ function exportItemFor(kind, id) {
       created_by: entry.created_by ?? '',
       version: entry.version ?? '1.0',
       tags: cleanTags(entry.tags),
+      note: entry.note ?? '',
     };
   }
   if (kind === 'quick_reply') {
@@ -6881,7 +6889,7 @@ function stFindExisting(kind, item) {
       id: book.id,
       name: book.name,
       revision: book.revision,
-      fingerprint: lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries),
+      fingerprint: lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries, book.note),
       createdBy: book.created_by ?? '',
       version: book.version ?? '1.0',
     };
@@ -7093,7 +7101,7 @@ function deriveStarred(chat, note) {
     } else {
       missing = true;
     }
-  } else if (note.book_scope === 'universe') {
+  } else if (note.book_scope === 'universe' || note.book_scope === 'character') {
     title = note.entry_id;
   } else {
     missing = true;
@@ -7149,12 +7157,12 @@ function sortedChatEntries(chat) {
 }
 
 /** Add an entry to the lorebook of the chat; the name must be free. */
-function addChatEntry(chat, { key, position, spec }) {
+function addChatEntry(chat, { key, position, spec, character_id = '' }) {
   const existing = chat.entries.find((e) => e.key === key);
   if (existing) throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(existing));
   const now = tick();
   const last = chat.entries.reduce((max, e) => Math.max(max, e.position), -1);
-  const entry = { id: allocId('cen'), key, position: position ?? last + 1, spec, created_at: now, updated_at: now, revision: 1 };
+  const entry = { id: allocId('cen'), key, position: position ?? last + 1, spec, character_id, created_at: now, updated_at: now, revision: 1 };
   chat.entries.push(entry);
   return entry;
 }
@@ -7814,7 +7822,12 @@ handlers['chats.lorebook.entries.create'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const key = String(ctx.body.key ?? '').trim();
   if (!key) throw bad('chat lorebook entry key is required', 'key');
-  const entry = addChatEntry(chat, { key, position: ctx.body.position, spec: validateLoreSpec(key, ctx.body.spec) });
+  const entry = addChatEntry(chat, {
+    key,
+    position: ctx.body.position,
+    character_id: String(ctx.body.character_id ?? '').trim(),
+    spec: validateLoreSpec(key, ctx.body.spec),
+  });
   return ok({ entry: chatLorebookEntryDto(entry), size: bookSize(chat.entries) });
 };
 
@@ -7837,6 +7850,7 @@ handlers['chats.lorebook.entries.update'] = (ctx) => {
   const spec = validateLoreSpec(key, ctx.body.spec);
   current.key = key;
   current.position = ctx.body.position;
+  current.character_id = String(ctx.body.character_id ?? '').trim();
   current.spec = spec;
   current.updated_at = tick();
   current.revision += 1;
@@ -7861,6 +7875,22 @@ handlers['chats.lorebook.entries.delete'] = (ctx) => {
 
 // --- Starred entries ------------------------------------------------------------
 
+/** Like the server: the indent of the first of several lines stays. */
+function trimText(raw) {
+  const text = String(raw).trimEnd();
+  if (!text.trim().includes('\n')) return text.trim();
+  const start = text.length - text.trimStart().length;
+  return text.slice(text.lastIndexOf('\n', start - 1) + 1);
+}
+
+/** Notes come after normal lore, in steps of 100. */
+function nextNotePriority(chat) {
+  const last = (chat.starred ?? [])
+    .filter((note) => note.book_scope === 'chat')
+    .map((note) => chat.entries.find((entry) => entry.id === note.entry_id)?.spec.priority ?? 0);
+  return Math.max(2000, 100 + Math.max(0, ...last));
+}
+
 handlers['chats.starred.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   return ok({ notes: sortedStarred(chat).map((n) => deriveStarred(chat, n)) });
@@ -7876,7 +7906,7 @@ handlers['chats.starred.create'] = (ctx) => {
     b.enabled !== undefined && b.enabled !== null ? b.enabled : true;
   const entryId = String(b.entry_id ?? '').trim();
   const scope = String(b.book_scope ?? '').trim();
-  const bookId = scope === 'profile' ? String(b.lorebook_id ?? '').trim() : '';
+  const bookId = scope === 'profile' || scope === 'character' ? String(b.lorebook_id ?? '').trim() : '';
   if (entryId === '') {
     const noteId = String(b.id ?? '').trim();
     if (noteId && !/^[A-Za-z0-9-]{8,64}$/.test(noteId)) {
@@ -7886,13 +7916,14 @@ handlers['chats.starred.create'] = (ctx) => {
     if (sent) throw conflict('starred entry already exists', deriveStarred(chat, sent));
     let title = String(b.title ?? '').trim();
     const unnamed = !title;
-    const text = String(b.text ?? '').trim();
+    const text = trimText(b.text ?? '');
     if (!text) throw bad('invalid quick note', 'text is required');
     if (unnamed) title = 'Note';
     for (let n = 2; unnamed && chat.entries.some((e) => e.key === title); n++) title = `Note ${n}`;
     const entry = addChatEntry(chat, {
       key: title,
-      spec: { enabled, description: text, transient: true, ignore_budget: true },
+      character_id: String(b.character_id ?? '').trim(),
+      spec: { enabled, description: text, transient: true, ignore_budget: true, on_turn_count: 1, priority: nextNotePriority(chat) },
     });
     const now = entry.created_at;
     const note = {
@@ -7913,13 +7944,13 @@ handlers['chats.starred.create'] = (ctx) => {
     chat.starred.push(note);
     return ok({ note: deriveStarred(chat, note) });
   }
-  if (scope !== 'chat' && scope !== 'profile' && scope !== 'universe') {
-    throw bad('invalid starred entry', 'book_scope must be chat, profile or universe');
+  if (!['chat', 'profile', 'universe', 'character'].includes(scope)) {
+    throw bad('invalid starred entry', 'book_scope must be chat, profile, universe or character');
   }
-  if (scope === 'profile' && !bookId) throw bad('invalid starred entry', 'lorebook_id is required');
+  if ((scope === 'profile' || scope === 'character') && !bookId) throw bad('invalid starred entry', 'lorebook_id is required');
   let title = '';
   let text = '';
-  if (scope === 'universe') title = entryId;
+  if (scope === 'universe' || scope === 'character') title = entryId;
   else {
     const entry = (scope === 'chat' ? chat.entries : (state.lorebookEntries[bookId] ?? [])).find((e) => e.id === entryId);
     if (!entry) throw bad('invalid starred entry', 'entry not found');
@@ -7985,7 +8016,7 @@ handlers['chats.starred.update'] = (ctx) => {
       }
     }
     if (textPatch !== null) {
-      const newText = textPatch.trim();
+      const newText = trimText(textPatch);
       if (!newText) throw bad('invalid starred entry', 'text must not be blank');
       const spec = cloneJson(entry.spec);
       spec.description = newText;

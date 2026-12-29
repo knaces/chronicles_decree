@@ -53,6 +53,7 @@ func loreEntry(key, description string, keywords ...any) map[string]any {
 func validLorebookArtifact() map[string]any {
 	return map[string]any{
 		"name":    "Ember lore",
+		"note":    "The harbor and its guilds",
 		"tags":    []any{"fantasy", "city", "ash"},
 		"entries": []any{loreEntry("Harbor Guild", "The Harbor Guild taxes every ship.", "Harbor Guild", "guildmaster"), loreEntry("Ashfall", "Ash falls every night.")},
 	}

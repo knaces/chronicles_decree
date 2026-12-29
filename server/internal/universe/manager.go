@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
-	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -82,9 +82,11 @@ type cardFingerprint struct {
 // fingerprintCard leaves the ids of lore entries out: they say nothing about the
 // content, and an older file of the same card has none.
 func fingerprintCard(in CardInput) (string, error) {
-	in.Data.Lorebook = slices.Clone(in.Data.Lorebook)
-	for i := range in.Data.Lorebook {
-		in.Data.Lorebook[i].ID = ""
+	in.Data.Lorebook = cardparts.WithoutLoreIDs(in.Data.Lorebook)
+	in.Data.Characters = slices.Clone(in.Data.Characters)
+	for i := range in.Data.Characters {
+		data := &in.Data.Characters[i].Data
+		data.Entries = cardparts.WithoutLoreIDs(data.Entries)
 	}
 	return identity.Fingerprint(cardFingerprint{
 		Name: in.Name, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Data: in.Data,
@@ -130,7 +132,7 @@ func (m *Manager) validateData(data *CardData) error {
 		seen[sc.Name] = true
 		sc.Cover = strings.TrimSpace(sc.Cover)
 	}
-	if err := m.validateLoreEntries(data.Lorebook, "data.lorebook"); err != nil {
+	if err := cardparts.ValidateLore(data.Lorebook, "data.lorebook", m.hooks.normalizeLoreSpec); err != nil {
 		return err
 	}
 	if err := m.hooks.Regex(data.Regex); err != nil {
@@ -171,67 +173,6 @@ func (m *Manager) validateCharacters(rows []Character) error {
 		row.SheetInput = sheet
 	}
 	return nil
-}
-
-func (m *Manager) validateLoreEntries(entries []LoreEntry, field string) error {
-	seen := map[string]bool{}
-	for i := range entries {
-		entry := &entries[i]
-		entry.ID, entry.Key = strings.TrimSpace(entry.ID), strings.TrimSpace(entry.Key)
-		if entry.Key == "" {
-			return apperr.Validation("lore entry key is required", fmt.Sprintf("%s[%d].key", field, i))
-		}
-		if seen[entry.Key] {
-			return apperr.Validation("duplicate lore entry key", entry.Key)
-		}
-		seen[entry.Key] = true
-		spec, err := m.hooks.normalizeLoreSpec(entry.Key, entry.Spec)
-		if err != nil {
-			return err
-		}
-		entry.Spec = spec
-	}
-	return nil
-}
-
-// settleLoreIDs gives every entry one id of its own: the one it has in the card
-// as stored, else its own, else its name. A new entry never takes the id of one
-// the card has or just lost, since chats may have removed that one.
-func settleLoreIDs(stored, entries []LoreEntry) []LoreEntry {
-	named := func(list []LoreEntry, id func(LoreEntry) string) []lore.Named {
-		out := make([]lore.Named, len(list))
-		for i, entry := range list {
-			out[i] = lore.Named{ID: id(entry), Key: entry.Key, Spec: entry.Spec}
-		}
-		return out
-	}
-	out := slices.Clone(entries)
-	same := lore.SameEntries(named(stored, LoreEntry.Ident), named(entries, func(e LoreEntry) string { return e.ID }))
-	taken := map[string]bool{}
-	for _, entry := range stored {
-		taken[entry.Ident()] = true
-	}
-	for i := range out {
-		if same[i] == "" && out[i].ID != "" && !taken[out[i].ID] {
-			same[i] = out[i].ID
-			taken[same[i]] = true
-		}
-	}
-	for i := range out {
-		id := same[i]
-		for n := 2; id == ""; n++ {
-			if !taken[out[i].Key] {
-				id = out[i].Key
-			} else if next := fmt.Sprintf("%s (%d)", out[i].Key, n); !taken[next] {
-				id = next
-			}
-		}
-		taken[id] = true
-		if out[i].ID = id; id == out[i].Key {
-			out[i].ID = ""
-		}
-	}
-	return out
 }
 
 // PrepareImport validates and canonicalizes a card input for import/export.
@@ -340,7 +281,7 @@ func (m *Manager) CreateNamedTx(ctx context.Context, tx storage.Tx, prepared Pre
 }
 
 func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, in CardInput, fp string) (Card, error) {
-	in.Data.Lorebook = settleLoreIDs(nil, in.Data.Lorebook)
+	in.Data.Lorebook = cardparts.SettleLoreIDs(nil, in.Data.Lorebook)
 	now := m.now().UnixMilli()
 	card := Card{
 		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
@@ -520,7 +461,7 @@ func (m *Manager) ReplaceTx(ctx context.Context, tx storage.Tx, id string, expec
 }
 
 func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Card, in CardInput, fp string, expectedRevision int64) (Card, error) {
-	in.Data.Lorebook = settleLoreIDs(current.Data.Lorebook, in.Data.Lorebook)
+	in.Data.Lorebook = cardparts.SettleLoreIDs(current.Data.Lorebook, in.Data.Lorebook)
 	now := m.now().UnixMilli()
 	updated := Card{
 		ID: current.ID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),

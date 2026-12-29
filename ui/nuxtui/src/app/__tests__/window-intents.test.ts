@@ -157,6 +157,14 @@ describe('window intent handler hydration and close transcripts', () => {
     expect(h_state.workspace.openPanelSurface).not.toHaveBeenCalled();
   });
 
+  it('takes the lorebooks of a chat back over the chat', async () => {
+    mountHandler();
+    await hydrate([record({ surface: 'chat.lorebooks', instanceKey: 'chat:c1', context: { chat: 'c1' } })]);
+    await closeRecord(0, { closeIntent: 'dock' });
+    expect(h_state.router.push).toHaveBeenCalledWith('/chat/c1/lorebooks');
+    expect(h_state.workspace.openPanelSurface).not.toHaveBeenCalled();
+  });
+
   it('handles library dock intent to the plural library route', async () => {
     mountHandler();
     await hydrate([

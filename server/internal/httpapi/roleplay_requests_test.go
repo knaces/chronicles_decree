@@ -46,7 +46,10 @@ type walk struct {
 }
 
 func newWalk(t *testing.T, mode, reaction string) *walk {
-	f := newE2EFixture(t)
+	return newWalkOn(t, newE2EFixture(t), mode, reaction)
+}
+
+func newWalkOn(t *testing.T, f *e2eFixture, mode, reaction string) *walk {
 	w := &walk{e2eFixture: f, t: t}
 	yes := true
 	data := universe.CardData{

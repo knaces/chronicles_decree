@@ -5,10 +5,15 @@ import type { VueWrapper } from '@vue/test-utils';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { mountInApp } from '@/components/container/__tests__/mount';
 import { NORMAL_ENTRY_HINT } from '../lore-helpers';
-import { attachBook, chat, collections, guided, lore, makeEntry, makeNote, resetLore, useUniverse } from './lore-mock';
+import { attachBook, chat, collections, guided, lore, makeEntry, makeNote, resetLore, useParty, useUniverse } from './lore-mock';
 import { chooseItem, openMenu } from './menu';
+import { useDraftsStore } from '@/stores/drafts';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
+vi.mock('@/app/open-in-app', async () => {
+  const { openInApp } = await import('./lore-mock');
+  return { useOpenInApp: () => openInApp };
+});
 // The list is virtual; here every row is drawn.
 vi.mock('@/components/container/ListPane.vue', () => ({
   default: {
@@ -18,7 +23,7 @@ vi.mock('@/components/container/ListPane.vue', () => ({
   },
 }));
 
-import ChatLorebookView from '../ChatLorebookView.vue';
+import ChatLorebooks from '../ChatLorebooks.vue';
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
@@ -26,7 +31,10 @@ beforeEach(() => {
   useToast().clear();
 });
 
-const mountView = (filter = 'chat', start?: string | null) => mountInApp(ChatLorebookView, { props: { filter, start } });
+function mountView(source = 'chat', entry = ''): VueWrapper {
+  const extra = { source, ...(entry && { entry }) };
+  return mountInApp(ChatLorebooks, { props: { context: { surfaceId: 'chat.lorebooks', chatId: 'c1', extra } } });
+}
 const shown = (view: VueWrapper) => view.findAll('[data-lorebook-entry]').map((row) => row.attributes('data-lorebook-entry'));
 const stored = (key: string) => chat.settings?.values[key];
 async function click(view: VueWrapper, selector: string): Promise<void> {
@@ -35,7 +43,7 @@ async function click(view: VueWrapper, selector: string): Promise<void> {
 }
 
 describe('the entries of the chat itself', () => {
-  it('searches them and goes back', async () => {
+  it('searches them', async () => {
     lore.entries = [makeEntry(), makeEntry({ id: 'e2', key: 'Mira', position: 1 })];
     const view = mountView();
     expect(shown(view)).toEqual(['chat:e1', 'chat:e2']);
@@ -43,8 +51,6 @@ describe('the entries of the chat itself', () => {
     expect(shown(view)).toEqual(['chat:e2']);
     await view.find('input[type="search"]').setValue('nothing');
     expect(view.find('[data-lorebooks-entries-empty]').text()).toBe('No entry matches.');
-    await view.find('[data-lorebooks-back]').trigger('click');
-    expect(view.emitted('back')).toHaveLength(1);
   });
 
   it('offers a drafted entry, also while there is none', async () => {
@@ -69,8 +75,12 @@ describe('the entries of the chat itself', () => {
     expect(chat.updateSettings).not.toHaveBeenCalled();
   });
 
-  it('adds one at the end, in the place of the list', async () => {
-    lore.createEntry.mockResolvedValue(makeEntry({ id: 'e2' }));
+  it('adds one at the end, which stays open beside the list', async () => {
+    lore.createEntry.mockImplementation(async () => {
+      const added = makeEntry({ id: 'e2', key: 'Mira' });
+      lore.entries = [...lore.entries, added];
+      return added;
+    });
     const view = mountView();
     await click(view, '[data-lorebooks-add-entry]');
     await view.find('[data-entry-key]').setValue('Mira');
@@ -79,7 +89,8 @@ describe('the entries of the chat itself', () => {
     expect(lore.createEntry).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'Mira', position: 1, spec: expect.objectContaining({ description: 'Runs the inn' }) }),
     );
-    expect(view.find('[data-lorebooks-editor]').exists()).toBe(false);
+    expect(view.find('[data-lorebooks-editor]').exists()).toBe(true);
+    expect(view.find('[data-chat-entry-editor] h2').text()).toBe('Mira');
   });
 
   it('does not replace a change from another window unless saved again', async () => {
@@ -98,7 +109,7 @@ describe('the entries of the chat itself', () => {
     lore.updateEntry.mockResolvedValue(makeEntry({ revision: 9 }));
     await click(view, '[data-footer-save]');
     expect(lore.updateEntry.mock.calls[1]![1]).toMatchObject({ expected_revision: 8 });
-    expect(view.find('[data-lorebooks-editor]').exists()).toBe(false);
+    expect(view.find('[data-chat-entry-error]').exists()).toBe(false);
   });
 
   it('are saved as a lorebook of the library, once there are some', async () => {
@@ -199,7 +210,7 @@ describe('the entries of the universe and of library lorebooks', () => {
     attachBook('lb1', 'Town', ['Inn']);
     const view = mountView('*');
     expect(shown(view)).toEqual(['chat:e1', 'card:Reef', 'card:Fog', 'book:lb1-Inn']);
-    expect(view.findAll('[data-entry-source]').map((badge) => badge.text())).toEqual(['Tidelands', 'Tidelands', 'Town']);
+    expect(view.findAll('[data-entry-source]').map((badge) => badge.text())).toEqual(['This chat', 'Tidelands', 'Tidelands', 'Town']);
     expect(shown(mountView('universe'))).toEqual(['card:Reef', 'card:Fog']);
     expect(shown(mountView('lb1'))).toEqual(['book:lb1-Inn']);
   });
@@ -232,6 +243,7 @@ describe('the entries of the universe and of library lorebooks', () => {
   it('saved as they were are no change', async () => {
     useUniverse({ Reef: {} });
     const view = mountView('universe', 'card:Reef');
+    await flushPromises();
     await view.find('[data-entry-description]').setValue('x');
     await view.find('[data-entry-description]').setValue('About Reef');
     await click(view, '[data-footer-save]');
@@ -294,4 +306,68 @@ describe('the entries of the universe and of library lorebooks', () => {
     await click(view, '[data-lorebooks-all="off"]');
     expect(stored('toggles.lore_entries')).toEqual({ 'card:Tide': true, 'card:Fog': false });
   });
+});
+
+describe('the open entry', () => {
+  const choice = () => useDraftsStore();
+  beforeEach(() => {
+    lore.entries = [makeEntry(), makeEntry({ id: 'e2', key: 'Mira', position: 1 })];
+  });
+  const name = (view: VueWrapper) => view.get('[data-chat-entry-editor] h2').text();
+
+  it('is the one asked for, once it is read, and where the user is goes to a window of its own', async () => {
+    lore.entries = [];
+    const view = mountView('*', 'chat:e2');
+    expect(view.find('[data-chat-entry-editor]').exists()).toBe(false);
+    lore.entries = [makeEntry({ id: 'e2', key: 'Mira' })];
+    await flushPromises();
+    expect(name(view)).toBe('Mira');
+    expect(view.emitted('place')!.at(-1)).toEqual([{ source: '*', entry: 'chat:e2' }]);
+  });
+
+  it('asks before another one takes its place while something is typed', async () => {
+    const view = mountView('chat', 'chat:e1');
+    await flushPromises();
+    await view.find('[data-entry-description]').setValue('Typed');
+    await click(view, '[data-entry-edit="chat:e2"]');
+    expect(name(view)).toBe('Harbor');
+    choice().guardStay();
+    await flushPromises();
+    expect(view.find<HTMLTextAreaElement>('[data-entry-description]').element.value).toBe('Typed');
+    await click(view, '[data-entry-edit="chat:e2"]');
+    choice().guardDiscard();
+    await flushPromises();
+    expect(name(view)).toBe('Mira');
+    expect(lore.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it('follows a change made elsewhere, unless something is typed', async () => {
+    const view = mountView('chat', 'chat:e1');
+    await flushPromises();
+    const text = () => view.find<HTMLTextAreaElement>('[data-entry-description]').element.value;
+    lore.entries = [makeEntry({ revision: 4 }, { description: 'Theirs' })];
+    await flushPromises();
+    expect(text()).toBe('Theirs');
+    await view.find('[data-entry-description]').setValue('Mine');
+    lore.entries = [makeEntry({ revision: 5 }, { description: 'Later' })];
+    await flushPromises();
+    expect(text()).toBe('Mine');
+  });
+});
+
+it('finds entries of the lorebooks that are not shown', async () => {
+  useUniverse({ Reef: {} });
+  const view = mountView('chat');
+  await view.find('input[type="search"]').setValue('reef');
+  expect(shown(view)).toEqual([]);
+  await click(view, '[data-lorebooks-elsewhere]');
+  expect(shown(view)).toEqual(['card:Reef']);
+});
+
+it('has the entries of the characters in the party, changed for this chat only', async () => {
+  useParty({ mira: ['Lamp'] });
+  const view = mountView('mira');
+  expect(shown(view)).toEqual(['character:mira:Lamp']);
+  await click(view, '[data-entry-toggle="character:mira:Lamp"]');
+  expect(stored('toggles.lore_entries')).toEqual({ 'character:mira:Lamp': false });
 });

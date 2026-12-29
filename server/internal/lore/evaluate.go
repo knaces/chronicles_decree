@@ -58,20 +58,18 @@ func (e Entry) trigger(ctx Context, corpus []string, cache map[scopeKey]*prepare
 	if e.ProbabilitySet {
 		if !allowProbability {
 			// Rolled elsewhere in this pull and did not fire, or probability
-			// is suppressed by the caller. The method is settled and must
-			// not fall through to the always-on default.
+			// is suppressed by the caller.
 			return false, false
 		}
 		if e.Probability > 0 {
 			return false, true
 		}
-		// An explicit 0 disables the probability method. It is a configured
-		// method, so it must not fall through to the always-on default.
+		// An explicit 0 disables the probability method.
 		return false, false
 	}
-	// No method configured at all: always-on (the deliberate default). A
-	// configured method that missed must not fall through to here.
-	return e.TurnCount <= 0 && len(e.Keywords) == 0 && !e.Relevance, false
+	// Without a trigger an entry never joins by itself: "always" is a cadence of
+	// 1. A roll at the start that passed is the trigger when there is no other.
+	return e.ProbabilityGate && e.TurnCount <= 0 && len(e.Keywords) == 0 && !e.Relevance, false
 }
 
 // throughOthers is the entry as a recursion pass scans it. One that joins only
@@ -177,11 +175,11 @@ func turnEnds() func(Turn) bool {
 	}
 }
 
-// selfExpands reports whether the home's authored text expands {{self}}:
-// universe and character books expand; chat, user, and reserved global books
-// leave the token literal.
-func selfExpands(home string) bool {
-	return home == HomeUniverse || home == HomeCharacter
+// selfExpands reports whether the entry's text expands {{self}}: entries of
+// universes and characters do, wherever they are stored; those of the chat and
+// the user's books leave the token literal.
+func (e Entry) selfExpands() bool {
+	return e.Home == HomeUniverse || e.Home == HomeCharacter || e.Character != ""
 }
 
 // expandSelf replaces {{self}} with the entity name. A blank name leaves the
@@ -200,7 +198,7 @@ func (e Entry) triggerKeywords() []string {
 	if len(e.Keywords) == 0 {
 		return nil
 	}
-	if !selfExpands(e.Home) || strings.TrimSpace(e.Self) == "" {
+	if !e.selfExpands() || strings.TrimSpace(e.Self) == "" {
 		return e.Keywords
 	}
 	out := make([]string, len(e.Keywords))
@@ -214,7 +212,7 @@ func (e Entry) triggerKeywords() []string {
 // match and to feed later recursion passes, with {{self}} expanded for
 // universe/character books.
 func (e Entry) triggerDescription() string {
-	if selfExpands(e.Home) {
+	if e.selfExpands() {
 		return expandSelf(e.Description, e.Self)
 	}
 	return e.Description

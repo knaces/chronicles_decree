@@ -373,7 +373,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
             tags: ['npc', 'innkeeper'],
             data: {
               description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
-              notes: { description: 'Keeps a ring of old keys beneath the bar.' },
               personality: 'Practical, warm, and quietly watchful.',
               example: '"Storm\'s getting worse. You picked a good night to stay in."',
             },
@@ -384,7 +383,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
             tags: ['npc', 'traveler'],
             data: {
               description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
-              notes: { description: 'Carries a map of the river bend with one spot marked in red ink.' },
               personality: 'Cautious, dry-humored, patient.',
               example: '"I have seen a key like that before, and I would not follow it underground alone."',
             },
@@ -455,7 +453,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
             tags: ['ai'],
             data: {
               description: { description: 'A patient synthetic voice that speaks through the station speakers.' },
-              notes: { description: 'Speaks through the station speakers.' },
               personality: 'Polite, patient, softly insistent.',
             },
           },
@@ -485,7 +482,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       persona: false,
       data: {
         description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
-        notes: { description: 'Keeps a ring of old keys beneath the bar. Knows the cellar secret.' },
         appearance: 'Sturdy woman in her forties, auburn hair in a loose bun, green wool dress, a ring of old keys at her belt.',
         personality: 'Practical, warm, quietly watchful, fond of plain speech and old songs.',
         example: '"Storm\'s getting worse. You picked a good night to stay in."',
@@ -517,7 +513,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       persona: false,
       data: {
         description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
-        notes: { description: 'Carries a map of the river bend with one spot marked in red ink.' },
         personality: 'Cautious, dry-humored, loyal once trust is earned.',
         example: '"I have seen a key like that before, and I would not follow it underground alone."',
         entries: [
@@ -552,6 +547,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       created_by: 'admin',
       version: '1.0',
       tags: ['demo', 'fantasy'],
+      note: 'The tavern, its guests, and what the cellar hides',
       created_at: ts(),
       updated_at: ts(),
       revision: 1,
@@ -648,6 +644,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
       created_by: 'admin',
       version: '1.0',
       tags: [],
+      note: 'For chats that stall: the AI always leaves you something to answer',
       fingerprint: 'fp-pb2',
       created_at: ts(),
       updated_at: ts(),

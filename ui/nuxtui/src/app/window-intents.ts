@@ -23,7 +23,7 @@ import {
   libraryKindForEntityKind,
   normalizeLibraryEntityKind,
 } from '@/components/library/library-helpers';
-import { chatSettingsPath } from './chat-route';
+import { chatLorebooksPath, chatSettingsPath } from './chat-route';
 import { CONNECTIONS_LIST_PATH } from '@/components/chat/connection-helpers';
 
 /** Main-window effects a dock intent may invoke. */
@@ -111,6 +111,11 @@ export function applyDockIntent(
   if (surfaceId === 'chat.settings') {
     // Over its chat when that is open; else the chat opens.
     if (ctx.chatId) runtime.pushPath(chatSettingsPath(ctx.chatId));
+    return;
+  }
+
+  if (surfaceId === 'chat.lorebooks') {
+    if (ctx.chatId) runtime.pushPath(chatLorebooksPath(ctx.chatId, ctx.extra?.entry));
     return;
   }
 

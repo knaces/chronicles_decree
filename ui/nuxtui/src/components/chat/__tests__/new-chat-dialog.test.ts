@@ -327,7 +327,7 @@ describe('NewChatDialog', () => {
     const person = (key: string, name: string) => ({
       key,
       name,
-      data: { description: { description: `About ${name}` }, notes: { description: '' } },
+      data: { description: { description: `About ${name}` } },
     });
     card.data = {
       lorebook: [{ key: 'inn', position: 0, spec: {} }],
@@ -496,7 +496,7 @@ describe('NewChatDialog', () => {
     expect(mocks.library.createCharacter).toHaveBeenCalledWith({
       name: 'Ivy',
       persona: true,
-      data: { description: { description: 'A sailor.' }, notes: { description: '' } },
+      data: { description: { description: 'A sailor.' } },
     });
     expect(dialogState(app).personaId).toBe('ch9');
   });

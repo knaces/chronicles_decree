@@ -7,8 +7,9 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import FormField from '@/components/container/FormField.vue';
-import { entityDisplayName } from '@/shared/entities';
+import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
 import { useCollectionsStore, useSettingsStore, useSharedStore } from '@/stores';
 import type { CollectionKind, SharedScope } from '@/stores';
 
@@ -47,7 +48,7 @@ const items = computed(() => {
       : from === 'promptbook'
         ? collections.promptbookEntries
         : collections[from];
-  return (list ?? []).map((item) => ({ label: entityDisplayName(item) || item.id, value: item.id }));
+  return (list ?? []).map((item) => ({ label: entityDisplayName(item) || item.id, value: item.id, description: creatorsNotes(item) }));
 });
 
 watch(kind, () => {
@@ -94,13 +95,16 @@ async function submit(): Promise<void> {
         </FormField>
         <FormField label="Which one">
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             v-model="id"
             data-shared-export-item
             value-key="value"
             :items="items"
             placeholder="Choose one"
             class="touch-target w-full"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
         </FormField>
         <FormField v-if="archivable" label="Format" help="JSON can be read and edited. An archive also holds the pictures.">
           <USelect v-model="format" data-shared-export-format :items="FORMATS" class="touch-target w-full" />

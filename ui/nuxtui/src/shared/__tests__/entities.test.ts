@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   IDENTITY_PREFIX_RE,
+  creatorsNotes,
   entityDisplayName,
   entityRecordId,
   isForeignConflict,
@@ -24,6 +25,14 @@ describe('shared entity helpers', () => {
     expect(entityDisplayName({ display_name: '   ', name: '7L7_Fallback' })).toBe('Fallback');
     expect(entityDisplayName({})).toBe('');
     expect(entityDisplayName({ name: '   ', display_name: 42 })).toBe('');
+  });
+
+  it("reads the creator's notes of a card, a lorebook and a scenario alike", () => {
+    expect(creatorsNotes({ data: { note: ' A warm refuge ' } })).toBe('A warm refuge');
+    expect(creatorsNotes({ note: 'Harbor towns' })).toBe('Harbor towns');
+    expect(creatorsNotes({ data: {} })).toBe('');
+    expect(creatorsNotes({ data: { notes: { description: 'Reminders are lore' } } })).toBe('');
+    expect(creatorsNotes(null)).toBe('');
   });
 
   it('resolves record identity from id, else the secret-style name key', () => {

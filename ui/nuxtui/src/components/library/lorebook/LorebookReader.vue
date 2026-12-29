@@ -20,7 +20,7 @@ import {
   entrySpecFlags,
   filterBookEntries,
 } from '@/components/panels/lore-helpers';
-import type { EntryRecord, UniverseLoreEntry } from '@/contracts/wire.generated';
+import type { EntryRecord, LoreEntry } from '@/contracts/wire.generated';
 import { useLoreSize } from '@/composables/lore-size';
 import { loreEntryId } from '@/composables/lore-changes';
 import { icons } from '@/design/icons';
@@ -28,7 +28,7 @@ import { entityDisplayName } from '@/shared/entities';
 import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
-type ReadEntry = EntryRecord | UniverseLoreEntry;
+type ReadEntry = EntryRecord | LoreEntry;
 
 const props = withDefaults(
   defineProps<{

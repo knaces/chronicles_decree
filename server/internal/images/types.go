@@ -124,14 +124,13 @@ type SettingsProvider interface {
 type EntityDetails struct {
 	Name        string
 	Description string
-	Note        string
 	// World marks a universe card; anything else is one character.
 	World bool
 	// Setting is where a universe's first scenario takes place, and Style that
 	// scenario's picture style, which goes before the profile's as in a chat.
 	Setting string
 	Style   string
-	// Appearance is a character's own look; it replaces Description and Note.
+	// Appearance is a character's own look; it replaces Description.
 	Appearance string
 	// Cast is a universe's characters; a picture gets those its prompt names.
 	Cast []CharacterLook

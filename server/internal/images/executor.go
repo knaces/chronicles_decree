@@ -797,7 +797,7 @@ func buildEntityPrompt(info EntityDetails, style string) string {
 			name = "a story world"
 		}
 	}
-	about := []string{info.Description, info.Note, info.Setting}
+	about := []string{info.Description, info.Setting}
 	if look := info.look(); look.Text != "" {
 		about = []string{look.Text}
 	}

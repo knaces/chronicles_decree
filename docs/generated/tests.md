@@ -785,6 +785,7 @@ No test functions.
 - TestCacheIntentRoute
 - TestCacheIntentRouteRegistration
 - TestChangePasswordClearsCookiesAndRevokesSessions
+- TestCharacterLoreIsChangeableForOneChat
 - TestCharacterRuleOrder
 - TestCharactersKeepTheirOwnValues
 - TestChatCRUDAndLifecycle
@@ -912,8 +913,11 @@ No test functions.
 - TestMemberRemovedWhileReplying
 - TestMethodNotAllowedJSONWithAllow
 - TestModelListFollowsTheConnectionType
+- TestNewNotesKeepTheirOrderAndSpaces
 - TestNewerProfileHTTPHasAPlainMessage
 - TestNoStaticHostReturnsJSON404
+- TestNotesOfAMemberBelongToTheChat
+- TestNotesOfAMemberRestWhileItIsAway
 - TestOriginCheck
 - TestPartyChatGreeting
 - TestPartyChatLongRun
@@ -975,6 +979,8 @@ No test functions.
 - TestSSEWriterWriteCommentAndValidation
 - TestSaveChatPictureToGallery
 - TestSceneBackgrounds
+- TestSecretOfAMemberIsNotRewordedOrDrawn
+- TestSecretOfAMemberStaysInItsOwnRequest
 - TestServerCompressionAvailabilityVisibleToNonAdmin
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSettingsThatKeepTheCachedPrompt
@@ -1106,7 +1112,6 @@ No test functions.
 - TestAppendCapFor
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
-- TestCharacterNotesVariantDefaults
 - TestCooldownWindow
 - TestEnabledFalseAbsolute
 - TestGateAndCooldownValidation
@@ -1145,6 +1150,7 @@ No test functions.
 - TestStayAndCooldownNeedATransientEntry
 - TestStayAndCooldownRollNoChance
 - TestStayThenCooldown
+- TestSurfaceSelf
 - TestSurfacesIndependent
 - TestWordOrder
 - TestWordOrderAmongEntries
@@ -1818,6 +1824,7 @@ No test functions.
 - TestErrSchemaTooOld
 - TestExecCAS
 - TestMigrationRollbackOnFailure
+- TestNotesBecomeEntriesAndAlwaysIsACadence
 - TestOpenBaselineAndReopen
 - TestOpenUnknownTier
 - TestPragmas

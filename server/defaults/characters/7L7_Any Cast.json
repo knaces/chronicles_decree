@@ -8,10 +8,6 @@
         "active_party": false,
         "chat": false
       }
-    },
-    "notes": {
-      "description": "",
-      "enabled": false
     }
   },
   "name": "7L7_Any Cast",

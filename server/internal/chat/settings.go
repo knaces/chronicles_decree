@@ -40,8 +40,8 @@ const (
 	SettingTogglesInstructions = "toggles.instructions"
 	SettingTogglesPromptbook   = "toggles.promptbook"
 	SettingTogglesLorebook     = "toggles.lorebook"
-	// SettingTogglesLoreEntries switches single entries of the card's lorebook
-	// and of attached library lorebooks, by the entry's Ref. An entry of a chat
+	// SettingTogglesLoreEntries switches single entries of the card's lorebook,
+	// of party members and of attached library lorebooks, by the entry's Ref. An entry of a chat
 	// lorebook has its own switch.
 	SettingTogglesLoreEntries = "toggles.lore_entries"
 	// SettingLoreChanges holds the chat's own values for single entries of the
@@ -60,6 +60,11 @@ const (
 // LorebookToggleUniverse is the key of the card's own lorebook in
 // toggles.lorebook; the other key is LorebookToggleChat. A missing key is on.
 const LorebookToggleUniverse = "universe"
+
+// CharacterLoreRef is how a chat names an entry of a character's own lorebook.
+func CharacterLoreRef(characterID, entryID string) string {
+	return "character:" + characterID + ":" + entryID
+}
 
 // LorebookOff reports whether the chat switched one of its lorebooks off.
 func LorebookOff(values map[string]any, key string) bool {
@@ -81,7 +86,7 @@ func LoreEntryToggles(values map[string]any) map[string]bool {
 // changed it, let the chat keep the entry when its lorebook loses it.
 type LoreEntryChange struct {
 	Name string          `json:"name"`
-	Book string          `json:"book"` // LorebookToggleUniverse or a library book id
+	Book string          `json:"book"` // LorebookToggleUniverse, or the id of a library book or a character
 	Base json.RawMessage `json:"base"`
 	Spec lore.Changes    `json:"spec,omitempty"`
 	// Removed takes the entry out of the chat until the user brings it back.
@@ -113,11 +118,12 @@ func parseLoreChanges(raw json.RawMessage) (any, error) {
 		return nil, errors.New("must be an object of entry changes")
 	}
 	for ref, change := range changes {
-		card := strings.HasPrefix(ref, "card:")
-		if !card && !strings.HasPrefix(ref, "book:") {
-			return nil, fmt.Errorf("%q: must be card:<entry id> or book:<entry id>", ref)
+		card, own := strings.HasPrefix(ref, "card:"), strings.HasPrefix(ref, "character:")
+		if !card && !own && !strings.HasPrefix(ref, "book:") {
+			return nil, fmt.Errorf("%q: must be card:<entry id>, book:<entry id> or character:<character id>:<entry id>", ref)
 		}
-		if change.Name == "" || change.Book == "" || card != (change.Book == LorebookToggleUniverse) {
+		if change.Name == "" || change.Book == "" || card != (change.Book == LorebookToggleUniverse) ||
+			own && !strings.HasPrefix(ref, CharacterLoreRef(change.Book, "")) {
 			return nil, fmt.Errorf("%q: name and book must say which entry it is", ref)
 		}
 		if len(change.Spec) == 0 && !change.Removed {

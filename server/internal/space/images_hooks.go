@@ -396,7 +396,6 @@ func CharacterPicture(name string, data character.SheetData) images.EntityDetail
 	return images.EntityDetails{
 		Name:        identity.DisplayName(strings.TrimSpace(name)),
 		Description: data.Description.Description,
-		Note:        data.Notes.Description,
 		Appearance:  data.Appearance,
 	}
 }

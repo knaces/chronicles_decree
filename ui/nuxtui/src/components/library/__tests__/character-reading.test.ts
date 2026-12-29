@@ -6,7 +6,6 @@ describe('characterTexts', () => {
   it('lists what a character sends, when, with its name filled in', () => {
     const data = {
       description: { description: '{{self}} keeps the light.' },
-      notes: { description: 'Afraid of fog.' },
       appearance: 'Grey coat.',
       personality: 'Dry.',
       example: ' ',
@@ -17,8 +16,7 @@ describe('characterTexts', () => {
       ],
     } as unknown as SheetData;
     expect(characterTexts(namedSheet(data, 'Mira'), 'Mira').map(({ name, text, labels, keywords, off }) => [name, text, labels, keywords, off])).toEqual([
-      ['Description', 'Mira keeps the light.', ['Always active'], [], false],
-      ['Reminders', 'Afraid of fog.', ['Keyword', 'At the end'], ['Mira'], false],
+      ['Description', 'Mira keeps the light.', ['Every turn'], [], false],
       ['Appearance', 'Grey coat.', ['With the description', 'In pictures', 'When the AI plays them'], [], false],
       ['Personality', 'Dry.', ['With the description', 'When the AI plays them'], [], false],
       ['lamp', 'Brass.', ['Keyword'], ['lamp'], false],

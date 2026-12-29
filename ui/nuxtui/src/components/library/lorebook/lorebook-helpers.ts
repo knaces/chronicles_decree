@@ -66,7 +66,7 @@ export function uniqueEntryKey(entries: readonly EntryRecord[]): string {
 
 /** New-entry default spec (variantDefaults('lorebook') with required description). */
 export function defaultNewEntrySpec(key: string): ReturnType<typeof variantDefaults> {
-  const spec = variantDefaults('lorebook', key);
+  const spec = variantDefaults('lorebook');
   if (spec.description.trim().length === 0) spec.description = DEFAULT_NEW_ENTRY_DESCRIPTION;
   return spec;
 }
@@ -110,7 +110,7 @@ export function buildEntryRelevanceBody(
   entry: EntryRecord,
   relevance: boolean,
 ): LorebookEntryUpdateRequestStrict {
-  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook');
   if (relevance) spec.match.relevance = true;
   else delete spec.match.relevance;
   return { expected_revision: entry.revision, key: entry.key, spec };
@@ -160,6 +160,7 @@ export interface BookDraftValue {
   created_date: string;
   version: string;
   tags: string[];
+  note: string;
   [extra: string]: unknown;
 }
 
@@ -170,6 +171,7 @@ export function bookDraftValueFromBook(book: Book): BookDraftValue {
     created_date: book.created_date ?? '',
     version: book.version ?? '',
     tags: [...(book.tags ?? [])],
+    note: book.note ?? '',
   };
 }
 
@@ -202,5 +204,6 @@ export function buildBookUpdateBody(
     created_date: value.created_date.trim(),
     version: value.version.trim(),
     tags: [...value.tags],
+    note: value.note.trim(),
   };
 }

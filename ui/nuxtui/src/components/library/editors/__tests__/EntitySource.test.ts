@@ -23,6 +23,7 @@ function entry(overrides: Partial<PromptbookEntry> = {}): PromptbookEntry {
     created_by: 'admin',
     version: '1.0',
     tags: [],
+    note: '',
     fingerprint: 'fp',
     created_at: 1,
     updated_at: 1,

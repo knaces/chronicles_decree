@@ -59,9 +59,9 @@ describe('LorebookReader', () => {
     expect(rows().map((row) => row.attributes('data-lorebook-reader-entry'))).toEqual(['curse', 'fog', 'old']);
     expect(rows()[0]!.text()).toContain('Keyword');
     expect(rows()[0]!.text()).toContain('Keywords: leave, gate');
-    expect(rows()[1]!.text()).toContain('Always active');
+    expect(rows()[1]!.text()).toContain('Every turn');
     expect(rows()[2]!.text()).toContain('Triggers off');
-    expect(rows()[2]!.text()).not.toContain('Always active');
+    expect(rows()[2]!.text()).not.toContain('Every turn');
 
     await app.find('input[type="search"]').setValue('gate');
     expect(rows()).toHaveLength(1);
@@ -91,7 +91,7 @@ describe('LorebookReader', () => {
     // The size is what the chat has on: one of the two entries on has no trigger.
     const size = () => app.find('[data-lorebook-size]');
     expect(size().text()).toContain('2 entries, about 2 tokens');
-    expect(size().text()).toContain('Always active: 1 entry');
+    expect(size().text()).toContain('Every turn: 1 entry');
     expect(size().attributes('title')).toContain('Whole lorebook: 3 entries, about 3 tokens');
     await row('old').find('[data-reading-switch]').trigger('click');
     await row('fog').find('[data-reading-switch]').trigger('click');

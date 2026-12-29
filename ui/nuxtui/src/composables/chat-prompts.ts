@@ -15,7 +15,7 @@ import { useChatSettingSaver } from '@/composables/chat-switches';
 import { promptbookOptionLabel } from '@/composables/profile-form-helpers';
 import { placeBefore } from '@/composables/use-drag-order';
 import type { InstructionSet } from '@/contracts/wire.generated';
-import { entityDisplayName } from '@/shared/entities';
+import { creatorsNotes, entityDisplayName } from '@/shared/entities';
 import { scopeFitsStyle, scopeSummary } from '@/shared/instruction-scope';
 import { isPartyChat } from '@/shared/party-run';
 import { scenarioLabel, useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
@@ -113,7 +113,7 @@ export function useChatPrompts(chatId: () => string) {
         source: 'Promptbook',
         place: entry?.placement === 'post' ? PLACE.last : PLACE.first,
         audience: scopeSummary(entry?.scope),
-        note: '',
+        note: creatorsNotes(entry),
         ...(!entry && { gone: true }),
       }];
     }),
@@ -123,7 +123,7 @@ export function useChatPrompts(chatId: () => string) {
     const used = new Set(refs.value.map((ref) => entryOf(ref)?.id));
     return collections.promptbookEntries
       .filter(({ id }) => !used.has(id))
-      .map((entry) => ({ value: entry.id, label: promptbookOptionLabel(entry) }));
+      .map((entry) => ({ value: entry.id, label: promptbookOptionLabel(entry), description: creatorsNotes(entry) }));
   });
 
   /** Under which name the map holds a switch: an entry's id or, set by hand, its name. */

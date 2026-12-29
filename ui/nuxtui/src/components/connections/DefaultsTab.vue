@@ -23,6 +23,7 @@ import {
   normalizeStringListSelection,
   readStringRefList,
 } from '@/components/config-form/config-form-helpers';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
@@ -53,6 +54,7 @@ import {
   profileSectionGroups,
   promptbookOptionLabel,
 } from '@/composables/profile-form-helpers';
+import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import AdvancedConfigJson from './AdvancedConfigJson.vue';
@@ -137,6 +139,7 @@ const promptbookOptions = computed(() => {
   const items = collections.promptbookEntries.map((entry) => ({
     label: promptbookOptionLabel(entry),
     value: entry.id,
+    description: creatorsNotes(entry),
   }));
   appendMissingOptionIds(items, promptbookSelected.value);
   return items;
@@ -157,6 +160,7 @@ const lorebookOptions = computed(() => {
   const items = collections.lorebooks.map((book) => ({
     label: lorebookOptionLabel(book),
     value: book.id,
+    description: creatorsNotes(book),
   }));
   appendMissingOptionIds(items, lorebookSelected.value);
   return items;
@@ -195,11 +199,11 @@ const characterSelected = computed(() => {
   return id.length > 0 ? id : PARTY_USER_INHERIT_VALUE;
 });
 const characterOptions = computed(() => {
-  const items: Array<{ label: string; value: string }> = [
+  const items: Array<{ label: string; value: string; description?: string }> = [
     { label: 'None', value: PARTY_USER_INHERIT_VALUE },
   ];
   for (const sheet of collections.characters) {
-    items.push({ label: characterOptionLabel(sheet), value: sheet.id });
+    items.push({ label: characterOptionLabel(sheet), value: sheet.id, description: creatorsNotes(sheet) });
   }
   const selected = characterSelected.value;
   if (selected !== PARTY_USER_INHERIT_VALUE && !items.some((item) => item.value === selected)) {
@@ -307,6 +311,7 @@ function retryCharacters(): void {
           @reset="resetField(promptbookDef.path)"
         >
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             :data-profile-input="promptbookDef.path"
             :model-value="promptbookSelected"
             :items="promptbookOptions"
@@ -320,7 +325,9 @@ function retryCharacters(): void {
             :disabled="promptbookDisabled"
             class="w-full"
             @update:model-value="(value) => onRefsUpdate(promptbookDef.path, value)"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
           <div v-if="promptbookError" class="mt-2">
             <UAlert
               data-attachments-error="promptbook"
@@ -354,6 +361,7 @@ function retryCharacters(): void {
           @reset="resetField(lorebookDef.path)"
         >
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             :data-profile-input="lorebookDef.path"
             :model-value="lorebookSelected"
             :items="lorebookOptions"
@@ -367,7 +375,9 @@ function retryCharacters(): void {
             :disabled="lorebookDisabled"
             class="w-full"
             @update:model-value="(value) => onRefsUpdate(lorebookDef.path, value)"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
           <div v-if="lorebookError" class="mt-2">
             <UAlert
               data-attachments-error="lorebooks"
@@ -501,6 +511,7 @@ function retryCharacters(): void {
           @reset="resetField(partyUserDef.path)"
         >
           <USelectMenu
+            :filter-fields="PICKER_FIELDS"
             :data-profile-input="partyUserDef.path"
             value-key="value"
             :model-value="characterSelected"
@@ -510,7 +521,9 @@ function retryCharacters(): void {
             :disabled="charactersDisabled"
             class="w-full"
             @update:model-value="onCharacterSelect"
-          />
+          >
+            <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
+          </USelectMenu>
           <div v-if="charactersError" class="mt-2">
             <UAlert
               data-attachments-error="characters"

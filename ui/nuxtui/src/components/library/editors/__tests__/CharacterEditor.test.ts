@@ -49,7 +49,6 @@ function sheetFixture(overrides: Partial<Sheet> = {}): Sheet {
     persona: false,
     data: {
       description: { description: 'Mara desc' },
-      notes: { description: 'Mara notes' },
       personality: 'Steady',
       example: 'Examples here',
       entries: [{ key: 'E', position: 0, spec: { description: 'Extra lore' } }],
@@ -120,7 +119,6 @@ describe('CharacterEditor', () => {
         tags: ['hero'],
         data: {
           description: { description: 'Mara desc' },
-          notes: { description: 'Mara notes' },
         },
       },
     });
@@ -140,22 +138,17 @@ describe('CharacterEditor', () => {
     app.findComponent(USwitch).vm.$emit('update:modelValue', true);
     await settle();
 
-    // Sheet tab: description/notes blocks use EntryEditor('character-block') with fixed keys.
+    // Sheet tab: the description block uses EntryEditor('character-block') with a fixed key.
     await clickTab('Sheet');
     const descriptionWrap = query('[data-character-block="description"]');
     const descriptionStub = descriptionWrap.querySelector<HTMLElement>('[data-entry-editor-stub]')!;
     expect(descriptionStub.getAttribute('data-stub-key')).toBe('description');
     expect(descriptionStub.getAttribute('data-stub-variant')).toBe('character-block');
-    const notesWrap = query('[data-character-block="notes"]');
-    const notesStub = notesWrap.querySelector<HTMLElement>('[data-entry-editor-stub]')!;
-    expect(notesStub.getAttribute('data-stub-key')).toBe('notes');
-    expect(notesStub.getAttribute('data-stub-variant')).toBe('character-block');
 
     // Each lore part says how it is sent; appearance and personality
     // belong to the description, and the example is not lore.
     const kindOf = (wrap: Element) => wrap.querySelector('[data-lore-kind]')?.textContent?.trim();
     expect(kindOf(descriptionWrap)).toBe('Normal lore');
-    expect(kindOf(notesWrap)).toBe('Transient lore');
     expect(descriptionWrap.querySelector('[data-character-appearance]')).not.toBeNull();
     expect(descriptionWrap.querySelector('[data-character-personality]')).not.toBeNull();
     expect(query('[data-sheet-group="playing"]').querySelector('[data-character-example]')).not.toBeNull();
@@ -165,10 +158,7 @@ describe('CharacterEditor', () => {
     descriptionStub.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
     await settle();
     expect(draftOf()?.value.data.description.description).toBe('Mara desc!');
-    notesStub.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
-    notesStub.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
     await settle();
-    expect(draftOf()?.value.data.notes.description).toBe('Mara notes!');
     // Fixed key: even if the stub emits another key it is ignored for the block.
     expect(draftOf()?.value.data.description).not.toHaveProperty('key');
 
@@ -177,14 +167,14 @@ describe('CharacterEditor', () => {
     setInput('[data-character-example]', 'New example');
     await settle();
 
-    // Extra entries: EntryEditor('character-block') rows, add + save merges into data.entries.
+    // The lorebook of the character: entries like those of a universe, add + save merges into data.entries.
     expect(queryAll('[data-character-tab="sheet"] [data-nested-list] [data-entry-editor-stub]').length).toBe(1);
     clickButton('[data-character-tab="sheet"] [data-embedded-lore-add="character"]');
     await settle();
     expect(draftOf()?.value.data.entries).toHaveLength(2);
     expect(draftOf()?.value.data.entries?.[1]).toMatchObject({ key: 'Entry', position: 1 });
     const entryStubs = queryAll('[data-character-tab="sheet"] [data-nested-list] [data-entry-editor-stub]');
-    expect(entryStubs[1]!.getAttribute('data-stub-variant')).toBe('character-block');
+    expect(entryStubs[1]!.getAttribute('data-stub-variant')).toBe('lorebook');
     entryStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
     entryStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
     await settle();
@@ -222,7 +212,6 @@ describe('CharacterEditor', () => {
     expect(sent.name).toBe('Mara Prime');
     expect(sent.name).not.toContain('_');
     expect(sent.data.description.description).toBe('Mara desc!');
-    expect(sent.data.notes.description).toBe('Mara notes!');
     expect(sent.data.note).toBe('Ferrywoman');
     expect(sent.data.appearance).toBe('Red cloak');
     expect(sent.data.personality).toBe('Brash');

@@ -24,7 +24,7 @@ func TestMemberDescriptionIsSentOnce(t *testing.T) {
 	}{
 		"baked":         {entry(func(*lore.Entry) {}), false, 1},
 		"at the end":    {entry(func(e *lore.Entry) { e.Transient = true }), false, 1},
-		"not triggered": {entry(func(e *lore.Entry) { e.Keywords = []string{"zeppelin"} }), true, 1},
+		"not triggered": {entry(func(e *lore.Entry) { e.TurnCount, e.Keywords = 0, []string{"zeppelin"} }), true, 1},
 		"switched off":  {entry(func(e *lore.Entry) { e.Enabled = false }), false, 0},
 	} {
 		for _, profile := range []ProfileKind{ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty, ProfileUniverseShort} {

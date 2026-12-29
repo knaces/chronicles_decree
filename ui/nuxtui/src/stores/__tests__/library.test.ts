@@ -118,7 +118,6 @@ function sheet(revision = 1, name = 'Mara Vell'): Sheet {
     created_date: '2026-01-01',
     data: {
       description: { description: 'desc' },
-      notes: { description: 'notes' },
     },
     display_name: name,
     fingerprint: 'fp-ch1',
@@ -143,6 +142,7 @@ function book(revision = 1, id = 'b1'): Book {
     name: 'lore',
     revision,
     tags: [],
+    note: '',
     updated_at: 1,
     version: '1.0',
   };
@@ -160,6 +160,7 @@ function promptbook(revision = 1, id = 'pb1'): PromptbookEntry {
     revision,
     scope: [],
     tags: [],
+    note: '',
     text: 'text',
     updated_at: 1,
     version: '1.0',
@@ -248,7 +249,6 @@ describe('library store mutations and CAS conflicts', () => {
         name: 'ch',
         data: {
           description: { description: 'desc' },
-          notes: { description: 'notes' },
         },
       }),
     ).resolves.toEqual(character);
@@ -258,7 +258,6 @@ describe('library store mutations and CAS conflicts', () => {
       name: 'ch',
       data: {
         description: { description: 'desc' },
-        notes: { description: 'notes' },
       },
     };
     mocks.library.characters.update.mockResolvedValueOnce(sheet(5));
@@ -376,7 +375,6 @@ describe('library store mutations and CAS conflicts', () => {
         name: '',
         data: {
           description: { description: '' },
-          notes: { description: '' },
         },
       }),
     ).resolves.toBeNull();

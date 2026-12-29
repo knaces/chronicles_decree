@@ -97,6 +97,6 @@ onBeforeUnmount(() => void save());
         @click="retry"
       />
     </div>
-    <EntryEditor :value="opened" variant="lorebook" settings-only embedded @change="change" />
+    <EntryEditor :value="opened" variant="lorebook" :of-character="row.character !== undefined" settings-only embedded @change="change" />
   </div>
 </template>

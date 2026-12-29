@@ -65,7 +65,6 @@ function sheet(id: string, label: string, overrides: Record<string, unknown> = {
     persona: overrides.persona === true,
     data: {
       description: { description: String(overrides.description ?? '') },
-      notes: { description: String(overrides.notes ?? '') },
     },
     tags: (overrides.tags as string[] | undefined) ?? [],
     created_at: Number(overrides.created_at ?? 1),
@@ -204,6 +203,9 @@ describe('library collection adapters', () => {
 
     const prompt = promptbook('p1', 'Director', { text: 'Keep pacing steady', placement: 'post' });
     expect(libraryMatchesSearch(libraryAdapter('promptbook'), prompt, 'pacing post')).toBe(true);
+
+    const coast = { ...book('b2', 'Coast'), note: 'Harbor towns' };
+    expect(libraryMatchesSearch(libraryAdapter('lorebooks'), coast, 'harbor')).toBe(true);
 
     const reply = quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' });
     expect(libraryMatchesSearch(libraryAdapter('quick-replies'), reply, '/greet actions')).toBe(true);
@@ -357,7 +359,6 @@ describe('library create defaults and strict bodies', () => {
       name: 'New Record',
       data: {
         description: { description: '' },
-        notes: { description: '' },
       },
     });
     expect(buildLibraryCreateBody('lorebooks', draft)).toEqual({ name: 'New Record' });

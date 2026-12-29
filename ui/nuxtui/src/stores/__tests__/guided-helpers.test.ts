@@ -107,7 +107,7 @@ function universeDraft(): UniverseDraftValue {
         {
           key: 'mara',
           name: 'Mara',
-          data: { description: { description: 'desc' }, notes: { description: 'notes' } },
+          data: { description: { description: 'desc' } },
         },
       ],
       regex: { request: [{ name: 'rule' }] },
@@ -132,12 +132,6 @@ function characterDraft(): CharacterDraftValue {
         match: { keyword: { list: ['mara'], fuzzy: true }, match_turns: 3 },
         surfaces: ['user', 'party'],
         ignore_budget: true,
-      },
-      notes: {
-        description: 'old notes',
-        enabled: true,
-        transient: true,
-        priority: 900,
       },
       entries: [
         { key: 'secret', position: 2, spec: { description: 'secret lore' } },
@@ -198,7 +192,6 @@ const VALID_CHARACTER_ARTIFACT = {
   personality: 'new personality',
   example: 'new example',
   description: 'new description',
-  notes: 'new notes',
   instructions: [{ name: 'speech', instructions: 'No contractions.', scope: ['party'], default_toggle: true }],
 };
 
@@ -319,7 +312,6 @@ describe('guided host state, snapshots, and stale guard', () => {
       created_date: '2026-01-01',
       data: {
         description: { description: 'desc' },
-        notes: { description: 'notes' },
       } as SheetData,
       display_name: 'Mara',
       fingerprint: 'fp',
@@ -481,7 +473,6 @@ describe('guided host context projection', () => {
       name: 'Old Mara',
       persona: false,
       description: 'old description',
-      notes: 'old notes',
       personality: 'old personality',
       example: 'old example',
       entries: ['secret', 'hooks'],
@@ -1095,7 +1086,6 @@ describe('guided merges', () => {
     expect(merged.tags).toEqual(['fantasy', 'mentor', 'keeper']);
     expect(merged.persona).toBe(true);
     expect(merged.data.description.description).toBe('new description');
-    expect(merged.data.notes.description).toBe('new notes');
     expect(merged.data.note).toBe('innkeeper');
     expect(merged.data.appearance).toBe('new appearance');
     expect(merged.data.personality).toBe('new personality');
@@ -1109,8 +1099,6 @@ describe('guided merges', () => {
     });
     expect(merged.data.description.surfaces).toEqual(['user', 'party']);
     expect(merged.data.description.ignore_budget).toBe(true);
-    expect(merged.data.notes.transient).toBe(true);
-    expect(merged.data.notes.priority).toBe(900);
     expect(merged.data.entries).toEqual(host.data.entries);
     expect(merged.data.entries).not.toBe(host.data.entries);
     // Original host untouched.

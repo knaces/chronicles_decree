@@ -12,6 +12,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import UToggle from '@nuxt/ui/components/Toggle.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
@@ -24,6 +25,7 @@ import type { LibraryImportFlow } from '@/surfaces/library-import';
 import { icons } from '@/design/icons';
 import { openLibraryImport } from '@/surfaces/openers';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
+import { creatorsNotes } from '@/shared/entities';
 import { imageKindForEntityKind } from '@/shared/entity-kinds';
 import { useAvatarsStore, useCollectionsStore, useGuidedStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
@@ -517,6 +519,7 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           :data-library-row-id="rowEntityId(item)"
           :aria-selected="rowSelected(item) ? 'true' : 'false'"
           :aria-label="adapter.rowAccessibleLabel(asEntity(item))"
+          :aria-description="creatorsNotes(asEntity(item)) || undefined"
           :color="rowSelected(item) ? 'primary' : 'neutral'"
           :variant="rowSelected(item) ? 'soft' : 'ghost'"
           block
@@ -540,6 +543,7 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
             >
               {{ adapter.metaText(asEntity(item)) }}
             </span>
+            <CreatorsNotes class="text-xs text-muted" :text="creatorsNotes(asEntity(item))" />
           </span>
         </UButton>
         <UButton

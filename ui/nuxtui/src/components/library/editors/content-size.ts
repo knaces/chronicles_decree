@@ -1,7 +1,6 @@
 // What a card or character puts into the prompt, for the summary on top of its
 // editor. It informs the author; the server alone decides what a prompt holds.
-import { entryComesAndGoes, normalizeLoreSpec } from '@/composables/entry-form';
-import type { LoreSpecValue } from '@/composables/entry-form';
+import { entryHasNoTrigger, entryIsAlwaysActive, normalizeLoreSpec } from '@/composables/entry-form';
 import { scopeAudience, scopeFitsStyle } from '@/shared/instruction-scope';
 import { displaysOf } from '@/shared/state-displays';
 import type { CardData, InstructionSet, SheetData } from '@/contracts/wire.generated';
@@ -45,22 +44,12 @@ interface EntryLike {
   spec: unknown;
 }
 
-/** Like the server: nothing that could miss, and no cooldown that keeps it out. */
-function alwaysActive(spec: LoreSpecValue): boolean {
-  return (
-    spec.match.keyword.list.length === 0 &&
-    !spec.on_turn_count &&
-    spec.probability === undefined &&
-    !(spec.cooldown && entryComesAndGoes(spec))
-  );
-}
-
 function splitEntries(entries: readonly EntryLike[]): { always: string[]; other: string[]; off: number } {
   const out = { always: [] as string[], other: [] as string[], off: 0 };
   for (const entry of entries) {
-    const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
-    if (!spec.enabled) out.off += 1;
-    else (alwaysActive(spec) ? out.always : out.other).push(spec.description);
+    const spec = normalizeLoreSpec(entry.spec, 'lorebook');
+    if (!spec.enabled || entryHasNoTrigger(spec)) out.off += 1;
+    else (entryIsAlwaysActive(spec) ? out.always : out.other).push(spec.description);
   }
   return out;
 }
@@ -129,7 +118,7 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
       part('instructions', 'Instructions', 'instructions', texts(instructions)),
       part('post', 'Post instructions', 'instructions', texts(post)),
       part('example', 'Example', 'overview', [data.example ?? '']),
-      part('lore-always', `Always active lore (${always.length})`, 'lorebook', always),
+      part('lore-always', `Lore on every turn (${always.length})`, 'lorebook', always),
     ].filter((item) => item.texts.length > 0),
     scenarios: scenarios.map((scenario) => ({
       name: scenario.name,
@@ -142,7 +131,7 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
 /** Texts of the summary for a character, in its editor and where it is only read. */
 export const CHARACTER_SIZE_WHEN = 'with every message while this character is in a chat';
 export const CHARACTER_SIZE_HELP =
-  'Appearance and personality are sent with the description, and once more when the AI plays this character; appearance also for pictures. The example is sent only when the AI plays them. Notes and other entries are sent when something in the chat triggers them.';
+  'Appearance and personality are sent with the description, and once more when the AI plays this character; appearance also for pictures. The example is sent only when the AI plays them. Entries of the lorebook are sent when something in the chat triggers them.';
 
 const DESCRIPTION_PART = 'Description, appearance and personality';
 
@@ -153,11 +142,9 @@ export function sheetSizeParts(data: SheetData): ContentSizeParts {
   // Appearance and personality join with the description, whatever its triggers.
   const joining = [data.appearance ?? '', data.personality ?? ''];
   const played = description.off ? [...joining, data.example ?? ''] : [data.example ?? ''];
-  const notes = splitEntries([{ key: 'notes', spec: data.notes }]);
   const sets = [...(data.instructions ?? []), ...(data.post_instructions ?? [])];
   const off = sets.filter((set) => !set.required && !set.default_toggle);
   const chosen: SizePart[] = [
-    part('notes', 'Reminders', 'sheet', [...notes.always, ...notes.other]),
     part('description-triggered', DESCRIPTION_PART, 'sheet', description.other.length ? [...description.other, ...joining] : []),
     part('entries', plural(split.other.length, 'entry', 'entries'), 'sheet', split.other),
     part('voice', description.off ? 'Appearance, personality and example' : 'Example dialogue', 'sheet', played),
@@ -166,7 +153,7 @@ export function sheetSizeParts(data: SheetData): ContentSizeParts {
   return {
     always: [
       part('description', DESCRIPTION_PART, 'sheet', description.always.length ? [...description.always, ...joining] : []),
-      part('entries-always', `Always active entries (${split.always.length})`, 'sheet', split.always),
+      part('entries-always', `Entries on every turn (${split.always.length})`, 'sheet', split.always),
       part('instructions', 'Instructions', 'instructions', texts(sets.filter((set) => !off.includes(set)))),
     ].filter((item) => item.texts.length > 0),
     scenarios: [],

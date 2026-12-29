@@ -31,6 +31,7 @@ function entryFixture(overrides: Partial<PromptbookEntry> = {}): PromptbookEntry
     created_by: 'admin',
     version: '1.0',
     tags: ['core'],
+    note: 'Keeps scenes moving',
     fingerprint: 'fp',
     created_at: 1,
     updated_at: 1,
@@ -71,6 +72,7 @@ describe('PromptbookEditor', () => {
       text: 'Direct the scene.',
       scope: ['user', 'party'],
       tags: ['core'],
+      note: 'Keeps scenes moving',
       created_by: 'admin',
       version: '1.0',
     });
@@ -88,6 +90,7 @@ describe('PromptbookEditor', () => {
     app.findComponent(ScopeField).vm.$emit('update', ['user', 'universe']);
     setInput('[data-promptbook-text]', '  Updated text  ');
     setInput('[data-promptbook-tags]', 'a, b\na');
+    setInput('[data-promptbook-note]', ' For slow scenes ');
     setInput('[data-promptbook-created-by]', 'editor');
     setInput('[data-promptbook-version]', '2.0');
     await settle();
@@ -100,6 +103,7 @@ describe('PromptbookEditor', () => {
         text: 'Updated text',
         scope: ['user', 'universe'],
         tags: ['a', 'b'],
+        note: 'For slow scenes',
         created_by: 'editor',
         version: '2.0',
         revision: 2,
@@ -116,6 +120,7 @@ describe('PromptbookEditor', () => {
       created_by: 'editor',
       version: '2.0',
       tags: ['a', 'b'],
+      note: 'For slow scenes',
     });
     expect(useDraftsStore().get('promptbook:pb1')).toMatchObject({ revision: 2 });
     expect(useDraftsStore().isDirty('promptbook:pb1')).toBe(false);

@@ -29,9 +29,11 @@ const props = withDefaults(
     guided?: boolean;
     /** Chats know these entries by id, so a renamed one keeps its first name as id. */
     ids?: boolean;
+    /** The entries are about one character, which can keep some to itself. */
+    ofCharacter?: boolean;
     landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
-  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false, ids: false, landed: null },
+  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false, ids: false, ofCharacter: false, landed: null },
 );
 const emit = defineEmits<{ 'update:modelValue': [entries: EmbeddedLoreEntry[]]; guided: [] }>();
 
@@ -58,7 +60,7 @@ function duplicate(index: number): void {
 
 function addEntry(): void {
   const key = uniqueName('Entry', entries.value.map((entry) => entry.key));
-  const spec = variantDefaults(props.variant, key);
+  const spec = variantDefaults(props.variant);
   if (spec.description.trim().length === 0) spec.description = 'New entry';
   update([...entries.value, asNew({ key, position: 0, spec })]);
 }
@@ -98,6 +100,7 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
       <EntryEditor
         :value="{ key: entry.key, spec: entry.spec }"
         :variant="variant"
+        :of-character="ofCharacter"
         embedded
         @change="changeEntry(index, $event)"
       />

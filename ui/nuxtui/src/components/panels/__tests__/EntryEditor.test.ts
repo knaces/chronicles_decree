@@ -42,6 +42,7 @@ function mountEditor(
     value?: EntryEditorValue;
     variant?: EntryVariant;
     readonly?: boolean;
+    ofCharacter?: boolean;
     footerTarget?: HTMLElement | null;
   } = {},
 ) {
@@ -55,6 +56,7 @@ function mountEditor(
           value,
           variant,
           readonly: options.readonly ?? false,
+          ofCharacter: options.ofCharacter ?? false,
           footerTarget: options.footerTarget ?? null,
         }),
     },
@@ -170,13 +172,13 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-entry-transient]').exists()).toBe(true);
     expect(editor.find('[data-entry-ignore-budget]').exists()).toBe(true);
     expect(editor.find('[data-entry-surface="party"]').exists()).toBe(true);
-    expect(editor.find('[data-entry-joins]').text()).toBe('Always on: it joins every turn.');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Joins every turn.');
 
     const steps = () =>
       editor.findAll('[data-trigger-step]').map((row) => row.attributes('data-trigger-step'));
     expect(steps()).toEqual(['cadence', 'keywords', 'probability', 'recursion']);
-    // A trigger that is off has no settings to show.
-    expect(editor.find('[data-entry-on-turn-count]').exists()).toBe(false);
+    // A new entry joins every turn: cadence 1. A trigger that is off has no settings to show.
+    expect((editor.find('[data-entry-on-turn-count]').element as HTMLInputElement).value).toBe('1');
     expect(editor.find('[data-entry-scope="chat"]').exists()).toBe(false);
 
     // Rolled first, probability stands above the others.
@@ -224,34 +226,43 @@ describe('EntryEditor', () => {
     expect(tier()).toContain('by relevance');
     expect(editor.find('[data-entry-joins]').text()).toBe('Joins when the recent messages are about it.');
     await step(editor, 'keywords');
-    expect(editor.find('[data-entry-joins]').text()).toBe('Always on: it joins every turn.');
+    expect(editor.find('[data-entry-joins]').text()).toBe('No trigger is on, so it never joins.');
     await step(editor, 'keywords');
     expect(editor.find('[data-entry-joins]').text()).toBe('Joins when the recent messages are about it.');
   });
 
-  it('applies variant defaults: character-block notes and starred quick notes', async () => {
-    const notes = mountEditor({
-      variant: 'character-block',
-      value: { key: 'notes', spec: { description: 'Secret' } },
-    });
+  it('applies the defaults of a starred quick note', async () => {
+    const { editor } = mountEditor({ variant: 'starred', value: { key: 'note', spec: { description: 'Scratchpad' } } });
     await flush();
-    expect(notes.editor.find('[data-entry-transient]').attributes('aria-checked')).toBe('true');
-    expect(notes.editor.find('[data-entry-surface="user"]').attributes('aria-checked')).toBe('true');
-    expect(notes.editor.find('[data-entry-surface="party"]').attributes('aria-checked')).toBe('false');
-    expect(notes.editor.find('[data-entry-surface="universe"]').attributes('aria-checked')).toBe('false');
-    expect(tagsOf('[data-entry-keywords]')).toEqual(['{{self}}']);
-    expect(notes.editor.find('[data-entry-scope="active_party"]').attributes('aria-checked')).toBe(
-      'false',
-    );
-    expect(notes.editor.find('[data-entry-scope="chat"]').attributes('aria-checked')).toBe('true');
+    expect(editor.find('[data-entry-transient]').attributes('aria-checked')).toBe('true');
+    expect(editor.find('[data-entry-ignore-budget]').attributes('aria-checked')).toBe('true');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Joins every turn.');
+  });
 
-    const starred = mountEditor({
-      variant: 'starred',
-      value: { key: 'note', spec: { description: 'Scratchpad' } },
-    });
+  it('gives "every turn" up to a trigger that is switched on, and back when it is off again', async () => {
+    const { editor } = mountEditor();
     await flush();
-    expect(starred.editor.find('[data-entry-transient]').attributes('aria-checked')).toBe('true');
-    expect(starred.editor.find('[data-entry-ignore-budget]').attributes('aria-checked')).toBe('true');
+    await step(editor, 'keywords');
+    expect(editor.find('[data-entry-on-turn-count]').exists()).toBe(false);
+    await step(editor, 'keywords');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Joins every turn.');
+    await step(editor, 'cadence');
+    expect(editor.find('[data-entry-joins]').text()).toBe('No trigger is on, so it never joins.');
+    // Only a line: it can be saved like that.
+    await editor.find('[data-footer-save]').trigger('click');
+    await flush();
+    expect(savePayload(editor).spec.on_turn_count).toBe(0);
+  });
+
+  it('keeps an entry of a character for its own replies, which excludes the other surfaces', async () => {
+    expect(mountEditor().editor.find('[data-entry-surface="self"]').exists()).toBe(false);
+    const { editor } = mountEditor({ ofCharacter: true });
+    await flush();
+    await toggle(editor, '[data-entry-surface="self"]');
+    expect(editor.find('[data-entry-surface="party"]').attributes('disabled')).toBeDefined();
+    await editor.find('[data-footer-save]').trigger('click');
+    await flush();
+    expect(savePayload(editor).spec.surfaces).toEqual(['self']);
   });
 
   it('switches Form/JSON, serializes current form state, preserves unknown keys, and blocks invalid JSON', async () => {
@@ -339,7 +350,6 @@ describe('EntryEditor', () => {
     const { editor } = mountEditor();
     await flush();
 
-    await step(editor, 'cadence');
     await setValue(editor, '[data-entry-on-turn-count]', '3');
     // An emptied number keeps the trigger on and its value.
     await setValue(editor, '[data-entry-on-turn-count]', '');
@@ -383,7 +393,7 @@ describe('EntryEditor', () => {
     await flush();
     const emitted = editor.emitted('save') ?? [];
     const second = emitted[emitted.length - 1]![0] as EntryEditorOutput;
-    expect('on_turn_count' in second.spec).toBe(false);
+    expect(second.spec.on_turn_count).toBe(0);
     expect('probability' in second.spec).toBe(false);
     expect('word_order' in second.spec.match.keyword).toBe(false);
   });
@@ -516,7 +526,7 @@ describe('EntryEditor', () => {
       },
       match: { match_turns: 4, match_token_window: 2000 },
     });
-    expect('on_turn_count' in payload.spec).toBe(false);
+    expect(payload.spec.on_turn_count).toBe(1);
     expect('probability' in payload.spec).toBe(false);
     expect(editor.emitted('cancel')).toBeUndefined();
 

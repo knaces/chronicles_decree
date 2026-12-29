@@ -36,7 +36,7 @@ func TestProbabilityGateFiltersOtherTriggers(t *testing.T) {
 }
 
 func TestProbabilityGateHoldsInRecursion(t *testing.T) {
-	seed := Entry{Home: HomeChat, ID: "1", Name: "seed", Enabled: true, Description: "the dragon"}
+	seed := Entry{Home: HomeChat, ID: "1", Name: "seed", Enabled: true, TurnCount: 1, Description: "the dragon"}
 	gated, err := Normalize("gated", Spec{
 		Description: "hoard", Probability: ptr(50.0), ProbabilityGate: ptr(true),
 		Scope: ScopeSpec{Lorebooks: ptr(true)},

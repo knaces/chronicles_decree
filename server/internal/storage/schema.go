@@ -926,6 +926,27 @@ var tierMigrations = map[Tier][]migration{
 			version:    24,
 			statements: []string{`ALTER TABLE quick_reply ADD COLUMN scope_json TEXT NOT NULL DEFAULT '[]'`},
 		},
+		{
+			// v25: creator's notes on lorebooks and promptbook entries.
+			version: 25,
+			statements: []string{
+				`ALTER TABLE lorebook ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE promptbook_entry ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
+			},
+		},
+		{
+			// v26: the notes of a character are an entry of its lorebook.
+			version: 26,
+			statements: []string{
+				`UPDATE character_sheet SET data_json = ` + notesAsEntry("data_json"),
+				`UPDATE universe SET data_json = ` + castNotesAsEntries("data_json") + ` WHERE json_type(data_json, '$.characters') = 'array'`,
+				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + notesAsEntry("json_extract(original_json, '$.data')") + `))
+					WHERE kind = 'character' AND original_json <> ''`,
+				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + castNotesAsEntries("json_extract(original_json, '$.data')") + `))
+					WHERE kind = 'universe' AND original_json <> '' AND json_type(original_json, '$.data.characters') = 'array'`,
+				everyTurnWithoutTrigger("lorebook_entry"),
+			},
+		},
 	},
 	Chat: {
 		{
@@ -1194,7 +1215,53 @@ SELECT id, entry_id, CASE book_scope WHEN 'chat' THEN '' ELSE book_id END, book_
 				createStarredEntryPositionIndex,
 			},
 		},
+		{
+			// v21: an entry can be about one character, and a star can stand on an
+			// entry of a character's own lorebook.
+			version: 21,
+			statements: []string{
+				`ALTER TABLE chat_lorebook_entry ADD COLUMN character_id TEXT NOT NULL DEFAULT ''`,
+				`CREATE TABLE starred_note_v21 (
+    id TEXT PRIMARY KEY,
+    entry_id TEXT NOT NULL,
+    book_id TEXT NOT NULL DEFAULT '',
+    book_scope TEXT NOT NULL DEFAULT 'chat' CHECK (book_scope IN ('chat', 'profile', 'universe', 'character')),
+    position INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    comment TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (book_scope, book_id, entry_id)
+)`,
+				`INSERT INTO starred_note_v21 SELECT id, entry_id, book_id, book_scope, position, enabled, comment, created_at, updated_at, revision FROM starred_note`,
+				`DROP TABLE starred_note`,
+				`ALTER TABLE starred_note_v21 RENAME TO starred_note`,
+				createStarredEntryPositionIndex,
+				everyTurnWithoutTrigger("chat_lorebook_entry"),
+			},
+		},
 	},
+}
+
+// notesAsEntry is SQL for the character data in expr with its notes, unless they
+// are empty, as one more entry of its lorebook. They keep their settings.
+func notesAsEntry(expr string) string {
+	entries := `json(coalesce(json_extract(` + expr + `, '$.entries'), '[]'))`
+	return `json_remove(CASE WHEN trim(coalesce(json_extract(` + expr + `, '$.notes.description'), '')) = '' THEN ` + expr + `
+		ELSE json_set(` + expr + `, '$.entries', json_insert(` + entries + `, '$[#]', json_object(
+			'key', CASE WHEN EXISTS (SELECT 1 FROM json_each(` + entries + `) AS e WHERE json_extract(e.value, '$.key') = 'Notes')
+				THEN 'Notes of the character' ELSE 'Notes' END,
+			'position', (SELECT coalesce(max(json_extract(e.value, '$.position')), -1) + 1 FROM json_each(` + entries + `) AS e),
+			'spec', json(json_extract(` + expr + `, '$.notes'))))) END, '$.notes')`
+}
+
+// castNotesAsEntries is notesAsEntry for every character of the card data in expr.
+func castNotesAsEntries(expr string) string {
+	data := `json_extract(c.value, '$.data')`
+	return `json_set(` + expr + `, '$.characters', json((SELECT json_group_array(
+		CASE WHEN json_type(c.value, '$.data') = 'object' THEN json_set(c.value, '$.data', json(` + notesAsEntry(data) + `)) ELSE json(c.value) END)
+		FROM json_each(` + expr + `, '$.characters') AS c)))`
 }
 
 // oldestReadable is the version from which a tier's stored data has the shape
@@ -1308,4 +1375,14 @@ func migrate(ctx context.Context, sqlDB *sql.DB, migs []migration) error {
 		}
 		return nil
 	})
+}
+
+// everyTurnWithoutTrigger writes the cadence of every turn into the entries that
+// had no trigger, which used to mean the same.
+func everyTurnWithoutTrigger(table string) string {
+	return `UPDATE ` + table + ` SET spec_json = json_set(spec_json, '$.on_turn_count', 1)
+		WHERE COALESCE(json_extract(spec_json, '$.on_turn_count'), 0) = 0
+			AND json_extract(spec_json, '$.probability') IS NULL
+			AND COALESCE(json_array_length(spec_json, '$.match.keyword.list'), 0) = 0
+			AND NOT COALESCE(json_extract(spec_json, '$.match.relevance'), 0)`
 }

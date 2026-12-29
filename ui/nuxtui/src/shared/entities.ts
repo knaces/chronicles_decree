@@ -20,6 +20,16 @@ export function entityDisplayName(record: {
   return raw.replace(IDENTITY_PREFIX_RE, '').trim();
 }
 
+/** What its author wrote about a definition; empty without. Never part of a prompt. */
+export function creatorsNotes(record: unknown): string {
+  if (!isRecord(record)) return '';
+  const note = record.note ?? (isRecord(record.data) ? record.data.note : undefined);
+  return typeof note === 'string' ? note.trim() : '';
+}
+
+/** What a picker of definitions searches, their creator's notes included. */
+export const PICKER_FIELDS = ['label', 'description'];
+
 /**
  * Primary identity carried by an entity record: `id` when present and non-empty,
  * otherwise the name key used by name-addressed records such as secrets.

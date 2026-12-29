@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -20,7 +21,8 @@ import (
 // Title and Text always reflect the underlying entry (missing/invalid yields
 // empty values) and are derived on read.
 // BookScope says whose entry it is: of the "chat", of a library lorebook
-// ("profile", with LorebookID) or of the "universe", where EntryID is its id in the card.
+// ("profile", with LorebookID), of the "universe", where EntryID is its id in the
+// card, or of a "character", whose id is LorebookID.
 type StarredEntry struct {
 	ID         string `json:"id"`
 	EntryID    string `json:"entry_id"`
@@ -51,8 +53,10 @@ type StarredCreateInput struct {
 	Title      string
 	Text       string
 	Comment    string
-	Position   *int
-	Enabled    *bool
+	// CharacterID is the character a quick note is about; empty for none.
+	CharacterID string
+	Position    *int
+	Enabled     *bool
 }
 
 // StarredPatch is the partial update surface for a starred entry (nil fields
@@ -65,7 +69,7 @@ type StarredPatch struct {
 	Enabled  *bool
 }
 
-const noteScopes = "book_scope must be chat, profile or universe"
+const noteScopes = "book_scope must be chat, profile, universe or character"
 
 // quickNoteName names a quick note its user gave none; later ones count up.
 const quickNoteName = "Note"
@@ -94,6 +98,21 @@ func (m *Manager) nextNotePositionTx(ctx context.Context, tx storage.Tx) (int, e
 		return 0, err
 	}
 	return maxPos + 1, nil
+}
+
+// Quick notes stand after normal lore, whose priority is lore.DefaultPriority, in
+// the order they were made, with room to move one between two others.
+const (
+	firstNotePriority = 2 * lore.DefaultPriority
+	notePriorityStep  = 100
+)
+
+// nextNotePriorityTx is the priority after the last starred entry of the chat's lorebook.
+func (m *Manager) nextNotePriorityTx(ctx context.Context, tx storage.Tx) (int, error) {
+	var last int
+	err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(json_extract(e.spec_json, '$.priority')), 0)
+		FROM starred_note n JOIN chat_lorebook_entry e ON e.id = n.entry_id WHERE n.book_scope = 'chat'`).Scan(&last)
+	return max(last+notePriorityStep, firstNotePriority), err
 }
 
 func (m *Manager) nextEntryPositionTx(ctx context.Context, tx storage.Tx) (int, error) {
@@ -203,7 +222,7 @@ func (m *Manager) deriveNoteTx(ctx context.Context, tx storage.Tx, n StarredEntr
 			return n, nil
 		}
 		n.Title, n.Text = title, text
-	case "universe":
+	case "universe", "character":
 		// Its card, and what the chat says about the entry, are the reader's to add.
 		n.Title = n.EntryID
 	default:
@@ -222,14 +241,16 @@ func (m *Manager) deriveNoteByIDTx(ctx context.Context, tx storage.Tx, noteID st
 
 // quickNoteSpec builds the canonical transient ignore-budget always-on spec
 // for a quick note (no keywords, probability unset, no on_turn_count).
-func (m *Manager) quickNoteSpec(title, text string, enabled bool) (json.RawMessage, lore.Spec, error) {
+func (m *Manager) quickNoteSpec(title, text string, enabled bool, priority int) (json.RawMessage, lore.Spec, error) {
 	flag := enabled
-	transient, ignoreBudget := true, true
+	transient, ignoreBudget, everyTurn := true, true, 1
 	raw, err := json.Marshal(lore.Spec{
 		Enabled:      &flag,
 		Description:  text,
 		Transient:    &transient,
 		IgnoreBudget: &ignoreBudget,
+		Priority:     &priority,
+		OnTurnCount:  &everyTurn,
 	})
 	if err != nil {
 		return nil, lore.Spec{}, apperr.Internal(err)
@@ -277,7 +298,8 @@ func (m *Manager) ListStarred(ctx context.Context, chatID string) ([]StarredEntr
 // CreateStarred creates a starred entry. With a non-empty EntryID it validates
 // the referenced chat or library entry and creates a reference only, publishing
 // nothing (no lorebook entry changed); with an empty EntryID it creates the
-// entry in the chat's lorebook (transient, ignore_budget, always-on) and
+// entry in the chat's lorebook (transient, ignore_budget, every turn, after
+// the starred entries that are there) and
 // references it, publishing ChangeLorebook Added for the new entry. The quick
 // note settings belong to that new entry only: attaching never writes to the
 // entry it references, and the note's Enabled reports the entry's own.
@@ -306,15 +328,10 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 		} else if !clientNoteID.MatchString(noteID) {
 			return StarredEntry{}, apperr.Validation("invalid quick note", "id must be 8 to 64 letters, digits or dashes")
 		}
-		text := strings.TrimSpace(in.Text)
+		text := lore.TrimText(in.Text)
 		if text == "" {
 			return StarredEntry{}, apperr.Validation("invalid quick note", "text is required")
 		}
-		specRaw, spec, err := m.quickNoteSpec(title, text, enabled)
-		if err != nil {
-			return StarredEntry{}, err
-		}
-		effectiveEnabled := effectiveSpecEnabled(spec)
 
 		sess, err := m.acquireExisting(ctx, chatID)
 		if err != nil {
@@ -348,14 +365,24 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 			if err != nil {
 				return err
 			}
+			priority, err := m.nextNotePriorityTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+			specRaw, spec, err := m.quickNoteSpec(title, text, enabled, priority)
+			if err != nil {
+				return err
+			}
+			effectiveEnabled := effectiveSpecEnabled(spec)
 			entry := ChatLorebookEntry{
-				ID:        library.NewID(),
-				Key:       title,
-				Position:  entryPos,
-				Spec:      specRaw,
-				CreatedAt: now,
-				UpdatedAt: now,
-				Revision:  1,
+				ID:          library.NewID(),
+				Key:         title,
+				Position:    entryPos,
+				Spec:        specRaw,
+				CharacterID: strings.TrimSpace(in.CharacterID),
+				CreatedAt:   now,
+				UpdatedAt:   now,
+				Revision:    1,
 			}
 			if err := m.insertEntryTx(ctx, tx, entry); err != nil {
 				return err
@@ -395,10 +422,10 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 		return out, nil
 	}
 
-	if scope != "chat" && scope != "profile" && scope != "universe" {
+	if !slices.Contains([]string{"chat", "profile", "universe", "character"}, scope) {
 		return StarredEntry{}, apperr.Validation("invalid starred entry", noteScopes)
 	}
-	if scope != "profile" {
+	if scope != "profile" && scope != "character" {
 		bookID = ""
 	} else if bookID == "" {
 		return StarredEntry{}, apperr.Validation("invalid starred entry", "lorebook_id is required")
@@ -413,7 +440,7 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		var title, text string
 		switch scope {
-		case "universe":
+		case "universe", "character":
 			title = entryID
 		case "chat":
 			entry, err := m.getEntryTx(ctx, tx, entryID)
@@ -568,7 +595,7 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 				}
 			}
 			if patch.Text != nil {
-				newText := strings.TrimSpace(*patch.Text)
+				newText := lore.TrimText(*patch.Text)
 				if newText == "" {
 					return apperr.Validation("invalid starred entry", "text must not be blank")
 				}
