@@ -105,12 +105,13 @@ func solePasswordlessAdminTx(ctx context.Context, tx storage.Tx, acct accountRow
 }
 
 // AutoEnter creates a real session family for the sole active passwordless
-// admin when the caller is on loopback and exactly one account row exists. It
-// is explicit auto-login behavior, never a fallback: non-loopback, zero or
+// admin when the caller is on this machine or in the home network and exactly
+// one account row exists. It
+// is explicit auto-login behavior, never a fallback: clients from elsewhere, zero or
 // multiple accounts, passworded admins, and inactive/non-admin accounts
 // return entered=false.
 func (m *Manager) AutoEnter(ctx context.Context, ci ClientInfo) (Session, bool, error) {
-	if !ci.Loopback {
+	if !ci.EntersWithoutPassword() {
 		return Session{}, false, nil
 	}
 	deviceID, err := randomHex(randomIDBytes)

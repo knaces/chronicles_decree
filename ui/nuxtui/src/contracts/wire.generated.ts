@@ -311,6 +311,7 @@ export const ServerSetupSchema = z.looseObject({
   meaning_allowed: z.boolean(),
   network_address: z.string(),
   os: z.string(),
+  password_needed: z.boolean(),
   remote: z.boolean(),
   server_compression: z.boolean(),
 });

@@ -59,11 +59,12 @@ describe('ReachSection', () => {
     expect(query('[data-devices-network-error]')?.textContent).toContain('the address is in use');
   });
 
-  it('asks for a password first', async () => {
+  it('opens the network without a password, with a warning', async () => {
     inApp(ReachSection, { hasPassword: false });
     await flushPromises();
     await click('[role="radio"][value="network"]');
-    expect((query('[data-devices-network-save]') as HTMLButtonElement).disabled).toBe(true);
+    expect(query('[data-reach-password]')?.textContent).toContain('without signing in');
+    expect((query('[data-devices-network-save]') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('shows a fixed address with its reason, and does not lock another device out', async () => {

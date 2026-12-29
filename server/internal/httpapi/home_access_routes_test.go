@@ -33,9 +33,6 @@ func TestHomeAccessNeedsAPasswordAndHidesTheToken(t *testing.T) {
 		t.Fatalf("after a refused change: %s", body)
 	}
 
-	h.jsonReq(t, client, http.MethodPost, "/account/password/clear", map[string]any{"current_password": "password123"}).expect(t, http.StatusOK)
-	refused(path, on, "set a password")
-	refused(path+"/tailscale", map[string]any{"on": true}, "set a password")
 	if res := h.jsonReq(t, newJarClient(t), http.MethodGet, path, nil); res.Status != http.StatusUnauthorized {
 		t.Fatalf("without a session = %d", res.Status)
 	}

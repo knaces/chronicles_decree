@@ -135,9 +135,16 @@ func (p Policy) withDefaults() Policy {
 type ClientInfo struct {
 	IP        string
 	UserAgent string
-	Loopback  bool
-	Secure    bool
+	// Loopback is a client on this machine.
+	Loopback bool
+	// Home is a client on another machine of the home network or the owner's VPN.
+	Home   bool
+	Secure bool
 }
+
+// EntersWithoutPassword reports a client that a passwordless install signs in:
+// this machine and the home network, never the internet.
+func (ci ClientInfo) EntersWithoutPassword() bool { return ci.Loopback || ci.Home }
 
 // Account is the public view of an account row (never includes the hash).
 type Account struct {

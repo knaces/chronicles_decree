@@ -9,7 +9,7 @@ import { copyToClipboard } from '@/components/context/context-helpers';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { ServerSetup } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
-import { networkUrl, reachOf } from './server-setup';
+import { networkUrl, OPEN_NETWORK_TEXT, OPEN_NETWORK_TITLE, reachOf } from './server-setup';
 import type { Reach } from './server-setup';
 
 const props = defineProps<{ setup: ServerSetup; hasPassword: boolean; disabled?: boolean }>();
@@ -64,8 +64,8 @@ async function copy(): Promise<void> {
         data-reach-password
         color="warning"
         variant="subtle"
-        title="Your account needs a password"
-        description="Other devices sign in with it. Without one, only this computer gets in."
+        :title="OPEN_NETWORK_TITLE"
+        :description="OPEN_NETWORK_TEXT"
       />
       <div data-reach-notes class="flex min-w-0 flex-col gap-1 text-sm text-default">
         <p v-if="url" class="m-0 flex min-w-0 flex-wrap items-center gap-x-1">

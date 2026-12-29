@@ -69,7 +69,7 @@ docker run -d --name chronicles --stop-timeout 40 -p 8080:8080 -v chronicles-dat
 ```
 
 - Image runs as uid/gid `10001` (`chronicles`); bundle is installed under `/opt/chronicles`; `/var/lib/chronicles` is a named volume.
-- First account: the server log prints a `setup_code` (`docker logs chronicles`) that the setup page asks for, because a browser that comes through a published port is not on the server's own network address. An account made this way needs a password.
+- First account: the server log prints a `setup_code` (`docker logs chronicles`) that the setup page asks for, because a browser that comes through a published port is not on the server's own network address. Without a password, every device in the home network gets in.
 - `-p 8080:8080` also opens the port to other machines; `-p 127.0.0.1:8080:8080` keeps it to this one.
 - HTTPS for other devices (Server > Other devices): the container sees only its own address, so choose "Another address", enter the host's, use a port above 1023 such as 8443, and publish it with `-p 8443:8443`.
 - Bind mount: make the host directory writable by uid `10001`.

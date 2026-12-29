@@ -15,7 +15,7 @@ docker compose up -d --build --wait
 docker compose logs chronicles | grep setup_code
 ```
 
-4. Open `http://<server address>:8080` from any device and create the admin with that `setup_code` and a password. The code changes at each start and is useless once an account exists.
+4. Open `http://<server address>:8080` from any device and create the admin with that `setup_code`. Choose a password too: without one, every device in your network gets in. The code changes at each start and is useless once an account exists.
 
 | `.env` setting | Default | Use |
 |---|---|---|

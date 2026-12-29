@@ -301,6 +301,10 @@ func TestPasswordlessStepUpInitialPasswordAndClear(t *testing.T) {
 		t.Fatalf("login for clear: %v", err)
 	}
 	clearAc := authenticate(t, m, clearSess, ci)
+	// From outside the home network it would lock itself out.
+	if err := m.ClearPassword(ctx(), clearAc, "localpass2", ClientInfo{IP: "203.0.113.9"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("clear from the internet = %v", err)
+	}
 	if err := m.ClearPassword(ctx(), clearAc, "wrongp", ci); !apperr.Is(err, apperr.CodeUnauthorized) {
 		t.Fatalf("clear with wrong current = %v, want unauthorized", err)
 	}

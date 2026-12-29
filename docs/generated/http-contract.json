@@ -12142,6 +12142,13 @@
           "nested": []
         },
         {
+          "json": "password_needed",
+          "go": "PasswordNeeded",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "remote",
           "go": "Remote",
           "type": "bool",

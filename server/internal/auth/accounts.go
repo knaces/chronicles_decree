@@ -666,6 +666,15 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 	return session, nil
 }
 
+// CheckClearFrom refuses to remove the password from outside the home network:
+// nobody gets in from there without one, so that device would lock itself out.
+func CheckClearFrom(ci ClientInfo) error {
+	if ci.EntersWithoutPassword() {
+		return nil
+	}
+	return apperr.Validation("the password can only be removed from the home network, because nobody gets in from elsewhere without one", "password")
+}
+
 // ClearPassword clears the caller's password when the caller is the only
 // account row. CurrentPassword must match when the account has a password;
 // an already-passwordless account is rejected. The current session family is
@@ -673,6 +682,9 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 func (m *Manager) ClearPassword(ctx context.Context, ac AuthContext, currentPassword string, ci ClientInfo) error {
 	if ac.Account.ID == "" {
 		return apperr.Unauthorized("missing session")
+	}
+	if err := CheckClearFrom(ci); err != nil {
+		return err
 	}
 	var acct accountRow
 	err := m.db.Read(ctx, func(tx storage.Tx) error {

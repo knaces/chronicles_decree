@@ -29,6 +29,8 @@ vi.mock('@/stores', async () => {
     needsSetup: false,
     setupCodeRequired: false,
     serverSetup: null as unknown,
+    autoLogin: false,
+    refreshStatus: vi.fn(async () => null),
     clearError: vi.fn(() => {
       session.error = null;
     }),
@@ -98,6 +100,7 @@ beforeEach(() => {
   mocks.session.stepUpPasswordRequired = true;
   mocks.session.needsSetup = false;
   mocks.session.serverSetup = null;
+  mocks.session.autoLogin = false;
   mocks.session.login.mockResolvedValue(null);
   mocks.session.setup.mockResolvedValue(null);
   mocks.session.inviteAccept.mockResolvedValue(null);
@@ -118,6 +121,22 @@ describe('AuthView rendering', () => {
     expect(app.find('a[href="/setup"]').exists()).toBe(true);
     expect(app.find('[data-auth-different-account]').exists()).toBe(false);
     expect(button(app, 'Log in')).toBeDefined();
+  });
+
+  it('says where to set a password instead of asking for one that does not exist', async () => {
+    mocks.session.autoLogin = true;
+    const { app } = await mountAuth('/login');
+    expect(app.get('h1').text()).toBe('A password is needed here');
+    expect(app.find('input[name="password"]').exists()).toBe(false);
+    expect(app.get('[data-auth-no-password]').text()).toContain('Settings, Account');
+
+    mocks.session.refreshStatus.mockImplementationOnce(async () => {
+      mocks.session.autoLogin = false;
+      return null;
+    });
+    await app.get('[data-auth-check-again]').trigger('click');
+    await flushPromises();
+    expect(app.find('input[name="password"]').exists()).toBe(true);
   });
 
   it('renders the setup screen with optional password and confirmation fields', async () => {
@@ -219,7 +238,7 @@ describe('AuthView validation', () => {
     mocks.session.setupCodeRequired = false;
   });
 
-  it('sends the server answers with the account, and asks for a password when other devices come in', async () => {
+  it('sends the server answers with the account, and warns when the network is opened without a password', async () => {
     mocks.session.serverSetup = {
       listen: '127.0.0.1:8080',
       listen_fixed: '',
@@ -227,6 +246,7 @@ describe('AuthView validation', () => {
       data_dir: 'C:/data',
       os: 'windows',
       remote: false,
+      password_needed: false,
       meaning_allowed: false,
       server_compression: true,
       companion_used: true, companion_installed: false,
@@ -237,12 +257,11 @@ describe('AuthView validation', () => {
     await app.find('[data-reach-choice] [role="radio"][value="network"]').trigger('click');
     await flushPromises();
     expect(app.get('[data-reach-url]').text()).toBe('http://192.168.1.20:8080');
-    await submit(app);
-    expect(app.text()).toContain('Choose a password. Other devices sign in with it.');
-    expect(mocks.session.setup).not.toHaveBeenCalled();
+    expect(app.find('[data-reach-password]').exists()).toBe(true);
 
     await app.find('input[name="password"]').setValue('longenough');
     await app.find('input[name="confirm-password"]').setValue('longenough');
+    expect(app.find('[data-reach-password]').exists()).toBe(false);
     await submit(app);
     expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough', '', {
       server: { listen: '0.0.0.0:8080' },

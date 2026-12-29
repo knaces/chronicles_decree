@@ -43,7 +43,7 @@ const password = ref('');
 const confirmPassword = ref('');
 const setupCode = ref('');
 // A client on another machine (or a container port) must prove it can read the
-// server log, and may not create a passwordless account.
+// server log.
 const codeRequired = computed(() => mode.value === 'setup' && session.setupCodeRequired === true);
 /** The server's part of the first setup; an old server answer without it asks nothing. */
 const server = computed(() => (mode.value === 'setup' ? session.serverSetup : null));
@@ -59,12 +59,8 @@ watch(
   },
   { immediate: true },
 );
-/** Other devices sign in with it. */
-const passwordRequired = computed(
-  () =>
-    codeRequired.value ||
-    (answers.value?.reach === 'network' && server.value !== null && 'server' in settingsPatch(answers.value, server.value)),
-);
+/** From outside the home network nobody gets in without one. */
+const passwordRequired = computed(() => codeRequired.value && session.serverSetup?.password_needed !== false);
 const localError = ref<string | null>(null);
 const submitting = ref(false);
 
@@ -74,7 +70,23 @@ const token = computed(() => {
   return typeof value === 'string' ? value : '';
 });
 
+/**
+ * No password is set, and only the server computer and the home network get in
+ * without one. Whoever still sees the login came from elsewhere, or through a
+ * name the server cannot tell from a website's.
+ */
+const noPassword = computed(() => mode.value === 'login' && session.autoLogin === true);
+/** What to open on the server computer; the plain port, when this page came over it. */
+const localUrl = window.location.protocol === 'http:' && window.location.port ? `http://localhost:${window.location.port}` : '';
+
+async function checkAgain(): Promise<void> {
+  submitting.value = true;
+  await session.refreshStatus();
+  submitting.value = false;
+}
+
 const heading = computed(() => {
+  if (noPassword.value) return 'A password is needed here';
   if (mode.value === 'setup') return 'Set up Chronicles Decree';
   if (mode.value === 'invite') return 'Accept invitation';
   if (mode.value === 'step_up') return 'Verify your session';
@@ -87,10 +99,12 @@ const passwordlessStepUp = computed(
 
 const description = computed(() => {
   if (codeRequired.value) {
-    return 'Create the administrator account. You are not on the server machine, so enter the setup code and choose a password.';
+    return passwordRequired.value
+      ? 'Create the administrator account. You are not on the server machine, so enter the setup code and choose a password.'
+      : 'Create the administrator account. You are not on the server machine, so enter the setup code.';
   }
   if (mode.value === 'setup') {
-    return 'You are the administrator. Without a password, this computer signs you in by itself.';
+    return 'You are the administrator. Without a password, the app signs you in by itself.';
   }
   if (mode.value === 'invite') return 'Choose a password to activate your account.';
   if (mode.value === 'step_up') {
@@ -160,9 +174,7 @@ function validate(): string | null {
     return null;
   }
   if (password.value.length === 0) {
-    return passwordRequired.value && !codeRequired.value
-      ? 'Choose a password. Other devices sign in with it.'
-      : 'Enter a password.';
+    return 'Enter a password.';
   }
   const lengthError = passwordLengthError(password.value);
   if (lengthError) return lengthError;
@@ -214,7 +226,33 @@ async function submit(): Promise<void> {
       <UCard :title="heading" :as="{ title: 'h1' }">
         <!-- AuthView owns mode validation and busy state; UForm owns presentation
              and the submit event, with no additional schema or state. -->
-        <UForm class="flex flex-col gap-3" novalidate :validate-on="[]" :loading-auto="false" :transform="false" @submit="submit">
+        <div v-if="noPassword" data-auth-no-password class="flex flex-col gap-3 text-sm">
+          <p class="m-0">
+            This app has no password, and without one it opens only on its own computer and in the home network. You came
+            from somewhere else, or through an address the app does not know. To use it here:
+          </p>
+          <ol class="m-0 flex list-decimal flex-col gap-1 pl-5">
+            <li>
+              On the app's computer, open
+              <strong v-if="localUrl" class="break-all">{{ localUrl }}</strong>
+              <template v-else>the app with its localhost address</template>.
+            </li>
+            <li>Go to Settings, Account, and set a password. The username is there too.</li>
+            <li>Come back here and log in with both.</li>
+          </ol>
+          <UAlert v-if="displayError" color="error" variant="subtle" :title="displayError" role="alert" />
+          <UButton
+            type="button"
+            data-auth-check-again
+            label="I have set a password"
+            :loading="submitting"
+            :disabled="busy"
+            class="touch-target"
+            block
+            @click="checkAgain"
+          />
+        </div>
+        <UForm v-else class="flex flex-col gap-3" novalidate :validate-on="[]" :loading-auto="false" :transform="false" @submit="submit">
           <div :class="answers ? 'grid min-w-0 gap-x-8 gap-y-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : 'contents'">
           <div class="flex min-w-0 flex-col gap-3">
           <h2 v-if="answers" class="m-0 text-base font-semibold text-highlighted">Your account</h2>
@@ -263,9 +301,7 @@ async function submit(): Promise<void> {
           <FormField
             :label="passwordLabel"
             :description="
-              passwordRequired && !codeRequired
-                ? `At least ${PASSWORD_MIN_LENGTH} characters. Other devices sign in with it.`
-                : codeRequired
+              passwordRequired
                 ? `At least ${PASSWORD_MIN_LENGTH} characters.`
                 : mode === 'setup'
                 ? `At least ${PASSWORD_MIN_LENGTH} characters when set.`
@@ -304,7 +340,7 @@ async function submit(): Promise<void> {
               v-model="answers"
               v-model:use="serverUse"
               :setup="server"
-              :has-password="passwordRequired || password.length > 0"
+              :has-password="password.length > 0"
               :disabled="busy"
             />
           </section>

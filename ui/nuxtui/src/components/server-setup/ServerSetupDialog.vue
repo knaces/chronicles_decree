@@ -24,7 +24,6 @@ const patch = computed(() =>
   answers.value && admin.serverSetup ? settingsPatch(answers.value, admin.serverSetup) : {},
 );
 const changed = computed(() => Object.keys(patch.value).length > 0);
-const blocked = computed(() => 'server' in patch.value && answers.value?.reach === 'network' && !hasPassword.value);
 
 watch(
   open,
@@ -40,7 +39,7 @@ watch(
 );
 
 async function save(): Promise<void> {
-  if (saving.value || blocked.value) return;
+  if (saving.value) return;
   saving.value = true;
   failure.value = '';
   const result = changed.value ? await admin.saveServerSettings(patch.value) : { ok: true as const };
@@ -83,7 +82,7 @@ async function save(): Promise<void> {
           class="touch-target"
           label="Save"
           :loading="saving"
-          :disabled="!answers || saving || blocked"
+          :disabled="!answers || saving"
           @click="save"
         />
       </div>

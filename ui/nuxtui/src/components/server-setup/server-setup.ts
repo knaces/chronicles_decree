@@ -12,6 +12,11 @@ export const MEANING_LABEL = 'Find lore by meaning';
 export const MEANING_TEXT =
   'Matches lore by what the chat is about, not only by its words. This takes more processor time, so turn it off on a weaker server with several active users.';
 
+/** What a network without a password means; shown wherever the app is opened to one. */
+export const OPEN_NETWORK_TITLE = 'Everyone in your network can open the app';
+export const OPEN_NETWORK_TEXT =
+  'No password is set, so every device there gets in without signing in. It can read and change everything, and use your connections and API keys. Set a password to prevent that.';
+
 export type ServerUse = 'alone' | 'several';
 export type Reach = 'local' | 'network';
 

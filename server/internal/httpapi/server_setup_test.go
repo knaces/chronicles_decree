@@ -39,11 +39,8 @@ func TestFirstSetupTakesServerSettings(t *testing.T) {
 	h.sys.SetRelisten(func(context.Context) error { moves++; return nil })
 	network := map[string]any{"server.listen": "0.0.0.0:8080", "vectors.allowed": true, "companion.enabled": false}
 
-	// Other devices sign in with a password, so opening needs one. A refusal
-	// saves nothing.
-	resp := h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "admin", "settings": network})
-	resp.expect(t, http.StatusBadRequest)
-	resp = h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "admin", "password": "short", "settings": network})
+	// A refusal saves nothing.
+	resp := h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "admin", "password": "short", "settings": network})
 	resp.expect(t, http.StatusBadRequest)
 	if now := readServerSetup(t, h, client); now.Listen != before.Listen || now.MeaningAllowed || moves != 0 {
 		t.Fatalf("a refused setup changed the server: %+v, moves %d", now, moves)

@@ -9,6 +9,7 @@ const setup = (over: Partial<ServerSetup> = {}): ServerSetup => ({
   data_dir: '/data',
   os: 'linux',
   remote: false,
+  password_needed: false,
   meaning_allowed: false,
   server_compression: true,
   companion_used: true, companion_installed: false,

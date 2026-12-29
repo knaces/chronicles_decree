@@ -89,8 +89,8 @@ func NewClient(opts Options) *Client {
 	}
 }
 
-// localHost reports a host on the user's own machine or network.
-func localHost(host string) bool {
+// LocalHost reports a host on the user's own machine or network.
+func LocalHost(host string) bool {
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ip = ip.Unmap()
 		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || sharedAddresses.Contains(ip)
@@ -107,15 +107,18 @@ func localHost(host string) bool {
 // LocalEndpoint reports an API address on the user's own machine or network.
 func LocalEndpoint(baseURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(baseURL))
-	return err == nil && u.Hostname() != "" && localHost(u.Hostname())
+	return err == nil && u.Hostname() != "" && LocalHost(u.Hostname())
 }
+
+// SharedAddress reports an address from the range of sharedAddresses.
+func SharedAddress(ip netip.Addr) bool { return sharedAddresses.Contains(ip) }
 
 // sharedAddresses is the range VPNs such as Tailscale give their machines.
 var sharedAddresses = netip.MustParsePrefix("100.64.0.0/10")
 
 // patientWith reports whether req is a generation call to a local host.
 func (c *Client) patientWith(req *http.Request) bool {
-	return c != nil && c.local != nil && req != nil && req.Method == http.MethodPost && localHost(req.URL.Hostname())
+	return c != nil && c.local != nil && req != nil && req.Method == http.MethodPost && LocalHost(req.URL.Hostname())
 }
 
 func (c *Client) httpClient() *http.Client {

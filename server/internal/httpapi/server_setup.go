@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"net"
 	"path/filepath"
 	"runtime"
 
@@ -35,7 +34,10 @@ type ServerSetup struct {
 	OS      string `json:"os"`
 	// Remote: this client is on another machine, so listening on this computer
 	// only would lock it out.
-	Remote            bool `json:"remote"`
+	Remote bool `json:"remote"`
+	// PasswordNeeded: this client is outside the home network, where nobody gets
+	// in without a password.
+	PasswordNeeded    bool `json:"password_needed"`
 	MeaningAllowed    bool `json:"meaning_allowed"`
 	ServerCompression bool `json:"server_compression"`
 	CompanionUsed     bool `json:"companion_used"`
@@ -61,6 +63,7 @@ func (h *handlers) serverSetup(c *Call) (ServerSetup, error) {
 		ListenFixed:        h.deps.ListenFixed,
 		OS:                 runtime.GOOS,
 		Remote:             !c.Client.Loopback,
+		PasswordNeeded:     !c.Client.EntersWithoutPassword(),
 		MeaningAllowed:     configBool(values, "vectors.allowed"),
 		ServerCompression:  configBool(values, "compression.server.enabled"),
 		CompanionUsed:      configBool(values, "companion.enabled"),
@@ -109,9 +112,6 @@ func (h *handlers) applyFirstSettings(c *Call, req SetupRequest) (map[string]any
 		return nil, err
 	}
 	listen, moves := configString(patch, "server.listen")
-	if moves && req.Password == "" && !onlyThisMachine(listen) {
-		return nil, apperr.Validation("a password is required, because other devices sign in with it", "password")
-	}
 	before, err := h.deps.SystemConfig.GetAll(c.Context)
 	if err != nil {
 		return nil, err
@@ -139,11 +139,6 @@ func (h *handlers) applyFirstSettings(c *Call, req SetupRequest) (map[string]any
 		return nil, apperr.Conflict("the server could not listen on "+listen+", so it stays where it was: "+err.Error(), nil)
 	}
 	return detail, nil
-}
-
-func onlyThisMachine(listen string) bool {
-	host, _, err := net.SplitHostPort(listen)
-	return err == nil && (host == "localhost" || isLoopbackIP(host))
 }
 
 // listenMoved reports whether the server should answer on another address than

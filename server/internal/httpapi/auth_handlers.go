@@ -91,8 +91,8 @@ func (h *handlers) setup(c *Call, req SetupRequest) (SessionResponse, error) {
 		if err := h.deps.Auth.CheckSetupCode(req.SetupCode, c.Client); err != nil {
 			return SessionResponse{}, err
 		}
-		if req.Password == "" {
-			return SessionResponse{}, apperr.Validation("a password is required", "only a browser on this machine can use an account without one")
+		if req.Password == "" && !c.Client.Home {
+			return SessionResponse{}, apperr.Validation("a password is required", "only a browser in the home network can use an account without one")
 		}
 	}
 	if err := h.deps.Auth.CheckSetup(req.Username, req.Password); err != nil {

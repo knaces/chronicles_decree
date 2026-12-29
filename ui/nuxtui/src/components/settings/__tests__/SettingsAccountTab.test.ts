@@ -851,7 +851,7 @@ describe('SettingsAccountTab sign out', () => {
     expect(wrapper.find('[data-account-signout-hidden]').text()).toContain(
       'No log out: the only account has no password, so this computer signs in by itself.',
     );
-    expect(detailValue(wrapper, 'Auth')).toBe('Single user - auto-login on this machine');
+    expect(detailValue(wrapper, 'Auth')).toBe('Single user - auto-login at home');
     expect(detailValue(wrapper, 'Password')).toBe('not set (auto-login local account)');
   });
 

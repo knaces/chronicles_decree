@@ -53,6 +53,11 @@ func (h *handlers) updateAccount(c *Call, req UpdateAccountRequest) (AccountResp
 		Password:      req.Password,
 		ClearPassword: req.ClearPassword,
 	}
+	if req.ClearPassword {
+		if err := auth.CheckClearFrom(c.Client); err != nil {
+			return AccountResponse{}, err
+		}
+	}
 	acct, err := h.deps.Auth.UpdateAccount(c.Context, c.Auth, c.Params["id"], req.ExpectedRevision, patch)
 	if err != nil {
 		return AccountResponse{}, err

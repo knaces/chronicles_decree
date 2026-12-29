@@ -27,7 +27,7 @@
 | Cache identity | Base URL + secret account + model + cache-affecting variant; never connection row id, sampling/limits, or connection scroll. Same identity shares a cache; different identity is a separate cache. |
 | Secret | Write-only encrypted credential referenced by name/account from API rows. |
 | Profile / space | Per-account data directory and manager stack (`users/<id>/`); one space per account. |
-| Auth modes | Single (default): passwordless first setup creates an admin; loopback clients auto-enter. Multi-user: accounts/roles/admin plus invitations. Modes switch both ways with remediation; at least one active admin always exists. |
+| Auth modes | Single (default): passwordless first setup creates an admin; this computer and the home network auto-enter. Multi-user: accounts/roles/admin plus invitations. Modes switch both ways with remediation; at least one active admin always exists. |
 | Profile defaults | Seed-backed profile config plus default lorebook and promptbook attachment lists; profile reset preserves API credentials/secrets and restores shipped defaults. |
 | Chat | One conversation bound to a universe/scenario/greeting, settings, party, lorebook, chat log, images, favorites, search. |
 | Row | A settled message in the chat log; identity = id, order = `(position, id)`. |

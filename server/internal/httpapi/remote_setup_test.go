@@ -49,7 +49,7 @@ func TestFirstSetupThroughContainerPort(t *testing.T) {
 	code := h.authMgr.SetupCode()
 	setup(gateway, "", "correct horse", http.StatusForbidden)
 	setup(gateway, "WRONG", "correct horse", http.StatusForbidden)
-	setup(gateway, code, "", http.StatusBadRequest)
+	setup("203.0.113.9", code, "", http.StatusBadRequest)
 	for range 20 { // guessing locks the address out, even for the right code
 		do("172.17.0.9", http.MethodPost, "/auth/setup", map[string]any{"username": "x", "password": "correct horse", "setup_code": "GUESS"})
 	}

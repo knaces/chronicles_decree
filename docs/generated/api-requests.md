@@ -808,6 +808,7 @@ Type: `ServerSetup`
 | `meaning_allowed` | MeaningAllowed | `bool` | yes | - |
 | `network_address` | NetworkAddress | `string` | yes | - |
 | `os` | OS | `string` | yes | - |
+| `password_needed` | PasswordNeeded | `bool` | yes | - |
 | `remote` | Remote | `bool` | yes | - |
 | `server_compression` | ServerCompression | `bool` | yes | - |
 
@@ -6762,6 +6763,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `meaning_allowed` | MeaningAllowed | `bool` | yes | - |
 | `network_address` | NetworkAddress | `string` | yes | - |
 | `os` | OS | `string` | yes | - |
+| `password_needed` | PasswordNeeded | `bool` | yes | - |
 | `remote` | Remote | `bool` | yes | - |
 | `server_compression` | ServerCompression | `bool` | yes | - |
 

@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-func TestLoopbackRequiresLocalHost(t *testing.T) {
+// A local address alone is not enough: a website can point its name at it.
+func TestLocalClientRequiresLocalHost(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	setupPasswordless(t, h, newJarClient(t), "local")
 	for host, want := range map[string]bool{
@@ -18,8 +19,8 @@ func TestLoopbackRequiresLocalHost(t *testing.T) {
 		"[::1]":               true,
 		"evil.example:8080":   false,
 		"localhost.evil.com":  false,
-		"evillocalhost":       false,
-		"192.168.1.5:8080":    false,
+		"evillocalhost":       true, // no website has a name without a dot
+		"192.168.1.5:8080":    true, // the home network
 		"127.0.0.1.nip.io:80": false,
 		"":                    false,
 	} {

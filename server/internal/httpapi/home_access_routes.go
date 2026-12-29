@@ -50,15 +50,6 @@ func (h *handlers) homeAccess() (*homeaccess.Manager, error) {
 	return h.deps.HomeAccess, nil
 }
 
-// requirePassword refuses to open the app to other devices while nobody could
-// sign in from them.
-func requirePassword(c *Call) error {
-	if c.Auth.Account.HasPassword {
-		return nil
-	}
-	return apperr.Validation("set a password for your account first; other devices need it to sign in", "password")
-}
-
 func (h *handlers) homeAccessGet(c *Call, _ NoRequest) (homeaccess.Status, error) {
 	m, err := h.homeAccess()
 	if err != nil {
@@ -71,11 +62,6 @@ func (h *handlers) homeAccessPut(c *Call, req HomeAccessRequest) (homeaccess.Sta
 	m, err := h.homeAccess()
 	if err != nil {
 		return homeaccess.Status{}, err
-	}
-	if req.Enabled {
-		if err := requirePassword(c); err != nil {
-			return homeaccess.Status{}, err
-		}
 	}
 	err = m.Apply(c.Context, homeaccess.Change{
 		Settings: homeaccess.Settings{
@@ -116,11 +102,6 @@ func (h *handlers) homeAccessTailscale(c *Call, req HomeAccessTailscaleRequest) 
 	m, err := h.homeAccess()
 	if err != nil {
 		return homeaccess.Status{}, err
-	}
-	if req.On {
-		if err := requirePassword(c); err != nil {
-			return homeaccess.Status{}, err
-		}
 	}
 	if err := m.SetTailscale(c.Context, req.On); err != nil {
 		return homeaccess.Status{}, err

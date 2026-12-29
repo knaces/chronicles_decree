@@ -905,8 +905,8 @@ No test functions.
 - TestLibraryDeleteReferenceGuardsHTTP
 - TestLibraryIntegrationFlow
 - TestLibraryRoutesForEveryKind
+- TestLocalClientRequiresLocalHost
 - TestLockoutGuardsAndAccountDeletionHTTP
-- TestLoopbackRequiresLocalHost
 - TestLoreIsFoundByMeaning
 - TestLorebookEntriesReorderHTTP
 - TestLorebookSizes
@@ -930,6 +930,7 @@ No test functions.
 - TestPartySpeaksBeforeImageInItsPlace
 - TestPartyStaysParallelAfterOneRefusal
 - TestPartyWaitsPerConnection
+- TestPasswordlessSignsInTheHomeNetworkOnly
 - TestPictureLimitCountsTwoOfOneReply
 - TestPictureLimitForgetsASwipedReply
 - TestPictureLimitInAFreeFormParty

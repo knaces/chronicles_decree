@@ -321,7 +321,6 @@ function solePasswordlessAdmin(account) {
 }
 
 function tryAutoEnter(ctx) {
-  if (!isLoopbackRequest(ctx.req)) return null;
   if (state.accounts.length !== 1) return null;
   const account = state.accounts[0];
   if (!solePasswordlessAdmin(account)) return null;
@@ -1750,7 +1749,6 @@ handlers['auth.setup'] = (ctx) => {
     if (String(ctx.body.setup_code ?? '').toUpperCase() !== MOCK_SETUP_CODE) {
       throw forbidden("a setup code is required from another machine or a container port; it is in the server's log");
     }
-    if (!ctx.body.password) throw validation('a password is required', 'password');
   }
   const username = validateUsername(ctx.body.username);
   const rawPassword = typeof ctx.body.password === 'string' ? ctx.body.password : '';
@@ -1765,10 +1763,6 @@ handlers['auth.setup'] = (ctx) => {
   if (settings) {
     const invalid = validateSystemPatch(state.systemConfig.values ?? {}, settings, []);
     if (invalid) throw bad('invalid system config patch', invalid);
-    const listen = getPath(settings, 'server.listen');
-    if (listen && !hasPassword && !listen.startsWith('127.')) {
-      throw validation('a password is required, because other devices sign in with it', 'password');
-    }
     state.systemConfig.values = mergeSparse(state.systemConfig.values ?? {}, settings);
     state.systemConfig.revision += 1;
     relisten();
@@ -2406,6 +2400,7 @@ function serverSetupDto(req) {
     data_dir: 'C:\\Chronicles\\data',
     os: 'windows',
     remote: !isLoopbackRequest(req),
+    password_needed: false,
     meaning_allowed: getPath(app, 'vectors.allowed') === true,
     server_compression: getPath(app, 'compression.server.enabled') === true,
     companion_used: companionUsed(),
@@ -2458,12 +2453,6 @@ function homeAccessDto() {
   };
 }
 
-function needPassword(ctx) {
-  if (!ctx.auth.account.has_password) {
-    throw bad('set a password for your account first; other devices need it to sign in', 'password');
-  }
-}
-
 handlers['admin.homeAccess.get'] = () => ok(homeAccessDto());
 handlers['admin.homeAccess.check'] = () => ok(homeAccessDto());
 handlers['admin.homeAccess.forget'] = () => {
@@ -2476,7 +2465,6 @@ handlers['admin.homeAccess.update'] = (ctx) => {
   homeAccessDto();
   const { token = '', replace = false, ...settings } = ctx.body;
   if (settings.enabled) {
-    needPassword(ctx);
     if (!token && !state.homeAccess.token) throw bad('enter the token', 'token');
     if (token === 'wrong') throw bad('DuckDNS refused this name or token. Check both on duckdns.org.');
     if (settings.name.startsWith('taken') && !replace) {
@@ -2490,7 +2478,6 @@ handlers['admin.homeAccess.update'] = (ctx) => {
 };
 handlers['admin.homeAccess.tailscale'] = (ctx) => {
   homeAccessDto();
-  if (ctx.body.on) needPassword(ctx);
   state.homeAccess.tailscale = ctx.body.on;
   return ok(homeAccessDto());
 };

@@ -116,7 +116,7 @@ describe('ProfileMenu', () => {
     const items = menuItems(app);
     expect(labels(items)).toEqual([
       'alice',
-      'Single user - auto-login on this machine',
+      'Single user - auto-login at home',
       'Account settings',
       "Clear this browser's data",
     ]);

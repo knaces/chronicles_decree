@@ -11,12 +11,14 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"runtime/debug"
 	"sort"
 	"strings"
 	"time"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/auth"
 	"chronicles-decree/server/internal/backup"
@@ -578,8 +580,38 @@ func (s *Server) clientInfo(r *http.Request) auth.ClientInfo {
 		IP:        ip,
 		UserAgent: r.UserAgent(),
 		Loopback:  loopback,
+		Home:      (trusted || !forwarded) && s.fromHome(r, ip, trusted, secure),
 		Secure:    secure,
 	}
+}
+
+// fromHome reports a client in the home network or the owner's VPN. An address
+// that is itself a trusted proxy says nothing: that proxy did not name its
+// client, who may be anywhere. The host name keeps a DNS-rebound website out,
+// as for loopback; over HTTPS the certificate already does.
+func (s *Server) fromHome(r *http.Request, ip string, trusted, secure bool) bool {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || (s.deps.TrustedProxy != nil && s.deps.TrustedProxy(ip)) {
+		return false
+	}
+	addr = addr.Unmap()
+	if api.SharedAddress(addr) {
+		// Such an address is a VPN machine only when it came in through the VPN;
+		// internet providers use the range too.
+		local, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+		if !trusted && (local == nil || !sharedIP(hostOnly(local.String()))) {
+			return false
+		}
+	} else if !addr.IsPrivate() && !addr.IsLinkLocalUnicast() && !addr.IsLoopback() {
+		return false
+	}
+	host := hostOnly(r.Host)
+	return secure || (host != "" && api.LocalHost(host))
+}
+
+func sharedIP(raw string) bool {
+	addr, err := netip.ParseAddr(raw)
+	return err == nil && api.SharedAddress(addr.Unmap())
 }
 
 // forwardedClientIP returns the client address of a proxied request. Proxies
@@ -841,7 +873,7 @@ func (s *Server) viaRefresh(c *Call) (auth.AuthContext, bool, error) {
 	return s.deps.Auth.ResolveSession(c.Context, sess.AccessToken, sess.DeviceID, c.Client)
 }
 
-// tryAutoEnter asks the auth manager for an automatic loopback session for
+// tryAutoEnter asks the auth manager for an automatic session for
 // the sole active passwordless admin and installs its cookies + caller
 // identity. GET /auth/status is its only caller: it is the sign-in step of a
 // passwordless install, so an ended session is refused everywhere else, as with
@@ -881,7 +913,7 @@ func (s *Server) tryAutoEnter(c *Call) error {
 // cookie is missing or expired but a valid refresh cookie exists, the family
 // rotates like session routes (writing replacement cookies) and is resolved
 // again so drift after access expiry still reports step-up. Failures leave the
-// caller anonymous; loopback auto-enter is handled by the dispatcher and never
+// caller anonymous; passwordless auto-enter is handled by the dispatcher and never
 // runs for a drifted family.
 func (s *Server) tryStatusSession(c *Call) {
 	if s.deps.Auth == nil {

@@ -33,7 +33,7 @@
 
 - Plain HTTP keeps its address, port, and behavior whatever happens here.
 - The listener binds the chosen address only. All addresses are used only when the user names an address this machine does not have (a container or a forwarding host).
-- Turning on needs an account password, because other devices never auto-enter.
+- Without an account password, devices in the home network and the user's Tailscale are signed in by themselves, and the page warns about it ([security](security.md)).
 - A name that points somewhere else is replaced only after the user confirms (409 with `current.address`, then `replace`).
 - Tokens are write-only: never returned, never logged, and removed from provider errors. Saving one provider drops the tokens of the others.
 - Tailscale Serve never replaces another program's page, and only the app's own Serve entry is turned off. Loopback counts as a trusted proxy only while it is on.

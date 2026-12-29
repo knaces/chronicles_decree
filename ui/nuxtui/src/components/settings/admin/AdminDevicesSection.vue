@@ -172,8 +172,8 @@ onMounted(() => void admin.loadHomeAccess(true));
       data-devices-password
       color="warning"
       variant="subtle"
-      title="Set a password first"
-      description="Other devices sign in with it. You find it under Settings, Account."
+      title="No password is set"
+      description="Every device that can reach the app gets in without signing in, also through the addresses below. You can set a password under Settings, Account."
     />
 
     <ReachSection :has-password="hasPassword" />
@@ -220,7 +220,7 @@ onMounted(() => void admin.loadHomeAccess(true));
               class="touch-target"
               label="Turn on"
               :loading="busy === 'tailscale'"
-              :disabled="!hasPassword || busy !== null"
+              :disabled="busy !== null"
               data-devices-tailscale-on
               @click="setTailscale(true)"
             />
@@ -286,7 +286,7 @@ onMounted(() => void admin.loadHomeAccess(true));
             class="touch-target"
             :label="enabled ? 'Save changes' : 'Turn on'"
             :loading="busy === 'save'"
-            :disabled="!hasPassword || !ready || busy !== null"
+            :disabled="!ready || busy !== null"
             data-devices-on
             @click="turnOn()"
           />

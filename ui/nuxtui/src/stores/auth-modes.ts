@@ -76,7 +76,7 @@ export function derivedAuthSummary(auth: DerivedAuthSummary | null | undefined):
   if (count === 0) return 'No accounts yet';
   if (count > 1) return `${count} users - login required`;
   if (auth.loginRequired === true) return 'Single user - login required';
-  if (auth.autoLogin === true) return 'Single user - auto-login on this machine';
+  if (auth.autoLogin === true) return 'Single user - auto-login at home';
   return 'Single user';
 }
 

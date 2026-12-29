@@ -41,8 +41,7 @@ onMounted(() => void admin.loadServerSetup(true));
 <template>
   <FormSection v-if="setup" title="In your network" name="devices-network" data-devices-network>
     <div class="flex min-w-0 flex-col gap-3">
-      <!-- The page says above it that a password is missing. -->
-      <ReachField v-model="reach" :setup="setup" has-password :disabled="saving" />
+      <ReachField v-model="reach" :setup="setup" :has-password="props.hasPassword" :disabled="saving" />
       <UAlert v-if="failure" data-devices-network-error color="error" variant="subtle" :title="failure" role="alert" />
       <div v-if="changed">
         <UButton
@@ -50,7 +49,7 @@ onMounted(() => void admin.loadServerSetup(true));
           class="touch-target"
           label="Save"
           :loading="saving"
-          :disabled="saving || (reach === 'network' && !props.hasPassword)"
+          :disabled="saving"
           @click="save"
         />
       </div>
