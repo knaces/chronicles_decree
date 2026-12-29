@@ -18,8 +18,13 @@ let scrolled = 0;
 useEventListener(body, 'scroll', () => {
   if (body.value && props.place) scrolled = body.value.scrollTop - props.place.offsetHeight;
 }, { passive: true });
+// The first report comes without a change, and may come between a jump to a field
+// and its scroll event.
+let height = 0;
 useResizeObserver(() => props.place, () => {
-  if (body.value?.scrollTop && props.place) body.value.scrollTop = scrolled + props.place.offsetHeight;
+  if (!props.place || props.place.offsetHeight === height) return;
+  height = props.place.offsetHeight;
+  if (body.value?.scrollTop) body.value.scrollTop = scrolled + height;
 });
 </script>
 

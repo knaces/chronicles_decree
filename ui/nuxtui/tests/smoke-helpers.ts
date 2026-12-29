@@ -573,6 +573,11 @@ export async function openPanelTab(
 
 /** Open every section of a form, so its fields can be reached. */
 export async function expandSections(scope: Locator): Promise<void> {
-  await scope.locator('[data-sections-expand]').first().click();
+  // A form puts the button into the page's tab row, an editor into its own bar.
+  const button = '[data-section-toggles]';
+  const own = scope.locator(button).first();
+  const toggle = (await own.isVisible()) ? own : scope.page().locator(`[data-container-tabs] ${button}`);
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('data-section-toggles')) === 'expand') await toggle.click();
 }
 

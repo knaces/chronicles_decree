@@ -57,8 +57,6 @@ function provenance(path: string, status: string): Provenance {
 }
 
 const DEFAULT_PATHS = [
-  'chat.new_type',
-  'chat.internet_pictures',
   'chat.connection_id',
   'party.role.response_connection_id',
   'party.role.generation_connection_id',
@@ -67,11 +65,25 @@ const DEFAULT_PATHS = [
   'guided.connection_id',
   'reword.connection_id',
   'speech.connection_id',
+  'vectors.connection_id',
+];
+
+const NEW_CHAT_PATHS = [
+  'chat.new_type',
+  'chat.internet_pictures',
   'speech.read',
   'speech.narrator_voice',
-  'vectors.connection_id',
   'prompting.promptbook',
   'prompting.lorebook',
+  'party.chat.world',
+  'party.chat.world_triggers',
+  'party.user_character_id',
+  'expressions.mode',
+  'expressions.several',
+  'expressions.keywords',
+];
+
+const PROMPT_PATHS = [
   'guided.universe.template',
   'guided.universe.schema',
   'guided.scenario.template',
@@ -86,9 +98,6 @@ const DEFAULT_PATHS = [
   'guided.lore_entry.schema',
   'guided.document.template',
   'guided.document.schema',
-  'party.chat.world',
-  'party.chat.world_triggers',
-  'party.user_character_id',
   'prompting.scene.action_writer_enabled',
   'prompting.scene.action_writer',
   'prompting.scene.image_model',
@@ -99,9 +108,6 @@ const DEFAULT_PATHS = [
   'prompting.scene.draft_instruction',
   'reword.instruction',
   'prompting.scene.expression_writer',
-  'expressions.mode',
-  'expressions.several',
-  'expressions.keywords',
   'prompting.universe.reactions',
   'prompting.universe.party_header',
   'prompting.universe.party_footer',
@@ -222,16 +228,22 @@ const COMPRESSION_PATHS = [
 describe('profile field defs', () => {
   it('owns the exact leaf paths per tab without duplicates', () => {
     const defaults = profileFieldDefs('defaults');
+    const newChats = profileFieldDefs('new-chats');
+    const prompts = profileFieldDefs('prompts');
     const queue = profileFieldDefs('global-queue');
     const images = profileFieldDefs('images');
     const scroll = profileFieldDefs('scroll');
     const compression = profileFieldDefs('compression');
     expect(defaults.map((def) => def.path).sort()).toEqual([...DEFAULT_PATHS].sort());
+    expect(newChats.map((def) => def.path).sort()).toEqual([...NEW_CHAT_PATHS].sort());
+    expect(prompts.map((def) => def.path).sort()).toEqual([...PROMPT_PATHS].sort());
     expect(queue.map((def) => def.path).sort()).toEqual([...QUEUE_PATHS].sort());
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(73);
+    expect(defaults).toHaveLength(9);
+    expect(newChats).toHaveLength(12);
+    expect(prompts).toHaveLength(52);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(28);
@@ -245,6 +257,8 @@ describe('profile field defs', () => {
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
       'defaults',
+      'new-chats',
+      'prompts',
       'global-queue',
       'images',
       'scroll',
@@ -267,7 +281,7 @@ describe('profile field defs', () => {
     expect(byPath.get('chat.connection_id')).toMatchObject({
       control: 'connection',
       roleKind: 'chat',
-      section: 'Role defaults',
+      section: 'Default connections',
     });
     expect(byPath.get('party.role.response_connection_id')).toMatchObject({
       control: 'connection',
@@ -280,7 +294,7 @@ describe('profile field defs', () => {
     });
     expect(byPath.get('party.user_character_id')).toMatchObject({
       control: 'character',
-      section: 'New chats',
+      section: 'Start of a chat',
     });
     expect(byPath.get('prompting.promptbook')).toMatchObject({ control: 'promptbook-refs' });
     expect(byPath.get('prompting.lorebook')).toMatchObject({ control: 'lorebook-refs' });
@@ -416,9 +430,9 @@ describe('sparse stored draft helpers', () => {
     expect(profileTabDraftFromValues(values, 'defaults')).toEqual({
       chat: { connection_id: 'c1' },
       image: { connection_id: 'img1' },
-      prompting: { promptbook: ['pb1'] },
-      guided: { universe: { template: '  tpl  ' } },
     });
+    expect(profileTabDraftFromValues(values, 'new-chats')).toEqual({ prompting: { promptbook: ['pb1'] } });
+    expect(profileTabDraftFromValues(values, 'prompts')).toEqual({ guided: { universe: { template: '  tpl  ' } } });
     expect(profileTabDraftFromValues(values, 'images')).toEqual({ image: { width: 1024 } });
     expect(profileTabDraftFromValues(values, 'global-queue')).toEqual({
       generation: { api_slots: 4 },
@@ -475,7 +489,7 @@ describe('sparse stored draft helpers', () => {
 describe('buildProfileTabPatch', () => {
   it('builds nested patch + absolute clear for changed owned leaves only', () => {
     const baseline = {
-      chat: { connection_id: 'a' },
+      chat: { connection_id: 'a', new_type: 'narrative' },
       prompting: { promptbook: ['p1'], scene: { final_role: 'system' } },
       generation: { api_slots: 2 },
     };
@@ -485,14 +499,13 @@ describe('buildProfileTabPatch', () => {
       image: { width: 2048 },
       generation: { api_slots: 9 },
     };
-    const body = buildProfileTabPatch('defaults', baseline, draft, 5);
+    const body = buildProfileTabPatch('new-chats', baseline, draft, 5);
     expect(body).toEqual({
       expected_revision: 5,
       patch: {
-        chat: { connection_id: 'b' },
         prompting: { promptbook: ['p1', 'p2'], lorebook: ['l1'] },
       },
-      clear: ['prompting.scene.final_role'],
+      clear: ['chat.new_type'],
     });
   });
 
@@ -669,8 +682,8 @@ describe('validateProfileTab', () => {
     expect(clears).toEqual([]);
   });
 
-  it('validates defaults string/list/select leaves', () => {
-    const base = {
+  it('validates string/list/select leaves of new chats and prompts', () => {
+    const draft = {
       prompting: {
         scene: { final_role: 'assistant', final_instruction: 42 as never },
         promptbook: ['pb1', 3] as unknown as string[],
@@ -679,30 +692,13 @@ describe('validateProfileTab', () => {
       },
       party: { user_character_id: 7 as never },
     };
-    const issues = validateProfileTab('defaults', {
-      baseline: {},
-      draft: base,
-      effectiveValues: {},
-      connections,
-    });
-    const paths = issues.map((issue) => issue.path);
-    expect(paths).toEqual(
-      expect.arrayContaining([
-        'prompting.scene.final_instruction',
-        'prompting.promptbook',
-        'prompting.lorebook',
-        'prompting.party.single',
-        'party.user_character_id',
-      ]),
-    );
-    expect(paths).not.toContain('prompting.scene.final_role');
-
-    const badSelect = validateProfileTab('defaults', {
-      baseline: {},
-      draft: { prompting: { scene: { final_role: 'developer' } } },
-      effectiveValues: {},
-    });
-    expect(badSelect.map((issue) => issue.path)).toEqual(['prompting.scene.final_role']);
+    const wrong = (tab: 'new-chats' | 'prompts', value: Record<string, unknown>) =>
+      validateProfileTab(tab, { baseline: {}, draft: value, effectiveValues: {}, connections })
+        .map((issue) => issue.path)
+        .sort();
+    expect(wrong('new-chats', draft)).toEqual(['party.user_character_id', 'prompting.lorebook', 'prompting.promptbook']);
+    expect(wrong('prompts', draft)).toEqual(['prompting.party.single', 'prompting.scene.final_instruction']);
+    expect(wrong('prompts', { prompting: { scene: { final_role: 'developer' } } })).toEqual(['prompting.scene.final_role']);
   });
 
   it('validates changed role references via settings-core and party pair when either half changed', () => {
@@ -884,17 +880,15 @@ describe('provenance and effective summaries', () => {
 
 describe('normalizeAdvancedProfileJson', () => {
   it('accepts nested owned leaves/containers and returns a sparse draft', () => {
-    const valid = normalizeAdvancedProfileJson('defaults', {
-      chat: { connection_id: 'c1' },
-      prompting: { promptbook: ['pb1'], scene: { final_role: 'user' }, lorebook: null },
+    const valid = normalizeAdvancedProfileJson('prompts', {
+      prompting: { scene: { final_role: 'user', final_instruction: null } },
       guided: { universe: { template: 'tpl' } },
-      image: {},
+      party: {},
     });
     expect(valid).toEqual({
       ok: true,
       value: {
-        chat: { connection_id: 'c1' },
-        prompting: { promptbook: ['pb1'], scene: { final_role: 'user' } },
+        prompting: { scene: { final_role: 'user' } },
         guided: { universe: { template: 'tpl' } },
       },
     });
@@ -909,7 +903,7 @@ describe('normalizeAdvancedProfileJson', () => {
       ok: false,
       errors: ['Advanced JSON must be a JSON object.'],
     });
-    const unknown = normalizeAdvancedProfileJson('defaults', {
+    const unknown = normalizeAdvancedProfileJson('prompts', {
       prompting: { image: { focus: 'user' }, unknown: { deep: 1 } },
       bogus: 1,
     });
@@ -919,9 +913,9 @@ describe('normalizeAdvancedProfileJson', () => {
       expect(unknown.errors).toContain('Unknown path: prompting.unknown');
       expect(unknown.errors).toContain('Unknown path: bogus');
     }
-    // prompting.image.focus is owned by Images, not Defaults.
+    // prompting.image.focus is owned by Images, not Prompts.
     expect(
-      normalizeAdvancedProfileJson('defaults', { prompting: { image: { focus: 'user' } } }).ok,
+      normalizeAdvancedProfileJson('prompts', { prompting: { image: { focus: 'user' } } }).ok,
     ).toBe(false);
     expect(
       normalizeAdvancedProfileJson('images', { prompting: { image: { focus: 'user' } } }),
@@ -935,20 +929,20 @@ describe('normalizeAdvancedProfileJson', () => {
   });
 
   it('allows empty containers, rejects empty keys, and supports flat dotted keys + null removal', () => {
-    expect(normalizeAdvancedProfileJson('defaults', { chat: {}, prompting: {} })).toEqual({
+    expect(normalizeAdvancedProfileJson('new-chats', { chat: {}, prompting: {} })).toEqual({
       ok: true,
       value: {},
     });
     expect(normalizeAdvancedProfileJson('defaults', { '': 1 }).ok).toBe(false);
     expect(
-      normalizeAdvancedProfileJson('defaults', {
-        'chat.connection_id': 'c1',
+      normalizeAdvancedProfileJson('new-chats', {
+        'chat.new_type': 'party',
         prompting: { lorebook: ['l1'] },
       }),
     ).toEqual({
       ok: true,
       value: {
-        chat: { connection_id: 'c1' },
+        chat: { new_type: 'party' },
         prompting: { lorebook: ['l1'] },
       },
     });

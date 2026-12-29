@@ -6,6 +6,7 @@ import type { ComputedRef, InjectionKey, MaybeRefOrGetter } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
 
 interface SectionHandle {
+  isOpen: () => boolean;
   setOpen: (open: boolean) => void;
 }
 
@@ -90,7 +91,7 @@ export function useSection(options: SectionOptions): {
   };
 
   if (group) {
-    const handle: SectionHandle = { setOpen };
+    const handle: SectionHandle = { isOpen: () => open.value, setOpen };
     group.sections.add(handle);
     onScopeDispose(() => group.sections.delete(handle));
   }

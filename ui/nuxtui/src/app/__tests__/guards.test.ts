@@ -224,6 +224,8 @@ describe('connections and settings tabs', () => {
 
   it('accepts declared settings and server tabs', () => {
     expect(SETTINGS_TABS).toEqual([
+      'new-chats',
+      'prompts',
       'scroll',
       'compression',
       'regex',
@@ -233,7 +235,7 @@ describe('connections and settings tabs', () => {
       'debug',
       'about',
     ]);
-    expect(DEFAULT_SETTINGS_TAB).toBe('scroll');
+    expect(DEFAULT_SETTINGS_TAB).toBe('new-chats');
     expect(normalizeSettingsTab('appearance')).toBe('appearance');
     expect(normalizeSettingsTab('regex')).toBe('regex');
     expect(normalizeSettingsTab('admin')).toBeNull();

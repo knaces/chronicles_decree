@@ -166,9 +166,9 @@ describe('Sections of an editor', () => {
     });
     await wrapper.vm.$nextTick();
     const open = () => wrapper.findAll('[data-form-section]').map((each) => each.attributes('data-open'));
-    await wrapper.find('[data-editor-bar] [data-sections-collapse]').trigger('click');
+    await wrapper.find('[data-editor-bar] [data-section-toggles="collapse"]').trigger('click');
     expect(open()).toEqual(['false', 'false']);
-    await wrapper.find('[data-editor-bar] [data-sections-expand]').trigger('click');
+    await wrapper.find('[data-editor-bar] [data-section-toggles="expand"]').trigger('click');
     expect(open()).toEqual(['true', 'true']);
   });
 });

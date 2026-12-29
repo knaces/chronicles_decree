@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Advanced raw JSON editor for the Defaults tab: textarea editing
+// Advanced raw JSON editor for a settings page: textarea editing
 // the tab-owned sparse stored draft. Valid JSON is checked through
 // normalizeAdvancedProfileJson and replaces the draft; invalid JSON or
 // unknown/foreign paths show inline errors and block Save via the controller's

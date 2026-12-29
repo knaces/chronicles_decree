@@ -49,7 +49,7 @@ describe('NestedList with a long list', () => {
   it('opens the rows still to come after Expand all', async () => {
     const list = longList();
     await nextTick();
-    await list.get('[data-sections-expand]').trigger('click');
+    await list.get('[data-section-toggles="expand"]').trigger('click');
     await vi.runAllTimersAsync();
     expect(openRows(list)).toHaveLength(60);
   });

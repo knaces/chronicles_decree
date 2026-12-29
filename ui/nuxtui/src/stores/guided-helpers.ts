@@ -683,7 +683,7 @@ export function guidedConnectionWarning(
     return 'No chat connection is configured. Add a chat connection before generating.';
   }
   if (!resolvedDefaultId) {
-    return 'Choose the connection that writes this. Settings > Connections > Defaults saves the choice.';
+    return 'Choose the connection that writes this. Connections > Defaults saves the choice.';
   }
   return null;
 }

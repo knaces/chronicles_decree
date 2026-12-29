@@ -43,6 +43,8 @@ defineProps<{ context?: SurfaceContext }>();
 
 // Tab labels match the Settings container registry (SettingsView).
 const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
+  'new-chats': 'New chats',
+  prompts: 'Prompts',
   scroll: 'Scroll',
   compression: 'Compression',
   regex: 'Regex',
@@ -51,6 +53,12 @@ const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
   account: 'Account',
   debug: 'Debug',
   about: 'About',
+};
+
+/** What people look for on a tab whose name does not say it. */
+const SETTINGS_TAB_KEYWORDS: Partial<Record<SettingsTab, string>> = {
+  'new-chats': 'defaults persona style party world promptbook lorebooks attachments reading aloud voice expressions',
+  prompts: 'defaults instructions guided add cot scene universe party rewording',
 };
 
 const GLOBAL_SEARCH_DEBOUNCE_MS = 250;
@@ -294,7 +302,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
   const settingsTabs: CommandPaletteItem[] = SETTINGS_TABS.map((tab) => ({
     id: `settings:${tab}`,
     label: SETTINGS_TAB_LABELS[tab],
-    keywords: `settings preferences configuration ${tab}`,
+    keywords: `settings preferences configuration ${tab} ${SETTINGS_TAB_KEYWORDS[tab] ?? ''}`,
     onSelect: () => navigateTo(`/settings/${tab}`),
   }));
 

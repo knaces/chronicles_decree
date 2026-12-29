@@ -240,14 +240,14 @@ describe('ConnectionsView container', () => {
   });
 
   it('opens the section of the field a link names, once', async () => {
-    mocks.route.params = { tab: 'defaults' };
-    mocks.route.query = { field: 'prompting.scene.cot_instruction' };
+    mocks.route.params = { tab: 'images' };
+    mocks.route.query = { field: 'prompting.image.style' };
     const app = mountView();
     await settleProfile();
-    const field = app.find('[data-profile-field="prompting.scene.cot_instruction"]');
+    const field = app.find('[data-profile-field="prompting.image.style"]');
     expect(field.element.closest('[data-form-section]')?.getAttribute('data-open')).toBe('true');
     await vi.waitFor(() => expect(field.element.contains(document.activeElement)).toBe(true));
-    expect(mocks.replace).toHaveBeenCalledWith({ params: { tab: 'defaults' }, query: {} });
+    expect(mocks.replace).toHaveBeenCalledWith({ params: { tab: 'images' }, query: {} });
     mocks.route.query = {};
   });
 });

@@ -867,7 +867,7 @@ describe('SettingsRegexTab', () => {
     const source = editor(app, 'preplan_summary').find('[data-regex-row-source]');
     expect(source.text()).toContain('COT instruction');
     expect(source.find('a').attributes('href')).toBe(
-      '/connections/defaults?field=prompting.scene.cot_instruction',
+      '/settings/prompts?field=prompting.scene.cot_instruction',
     );
 
     const image = () => editor(app, 'image_tag').find('[data-regex-row-source]');

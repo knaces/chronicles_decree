@@ -1,6 +1,6 @@
 # Connections page
 
-**Purpose.** What `/connections/:tab?` does: the lists, the editors of a secret, an API and a connection, and the profile defaults beside them. Provider behavior is in [providers.md](../../../server/docs/providers.md); every other surface in [functional-spec.md](functional-spec.md).
+**Purpose.** What `/connections/:tab?` does: the lists, the editors of a secret, an API and a connection, and the default connections, queue and picture settings beside them. Provider behavior is in [providers.md](../../../server/docs/providers.md); every other surface in [functional-spec.md](functional-spec.md).
 
 ## Tabs and lists
 
@@ -24,6 +24,7 @@
 
 ## Defaults, Global Queue, Images
 
-- **Defaults tab:** a line in each section says what new chats copy and what counts for every chat. Role defaults (normal chat, party response + generation pair, image, image text, guided, reading aloud) one picker each (inherited rows name what they use) with clear-to-inherit; optional universe reaction is a read-only summary resolved from the party generation role (no separate key). Profile defaults: default promptbook/lorebook attachment lists (`prompting.promptbook`, `prompting.lorebook`), guided overrides (`guided.<kind>.*`, all six kinds: each field holds the text in force to edit, the shipped one from `GET /guided` while nothing is stored; Reset shows only while the text differs; a text equal to the shipped one or left empty is not stored, so later shipped texts apply), party persona default (`party.user_character_id`), the world's turns in a free-form party (`party.chat.world`, `party.chat.world_triggers`), prompt defaults (`prompting.scene`, `prompting.universe`, `prompting.party`). Fields share the `ConfigField` cell (several per row) with per-field reset under the shared `canResetField` semantics ([functional-spec.md](functional-spec.md) sec. 8; one CAS revision) + Advanced raw JSON; one footer Save. Image connection refs are owned here; image prompt keys stay on Images.
+- **Defaults tab:** which connection does what, one picker each: normal chat, the pair for party replies and consolidated calls, pictures, picture descriptions, guided add, rewording, reading aloud, lore by meaning; a row that inherits names what it uses, and Reset goes back to inheriting. World reactions are a read-only line that follows the party pair (no key of its own). It says that new chats copy these, while guided add and rewording count at once. Everything else a new chat starts with is in Settings > New chats, the app's own texts in Settings > Prompts ([functional-spec.md](functional-spec.md) sec. 8); picture prompts stay on Images.
+- **In the list:** a connection that is a default has one chip with a star and its first use, `+n` for more; the tooltip and Use and status in the editor name all.
 - **Global Queue tab:** profile generation queue/adaptive settings per contract as shared `ConfigField` rows (several per row) with defaults/inherit/reset; one footer Save.
 - **Images tab:** profile image defaults (`image.*` except role refs `connection_id`/`text_connection_id`, owned by Defaults) and image prompt keys (`prompting.image.*`) per contract; shared `ConfigField` cells + footer Save.

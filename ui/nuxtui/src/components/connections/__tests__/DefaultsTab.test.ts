@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+// Connections > Defaults with Settings > New chats and Settings > Prompts: three
+// pages of one profile config, each with its own fields and Save.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toastText } from '@/composables/__tests__/toast-text';
 import { nextTick } from 'vue';
@@ -11,6 +13,8 @@ import type { ProfileConfigResponse } from '@/contracts/wire.generated';
 
 vi.mock('@/sync', async () => (await import('../../../composables/__tests__/profile-test-utils')).createProfileSyncModule());
 
+import SettingsNewChatsTab from '@/components/settings/SettingsNewChatsTab.vue';
+import SettingsPromptsTab from '@/components/settings/SettingsPromptsTab.vue';
 import DefaultsTab from '../DefaultsTab.vue';
 import RoleDefaultRow from '../RoleDefaultRow.vue';
 import {
@@ -153,8 +157,8 @@ function setup(options: SetupOptions = {}) {
   );
 }
 
-function drafts(): any {
-  return useDraftsStore().drafts['profile_config:defaults'];
+function drafts(tab = 'defaults'): any {
+  return useDraftsStore().drafts[`profile_config:${tab}`];
 }
 
 function field(app: ReturnType<typeof mountProfileComponent>['app'], path: string) {
@@ -190,7 +194,7 @@ afterEach(() => {
 });
 
 describe('DefaultsTab', () => {
-  it('loads profile form + collections, renders role rows/fields/advanced and one footer Save', async () => {
+  it('renders the role rows, Advanced and one footer Save', async () => {
     setup();
     const { app } = mountProfileComponent(DefaultsTab);
     await settleProfile();
@@ -203,14 +207,6 @@ describe('DefaultsTab', () => {
     expect(save.attributes('data-dirty')).toBe('false');
     expect(save.attributes('disabled')).toBeDefined();
     expect(app.find('[data-footer-cancel]').exists()).toBe(false);
-    for (const path of ['expressions.mode', 'expressions.several', 'expressions.keywords']) {
-      expect(app.find(`[data-profile-field="${path}"]`).exists(), path).toBe(true);
-    }
-
-    expect(profileHarness.library.characters.list).toHaveBeenCalledTimes(1);
-    expect(profileHarness.library.promptbook.list).toHaveBeenCalledTimes(1);
-    expect(profileHarness.library.lorebooks.list).toHaveBeenCalledTimes(1);
-
     for (const kind of [
       'chat',
       'party.response',
@@ -225,9 +221,61 @@ describe('DefaultsTab', () => {
     expect(app.find('[data-role-universe-reaction]').exists()).toBe(true);
     expect(app.find('[data-role-universe-reaction] [data-role-default]').exists()).toBe(false);
 
+    expect(field(app, 'prompting.promptbook').exists()).toBe(false);
+    expect(field(app, 'prompting.scene.final_role').exists()).toBe(false);
+    expect(profileHarness.library.promptbook.list).not.toHaveBeenCalled();
+    expect(app.find('[data-form-section="Advanced"] [data-section-toggle]').exists()).toBe(true);
+
+    const chatSelect = roleRow(app, 'chat').findComponent(USelectMenu);
+    expect(chatSelect.props('modelValue')).toBe('chat-1');
+    expect((chatSelect.props('items') as Array<{ value: string }>).map((item) => item.value)).toEqual([
+      '__inherit__',
+      'chat-1',
+      'chat-2',
+    ]);
+    const imageSelect = roleRow(app, 'image').findComponent(USelectMenu);
+    expect((imageSelect.props('items') as Array<{ value: string }>).map((item) => item.value)).toEqual([
+      '__inherit__',
+      'img-1',
+    ]);
+    expect(roleRow(app, 'chat').text()).toContain('Chatty');
+    expect(roleRow(app, 'chat').attributes('data-role-source')).toBe('stored');
+
+    // Shared settings chrome: single gap-4 scroll panel with section cards.
+    const panel = app.find('[data-profile-body]');
+    expect(panel.classes()).toContain('gap-4');
+    expect(panel.classes()).not.toContain('gap-6');
+  });
+
+  it('keeps the start of a new chat and the app\'s texts on their Settings pages', async () => {
+    setup();
+    const chats = mountProfileComponent(SettingsNewChatsTab).app;
+    await settleProfile();
+    expect(profileHarness.library.characters.list).toHaveBeenCalledTimes(1);
+    expect(profileHarness.library.promptbook.list).toHaveBeenCalledTimes(1);
+    expect(profileHarness.library.lorebooks.list).toHaveBeenCalledTimes(1);
     for (const path of [
+      'chat.new_type',
+      'chat.internet_pictures',
+      'party.chat.world',
+      'party.user_character_id',
       'prompting.promptbook',
       'prompting.lorebook',
+      'speech.read',
+      'expressions.mode',
+      'expressions.several',
+      'expressions.keywords',
+    ]) {
+      expect(field(chats, path).exists(), path).toBe(true);
+    }
+    expect(chats.find('[data-role-default]').exists()).toBe(false);
+    expect(chats.findAll('[data-footer-save]')).toHaveLength(1);
+    chats.unmount();
+
+    setup();
+    const { app } = mountProfileComponent(SettingsPromptsTab);
+    await settleProfile();
+    for (const path of [
       'guided.universe.template',
       'guided.universe.schema',
       'guided.scenario.template',
@@ -240,7 +288,6 @@ describe('DefaultsTab', () => {
       'guided.lorebook.schema',
       'guided.lore_entry.template',
       'guided.lore_entry.schema',
-      'party.user_character_id',
       'prompting.scene.action_writer_enabled',
       'prompting.scene.action_writer',
       'prompting.scene.image_model',
@@ -280,29 +327,8 @@ describe('DefaultsTab', () => {
     }
     expect(field(app, 'prompting.image.focus').exists()).toBe(false);
     expect(field(app, 'prompting.regex.disabled').exists()).toBe(false);
-    expect(app.find('[data-form-section="Advanced"] [data-section-toggle]').exists()).toBe(true);
-
-    const chatSelect = roleRow(app, 'chat').findComponent(USelectMenu);
-    expect(chatSelect.props('modelValue')).toBe('chat-1');
-    expect((chatSelect.props('items') as Array<{ value: string }>).map((item) => item.value)).toEqual([
-      '__inherit__',
-      'chat-1',
-      'chat-2',
-    ]);
-    const imageSelect = roleRow(app, 'image').findComponent(USelectMenu);
-    expect((imageSelect.props('items') as Array<{ value: string }>).map((item) => item.value)).toEqual([
-      '__inherit__',
-      'img-1',
-    ]);
-    expect(roleRow(app, 'chat').text()).toContain('Chatty');
-    expect(roleRow(app, 'chat').attributes('data-role-source')).toBe('stored');
-
-    // Shared settings chrome: single gap-4 scroll panel with section cards,
-    // and simple prompt leaves render as compact inline rows like the
-    // Settings tabs (textarea leaves stay stacked).
-    const panel = app.find('[data-profile-body]');
-    expect(panel.classes()).toContain('gap-4');
-    expect(panel.classes()).not.toContain('gap-6');
+    expect(app.findAll('[data-footer-save]')).toHaveLength(1);
+    // Short values are inline rows, texts stand under their name.
     expect(
       profileFieldComponent(app, 'party.world_advance')?.props('inline'),
     ).toBe(true);
@@ -320,7 +346,7 @@ describe('DefaultsTab', () => {
         prompting: { ...BASE_CONFIG.prompting, scene: sceneWithoutWriter },
       },
     });
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
 
     const stored = field(app, 'prompting.scene.final_instruction');
@@ -343,9 +369,9 @@ describe('DefaultsTab', () => {
     expect(inherited.attributes('data-profile-stored')).toBe('true');
     expect(inherited.attributes('data-profile-effective')).toContain('Typed writer');
     expect(inherited.find('[data-profile-reset]').exists()).toBe(true);
-    expect(drafts().value.prompting).toBeDefined();
+    expect(drafts('prompts').value.prompting).toBeDefined();
     expect(
-      (drafts().value as { prompting: { scene: { action_writer: string } } }).prompting.scene
+      (drafts('prompts').value as { prompting: { scene: { action_writer: string } } }).prompting.scene
         .action_writer,
     ).toBe('Typed writer');
   });
@@ -524,7 +550,7 @@ describe('DefaultsTab', () => {
     });
   });
 
-  it('updates attachments (with unknown ids and empty clear), party character, guided and prompt fields', async () => {
+  it('updates attachments (with unknown ids and empty clear), party character', async () => {
     setup({
       config: {
         ...BASE_CONFIG,
@@ -534,7 +560,7 @@ describe('DefaultsTab', () => {
         },
       },
     });
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsNewChatsTab);
     await settleProfile();
 
     const promptbookMenu = (app.findAllComponents(USelectMenu) as any[]).find((menu) =>
@@ -550,23 +576,20 @@ describe('DefaultsTab', () => {
 
     await promptbookMenu.vm.$emit('update:modelValue', ['pb1', 'pb2', ' pb2 ']);
     await nextTick();
-    type DefaultsDraft = {
+    type NewChatsDraft = {
       prompting: {
         promptbook?: string[];
         lorebook?: string[];
-        scene?: { final_instruction?: string; final_role?: string };
-        advance?: Record<string, string>;
-        party?: { single?: string };
       };
     };
-    expect((drafts().value as DefaultsDraft).prompting.promptbook).toEqual(['pb1', 'pb2']);
+    expect((drafts('new-chats').value as NewChatsDraft).prompting.promptbook).toEqual(['pb1', 'pb2']);
 
     const lorebookMenu = (app.findAllComponents(USelectMenu) as any[]).find((menu) =>
       (menu.props('items') as Array<{ value: string }>).some((item) => item.value === 'lb1'),
     )!;
     await lorebookMenu.vm.$emit('update:modelValue', []);
     await nextTick();
-    expect((drafts().value as DefaultsDraft).prompting.lorebook).toBeUndefined();
+    expect((drafts('new-chats').value as NewChatsDraft).prompting.lorebook).toBeUndefined();
 
     const characterSelect = (app.findAllComponents(USelectMenu) as any[]).find((select) =>
       (select.props('items') as Array<{ value: string }>).some(
@@ -577,7 +600,28 @@ describe('DefaultsTab', () => {
     expect(characterSelect.props('modelValue')).toBe('char-2');
     await characterSelect.vm.$emit('update:modelValue', '__none__');
     await nextTick();
-    expect(drafts().value.party?.user_character_id).toBeUndefined();
+    expect(drafts('new-chats').value.party?.user_character_id).toBeUndefined();
+
+    profileHarness.configPatch.mockResolvedValueOnce(makeConfig(BASE_CONFIG, 4));
+    await clickSave(app);
+    expect(profileHarness.configPatch).toHaveBeenCalledWith({
+      expected_revision: 3,
+      patch: { prompting: { promptbook: ['pb1', 'pb2'] } },
+      clear: ['prompting.lorebook', 'party.user_character_id'],
+    });
+  });
+
+  it('updates guided and prompt fields', async () => {
+    setup();
+    const { app } = mountProfileComponent(SettingsPromptsTab);
+    await settleProfile();
+    type PromptsDraft = {
+      prompting: {
+        scene?: { final_instruction?: string; final_role?: string };
+        advance?: Record<string, string>;
+        party?: { single?: string };
+      };
+    };
 
     const templateField = field(app, 'guided.universe.template');
     // The text in force stands in the field; Reset is there only while it differs.
@@ -592,13 +636,13 @@ describe('DefaultsTab', () => {
     expect(templateText()).toBe('');
     await templateField.find('textarea').setValue('Shipped universe {{BRIEF}}');
     await nextTick();
-    expect((drafts().value as { guided: { universe?: object } }).guided.universe).toBeUndefined();
+    expect((drafts('prompts').value as { guided?: { universe?: object } }).guided?.universe).toBeUndefined();
     const loreSchema = field(app, 'guided.lore_entry.schema').find('textarea');
     expect(JSON.parse((loreSchema.element as HTMLTextAreaElement).value)).toEqual({ title: 'lore_entry' });
     await templateField.find('textarea').setValue('{{BRIEF}} {{SCHEMA}}');
     await nextTick();
     expect(
-      (drafts().value as { guided: { universe: { template: string } } }).guided.universe.template,
+      (drafts('prompts').value as { guided: { universe: { template: string } } }).guided.universe.template,
     ).toBe('{{BRIEF}} {{SCHEMA}}');
 
     const finalInstruction = field(app, 'prompting.scene.final_instruction').find('textarea');
@@ -625,43 +669,22 @@ describe('DefaultsTab', () => {
     await advanceSelect.vm.$emit('update:modelValue', 'beat');
     await field(app, 'prompting.advance.beat').find('textarea').setValue('one beat at most');
     await nextTick();
-    expect((drafts().value as DefaultsDraft).prompting.advance).toEqual({ beat: 'one beat at most' });
+    expect((drafts('prompts').value as PromptsDraft).prompting.advance).toEqual({ beat: 'one beat at most' });
 
     const singleField = field(app, 'prompting.party.single');
     await singleField.find('textarea').setValue('party single updated');
     await nextTick();
-    const finalDraft = drafts().value as DefaultsDraft;
+    const finalDraft = drafts('prompts').value as PromptsDraft;
     expect(finalDraft.prompting.party?.single).toBe('party single updated');
     expect(finalDraft.prompting.scene?.final_instruction).toBe('New final instruction');
     expect(finalDraft.prompting.scene?.final_role).toBe('user');
 
-    profileHarness.configPatch.mockResolvedValueOnce(
-      makeConfig(
-        {
-          ...BASE_CONFIG,
-          party: { role: BASE_CONFIG.party.role, world_advance: 'beat' },
-          guided: { connection_id: 'chat-1', universe: { template: '{{BRIEF}} {{SCHEMA}}' } },
-          prompting: {
-            ...BASE_CONFIG.prompting,
-            promptbook: ['pb1', 'pb2'],
-            scene: {
-              ...BASE_CONFIG.prompting.scene,
-              final_instruction: 'New final instruction',
-              final_role: 'user',
-            },
-            advance: { beat: 'one beat at most' },
-            party: { ...BASE_CONFIG.prompting.party, single: 'party single updated' },
-          },
-        },
-        4,
-      ),
-    );
+    profileHarness.configPatch.mockResolvedValueOnce(makeConfig(BASE_CONFIG, 4));
     await clickSave(app);
     expect(profileHarness.configPatch).toHaveBeenCalledWith({
       expected_revision: 3,
       patch: {
         prompting: {
-          promptbook: ['pb1', 'pb2'],
           scene: { final_instruction: 'New final instruction', final_role: 'user' },
           advance: { beat: 'one beat at most' },
           party: { single: 'party single updated' },
@@ -669,16 +692,13 @@ describe('DefaultsTab', () => {
         party: { world_advance: 'beat' },
         guided: { universe: { template: '{{BRIEF}} {{SCHEMA}}' } },
       },
-      clear: ['prompting.lorebook', 'party.user_character_id'],
     });
   });
 
   it('shows inline local errors and blocks Save while invalid', async () => {
     setup();
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsNewChatsTab);
     await settleProfile();
-
-    await field(app, 'prompting.scene.final_instruction').find('textarea').setValue('changed');
 
     const keywords = field(app, 'expressions.keywords');
     await keywords.find('textarea').setValue('joy without words');
@@ -704,7 +724,7 @@ describe('DefaultsTab', () => {
 
   it('shows server guided validation errors inline through the footer error', async () => {
     setup();
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
 
     const template = field(app, 'guided.universe.template').find('textarea');
@@ -728,23 +748,22 @@ describe('DefaultsTab', () => {
   it('resets a stored leaf and saves mixed patch + clear with one expected_revision', async () => {
     setup({
       config: {
-        chat: { connection_id: 'chat-1' },
-        prompting: { scene: { final_instruction: 'old final' } },
+        prompting: { scene: { final_instruction: 'old final' }, party: { single: 'single old' } },
       },
       effective: BASE_EFFECTIVE,
       provenance: [],
     });
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
 
     await field(app, 'prompting.scene.final_instruction').find('textarea').setValue('New final');
     await nextTick();
-    const reset = field(app, 'chat.connection_id').find('[data-profile-reset]');
+    const reset = field(app, 'prompting.party.single').find('[data-profile-reset]');
     expect(reset.exists()).toBe(true);
     await reset.trigger('click');
     await nextTick();
-    expect(field(app, 'chat.connection_id').attributes('data-profile-stored')).toBe('false');
-    expect(field(app, 'chat.connection_id').find('[data-profile-reset]').exists()).toBe(false);
+    expect(field(app, 'prompting.party.single').attributes('data-profile-stored')).toBe('false');
+    expect(field(app, 'prompting.party.single').find('[data-profile-reset]').exists()).toBe(false);
 
     profileHarness.configPatch.mockResolvedValueOnce(
       makeConfig({ prompting: { scene: { final_instruction: 'New final' } } }, 4),
@@ -756,22 +775,21 @@ describe('DefaultsTab', () => {
     expect(body).toEqual({
       expected_revision: 3,
       patch: { prompting: { scene: { final_instruction: 'New final' } } },
-      clear: ['chat.connection_id'],
+      clear: ['prompting.party.single'],
     });
-    expect(drafts().value).toEqual({ prompting: { scene: { final_instruction: 'New final' } } });
+    expect(drafts('prompts').value).toEqual({ prompting: { scene: { final_instruction: 'New final' } } });
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
   });
 
   it('edits Advanced raw JSON: valid replaces draft, invalid/unknown keys block Save, external edits sync', async () => {
     setup({
       config: {
-        chat: { connection_id: 'chat-1' },
-        prompting: { scene: { final_instruction: 'old final' } },
+        prompting: { scene: { final_instruction: 'old final' }, party: { single: 'single old' } },
       },
       effective: BASE_EFFECTIVE,
       provenance: [],
     });
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
 
     await app.find('[data-form-section="Advanced"] [data-section-toggle]').trigger('click');
@@ -781,12 +799,11 @@ describe('DefaultsTab', () => {
     expect(json.exists()).toBe(true);
 
     await json.setValue(
-      '{"chat":{"connection_id":"chat-2"},"prompting":{"scene":{"final_instruction":"json final"}}}',
+      '{"prompting":{"scene":{"final_instruction":"json final"},"party":{"single":"json single"}}}',
     );
     await nextTick();
-    expect(drafts().value).toEqual({
-      chat: { connection_id: 'chat-2' },
-      prompting: { scene: { final_instruction: 'json final' } },
+    expect(drafts('prompts').value).toEqual({
+      prompting: { scene: { final_instruction: 'json final' }, party: { single: 'json single' } },
     });
     expect(app.find('[data-profile-advanced-error]').exists()).toBe(false);
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
@@ -798,7 +815,7 @@ describe('DefaultsTab', () => {
       'field edit',
     );
     expect((app.find('[data-profile-advanced-json]').element as HTMLTextAreaElement).value).toContain(
-      'chat-2',
+      'json single',
     );
 
     await app.find('[data-profile-advanced-json]').setValue('{');
@@ -806,9 +823,9 @@ describe('DefaultsTab', () => {
     expect(app.find('[data-profile-advanced-error]').text()).toContain('Invalid JSON');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
-    await app.find('[data-profile-advanced-json]').setValue('{"chat":{"bogus":1}}');
+    await app.find('[data-profile-advanced-json]').setValue('{"prompting":{"bogus":1}}');
     await nextTick();
-    expect(app.find('[data-profile-advanced-error]').text()).toContain('Unknown path: chat.bogus');
+    expect(app.find('[data-profile-advanced-error]').text()).toContain('Unknown path: prompting.bogus');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     await app.find('[data-profile-advanced-json]').setValue('{"generation":{"api_slots":4}}');
@@ -819,7 +836,7 @@ describe('DefaultsTab', () => {
     await app.find('[data-profile-advanced-json]').setValue('{}');
     await nextTick();
     expect(app.find('[data-profile-advanced-error]').exists()).toBe(false);
-    expect(drafts().value).toEqual({});
+    expect(drafts('prompts').value).toEqual({});
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
 
     await app.find('[data-profile-advanced-json]').setValue('{bad');
@@ -838,16 +855,14 @@ describe('DefaultsTab', () => {
   it('handles 409 conflict: footer Reload adopts current snapshot and next save uses its revision', async () => {
     setup({
       config: {
-        chat: { connection_id: 'chat-1' },
-        prompting: { scene: { final_instruction: 'old final' } },
+        prompting: { scene: { final_instruction: 'old final' }, party: { single: 'single old' } },
       },
       effective: BASE_EFFECTIVE,
       provenance: [],
     });
     const conflictCurrent = {
       values: {
-        chat: { connection_id: 'chat-2' },
-        prompting: { scene: { final_instruction: 'server final' } },
+        prompting: { scene: { final_instruction: 'server final' }, party: { single: 'server single' } },
       },
       revision: 7,
       updated_at: 9,
@@ -858,7 +873,7 @@ describe('DefaultsTab', () => {
       status: 409,
       current: conflictCurrent,
     });
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
 
     await field(app, 'prompting.scene.final_instruction').find('textarea').setValue('local final');
@@ -870,17 +885,17 @@ describe('DefaultsTab', () => {
     expect(conflict.text()).toContain('Profile config changed elsewhere');
     expect(app.find('[data-footer-reload]').exists()).toBe(true);
     expect(app.find('[data-footer-overwrite]').exists()).toBe(true);
-    expect((drafts().value as { prompting: { scene: { final_instruction: string } } }).prompting.scene.final_instruction).toBe('local final');
+    expect((drafts('prompts').value as { prompting: { scene: { final_instruction: string } } }).prompting.scene.final_instruction).toBe('local final');
 
     await app.find('[data-footer-reload]').trigger('click');
     await settleProfile();
     expect(app.find('[data-footer-conflict]').exists()).toBe(false);
-    expect(drafts().revision).toBe(7);
-    expect(drafts().expectedRevision).toBe(7);
-    expect(drafts().baseline).toEqual(conflictCurrent.values);
-    expect(drafts().value).toEqual(conflictCurrent.values);
+    expect(drafts('prompts').revision).toBe(7);
+    expect(drafts('prompts').expectedRevision).toBe(7);
+    expect(drafts('prompts').baseline).toEqual(conflictCurrent.values);
+    expect(drafts('prompts').value).toEqual(conflictCurrent.values);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
-    expect(roleRow(app, 'chat').findComponent(USelectMenu).props('modelValue')).toBe('chat-2');
+    expect((field(app, 'prompting.party.single').find('textarea').element as HTMLTextAreaElement).value).toBe('server single');
     expect(
       (field(app, 'prompting.scene.final_instruction').find('textarea').element as HTMLTextAreaElement)
         .value,
@@ -891,8 +906,7 @@ describe('DefaultsTab', () => {
     profileHarness.configPatch.mockResolvedValueOnce(
       makeConfig(
         {
-          chat: { connection_id: 'chat-2' },
-          prompting: { scene: { final_instruction: 'after reload' } },
+          prompting: { scene: { final_instruction: 'after reload' }, party: { single: 'server single' } },
         },
         8,
       ),
@@ -907,8 +921,7 @@ describe('DefaultsTab', () => {
   it('409 conflict Overwrite resends with the conflict revision', async () => {
     setup({
       config: {
-        chat: { connection_id: 'chat-1' },
-        prompting: { scene: { final_instruction: 'old final' } },
+        prompting: { scene: { final_instruction: 'old final' }, party: { single: 'single old' } },
       },
       effective: BASE_EFFECTIVE,
       provenance: [],
@@ -923,7 +936,7 @@ describe('DefaultsTab', () => {
         updated_at: 9,
       },
     });
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
 
     await field(app, 'prompting.scene.final_instruction').find('textarea').setValue('local final');
@@ -1017,7 +1030,7 @@ describe('DefaultsTab', () => {
 
   it('announces Saved via the shell status region after a clean save and suppresses failures', async () => {
     setup();
-    const { app } = mountProfileComponent(DefaultsTab);
+    const { app } = mountProfileComponent(SettingsPromptsTab);
     await settleProfile();
     expect(app.find('[data-profile-saved]').exists()).toBe(false);
 

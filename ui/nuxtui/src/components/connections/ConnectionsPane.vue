@@ -5,6 +5,7 @@
 // connections it shows, and whether both lists group by prompt cache.
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -21,6 +22,7 @@ import { icons } from '@/design/icons';
 import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
 import {
   apiDisplayName,
+  assignedRoleLabels,
   effectiveConcurrency,
   filterConnections,
   groupConnectionsByCache,
@@ -211,9 +213,25 @@ function rowMeta(item: unknown): string {
   return parts.join(' - ');
 }
 
+/** What new chats and helpers use it for (Connections > Defaults). */
+function rowRoles(item: unknown): string[] {
+  return assignedRoleLabels(rowId(item), settings.effectiveValues);
+}
+
+/** One chip that fits beside any name; the tooltip and the editor say all of it. */
+function roleChip(item: unknown): string {
+  const [first, ...more] = rowRoles(item);
+  return more.length > 0 ? `${first} +${more.length}` : (first ?? '');
+}
+
 function rowAccessible(item: unknown): string {
   const meta = rowMeta(item);
-  return `Connection: ${rowLabel(item)}${meta.length > 0 ? `, ${meta}` : ''}`;
+  const roles = rowRoles(item);
+  return [
+    `Connection: ${rowLabel(item)}`,
+    ...(meta ? [meta] : []),
+    ...(roles.length > 0 ? [`default for ${roles.join(', ')}`] : []),
+  ].join(', ');
 }
 
 function rowSelected(item: unknown): boolean {
@@ -434,6 +452,17 @@ function retry(): void {
             </span>
             <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
           </span>
+          <UBadge
+            v-if="rowRoles(item).length > 0"
+            data-connections-default-for
+            :icon="icons.star"
+            :label="roleChip(item)"
+            :title="`Default for: ${rowRoles(item).join(', ')}`"
+            color="primary"
+            variant="subtle"
+            size="sm"
+            class="ms-auto shrink-0"
+          />
         </UButton>
         <UButton
           v-if="connectionOf(item).type === 'chat'"

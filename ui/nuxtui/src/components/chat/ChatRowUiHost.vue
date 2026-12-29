@@ -205,7 +205,7 @@ async function confirmReword(): Promise<void> {
   >
     <FormField
       label="What to change (optional)"
-      help="Only for this reply. The standing instruction is in Connections > Defaults > Prompt defaults."
+      help="Only for this reply. The standing instruction is in Settings > Prompts."
     >
       <UTextarea
         v-model="direction"

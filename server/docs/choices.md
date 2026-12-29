@@ -8,7 +8,7 @@
 - **Writing:** `<choices>` with one choice per line at the end of a reply is a registered action tag ([actions.md](actions.md)) that runs `/choices` on that reply after its commit. Any response regex rule or card can emit the command instead.
 - **Command:** `/choices [turn=<id>] <a> | <b>` (or one per line), `/choices none` to clear; the newest reply by default. List numbers, bullets, and `**` are removed. At most 12 choices of 500 characters, repeats dropped.
 - **Reading back:** `reply.choices` in a prompt expression ([command-expressions.md](command-expressions.md)) is the list offered since the user last wrote, so "the second one" can be understood.
-- **Turning on:** the shipped promptbook preset `choices` (post placement) asks the model for the block. Attach it to a chat (Chat settings) or to new chats (Connections > Defaults). The shipped Adventure card asks by itself.
+- **Turning on:** the shipped promptbook preset `choices` (post placement) asks the model for the block. Attach it to a chat (Chat settings) or to new chats (Settings > New chats). The shipped Adventure card asks by itself.
 
 ## Display
 

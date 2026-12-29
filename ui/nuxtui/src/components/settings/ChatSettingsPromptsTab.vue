@@ -131,7 +131,7 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
           </USelectMenu>
         </template>
         <p class="m-0 mt-3 text-meta text-muted">
-          Switched off, an entry stays in this list. A new chat starts with the entries chosen in Connections &gt; Defaults.
+          Switched off, an entry stays in this list. A new chat starts with the entries chosen in Settings &gt; New chats.
         </p>
       </FormSection>
       <FormSection title="Instructions of the cards" name="chat-settings-instructions" :fields="2" data-chat-instructions>

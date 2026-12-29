@@ -43,15 +43,15 @@ export const COMPRESSION_SETTING_SECTIONS = [
   'Server compression',
 ] as const;
 
-export const DEFAULTS_PROMPT_SECTIONS = [
+export const PROMPTS_SECTIONS = [
   'Scene prompt',
   'Universe prompt',
   'Party prompt',
 ] as const;
 
-export const DEFAULTS_SPEECH_SECTIONS = ['Reading aloud'] as const;
+export const NEW_CHATS_SPEECH_SECTIONS = ['Reading aloud'] as const;
 
-export const DEFAULTS_EXPRESSION_SECTIONS = ['Expressions'] as const;
+export const NEW_CHATS_EXPRESSION_SECTIONS = ['Expressions'] as const;
 
 const PROFILE_FIELD_BY_PATH = new Map<string, ProfileFieldDef>();
 for (const def of PROFILE_FIELD_DEFS) {

@@ -25,6 +25,8 @@ export function normalizeConnectionsTab(raw: unknown): ConnectionsTab | null {
 }
 
 export const SETTINGS_TABS = [
+  'new-chats',
+  'prompts',
   'scroll',
   'compression',
   'regex',
@@ -35,7 +37,7 @@ export const SETTINGS_TABS = [
   'about',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
-export const DEFAULT_SETTINGS_TAB: SettingsTab = 'scroll';
+export const DEFAULT_SETTINGS_TAB: SettingsTab = 'new-chats';
 
 /** Resolve a settings tab slug; unknown tabs return null. */
 export function normalizeSettingsTab(raw: unknown): SettingsTab | null {

@@ -87,7 +87,7 @@ export interface ProfileConfigFormController {
 export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormController {
   const settings = useSettingsStore();
   const collections = useCollectionsStore();
-  const guided = tab === 'defaults' ? useGuidedStore() : null;
+  const guided = tab === 'prompts' ? useGuidedStore() : null;
   const prefilled = new Set(profileFieldDefs(tab).filter((def) => def.prefill).map((def) => def.path));
 
   // A prefilled text stored empty means its default, the same as none stored.
@@ -291,8 +291,8 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     // Mount revalidation: initial full load on first mount, otherwise refetch
     // the server snapshot once; no polling and no duplicate initial load.
     void form.refresh();
-    if (tab === 'defaults') {
-      void guided?.loadCatalog();
+    void guided?.loadCatalog();
+    if (tab === 'new-chats') {
       void collections.ensureLoaded('characters');
       void collections.ensureLoaded('promptbook');
       void collections.ensureLoaded('lorebooks');

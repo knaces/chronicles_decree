@@ -31,7 +31,7 @@ describe('ShortFormBars', () => {
       props: { toaster: null },
       slots: {
         default: () =>
-          h(ConfigFormShell, { tab: 'scroll', loading: false }, {
+          h(ConfigFormShell, { tab: 'scroll', loading: false, stale: true }, {
             // A body inside the form's body does not take the bars.
             default: () => h(SettingsTabPanel, { 'data-profile-body': '' }, () => h(ContainerBody, null, () => 'Fields')),
             footer: () => h('footer', { 'data-footer': '' }, 'Save'),
@@ -41,11 +41,11 @@ describe('ShortFormBars', () => {
     });
     await nextTick();
     const body = document.querySelector('[data-profile-body]')!;
-    const bar = document.querySelector('[data-profile-toolbar]')!;
+    const bar = document.querySelector('[data-profile-notices]')!;
     expect(body.contains(bar)).toBe(false);
 
     await setShort(true);
-    expect(document.querySelector('[data-profile-toolbar]')).toBe(bar);
+    expect(document.querySelector('[data-profile-notices]')).toBe(bar);
     expect(bar.parentElement!.parentElement).toBe(body);
     expect(body.firstElementChild).toBe(bar.parentElement);
     expect(body.contains(document.querySelector('[data-footer]'))).toBe(false);

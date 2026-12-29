@@ -4,7 +4,7 @@
 // master-detail workspace (provider list stack + connection.editor detail);
 // Defaults/Global Queue/Images render single-footer profile config forms.
 // Tab switches and narrow Back go through the shared drafts leave guard.
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { pageDraftKeys } from '@/app/chat-route';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -12,9 +12,10 @@ import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import ContainerTabs from '@/components/container/ContainerTabs.vue';
-import { wantedField } from '@/components/container/sections';
+import { provideTabActions } from '@/components/container/tab-actions';
 import type { SurfaceTab } from '@/components/container/types';
 import { useContainerWidth } from '@/composables/use-container-width';
+import { useWantedField } from '@/composables/wanted-field';
 import {
   CONNECTIONS_TABS,
   DEFAULT_CONNECTIONS_TAB,
@@ -48,6 +49,7 @@ const tabs: SurfaceTab[] = CONNECTIONS_TABS.map((tab) => ({
 
 const route = useRoute();
 const router = useRouter();
+provideTabActions();
 const connections = useConnectionsStore();
 const drafts = useDraftsStore();
 
@@ -58,20 +60,7 @@ const activeTab = computed<ConnectionsRouteTab>(
   () => normalizeConnectionsTab(route.params.tab) ?? DEFAULT_CONNECTIONS_TAB,
 );
 
-// A link here may name the field to show; a later reload stays where it is.
-watch(
-  () => route.query.field,
-  (field) => {
-    if (typeof field !== 'string' || !field) return;
-    wantedField.value = field;
-    const { field: _shown, ...query } = route.query;
-    void router.replace({ params: route.params, query });
-  },
-  { immediate: true },
-);
-onBeforeUnmount(() => {
-  wantedField.value = '';
-});
+useWantedField();
 
 const hasSelection = computed(() => connections.selection !== null);
 

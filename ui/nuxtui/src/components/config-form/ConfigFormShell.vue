@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Shared layout shell for config-form tabs (profile forms: Defaults, Global
-// Queue, Images, Scroll, Compression): fills the container body. First load
+// Queue, Images, New chats, Prompts, Scroll, Compression): fills the container body. First load
 // shows a skeleton; first-load errors show an inline alert with Retry; once
 // loaded the slot content stays mounted across refreshes with an aria-busy
 // root, a subtle refreshing status, an inline refresh error, a stale banner
-// with Refresh, a header Refresh action, and a saved status announcement. The
+// with Refresh, a Refresh button in the page's tab row (TabActions), and a saved status announcement. The
 // data-profile-* hooks and copy are the existing config-form surface contract.
 // The footer slot is a sibling of the sole scroll body, not sticky content; on a
 // short screen the bars above scroll with that body (short-form.ts).
@@ -12,6 +12,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
+import TabActions from '@/components/container/TabActions.vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';
 import ShortFormBars from '@/components/container/ShortFormBars.vue';
 import { provideBarsPlace } from '@/components/container/short-form';
@@ -82,34 +83,32 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
       </UAlert>
     </div>
     <SectionGroup v-else :id="props.tab">
+      <TabActions>
+        <span
+          v-if="props.refreshing"
+          data-profile-refreshing
+          role="status"
+          aria-live="polite"
+          class="sr-only"
+        >Refreshing...</span>
+        <SectionToggles />
+        <UButton
+          data-profile-refresh
+          type="button"
+          :icon="icons.refreshCw"
+          aria-label="Refresh"
+          title="Refresh"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          class="touch-target"
+          :loading="props.refreshing"
+          :disabled="props.refreshing"
+          @click="emit('refresh')"
+        />
+      </TabActions>
       <ShortFormBars :place="barsPlace">
-        <div
-          data-profile-toolbar
-          class="flex shrink-0 items-center justify-end gap-2 px-3 sm:px-4"
-        >
-          <span
-            v-if="props.refreshing"
-            data-profile-refreshing
-            role="status"
-            aria-live="polite"
-            class="text-xs text-muted"
-          >Refreshing...</span>
-          <SectionToggles />
-          <UButton
-            data-profile-refresh
-            type="button"
-            :icon="icons.refreshCw"
-            aria-label="Refresh"
-            title="Refresh"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :loading="props.refreshing"
-            :disabled="props.refreshing"
-            @click="emit('refresh')"
-          />
-        </div>
         <div
           v-if="props.stale || props.refreshError"
           data-profile-notices

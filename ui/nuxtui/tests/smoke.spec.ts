@@ -624,20 +624,13 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-connection-cache-identity]')).toBeVisible();
   await expect(page.locator('[data-connection-role-stars]')).toBeVisible();
 
-  // Defaults tab: seeded form loads; edit one text field and Save (CAS).
+  // Defaults tab: only which connection does what.
   await page.getByRole('tab', { name: 'Defaults', exact: true }).click();
   await expect(page).toHaveURL(/\/connections\/defaults$/);
   const defaultsForm = page.locator('[data-profile-form="defaults"]');
   await expect(defaultsForm).toBeVisible();
   await expect(page.locator('[data-role-default="chat"]')).toBeVisible();
-  await expandSections(defaultsForm);
-  const writer = page.locator('[data-profile-input="prompting.scene.action_writer"]');
-  await expect(writer).toBeVisible();
-  await writer.fill('Playwright smoke writer');
-  const save = defaultsForm.locator('[data-footer-save]');
-  await expect(save).toBeEnabled();
-  await save.click();
-  await expect(save).toBeDisabled();
+  await expect(defaultsForm.locator('[data-footer-save]')).toBeDisabled();
 
   // Global Queue and Images tabs render their profile forms with one footer.
   await page.getByRole('tab', { name: 'Global Queue', exact: true }).click();
@@ -652,6 +645,23 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-profile-input="image.cfg"]')).toBeVisible();
 });
 
+// A link to one setting ends at it, and the buttons of the tab share its row.
+test('a rule leads to its instruction on the Prompts tab', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await login(page);
+  await page.goto('/settings/regex?rule=preplan_summary');
+  await page.locator('[data-regex-row-source] a').first().click();
+  const field = page.locator('[data-profile-field="prompting.scene.cot_instruction"]');
+  await expect(field.locator('textarea')).toBeFocused();
+  await expect(field).toBeInViewport();
+  const row = page.locator('[data-container-tabs]');
+  await expect(row.locator('[data-profile-refresh]')).toBeInViewport();
+  const toggle = row.locator('[data-section-toggles]');
+  await expect(toggle).toHaveAttribute('title', 'Expand all sections');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('title', 'Collapse all sections');
+});
+
 // Leaving right after Save waits for the answer: the page changes once the save
 // is done, and a refused save keeps the page and says why.
 test('leaving while a save is in flight', async ({ page, request }) => {
@@ -660,11 +670,11 @@ test('leaving while a save is in flight', async ({ page, request }) => {
   const guard = page.locator('[data-draft-guard]');
   const forms = [
     {
-      path: '/connections/defaults',
+      path: '/settings/prompts',
       field: '[data-profile-input="prompting.scene.action_writer"]',
-      form: '[data-profile-form="defaults"]',
-      leave: () => page.getByRole('tab', { name: 'Global Queue', exact: true }).click(),
-      left: /\/connections\/global-queue$/,
+      form: '[data-profile-form="prompts"]',
+      leave: () => page.getByRole('tab', { name: 'Scroll', exact: true }).click(),
+      left: /\/settings\/scroll$/,
     },
     {
       path: '/library/universes/u1',
@@ -687,7 +697,7 @@ test('leaving while a save is in flight', async ({ page, request }) => {
       const entry = page.locator('[data-lorebook-entry-select="le1"]');
       if (path.includes('lorebooks')) await entry.click();
       const input = page.locator(field).first();
-      if (path.endsWith('defaults') && !(await input.isVisible())) await expandSections(page.locator(form));
+      if (path.endsWith('prompts') && !(await input.isVisible())) await expandSections(page.locator(form));
       await input.fill(`Saved while leaving ${fail}`);
       await holdSaves(request);
       const save = page.locator(form).locator('[data-footer-save]').first();
@@ -2319,7 +2329,7 @@ test('without a speech connection the voices of the browser read, picked per car
   page.on('request', (request) => {
     if (/\/(actions|audio)/.test(request.url()) && request.method() === 'POST') asked.push(request.url());
   });
-  await page.goto('/connections/defaults');
+  await page.goto('/settings/new-chats');
   await page.locator('[data-browser-voice="narrator"]').locator('[data-browser-voice-pick]').click();
   await page.getByRole('option', { name: 'Ben' }).click();
   await expect(page.locator('[data-profile-input="speech.narrator_voice"]')).toHaveCount(0);

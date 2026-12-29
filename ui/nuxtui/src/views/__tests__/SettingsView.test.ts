@@ -44,6 +44,8 @@ function stubTab(id: string) {
   };
 }
 
+vi.mock('@/components/settings/SettingsNewChatsTab.vue', stubTab('new-chats'));
+vi.mock('@/components/settings/SettingsPromptsTab.vue', stubTab('prompts'));
 vi.mock('@/components/settings/SettingsScrollTab.vue', stubTab('scroll'));
 vi.mock('@/components/settings/SettingsCompressionTab.vue', stubTab('compression'));
 vi.mock('@/components/settings/SettingsRegexTab.vue', stubTab('regex'));
@@ -102,23 +104,25 @@ afterEach(() => {
 });
 
 describe('SettingsView container', () => {
-  it('renders page chrome and defaults to Scroll without nested scroll', async () => {
+  it('renders page chrome and defaults to New chats without nested scroll', async () => {
     const wrapper = mountView();
     await settle();
-    await waitForStub(wrapper, 'scroll');
+    await waitForStub(wrapper, 'new-chats');
 
     expect(wrapper.find('[data-view="settings"]').exists()).toBe(true);
     expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Settings']);
     expect(wrapper.find('[role="tablist"]').exists()).toBe(true);
     expect(wrapper.find('[data-settings-tab] [role="tablist"]').exists()).toBe(false);
-    expect(wrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
-    expect(wrapper.find('[data-settings-tab="scroll"] [data-tab-stub="scroll"]').exists()).toBe(
+    expect(wrapper.find('[data-settings-tab="new-chats"]').exists()).toBe(true);
+    expect(wrapper.find('[data-settings-tab="new-chats"] [data-tab-stub="new-chats"]').exists()).toBe(
       true,
     );
-    expect(wrapper.find('[data-view="settings"]').attributes('data-settings-active-tab')).toBe('scroll');
+    expect(wrapper.find('[data-view="settings"]').attributes('data-settings-active-tab')).toBe('new-chats');
 
     const labels = tabLabels(wrapper);
     expect(labels).toEqual([
+      'New chats',
+      'Prompts',
       'Scroll',
       'Compression',
       'Regex',
@@ -130,19 +134,19 @@ describe('SettingsView container', () => {
     ]);
   });
 
-  it.each(['unknown', 'admin'])('falls back to Scroll for the tab %s', async (tab) => {
+  it.each(['unknown', 'admin'])('falls back to New chats for the tab %s', async (tab) => {
     resetRoute({ tab });
     const wrapper = mountView();
     await settle();
-    await waitForStub(wrapper, 'scroll');
-    expect(wrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
+    await waitForStub(wrapper, 'new-chats');
+    expect(wrapper.find('[data-settings-tab="new-chats"]').exists()).toBe(true);
   });
 
   it('navigates tabs by route name in canonical path form, dropping the query, and swaps the active stub', async () => {
     resetRoute({}, { q: 'needle', sort: 'name' });
     const wrapper = mountView();
     await settle();
-    await waitForStub(wrapper, 'scroll');
+    await waitForStub(wrapper, 'new-chats');
 
     await wrapper.findComponent(UTabs).vm.$emit('update:modelValue', 'debug');
     await settle();
@@ -157,7 +161,7 @@ describe('SettingsView container', () => {
     await settle();
     await waitForStub(wrapper, 'debug');
     expect(wrapper.find('[data-settings-tab="debug"]').exists()).toBe(true);
-    expect(wrapper.find('[data-tab-stub="scroll"]').exists()).toBe(false);
+    expect(wrapper.find('[data-tab-stub="new-chats"]').exists()).toBe(false);
 
     const debugTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === 'Debug');
     expect(debugTab).toBeDefined();
@@ -181,8 +185,8 @@ describe('SettingsView container', () => {
     resetRoute({}, { tab: 'bogus' });
     const fallbackWrapper = mountView();
     await settle();
-    await waitForStub(fallbackWrapper, 'scroll');
-    expect(fallbackWrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
+    await waitForStub(fallbackWrapper, 'new-chats');
+    expect(fallbackWrapper.find('[data-settings-tab="new-chats"]').exists()).toBe(true);
     fallbackWrapper.unmount();
 
     // A canonical path param wins over a stale query tab.

@@ -1708,6 +1708,9 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     await page.goto(`${origin}/connections/defaults`);
     await page.locator('[data-profile-input="speech.connection_id"]').click();
     await page.getByRole('option', { name: /Voices/ }).click();
+    await page.locator('[data-footer-save]').click();
+    await expect(page.locator('[data-footer-save]')).toBeDisabled();
+    await page.goto(`${origin}/settings/new-chats`);
     await page.locator('[data-profile-input="speech.narrator_voice"]').fill('teller');
     await page.locator('[data-footer-save]').click();
     await expect

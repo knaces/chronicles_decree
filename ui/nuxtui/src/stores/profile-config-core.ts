@@ -23,6 +23,8 @@ export type { FieldIssue };
 
 export const PROFILE_FORM_TABS = [
   'defaults',
+  'new-chats',
+  'prompts',
   'global-queue',
   'images',
   'scroll',
@@ -288,7 +290,7 @@ export const BUDGET_SHARES_SUM_MESSAGE = 'The three percentages must total at mo
 const ROLE_FIELD_DEFS: ProfileFieldDef[] = ROLE_DEFAULT_DEFS.map((def) => ({
   path: def.key,
   tab: 'defaults',
-  section: 'Role defaults',
+  section: 'Default connections',
   label: def.label,
   control: 'connection',
   help: def.description,
@@ -309,8 +311,8 @@ export const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[numbe
 const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap((kind) => [
   {
     path: `guided.${kind}.template`,
-    tab: 'defaults' as const,
-    section: 'Guided overrides',
+    tab: 'prompts' as const,
+    section: 'Guided add',
     label: `${GUIDED_OVERRIDE_LABELS[kind]}: instruction`,
     groupLabel: 'Instruction',
     control: 'textarea' as const,
@@ -319,8 +321,8 @@ const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap(
   },
   {
     path: `guided.${kind}.schema`,
-    tab: 'defaults' as const,
-    section: 'Guided overrides',
+    tab: 'prompts' as const,
+    section: 'Guided add',
     label: `${GUIDED_OVERRIDE_LABELS[kind]}: fields`,
     groupLabel: 'Fields',
     control: 'textarea' as const,
@@ -375,27 +377,27 @@ export const SPEECH_READ_OPTIONS = [
 ];
 
 const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
-  // Defaults tab -------------------------------------------------------------
+  // Defaults, New chats and Prompts tabs --------------------------------------
   ...ROLE_FIELD_DEFS,
   {
     path: 'prompting.promptbook',
-    tab: 'defaults',
-    section: 'Profile attachments',
+    tab: 'new-chats',
+    section: 'Promptbook and lorebooks',
     label: 'Default promptbook entries',
     control: 'promptbook-refs',
   },
   {
     path: 'prompting.lorebook',
-    tab: 'defaults',
-    section: 'Profile attachments',
+    tab: 'new-chats',
+    section: 'Promptbook and lorebooks',
     label: 'Default lorebooks',
     control: 'lorebook-refs',
   },
   ...GUIDED_OVERRIDE_FIELDS,
   {
     path: 'chat.new_type',
-    tab: 'defaults',
-    section: 'New chats',
+    tab: 'new-chats',
+    section: 'Start of a chat',
     label: 'Style of a new chat',
     control: 'select',
     options: [
@@ -406,36 +408,36 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'chat.internet_pictures',
-    tab: 'defaults',
-    section: 'New chats',
+    tab: 'new-chats',
+    section: 'Start of a chat',
     label: 'Pictures from the internet',
     control: 'select',
     options: INTERNET_PICTURE_OPTIONS,
   },
   {
     path: 'party.chat.world',
-    tab: 'defaults',
-    section: 'New chats',
+    tab: 'new-chats',
+    section: 'Start of a chat',
     label: 'World in a free-form party',
     control: 'boolean',
   },
   {
     path: 'party.chat.world_triggers',
-    tab: 'defaults',
-    section: 'New chats',
+    tab: 'new-chats',
+    section: 'Start of a chat',
     label: 'When the world takes a turn',
     control: 'world-triggers',
   },
   {
     path: 'party.user_character_id',
-    tab: 'defaults',
-    section: 'New chats',
+    tab: 'new-chats',
+    section: 'Start of a chat',
     label: 'Your persona',
     control: 'character',
   },
   {
     path: 'prompting.scene.action_writer_enabled',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Stored values the AI keeps',
     label: 'Let the AI add and change stored values',
@@ -444,7 +446,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.action_writer',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Stored values the AI keeps',
     label: 'Text that teaches the /db commands',
@@ -452,7 +454,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.image_model',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Other texts',
     label: 'Image model name for prompts',
@@ -460,7 +462,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.cot_instruction',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'End of the prompt',
     label: 'COT instruction',
@@ -468,7 +470,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.final_instruction',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'End of the prompt',
     label: 'Final instruction',
@@ -476,7 +478,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.final_role',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'End of the prompt',
     label: 'Final instruction role',
@@ -486,7 +488,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.continue_instruction',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Other texts',
     label: 'Continue instruction',
@@ -494,7 +496,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.draft_instruction',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Other texts',
     label: 'Draft instruction',
@@ -502,7 +504,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'reword.instruction',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Other texts',
     label: 'Rewording instruction',
@@ -510,7 +512,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.scene.expression_writer',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Scene prompt',
     subgroup: 'Other texts',
     label: 'Expression instruction',
@@ -518,7 +520,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'speech.read',
-    tab: 'defaults',
+    tab: 'new-chats',
     section: 'Reading aloud',
     label: 'What to read',
     control: 'select',
@@ -526,14 +528,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'speech.narrator_voice',
-    tab: 'defaults',
+    tab: 'new-chats',
     section: 'Reading aloud',
     label: 'Narrator voice',
     control: 'voice',
   },
   {
     path: 'expressions.mode',
-    tab: 'defaults',
+    tab: 'new-chats',
     section: 'Expressions',
     label: 'Who picks the expression',
     control: 'select',
@@ -541,7 +543,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'expressions.several',
-    tab: 'defaults',
+    tab: 'new-chats',
     section: 'Expressions',
     label: 'Several pictures of one expression',
     control: 'select',
@@ -552,7 +554,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'expressions.keywords',
-    tab: 'defaults',
+    tab: 'new-chats',
     section: 'Expressions',
     label: 'Expression keywords',
     groupLabel: 'Keywords',
@@ -560,7 +562,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.reactions',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'Reactions',
     label: 'Extra rules for reactions',
@@ -569,7 +571,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_header',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'Around the party replies',
     label: 'Line before the party replies',
@@ -578,7 +580,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_footer',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'Around the party replies',
     label: 'Line after the party replies',
@@ -587,7 +589,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_post',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'Reactions',
     label: 'Instruction for reactions',
@@ -596,7 +598,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_post_name',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'Reactions',
     label: 'Heading of the instruction for reactions',
@@ -605,7 +607,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.chat_turn',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'Reactions',
     label: 'Instruction for a turn in a free-form party',
@@ -613,7 +615,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_cot',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'End of the prompt',
     label: 'COT instruction for reactions',
@@ -622,7 +624,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_final',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'End of the prompt',
     label: 'Final instruction for reactions',
@@ -631,7 +633,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.universe.party_final_name',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'End of the prompt',
     label: 'Heading of the final instruction',
@@ -640,7 +642,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'party.world_advance',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'How far a reaction may move the scene',
     label: 'How far a reaction may move the scene',
@@ -650,7 +652,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   ...SCENE_ADVANCE_OPTIONS.map(({ label, value }): ProfileFieldDef => ({
     path: `prompting.advance.${value}`,
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Universe prompt',
     subgroup: 'How far a reaction may move the scene',
     label: `Instruction for ${label}`,
@@ -659,7 +661,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   })),
   {
     path: 'prompting.party.single',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction for one member',
@@ -667,7 +669,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.single_sticky',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction for one who stays',
@@ -675,7 +677,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.single_asked',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction for Reply now',
@@ -683,7 +685,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.narrator',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'For the narrator: whose lines to leave out',
@@ -691,7 +693,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.single_chat',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction in a free-form party',
@@ -699,7 +701,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.group',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction for the whole party',
@@ -707,7 +709,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.group_sticky',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction for a party that stays',
@@ -715,7 +717,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.cot',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Before the reply',
     label: 'COT instruction for party members',
@@ -724,7 +726,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.post',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Reminder',
     label: 'Reminder at the end',
@@ -733,7 +735,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.post_piggyback',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Reminder',
     label: 'Reminder when the connection is shared',
@@ -742,7 +744,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.example',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Background',
     label: 'Party example',
@@ -750,7 +752,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.member_info',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Background',
     label: 'Line before the descriptions',
@@ -758,7 +760,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   {
     path: 'prompting.party.instruction_append',
-    tab: 'defaults',
+    tab: 'prompts',
     section: 'Party prompt',
     subgroup: 'Background',
     label: 'Extra party instructions',

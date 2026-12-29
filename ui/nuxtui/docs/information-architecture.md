@@ -59,11 +59,11 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `/chat/:id/lorebooks?entry=` | Lorebooks of the chat | the same |
 | `/library/:kind?/:id?` | Library PageContainer | kinds `universes`, `characters`, `lorebooks`, `promptbook`, `quick-replies`; record deep links |
 | `/connections/:tab?` | Connections PageContainer | tabs `connections`, `defaults`, `global-queue`, `images` |
-| `/settings/:tab?` | Settings PageContainer | registry below; default `scroll` |
+| `/settings/:tab?` | Settings PageContainer | registry below; default `new-chats` |
 | `/popout/:surface?chat=...&tab=...&turn=...&entity_kind=...&entity_id=...` | UMain / UPage | real window for a panel/editor/dialog surface; peers over sync (canonical query keys win and are stripped from `extra`; other non-canonical query keys pass through as `extra`) |
 | `/login`, `/setup`, `/invite`, `/step-up` | Auth page (no chrome) | derived auth; drift lands on step-up |
 
-- **Settings tabs (registry):** Scroll; Compression; Regex; Shared; Appearance; Account; Debug; About. **Server page tabs (administrators only):** System; Other devices; Companion; Compression server; Backup; Users; Audit. Appearance has its picture settings (portraits, pictures in a turn, backgrounds) in a section of their own, apart from Text and spacing, each with its own reset. Theme and look are only in the top-bar Display menu; an unknown tab routes to the first one (Scroll, System). Tab bodies use `SettingsTabPanel` (single scroll owner) + the collapsible `FormSection`; Regex uses the panel without section cards (nested strips own headers).
+- **Settings tabs (registry):** New chats; Prompts; Scroll; Compression; Regex; Shared; Appearance; Account; Debug; About. **Server page tabs (administrators only):** System; Other devices; Companion; Compression server; Backup; Users; Audit. Appearance has its picture settings (portraits, pictures in a turn, backgrounds) in a section of their own, apart from Text and spacing, each with its own reset. Theme and look are only in the top-bar Display menu; an unknown tab routes to the first one (New chats, System). Tab bodies use `SettingsTabPanel` (single scroll owner) + the collapsible `FormSection`; Regex uses the panel without section cards (nested strips own headers).
 - **Base:** router/assets use `import.meta.env.BASE_URL` (`/` build and dev; `UI_BASE` prefix for a sibling theme); API calls target server origin root; UI-state owner id `nuxtui`.
 - **Non-route surfaces:** New chat (dialog), Guided (dialog), Media lightbox/inspector (dialogs), Command palette/shortcuts/restore windows (dialogs), import/export flows (dialogs).
 

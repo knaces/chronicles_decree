@@ -14,7 +14,7 @@ const source = computed(() => {
   if (props.ruleId === COT_RULE_ID) {
     return {
       label: 'COT instruction',
-      to: '/connections/defaults?field=prompting.scene.cot_instruction',
+      to: '/settings/prompts?field=prompting.scene.cot_instruction',
       state: 'It is sent while COT is on in the context split.',
     };
   }
