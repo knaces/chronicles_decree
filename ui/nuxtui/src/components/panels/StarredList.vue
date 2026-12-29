@@ -174,10 +174,11 @@ async function place(id: string, beforeId: string | null): Promise<void> {
   const last = props.items.filter(({ note }) => note.id !== id).at(-1)?.note.id;
   const next = beforeId ?? (last ? (all.filter((one) => one !== id)[all.filter((one) => one !== id).indexOf(last) + 1] ?? null) : null);
   const ids = placeBefore(all, id, next);
+  const chatId = lore.activeChatId;
   // The priority decides; the order of the stars settles equal ones.
   await write(async () => {
     if (priority !== undefined && !(await patchSettings(ref, { priority }))) return;
-    if (ids.join() !== all.join()) await lore.reorderStarred(ids);
+    if (ids.join() !== all.join()) await lore.reorderStarred(ids, chatId);
   });
 }
 

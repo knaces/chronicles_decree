@@ -2724,6 +2724,35 @@ test('beside the messages the swipe arrow, the width handle and the scrollbar ea
   }
 });
 
+test('leaving Chat settings while a slow save runs waits for it, and only that chat changes', async ({ page, request }) => {
+  await login(page);
+  await openChat(page, 'c1');
+  const turns = page.locator('[data-setting-input="history.main_turns"]');
+  const pane = await openChatSettings(page);
+  await pane.locator('[data-chat-settings-name]').fill('Slowly saved');
+  await pane.getByRole('tab', { name: 'History' }).click();
+  await turns.fill('7');
+  await holdSaves(request);
+  await page.locator('[data-footer-save]').last().click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-draft-guard-mode]')).toHaveAttribute('data-draft-guard-mode', 'saving');
+  await expect(page.getByRole('button', { name: /Discard/ })).toHaveCount(0);
+  await expect(pane).toHaveCount(1);
+  await releaseSaves(request);
+  await expect(pane).toHaveCount(0);
+
+  await openChat(page, 'c2');
+  await openChatSettings(page);
+  await pane.getByRole('tab', { name: 'History' }).click();
+  await expect(turns).not.toHaveValue('7');
+  await page.keyboard.press('Escape');
+  await openChat(page, 'c1');
+  await expect(page.locator('[data-chat-name]')).toHaveText('Slowly saved');
+  await openChatSettings(page);
+  await pane.getByRole('tab', { name: 'History' }).click();
+  await expect(turns).toHaveValue('7');
+});
+
 test('promptbook entries of a chat are added and taken out in Chat settings and switched in the panel', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
@@ -2746,8 +2775,8 @@ test('promptbook entries of a chat are added and taken out in Chat settings and 
   const saveButton = pane.locator('xpath=ancestor::*[@role="dialog"]').locator('[data-footer-save]');
   await saveButton.click();
   await expect(page.locator('[data-chat-name]')).toHaveText('Prompt trial');
-  // The name shows a moment before the form knows it is saved; leaving earlier asks about it.
-  await expect(saveButton.and(page.locator(':enabled'))).toHaveCount(0);
+  // This tab has no Save button of its own: it goes once the name is saved.
+  await expect(saveButton).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
 

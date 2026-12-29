@@ -599,7 +599,7 @@ describe('ChatSettingsDialog', () => {
     await footerSave(wrapper).trigger('click');
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'history.main_turns': 1024 },
-      { clear: [], expectedRevision: 2 },
+      { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
 
     await input.setValue('2048');
@@ -616,7 +616,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'history.main_turns': 2048 },
-      { clear: [], expectedRevision: 3 },
+      { clear: [], expectedRevision: 3, chatId: 'c1' },
     );
   });
 
@@ -656,7 +656,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'history.main_turns': 1024 },
-      { clear: [], expectedRevision: 2 },
+      { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
     expect((input.element as HTMLInputElement).value).toBe('1024');
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
@@ -673,7 +673,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'history.older_turns': 6 },
-      { clear: [], expectedRevision: 3 },
+      { clear: [], expectedRevision: 3, chatId: 'c1' },
     );
   });
 
@@ -699,7 +699,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'New name', 7);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'history.main_turns': 6 },
-      { clear: [], expectedRevision: 2 },
+      { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
     expect(mocks.chats.update.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.chat.updateSettings.mock.invocationCallOrder[0],
@@ -721,7 +721,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'history.main_turns': 6 },
-      { clear: [], expectedRevision: 2 },
+      { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
     expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
@@ -814,6 +814,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(expectedValues, {
       clear: [],
       expectedRevision: 2,
+      chatId: 'c1',
     });
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
@@ -828,7 +829,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       {},
-      { clear: ['actions.toggles.db'], expectedRevision: 3 },
+      { clear: ['actions.toggles.db'], expectedRevision: 3, chatId: 'c1' },
     );
   });
 
@@ -903,6 +904,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(updatedValues, {
       clear: [],
       expectedRevision: 2,
+      chatId: 'c1',
     });
 
     await clickClear(wrapper, 'history.older_images');
@@ -915,7 +917,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       {},
-      { clear: ['history.older_images'], expectedRevision: 3 },
+      { clear: ['history.older_images'], expectedRevision: 3, chatId: 'c1' },
     );
   });
 
@@ -981,6 +983,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(values, {
       clear: [],
       expectedRevision: 2,
+      chatId: 'c1',
     });
 
     await chatSelect.vm.$emit('update:modelValue', NO_CONNECTION_VALUE);
@@ -990,7 +993,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'image.text_connection_id': '' },
-      { clear: [], expectedRevision: 3 },
+      { clear: [], expectedRevision: 3, chatId: 'c1' },
     );
   });
 
@@ -1029,7 +1032,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       {},
-      { clear: ['scroll.recall.max_tokens', 'expressions.mode'], expectedRevision: 2 },
+      { clear: ['scroll.recall.max_tokens', 'expressions.mode'], expectedRevision: 2, chatId: 'c1' },
     );
   });
 
@@ -1097,7 +1100,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'regex.disabled': ['r-card-res', 'r-profile'] },
-      { clear: [], expectedRevision: 2 },
+      { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
 
     await clickClear(wrapper, 'regex.disabled');
@@ -1108,7 +1111,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       {},
-      { clear: ['regex.disabled'], expectedRevision: 3 },
+      { clear: ['regex.disabled'], expectedRevision: 3, chatId: 'c1' },
     );
 
     // Inherited (no regex.disabled override): disabling a rule creates the array.
@@ -1122,7 +1125,7 @@ describe('ChatSettingsDialog', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'regex.disabled': ['r-profile'] },
-      { clear: [], expectedRevision: 4 },
+      { clear: [], expectedRevision: 4, chatId: 'c1' },
     );
   });
 
@@ -1226,6 +1229,37 @@ describe('ChatSettingsDialog', () => {
     expect(drafts.drafts).toEqual({});
   });
 
+  it('waits for both parts of a running save when it is left, and names the chat it is for', async () => {
+    resetMocks({ settingsValues: { 'history.main_turns': 4 } });
+    const drafts = useDraftsStore();
+    const wrapper = mountDialog();
+    await flushPromises();
+    await nameInput(wrapper).setValue('New name');
+    await settingInput(wrapper, 'history.main_turns').setValue('6');
+
+    let renamed!: (doc: unknown) => void;
+    let stored!: (settings: unknown) => void;
+    mocks.chats.update.mockImplementationOnce(() => new Promise((resolve) => (renamed = resolve)));
+    mocks.chat.updateSettings.mockImplementationOnce(() => new Promise((resolve) => (stored = resolve)));
+    await footerSave(wrapper).trigger('click');
+    const left = vi.fn();
+    void drafts.requestLeave().then(left);
+    expect(drafts.pendingGuard?.waiting).toBe(true);
+
+    // Whatever chat is open by now, the rest belongs to this one.
+    mocks.chat.activeChatId = 'c2';
+    renamed({ id: 'c1', name: 'New name', revision: 8 });
+    await flushPromises();
+    expect(mocks.chat.updateSettings).toHaveBeenCalledExactlyOnceWith(
+      { 'history.main_turns': 6 },
+      expect.objectContaining({ chatId: 'c1' }),
+    );
+    expect(left).not.toHaveBeenCalled();
+    stored(makeSettings(3, { 'history.main_turns': 6 }));
+    await flushPromises();
+    expect(left).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it('adopts clean external updates and holds dirty drafts while advancing known revisions', async () => {
     resetMocks({ settingsValues: { 'history.main_turns': 512 } });
     const wrapper = mountDialog();
@@ -1271,7 +1305,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'Local rename', 12);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'history.main_turns': 2048 },
-      { clear: [], expectedRevision: 4 },
+      { clear: [], expectedRevision: 4, chatId: 'c1' },
     );
   });
 
@@ -1361,7 +1395,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chats.update).toHaveBeenLastCalledWith('c1', 'After reload', 9);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'history.main_turns': 4 },
-      { clear: [], expectedRevision: 5 },
+      { clear: [], expectedRevision: 5, chatId: 'c1' },
     );
   });
 

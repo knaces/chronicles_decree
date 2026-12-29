@@ -67,14 +67,14 @@ async function save(): Promise<void> {
   const gallery = chosen.value;
   if (busy.value || !gallery) return;
   busy.value = true;
-  const { imageId } = props;
+  const { imageId, chatId } = props;
   const spot = places.value.find((item) => item.key === place.value);
-  const asset = await library.saveChatPicture(gallery.kind, gallery.id, props.chatId, imageId, {
+  const asset = await library.saveChatPicture(gallery.kind, gallery.id, chatId, imageId, {
     tags: withExpressionTag(tags.value, mood.value),
     avatar: avatar.value,
   });
   const failed = asset && spot
-    ? await chat.setStoredValue(spot.record, withPicture(spot, pictureRef(gallery.name, asset.short_id)))
+    ? await chat.setStoredValue(spot.record, withPicture(spot, pictureRef(gallery.name, asset.short_id)), chatId)
     : null;
   busy.value = false;
   if (imageId !== props.imageId) return;

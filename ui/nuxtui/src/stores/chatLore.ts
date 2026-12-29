@@ -191,8 +191,8 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     if (id) void run(id);
   }
 
-  async function mutate<T>(run: (chatId: string) => Promise<T>): Promise<T | null> {
-    const id = activeChatId.value;
+  /** Whoever waited for something first names the chat, as another may be open by now. */
+  async function mutate<T>(run: (chatId: string) => Promise<T>, id = activeChatId.value): Promise<T | null> {
     if (!id) return null;
     error.value = null;
     const result = await runStoreMutation(() => run(id), {
@@ -252,25 +252,29 @@ export const useChatLoreStore = defineStore('chatLore', () => {
    */
   async function deleteNote(note: ChatNote, withEntry = false): Promise<boolean> {
     const chatId = activeChatId.value;
+    const stored = starred.value.some((item) => item.id === note.id);
     if (chatId) await sync.chats.starredForget(chatId, note.id);
-    if (!starred.value.some((item) => item.id === note.id)) return true;
+    if (!stored) return true;
     const res = await mutate(async (id) => {
       await sync.chats.starredDelete(id, note.id, {
         expected_revision: note.revision,
         ...(withEntry ? { with_entry: true } : {}),
       });
       return true;
-    });
+    }, chatId);
     return res === true;
   }
 
-  async function reorderStarred(ids: string[]): Promise<StarredEntry[] | null> {
-    const res = await mutate((id) => sync.chats.starredReorder(id, { ids }));
+  async function reorderStarred(ids: string[], chatId?: string | null): Promise<StarredEntry[] | null> {
+    const res = await mutate((id) => sync.chats.starredReorder(id, { ids }), chatId ?? undefined);
     return res ? (res.notes ?? []) : null;
   }
 
-  async function createEntry(body: ChatLorebookEntryCreateRequestStrict): Promise<ChatLorebookEntry | null> {
-    return mutate((id) => sync.chats.lorebook.entries.create(id, body));
+  async function createEntry(
+    body: ChatLorebookEntryCreateRequestStrict,
+    chatId?: string,
+  ): Promise<ChatLorebookEntry | null> {
+    return mutate((id) => sync.chats.lorebook.entries.create(id, body), chatId);
   }
 
   async function updateEntry(

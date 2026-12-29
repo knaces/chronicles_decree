@@ -3,7 +3,7 @@
 // changes nothing about the entry. Taking a star away says where the entry stays.
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import { useToast } from '@nuxt/ui/composables/useToast';
+import { useChatToast } from '@/composables/chat-toast';
 import { useLoreRows } from '@/composables/lore-rows';
 import type { LoreRow } from '@/composables/lore-rows';
 import { icons } from '@/design/icons';
@@ -20,17 +20,18 @@ const props = defineProps<{
 const lore = useChatLoreStore();
 const { starOf, star, rowOf, makeTransient } = useLoreRows();
 const uiState = useUiStateStore();
-const toast = useToast();
+const chatToast = useChatToast();
 const HINT_SEEN = [UI_NAMESPACE_NAMES.surfaces, makeUiKey('starred-normal-entry-hint'), 'ui'] as const;
 const note = computed(() => starOf(props.row));
 const busy = ref(false);
 
 async function add(row: LoreRow): Promise<void> {
+  const chatId = lore.activeChatId;
   if (!(await star(row)) || !isNormalEntry(row) || !uiState.hydrated || uiState.getValue(...HINT_SEEN)) return;
   // Once for the profile and never again. The star stays, and the entry changes
   // only when the user says so.
   void uiState.setValue(...HINT_SEEN, true);
-  toast.add({
+  chatToast(chatId, {
     title: `"${row.key}" is a normal entry`,
     description: NORMAL_ENTRY_HINT,
     duration: 20_000,
@@ -51,11 +52,12 @@ async function toggle(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   const { row, show } = props;
+  const chatId = lore.activeChatId;
   try {
     const starred = note.value && lore.notes.find(({ id }) => id === note.value?.id);
     if (!starred) return await add(row);
     if (!(await lore.deleteNote(starred)) || !show) return;
-    toast.add({
+    chatToast(chatId, {
       title: `"${row.key}" is no longer starred`,
       description: `It stays in ${row.own ? 'the lorebook of this chat' : row.source.name}.`,
       color: 'neutral',

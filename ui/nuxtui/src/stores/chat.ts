@@ -496,6 +496,7 @@ export const useChatStore = defineStore('chat', () => {
   /** Requeue one failed outbox row (retry) and clear its reported error state. */
   async function retryFailedAction(seq: number): Promise<boolean> {
     const row = outboxRows.value.find((candidate) => candidate.seq === seq);
+    const party = isPartyChat.value;
     if (row?.error?.code === 'step_up_required') {
       const verified = await useSessionStore().requireStepUp();
       if (!verified) return false;
@@ -508,7 +509,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!ok) return false;
     if (row) clearSendFailureError(row);
     actionError.value = null;
-    if (row?.chatId && row.actionType === 'send' && isPartyChat.value) await sync.partyRun.start(row.chatId);
+    if (row?.chatId && row.actionType === 'send' && party) await sync.partyRun.start(row.chatId);
     return true;
   }
 
@@ -1488,11 +1489,12 @@ export const useChatStore = defineStore('chat', () => {
     const payload = buildSendPayload(trimmed);
     const intentId = prefixedId('intent');
     const options = { ...buildActionOptions(intentId, id, 'send'), fromDraft };
+    const party = isPartyChat.value;
     error.value = null;
     try {
       await discardUnacceptedSends();
       const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
-      if (isPartyChat.value) await sync.partyRun.start(id);
+      if (party) await sync.partyRun.start(id);
       lastReplyRequest.value = { chatId: id, messageKey: result.messageKey };
       trackSend(result.messageKey, id, attempt, fromDraft);
       return { ok: true, messageKey: result.messageKey };
@@ -1509,6 +1511,7 @@ export const useChatStore = defineStore('chat', () => {
     const id = activeChatId.value;
     if (!id) return { ok: false, reason: 'No active chat' };
     if (!canStop.value) return { ok: false, reason: 'Nothing to stop' };
+    const actionId = activeTextJob.value?.action_id ?? undefined;
     try {
       if (isPartyChat.value) await sync.partyRun.pause(id);
       const intentId = prefixedId('intent');
@@ -1517,7 +1520,7 @@ export const useChatStore = defineStore('chat', () => {
       await sync.stopChat(id, {
         ...buildActionOptions(intentId, id, 'cancel'),
         group: `chat:${id}:cancel`,
-        actionId: activeTextJob.value?.action_id ?? undefined,
+        actionId,
       });
       return { ok: true };
     } catch (err) {
@@ -1694,10 +1697,12 @@ export const useChatStore = defineStore('chat', () => {
     if (!turn || (rewrite ? versionBlocked() : !canSwipeVariant(rowId))) {
       return { ok: false, reason: 'A new version cannot be written here' };
     }
+    const id = activeChatId.value;
     swipePending.value = true;
     try {
       // The members wait while the user tries versions.
-      if (isPartyChat.value && activeChatId.value) await sync.partyRun.pause(activeChatId.value);
+      if (isPartyChat.value && id) await sync.partyRun.pause(id);
+      if (activeChatId.value !== id) return { ok: false, reason: 'Another chat was opened' };
       if (!rewrite) return await regeneratePrimary(turn.key);
       return await submitChatAction(
         (id, options) => sync.regenerateChat(id, buildRewriteReplyPayload(rowId), options),
@@ -1929,12 +1934,13 @@ export const useChatStore = defineStore('chat', () => {
   /**
    * Patch chat settings (flat key map) with `expected_revision` CAS; `clear`
    * removes overrides back to inheritance. On conflict resyncs the snapshot.
+   * Whoever waited for something first names the chat, as another may be open by now.
    */
   async function updateSettings(
     patch: JsonObject,
-    opts: { clear?: string[]; expectedRevision?: number } = {},
+    opts: { clear?: string[]; expectedRevision?: number; chatId?: string } = {},
   ): Promise<ChatSettings | null> {
-    const id = activeChatId.value;
+    const id = opts.chatId ?? activeChatId.value;
     if (!id) return null;
     const hasPatch = Object.keys(patch).length > 0;
     const clear = (opts.clear ?? []).map((key) => key.trim()).filter((key) => key.length > 0);
@@ -2283,10 +2289,13 @@ export const useChatStore = defineStore('chat', () => {
    * the way of a typed command, so it belongs to the newest message. Returns
    * what went wrong, or null.
    */
-  async function setStoredValue(record: ExtensionRecordView, value: unknown): Promise<string | null> {
-    const id = activeChatId.value;
+  async function setStoredValue(
+    record: ExtensionRecordView,
+    value: unknown,
+    id = activeChatId.value,
+  ): Promise<string | null> {
     if (!id) return 'No chat is open.';
-    if (isGenerating.value) return 'Values can be edited once the reply is finished.';
+    if (id === activeChatId.value && isGenerating.value) return 'Values can be edited once the reply is finished.';
     const text = `/store ${record.ext_uid} ${record.namespace} ${JSON.stringify(record.entry)} set --rev ${record.revision} ${JSON.stringify(value)}`;
     const result = await runStoreMutation(() => sync.chats.runCommand(id, { text }));
     void loadExtensions(id);

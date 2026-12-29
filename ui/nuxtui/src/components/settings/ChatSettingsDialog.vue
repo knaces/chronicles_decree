@@ -416,6 +416,7 @@ async function save(): Promise<void> {
       const saved = await chat.updateSettings(diff.patch, {
         clear: diff.clear,
         expectedRevision,
+        chatId: id,
       });
       if (!saved) {
         saveError.value = failureFrom(chat.error, 'Unable to update chat settings.');
@@ -450,7 +451,11 @@ function openGuard(): void {
       await save();
       if (dirty.value) {
         throw {
-          message: saveErrorText.value || 'Check the marked fields first.',
+          message:
+            saveErrorText.value ||
+            (hasFieldErrors.value
+              ? 'Check the marked fields first.'
+              : 'More was changed while the rest was being saved.'),
           code: 'save_failed',
         } satisfies UiError;
       }
@@ -466,6 +471,8 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
+/** Through the guard, so that leaving meanwhile waits for it instead of asking. */
+const submit = (): Promise<unknown> => drafts.save(guardKey);
 onBeforeUnmount(() => drafts.close(guardKey, { discard: true }));
 
 async function refreshChatsBestEffort(): Promise<void> {
@@ -622,7 +629,7 @@ onMounted(() => {
       v-else
       data-chat-settings-form
       class="flex min-h-0 min-w-0 flex-1 flex-col"
-      @submit="save"
+      @submit="submit"
     >
       <div
         data-chat-settings-body
@@ -736,7 +743,7 @@ onMounted(() => {
           :saving="saving"
           :save-disabled="saveDisabled"
           :error="saveErrorText"
-          @save="save"
+          @save="submit"
           @cancel="cancelDraft"
         >
           <template v-if="saveError?.conflict" #actions>

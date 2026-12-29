@@ -272,6 +272,17 @@ describe('chat lore mutations', () => {
     expect(lore.error).toBeNull();
   });
 
+  it('deletes the star of the chat it was asked for, though another opened meanwhile', async () => {
+    const lore = useChatLoreStore();
+    mocks.records.get('starred c1')!.next({ data: { notes: [note({ id: 'sn1' })] } } as RecordDoc);
+    await nextTick();
+    mocks.starredDelete.mockResolvedValue({});
+    const deleted = lore.deleteNote(note({ id: 'sn1' }));
+    mocks.chat!.activeChatId = 'c2';
+    await expect(deleted).resolves.toBe(true);
+    expect(mocks.starredDelete).toHaveBeenLastCalledWith('c1', 'sn1', expect.anything());
+  });
+
   it('passes entry mutations with the revision they were made on', async () => {
     const lore = useChatLoreStore();
     const createBody = { key: 'k1', position: 0, spec: { enabled: true, description: 'd' } };

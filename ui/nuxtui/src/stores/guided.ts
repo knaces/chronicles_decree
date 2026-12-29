@@ -1483,7 +1483,7 @@ export const useGuidedStore = defineStore('guided', () => {
       const made =
         book.chatId === null
           ? await library.createLorebookEntry(book.id, body)
-          : await chatLore.createEntry(body);
+          : await chatLore.createEntry(body, book.chatId);
       if (!made) {
         const error = book.chatId === null ? library.error : chatLore.error;
         return { reason: error?.message ?? 'The entry could not be added.' };

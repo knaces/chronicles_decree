@@ -546,8 +546,8 @@ async function save(): Promise<void> {
   chat.clearError();
   savingAll.value = true;
   try {
-    if (partyDraft.dirty.value) await partyDraft.save();
-    if (settingsDraft.dirty.value) await settingsDraft.save();
+    // Both at once: leaving meanwhile waits for running saves and would ask about one yet to start.
+    await Promise.all([partyDraft, settingsDraft].filter((draft) => draft.dirty.value).map((draft) => draft.save()));
   } finally {
     savingAll.value = false;
   }

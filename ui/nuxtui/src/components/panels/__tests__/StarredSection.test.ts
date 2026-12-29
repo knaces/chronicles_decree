@@ -188,7 +188,7 @@ describe('StarredSection list', () => {
     lore.notes = lore.starred;
     const section = mountOpen();
     await card(section).find('[data-drag-grip]').trigger('keydown', { key: 'ArrowDown' });
-    expect(lore.reorderStarred).toHaveBeenCalledWith(['n2', 'n1', 'n3']);
+    expect(lore.reorderStarred).toHaveBeenCalledWith(['n2', 'n1', 'n3'], 'c1');
     await card(section).find('[data-starred-toggle]').trigger('click');
     await flushPromises();
     expect(lore.updateStarred).toHaveBeenCalledWith('n1', { expected_revision: 1, enabled: false });

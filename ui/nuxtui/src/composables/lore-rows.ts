@@ -3,8 +3,8 @@
 // library lorebooks with this chat's changes over them. Nothing here writes to a universe or the library.
 import { computed, watch } from 'vue';
 import { createSharedComposable } from '@vueuse/core';
-import { useToast } from '@nuxt/ui/composables/useToast';
 import { useChatCard } from '@/composables/chat-card';
+import { useChatToast } from '@/composables/chat-toast';
 import { useChatSettingSaver } from '@/composables/chat-switches';
 import { normalizeLoreSpec } from '@/composables/entry-form';
 import type { LoreSpecValue } from '@/composables/entry-form';
@@ -65,7 +65,7 @@ export const useLoreRows = createSharedComposable(() => {
   const lore = useChatLoreStore();
   const collections = useCollectionsStore();
   const library = useLibraryStore();
-  const toast = useToast();
+  const chatToast = useChatToast();
   const { saving, store } = useChatSettingSaver();
   /** Save chat settings; an empty value is cleared. `label` names it when that fails. */
   function save(values: Record<string, object>, name: string, label: string): Promise<boolean> {
@@ -270,8 +270,8 @@ export const useLoreRows = createSharedComposable(() => {
     return save({ 'lorebook.changes': changesWith(row.ref, change) }, row.ref, row.key);
   }
   /** Say what happened, with a way back. */
-  function undoable(row: LoreRow, title: string, description: string): void {
-    toast.add({
+  function undoable(chatId: string | null, row: LoreRow, title: string, description: string): void {
+    chatToast(chatId, {
       title,
       description,
       color: 'neutral',
@@ -281,8 +281,10 @@ export const useLoreRows = createSharedComposable(() => {
     });
   }
   async function reset(row: LoreRow): Promise<void> {
+    const chatId = chat.activeChatId;
     if (!(await put(row, undefined))) return;
     undoable(
+      chatId,
       row,
       `"${row.key}" is reset`,
       row.gone ? 'Its lorebook no longer has it, so it is gone from this chat too.' : `It is again as ${row.source.name} has it.`,
@@ -291,8 +293,9 @@ export const useLoreRows = createSharedComposable(() => {
   async function remove(row: LoreRow): Promise<void> {
     const base = isRecord(row.base) ? row.base : {};
     const change = { ...(row.change ?? { name: row.key, book: row.source.id, base }), removed: true };
+    const chatId = chat.activeChatId;
     if (!(await put(row, change))) return;
-    undoable(row, `"${row.key}" is removed from this chat`, 'It stays out until you restore it, under Removed in the lorebook.');
+    undoable(chatId, row, `"${row.key}" is removed from this chat`, 'It stays out until you restore it, under Removed in the lorebook.');
   }
   /** Bring a removed entry back, with the changes it had. */
   function restore(row: LoreRow): Promise<boolean> {
@@ -308,8 +311,9 @@ export const useLoreRows = createSharedComposable(() => {
   const attach = (id: string, name: string): Promise<boolean> => setAttached([...attached.value, id], name);
   async function detach(book: LoreSource): Promise<void> {
     const before = attached.value;
+    const chatId = chat.activeChatId;
     if (!(await setAttached(before.filter((id) => id !== book.id), book.name))) return;
-    toast.add({
+    chatToast(chatId, {
       title: `${book.name} is no longer used in this chat`,
       description: 'It stays in your library. What this chat changed in it is kept for when you attach it again.',
       color: 'neutral',

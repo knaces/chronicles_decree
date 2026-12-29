@@ -67,7 +67,7 @@ describe('SaveToGalleryButton', () => {
     q('-avatar').click();
     expect(await save()).toBe('Saved to Mara as joy-2.');
     expect(mocks.save).toHaveBeenCalledWith('characters', 'ch1', 'c1', 'i1', { tags: ['harbor', 'expression:joy'], avatar: true });
-    expect(mocks.store).toHaveBeenCalledWith(expect.objectContaining({ revision: 3 }), { mood: 'calm', portraits: ['Mara, joy-1', 'Mara, joy-2'] });
+    expect(mocks.store).toHaveBeenCalledWith(expect.objectContaining({ revision: 3 }), { mood: 'calm', portraits: ['Mara, joy-1', 'Mara, joy-2'] }, 'c1');
   });
 
   it('says why it could not', async () => {
