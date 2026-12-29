@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, ref } from 'vue';
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { config, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -883,6 +885,8 @@ describe('EntryEditor draft flow', () => {
 });
 
 describe('manual compression', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
   const sync = () => vi.mocked(previewCompression);
 
   async function open(spec: Record<string, unknown>, options: { embedded?: boolean } = {}) {
@@ -962,7 +966,9 @@ describe('manual compression', () => {
   it('explains what to set up instead of offering the button', () => {
     manual.method = null;
     manual.hint = 'Turn a compression method on in Settings > Compression.';
+    config.global.plugins = [createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: {} }] })];
     const { editor } = mountEditor();
+    config.global.plugins = [];
     expect(editor.find('[data-entry-compress]').exists()).toBe(false);
     expect(editor.find('[data-compress-unavailable]').text()).toContain(manual.hint);
     manual.method = 'preview';

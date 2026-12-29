@@ -347,10 +347,10 @@ func TestManagerWaitsQuietlyForSetup(t *testing.T) {
 		!strings.Contains(st.SetupCommand, "-companion-setup") || st.BackoffUntil != 0 || h.launcher.specCount() != 0 {
 		t.Fatalf("status = %+v launches = %d", st, h.launcher.specCount())
 	}
-	if got := h.logs.count("not set up"); got != 1 {
+	if got := h.logs.count("not installed"); got != 1 {
 		t.Fatalf("log lines = %d: %s", got, h.logs.text())
 	}
-	if ready, reason := h.mgr.Available(context.Background(), h.mgr.endpoint); ready || !strings.Contains(reason, "not set up") {
+	if ready, reason := h.mgr.Available(context.Background(), h.mgr.endpoint); ready || !strings.Contains(reason, "not installed") {
 		t.Fatalf("Available = %v, %q", ready, reason)
 	}
 
@@ -540,7 +540,7 @@ func TestManagerMissingCompanionFolderIsNotSetUp(t *testing.T) {
 	if st.State != StateNotSetUp || st.RuntimeNote == "" || st.SetupCommand != "" || h.launcher.specCount() != 0 {
 		t.Fatalf("missing folder status = %+v", st)
 	}
-	if got := h.logs.count("not set up"); got != 1 {
+	if got := h.logs.count("not installed"); got != 1 {
 		t.Fatalf("log lines = %d: %s", got, h.logs.text())
 	}
 }

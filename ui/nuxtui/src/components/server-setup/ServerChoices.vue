@@ -4,16 +4,17 @@
 import URadioGroup from '@nuxt/ui/components/RadioGroup.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import type { ServerSetup } from '@/contracts/wire.generated';
+import CompanionField from './CompanionField.vue';
 import ReachField from './ReachField.vue';
-import { suggested } from './server-setup';
+import { COMPRESSION_LABEL, COMPRESSION_TEXT, MEANING_LABEL, MEANING_TEXT, suggested } from './server-setup';
 import type { ServerAnswers, ServerUse } from './server-setup';
 
 const props = defineProps<{ setup: ServerSetup; hasPassword: boolean; disabled?: boolean }>();
 const answers = defineModel<ServerAnswers>({ required: true });
 
 const USES = [
-  { value: 'alone', label: 'Just me', description: 'The extras below are on.' },
-  { value: 'several', label: 'Several people', description: 'The extras below keep the server busy, so they start off.' },
+  { value: 'alone', label: 'Just me', description: 'Everything below is on.' },
+  { value: 'several', label: 'Several people', description: 'Finding lore by meaning starts off, to spare the processor.' },
 ];
 /** Unset when asked again: what it was is not stored. */
 const use = defineModel<ServerUse>('use');
@@ -24,6 +25,11 @@ function choose(value: ServerUse): void {
 }
 function set(part: Partial<ServerAnswers>): void {
   answers.value = { ...answers.value, ...part };
+}
+
+/** Shortening on the server needs the companion; lore by meaning can use a connection instead. */
+function setCompanion(companion: boolean): void {
+  set({ companion, compression: companion });
 }
 </script>
 
@@ -50,20 +56,31 @@ function set(part: Partial<ServerAnswers>): void {
       :disabled="props.disabled"
       @update:model-value="(reach) => set({ reach })"
     />
+    <CompanionField
+      :model-value="answers.companion"
+      :command="props.setup.companion_command"
+      :disabled="props.disabled"
+      @update:model-value="setCompanion"
+    />
     <div class="flex min-w-0 flex-col gap-3">
       <USwitch
+        v-if="answers.companion"
         data-server-compression
         :model-value="answers.compression"
-        label="Shorten old chat messages on this server"
-        description="Long chats then fit more into the AI's memory and cost less. Your messages stay as you wrote them."
+        :label="COMPRESSION_LABEL"
+        :description="COMPRESSION_TEXT"
         :disabled="props.disabled"
         @update:model-value="(compression) => set({ compression })"
       />
       <USwitch
         data-server-meaning
         :model-value="answers.meaning"
-        label="Find lore by meaning"
-        description="Lore entries also join when the chat is about them without naming them."
+        :label="MEANING_LABEL"
+        :description="
+          answers.companion
+            ? MEANING_TEXT
+            : `${MEANING_TEXT} Without the companion, each profile needs a connection for it.`
+        "
         :disabled="props.disabled"
         @update:model-value="(meaning) => set({ meaning })"
       />

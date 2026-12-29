@@ -172,7 +172,7 @@ function configResponse(values: Record<string, unknown>, revision = 1): ProfileC
 }
 
 function effectiveResponse(values: Record<string, unknown>): ProfileEffectiveResponse {
-  return { values, server_compression_available: true, server_compression_ready: true };
+  return { values, server_compression_available: true, server_compression_ready: true, server_compression_block: '' };
 }
 
 function defaultsResponse(): DefaultsResponse {

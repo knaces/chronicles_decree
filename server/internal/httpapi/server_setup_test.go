@@ -14,6 +14,7 @@ type serverSetupBody struct {
 	DataDir        string `json:"data_dir"`
 	Remote         bool   `json:"remote"`
 	MeaningAllowed bool   `json:"meaning_allowed"`
+	CompanionUsed  bool   `json:"companion_used"`
 }
 
 func readServerSetup(t *testing.T, h *testHarness, client *http.Client) *serverSetupBody {
@@ -36,7 +37,7 @@ func TestFirstSetupTakesServerSettings(t *testing.T) {
 	}
 	moves := 0
 	h.sys.SetRelisten(func(context.Context) error { moves++; return nil })
-	network := map[string]any{"server.listen": "0.0.0.0:8080", "vectors.allowed": true}
+	network := map[string]any{"server.listen": "0.0.0.0:8080", "vectors.allowed": true, "companion.enabled": false}
 
 	// Other devices sign in with a password, so opening needs one. A refusal
 	// saves nothing.
@@ -61,8 +62,14 @@ func TestFirstSetupTakesServerSettings(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var now serverSetupBody
 	resp.decode(t, &now)
-	if now.Listen != "0.0.0.0:8080" || !now.MeaningAllowed || now.DataDir == "" {
+	if now.Listen != "0.0.0.0:8080" || !now.MeaningAllowed || now.CompanionUsed || now.DataDir == "" {
 		t.Fatalf("server = %+v", now)
+	}
+	// The switch holds at once, and compression says who can change it.
+	resp = h.jsonReq(t, client, http.MethodGet, "/profile/effective", nil)
+	resp.expect(t, http.StatusOK)
+	if block := resp.mapBody(t)["server_compression_block"]; block != "off" {
+		t.Fatalf("block = %v", block)
 	}
 	resp = h.jsonReq(t, newJarClient(t), http.MethodGet, "/admin/server-setup", nil)
 	resp.expect(t, http.StatusUnauthorized)

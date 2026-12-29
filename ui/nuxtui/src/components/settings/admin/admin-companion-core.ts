@@ -20,6 +20,12 @@ export function companionControlFeedback(
   return `${COMPANION_ACTION_LABELS[action]} completed: state is now ${state}.`;
 }
 
+export function companionStateLabel(state: string): string {
+  if (state === 'not_set_up') return 'not installed';
+  if (state === 'off') return 'switched off';
+  return state || 'unknown';
+}
+
 export type CompanionStateColor = 'success' | 'info' | 'warning' | 'error' | 'neutral';
 
 export function companionStateColor(state: string | null | undefined): CompanionStateColor {

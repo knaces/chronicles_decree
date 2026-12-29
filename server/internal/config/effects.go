@@ -53,6 +53,8 @@ func DefaultAppConfigEffects() *SystemConfigEffects {
 	e.Register("vectors.", "")
 	// Companion supervision config is read at boot.
 	e.Register("companion.", "companion")
+	// The manager follows the switch at once.
+	e.Register("companion.enabled", "")
 	return e
 }
 

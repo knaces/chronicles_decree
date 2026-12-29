@@ -5,6 +5,7 @@
 // only edits profile leaves.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
@@ -24,11 +25,13 @@ import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import {
   COMPRESSION_LLM_CONNECTION_PATH,
   parseCompressionEngines,
+  useSessionStore,
   useSettingsStore,
 } from '@/stores';
 
 const form = useProfileConfigForm('compression');
 const settings = useSettingsStore();
+const session = useSessionStore();
 const serverUnavailable = computed(() => settings.serverCompressionAvailable === false);
 const serverNotReady = computed(
   () => !serverUnavailable.value && settings.serverCompressionReady === false,
@@ -142,8 +145,24 @@ function onLlmConnection(value: unknown): void {
           class="m-0 text-xs text-warning"
           role="status"
         >
-          Not working right now. Older turns are sent uncompressed and are compressed once it
-          works. Administrators can see why in Server &gt; Compression server.
+          <template v-if="settings.serverCompressionBlock === 'not_installed'">
+            The companion, an optional program that compresses on the server, is not installed.
+            Older turns are sent word for word, so fewer of them fit.
+            <ULink v-if="session.isAdmin" to="/server/companion" class="underline">Install it</ULink>
+            <template v-else>Ask an administrator to install it</template>,
+            or turn another method on above.
+          </template>
+          <template v-else-if="settings.serverCompressionBlock === 'off'">
+            The companion, an optional program that compresses on the server, is switched off.
+            Older turns are sent word for word, so fewer of them fit.
+            <ULink v-if="session.isAdmin" to="/server/companion" class="underline">Switch it on</ULink>
+            <template v-else>Ask an administrator to switch it on</template>,
+            or turn another method on above.
+          </template>
+          <template v-else>
+            Not working right now. Older turns are sent uncompressed and are compressed once it
+            works. Administrators can see why in Server &gt; Compression server.
+          </template>
         </p>
         <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
           <ConfigField

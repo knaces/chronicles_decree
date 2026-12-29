@@ -1,3 +1,4 @@
+import { COMPRESSION_LABEL, COMPRESSION_TEXT, MEANING_LABEL, MEANING_TEXT } from '@/components/server-setup/server-setup';
 import type { FieldIssue } from '@/stores';
 import type { UnitKind } from '@/shared/units';
 import { cloneValue, getByPath, jsonEqual, setByPath } from '@/stores/helpers';
@@ -234,8 +235,8 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     path: 'vectors.allowed',
     section: 'system',
     group: 'vectors',
-    label: 'Allow matching lore by meaning',
-    help: 'Lets lore be found by what it is about, with an embedding model. Off, only words are matched.',
+    label: MEANING_LABEL,
+    help: MEANING_TEXT,
     type: 'boolean',
     defaultValue: false,
   },
@@ -259,8 +260,8 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     path: 'compression.server.enabled',
     section: 'compression-server',
     group: 'policy',
-    label: 'Offer server compression',
-    help: 'Lets profiles shorten older chat turns on this server. Each profile still decides for itself.',
+    label: COMPRESSION_LABEL,
+    help: `${COMPRESSION_TEXT} Each profile still decides for itself.`,
     type: 'boolean',
     defaultValue: true,
   },

@@ -23,6 +23,9 @@ type Health struct {
 
 // Status states reported by Manager.Status.
 const (
+	// StateOff: the administrator does not use the companion. It is neither
+	// started nor looked for.
+	StateOff      = "off"
 	StateDisabled = "disabled"
 	StateNotSetUp = "not_set_up"
 	StateExternal = "external"
@@ -58,10 +61,19 @@ type Status struct {
 	BackoffUntil int64    `json:"backoff_until,omitempty"`
 	// SetupCommand installs the sidecar; set while it cannot be launched.
 	SetupCommand string `json:"setup_command,omitempty"`
+	// Where a launched sidecar is installed, and what removes it. Shared means
+	// the user's folder, which every copy of the app uses.
+	Shared        bool   `json:"shared"`
+	PackagesDir   string `json:"packages_dir,omitempty"`
+	ModelsDir     string `json:"models_dir,omitempty"`
+	RemoveCommand string `json:"remove_command,omitempty"`
 }
 
 // Config is the companion supervision configuration (from app.companion.*).
 type Config struct {
+	// Off means the administrator does not use the companion at all.
+	Off bool
+	// Enabled lets the server start it; else it only connects to a running one.
 	Enabled bool
 	Host    string
 	Port    int

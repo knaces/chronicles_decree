@@ -80,6 +80,8 @@ type options struct {
 	companionSetup      bool
 	companionSetupCheck bool
 	companionForce      bool
+	companionInApp      bool
+	companionRemove     bool
 	companionNode       string
 	// Zero and nil leave the configured value in place.
 	port                int
@@ -115,7 +117,13 @@ func run(args []string) error {
 		fmt.Println(version)
 		return nil
 	}
-	if opts.companionSetup || opts.companionSetupCheck || opts.companionForce {
+	if opts.companionRemove {
+		if err := companion.RunRemove(companion.ResolveScript(opts.dataDir), opts.dataDir, os.Stdout); err != nil {
+			return fmt.Errorf("companion remove: %w", err)
+		}
+		return nil
+	}
+	if opts.companionSetup || opts.companionSetupCheck || opts.companionForce || opts.companionInApp {
 		script := companion.ResolveScript(opts.dataDir)
 		setupOpts := companion.SetupOptions{
 			Node:    opts.companionNode,
@@ -123,6 +131,7 @@ func run(args []string) error {
 			Port:    opts.companionPort,
 			Force:   opts.companionForce,
 			Check:   opts.companionSetupCheck,
+			InApp:   opts.companionInApp,
 		}
 		if err := companion.RunSetup(context.Background(), script, setupOpts, os.Stdout); err != nil {
 			return fmt.Errorf("companion setup: %w", err)
@@ -654,6 +663,9 @@ func parseOptions(args []string) (options, error) {
 	companionNodeFlag := fs.String("companion-node", "", "node executable the companion setup uses (default: found on PATH)")
 	companionForceFlag := fs.Bool("companion-force", false, "reinstall the compression sidecar packages")
 
+	companionInAppFlag := fs.Bool("companion-in-app", false, "install the sidecar into the app folder instead of your user folder, for a service or a portable copy")
+	companionRemoveFlag := fs.Bool("companion-remove", false, "remove the installed sidecar packages and models and exit")
+
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -665,6 +677,8 @@ func parseOptions(args []string) (options, error) {
 	opts.companionSetup = *companionSetupFlag
 	opts.companionSetupCheck = *companionSetupCheckFlag
 	opts.companionForce = *companionForceFlag
+	opts.companionInApp = *companionInAppFlag
+	opts.companionRemove = *companionRemoveFlag
 	opts.companionNode = strings.TrimSpace(*companionNodeFlag)
 
 	opts.dataDir = resolveString("data", visited, *dataFlag, envData, defaultDataDir())

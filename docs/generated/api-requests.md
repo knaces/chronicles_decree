@@ -799,6 +799,8 @@ Type: `ServerSetup`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `companion_command` | CompanionCommand | `string` | yes | - |
+| `companion_used` | CompanionUsed | `bool` | yes | - |
 | `data_dir` | DataDir | `string` | yes | - |
 | `listen` | Listen | `string` | yes | - |
 | `listen_fixed` | ListenFixed | `string` | yes | - |
@@ -4595,6 +4597,7 @@ Type: `ProfileEffectiveResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `server_compression_available` | ServerCompressionAvailable | `bool` | yes | - |
+| `server_compression_block` | ServerCompressionBlock | `string` | yes | - |
 | `server_compression_ready` | ServerCompressionReady | `bool` | yes | - |
 | `values` | Values | `map[string]any` | yes | - |
 
@@ -6741,6 +6744,8 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `companion_command` | CompanionCommand | `string` | yes | - |
+| `companion_used` | CompanionUsed | `bool` | yes | - |
 | `data_dir` | DataDir | `string` | yes | - |
 | `listen` | Listen | `string` | yes | - |
 | `listen_fixed` | ListenFixed | `string` | yes | - |
@@ -7059,13 +7064,17 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `managed` | Managed | `bool` | yes | - |
 | `model` | Model | `string` | no | - |
 | `models` | Models | `[]string` | no | - |
+| `models_dir` | ModelsDir | `string` | no | - |
+| `packages_dir` | PackagesDir | `string` | no | - |
 | `ready` | Ready | `bool` | yes | - |
+| `remove_command` | RemoveCommand | `string` | no | - |
 | `restarts` | Restarts | `int` | yes | - |
 | `running` | Running | `bool` | yes | - |
 | `runtime` | Runtime | `string` | yes | - |
 | `runtime_note` | RuntimeNote | `string` | no | - |
 | `script` | Script | `string` | yes | - |
 | `setup_command` | SetupCommand | `string` | no | - |
+| `shared` | Shared | `bool` | yes | - |
 | `state` | State | `string` | yes | - |
 
 ### defaults.Catalog

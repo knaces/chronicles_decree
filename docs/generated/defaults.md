@@ -38,6 +38,7 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 | companion | object | yes | additionalProperties: false |
 | companion.allowed_models | array(string) | yes | items enum: ["base", "large"] |
 | companion.autolaunch | boolean | yes | - |
+| companion.enabled | boolean | yes | - |
 | companion.health_timeout_seconds | integer | yes | minimum: 1 |
 | companion.interval_seconds | integer | yes | minimum: 1 |
 | companion.listen | string | yes | - |
@@ -94,6 +95,7 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 | auth.throttle.window_seconds | 300 |
 | companion.allowed_models | [] |
 | companion.autolaunch | true |
+| companion.enabled | true |
 | companion.health_timeout_seconds | 5 |
 | companion.interval_seconds | 15 |
 | companion.listen | "127.0.0.1" |

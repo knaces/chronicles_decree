@@ -4,6 +4,14 @@ import { setByPath } from '@/stores/helpers';
 // What the first setup asks about the server, and the system settings the
 // answers stand for. Pure, so tests run in Node.
 
+/** The user's words for the two switches; the setup and the Server page share them. */
+export const COMPRESSION_LABEL = 'Compression system';
+export const COMPRESSION_TEXT =
+  'Recommended. Uses a progressive system, from verbatim recent messages to compressed older turns, to keep longer narrative progress within your context window. Disable to use traditional verbatim turns.';
+export const MEANING_LABEL = 'Find lore by meaning';
+export const MEANING_TEXT =
+  'Uses a more processor-intensive method to match lore. Disable it on a weaker server with multiple active users.';
+
 export type ServerUse = 'alone' | 'several';
 export type Reach = 'local' | 'network';
 
@@ -11,6 +19,7 @@ export interface ServerAnswers {
   reach: Reach;
   meaning: boolean;
   compression: boolean;
+  companion: boolean;
 }
 
 /** Host and port of a listen address; the host of `[::1]:80` has no brackets. */
@@ -45,12 +54,13 @@ export function answersNow(setup: ServerSetup): ServerAnswers {
     reach: reachOf(setup.listen),
     meaning: setup.meaning_allowed,
     compression: setup.server_compression,
+    companion: setup.companion_used,
   };
 }
 
 /**
- * What fits the use. Alone the computer has time for both; for several people
- * they start off, because every message of everyone would use it.
+ * What fits the use. Compression is recommended for both; matching lore by
+ * meaning costs processor time for every message of everyone.
  */
 export function suggested(use: ServerUse, setup: ServerSetup): ServerAnswers {
   const alone = use === 'alone';
@@ -58,7 +68,8 @@ export function suggested(use: ServerUse, setup: ServerSetup): ServerAnswers {
   return {
     reach: fixed ? reachOf(setup.listen) : alone ? 'local' : 'network',
     meaning: alone,
-    compression: alone,
+    compression: true,
+    companion: true,
   };
 }
 
@@ -71,6 +82,7 @@ export function settingsPatch(answers: ServerAnswers, setup: ServerSetup): Recor
   const listen = listenFor(answers.reach, setup.listen);
   if (setup.listen_fixed !== 'address' && listen !== setup.listen) set('server.listen', listen);
   if (answers.meaning !== setup.meaning_allowed) set('vectors.allowed', answers.meaning);
+  if (answers.companion !== setup.companion_used) set('companion.enabled', answers.companion);
   if (answers.compression !== setup.server_compression) set('compression.server.enabled', answers.compression);
   return patch;
 }

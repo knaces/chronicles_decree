@@ -81,6 +81,10 @@ func ConfigFromValues(values map[string]any, dataDir string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	used, err := readBool(section, "companion", "enabled")
+	if err != nil {
+		return Config{}, err
+	}
 	listen, err := readString(section, "companion", "listen")
 	if err != nil {
 		return Config{}, err
@@ -133,6 +137,7 @@ func ConfigFromValues(values map[string]any, dataDir string) (Config, error) {
 		return Config{}, fieldErr("companion.startup_grace_seconds", "must be >= 0")
 	}
 	return Config{
+		Off:           !used,
 		Enabled:       enabled,
 		Host:          normalizeHost(listen),
 		Port:          port,

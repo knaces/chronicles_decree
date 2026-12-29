@@ -2,7 +2,7 @@
 // Admin Companion section (root data-admin-section="companion"): sidecar
 // status from `/admin/status` (state badge, running/ready/liveness, Node.js,
 // model, restarts, endpoint, error/backoff) and Start/Stop/Restart controls.
-// Companion config keys are not edited here; controls call the Admin store
+// The switch saves `companion.enabled` at once; controls call the Admin store
 // companion action, reload status, and show inline feedback/errors.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -14,12 +14,15 @@ import { formatTimestamp } from '@/components/chat/helpers';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore } from '@/stores';
 import type { CompanionControlAction } from '@/stores';
+import CompanionField from '@/components/server-setup/CompanionField.vue';
+import CompanionInstall from './CompanionInstall.vue';
 import {
   COMPANION_ACTIONS,
   COMPANION_ACTION_LABELS,
   companionControlFeedback,
   companionControlGuard,
   companionStateColor,
+  companionStateLabel,
   formatYesNo,
 } from './admin-companion-core';
 
@@ -86,6 +89,18 @@ async function control(action: CompanionControlAction): Promise<void> {
   }
 }
 
+const off = computed(() => status.value?.state === 'off');
+const switching = ref(false);
+async function setUsed(used: boolean): Promise<void> {
+  switching.value = true;
+  feedback.value = '';
+  controlError.value = '';
+  const result = await admin.saveServerSettings({ companion: { enabled: used } });
+  switching.value = false;
+  if (result.ok) feedback.value = used ? 'The server uses the companion' : 'The companion is switched off';
+  else controlError.value = formatUiErrorText(result.error);
+}
+
 onMounted(() => {
   void admin.loadStatus();
 });
@@ -118,6 +133,8 @@ onMounted(() => {
           />
         </template>
       </UAlert>
+
+      <CompanionField v-if="status" :model-value="!off" :disabled="switching" @update:model-value="setUsed" />
 
       <section
         data-companion-status
@@ -155,14 +172,14 @@ onMounted(() => {
           <USkeleton class="h-10 w-full" />
         </div>
         <dl
-          v-else-if="status"
+          v-else-if="status && !off"
           class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm"
         >
           <dt class="text-muted">State</dt>
           <dd data-companion-field="state" class="m-0 break-words">
             <UBadge
               data-companion-state
-              :label="status.state || 'unknown'"
+              :label="companionStateLabel(status.state)"
               :color="stateColor"
               variant="subtle"
               size="sm"
@@ -199,12 +216,17 @@ onMounted(() => {
           <dt class="text-muted">Backoff until</dt>
           <dd data-companion-field="backoff" class="m-0 break-words">{{ backoffText }}</dd>
         </dl>
-        <p v-else-if="!admin.statusError" class="m-0 text-sm text-muted">
+        <p v-else-if="off" data-companion-off class="m-0 text-sm text-muted">
+          Switched off. Nothing is started or looked for.
+        </p>
+        <CompanionInstall v-if="status && !off" />
+        <p v-else-if="!status && !admin.statusError" class="m-0 text-sm text-muted">
           Companion status has not loaded yet.
         </p>
       </section>
 
       <section
+        v-if="!off"
         data-companion-controls
         aria-labelledby="admin-companion-controls-heading"
         class="flex min-w-0 flex-col gap-3 rounded-lg border border-default p-3 sm:p-4"

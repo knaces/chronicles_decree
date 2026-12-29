@@ -229,6 +229,8 @@ describe('AuthView validation', () => {
       remote: false,
       meaning_allowed: false,
       server_compression: true,
+      companion_used: true,
+      companion_command: '',
     };
     const { app } = await mountAuth('/setup');
     await app.find('input[name="username"]').setValue('admin');

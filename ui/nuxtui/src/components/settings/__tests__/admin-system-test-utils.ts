@@ -68,6 +68,7 @@ export function createAdminSystemSyncModule() {
       nudgeOutbox: vi.fn(),
       auth: { stepUp: adminSystemHarness.stepUp },
       admin: {
+        serverSetup: vi.fn(async () => ({})),
         systemConfig: {
           get: adminSystemHarness.systemConfigGet,
           update: adminSystemHarness.systemConfigUpdate,
@@ -114,6 +115,7 @@ export function companionStatusFixture(
     restarts: 0,
     running: true,
     script: 'companion.py',
+    shared: false,
     state: 'ready',
     ...overrides,
   };

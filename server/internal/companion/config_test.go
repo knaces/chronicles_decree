@@ -13,6 +13,7 @@ import (
 func validCompanionValues() map[string]any {
 	return map[string]any{
 		"companion": map[string]any{
+			"enabled":                true,
 			"autolaunch":             true,
 			"listen":                 "0.0.0.0",
 			"port":                   float64(8099),
@@ -125,7 +126,7 @@ func TestConfigFromValuesValid(t *testing.T) {
 
 func TestConfigFromValuesStrict(t *testing.T) {
 	keys := []string{
-		"autolaunch", "listen", "port", "node",
+		"enabled", "autolaunch", "listen", "port", "node",
 		"interval_seconds", "health_timeout_seconds", "startup_grace_seconds",
 	}
 	for _, key := range keys {

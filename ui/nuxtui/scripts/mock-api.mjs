@@ -944,6 +944,10 @@ function backupSummary(backup) {
   };
 }
 
+function companionUsed() {
+  return getPath(applicationConfigValues(state.systemConfig.values), 'companion.enabled') !== false;
+}
+
 function companionStatusDto() {
   const c = state.syscontrol.companion;
   return {
@@ -956,7 +960,9 @@ function companionStatusDto() {
     restarts: c.restarts ?? 0,
     running: c.running === true,
     script: c.script ?? '',
-    state: c.state ?? 'stopped',
+    shared: c.shared === true,
+    state: companionUsed() ? (c.state ?? 'stopped') : 'off',
+    ...(c.setup_command ? { setup_command: c.setup_command } : {}),
   };
 }
 
@@ -2402,6 +2408,8 @@ function serverSetupDto(req) {
     remote: !isLoopbackRequest(req),
     meaning_allowed: getPath(app, 'vectors.allowed') === true,
     server_compression: getPath(app, 'compression.server.enabled') === true,
+    companion_used: companionUsed(),
+    companion_command: state.syscontrol.companion.setup_command ?? '',
   };
 }
 
@@ -2491,6 +2499,7 @@ handlers['admin.companion.control'] = (ctx) => {
   if (!['start', 'stop', 'restart'].includes(action)) {
     throw bad('invalid companion action', 'action must be start|stop|restart');
   }
+  if (!companionUsed()) throw validation('the companion is switched off', 'switch it on in Server > Companion');
   const c = state.syscontrol.companion;
   if (action === 'start' || action === 'restart') {
     if (action === 'restart') c.restarts = (c.restarts ?? 0) + 1;
@@ -3148,6 +3157,11 @@ handlers['profile.effective.get'] = () =>
     server_compression_available:
       getPath(applicationConfigValues(state.systemConfig.values), 'compression.server.enabled') === true,
     server_compression_ready: compressionStatusDto().ready,
+    server_compression_block: !companionUsed()
+      ? 'off'
+      : state.syscontrol.companion.state === 'not_set_up'
+        ? 'not_installed'
+        : '',
   });
 
 handlers['profile.config.patch'] = (ctx) => {

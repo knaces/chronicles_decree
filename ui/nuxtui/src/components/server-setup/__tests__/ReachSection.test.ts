@@ -42,6 +42,8 @@ beforeEach(() => {
     remote: false,
     meaning_allowed: false,
     server_compression: true,
+    companion_used: true,
+    companion_command: 'app -companion-setup',
   };
 });
 
@@ -78,10 +80,15 @@ describe('ServerSetupDialog', () => {
     inApp(ServerSetupDialog, { open: true });
     await flushPromises();
     expect(query('[data-server-use] [role="radio"][aria-checked="true"]')).toBeNull();
-    await click('[data-server-use] [role="radio"][value="several"]');
+    expect(query('[data-companion-setup-command]')?.textContent).toBe('app -companion-setup');
+    await click('[data-companion-choice] [role="switch"]');
+    expect(query('[data-companion-setup-command]')).toBeNull();
+    await click('[role="radio"][value="network"]');
+    expect(query('[data-server-compression]')).toBeNull();
     await click('[data-server-setup-save]');
     expect(mocks.admin.saveServerSettings).toHaveBeenCalledWith({
       server: { listen: '0.0.0.0:8080' },
+      companion: { enabled: false },
       compression: { server: { enabled: false } },
     });
   });

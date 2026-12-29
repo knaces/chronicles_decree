@@ -113,10 +113,8 @@ describe('AdminCompressionServerSection', () => {
     const statusSection = app.find('[data-compression-server-status]');
     expect(statusSection.exists()).toBe(true);
     expect(statusSection.find('[data-compression-status-enabled]').text()).toBe('enabled');
-    expect(statusSection.find('[data-compression-unavailable-reason]').text()).toBe(
-      'llmlingua is not installed',
-    );
-    expect(statusSection.find('[data-compression-setup-command]').text()).toBe('bash setup.sh');
+    expect(statusSection.find('[data-compression-unavailable]').text()).toContain('The companion is not installed');
+    expect(statusSection.find('[data-companion-setup-command]').text()).toBe('bash setup.sh');
     expect(statusSection.find('[data-compression-status-ready]').text()).toBe('not ready');
     expect(statusSection.find('[data-compression-engine-status="server"]').text()).toBe(
       'server: enabled, not ready',

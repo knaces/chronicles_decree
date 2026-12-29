@@ -92,6 +92,7 @@ type Manager struct {
 	started        bool
 	closed         bool
 	paused         bool
+	off            bool // Config.Off, changed by SetUsed
 	done           chan struct{}
 	loopCancel     context.CancelFunc
 	wg             sync.WaitGroup
@@ -158,6 +159,10 @@ func New(cfg Config, clock func() time.Time, logf func(string, ...any)) *Manager
 	if cfg.Enabled {
 		initialState = StateStarting
 	}
+	if cfg.Off {
+		initialState = StateOff
+	}
+	m.off = cfg.Off
 	m.status = Status{
 		Enabled:  cfg.Enabled,
 		State:    initialState,
@@ -165,7 +170,7 @@ func New(cfg Config, clock func() time.Time, logf func(string, ...any)) *Manager
 		Script:   cfg.Script,
 		Runtime:  cfg.Node,
 	}
-	if cfg.Enabled && !isLoopbackHost(cfg.Host) {
+	if !cfg.Off && cfg.Enabled && !isLoopbackHost(cfg.Host) {
 		logf("companion: warning: listening on non-loopback address %q; the sidecar has no authentication or TLS", cfg.Host)
 	}
 	return m
@@ -303,7 +308,7 @@ func (m *Manager) healthyLocked(ctx context.Context) bool {
 		ctx = context.Background()
 	}
 	m.mu.Lock()
-	if m.closed {
+	if m.closed || m.off {
 		m.mu.Unlock()
 		return false
 	}
@@ -408,8 +413,10 @@ func (s Status) unavailableReason() string {
 		return s.Error
 	}
 	switch s.State {
+	case StateOff:
+		return "the companion is switched off"
 	case StateNotSetUp:
-		return "the companion is not set up (optional; the browser engine needs no setup)"
+		return "the companion is not installed (optional; the browser engine needs nothing installed)"
 	case StateDisabled:
 		return "companion autolaunch is off and nothing answers at " + s.Endpoint
 	case StateStopped:
@@ -419,6 +426,52 @@ func (s Status) unavailableReason() string {
 	default:
 		return "the companion is not ready"
 	}
+}
+
+// errOff refuses a control while the companion is not used at all.
+func errOff() error {
+	return apperr.Validation("the companion is switched off", "switch it on in Server > Companion")
+}
+
+// SetUsed follows the administrator's switch (companion.enabled) at once. Off
+// ends a sidecar this server started; one that somebody else runs is left
+// alone and no longer asked. Switching on looks for it before it answers.
+func (m *Manager) SetUsed(ctx context.Context, used bool) error {
+	if m == nil {
+		return nil
+	}
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	m.mu.Lock()
+	if m.closed || m.off == !used {
+		m.mu.Unlock()
+		return nil
+	}
+	m.off = !used
+	m.paused = false
+	m.failures = 0
+	m.backoff = 0
+	m.backoffUntil = time.Time{}
+	m.lastProbeAt = time.Time{}
+	proc, token := m.process, m.currentToken
+	m.process, m.currentToken = nil, ""
+	// The rest of the status says how to install the sidecar or where it is.
+	m.status.Managed = false
+	m.status.Running = false
+	m.status.Liveness = false
+	m.status.Ready = false
+	m.status.Error = ""
+	m.status.BackoffUntil = 0
+	if used {
+		m.status.State = StateStarting
+		m.mu.Unlock()
+		m.stepLocked(ctx)
+		return nil
+	}
+	m.status.State = StateOff
+	m.setupLogged = false
+	m.mu.Unlock()
+	return m.shutdownChild(ctx, proc, token, m.shutdownGrace)
 }
 
 // StartManaged resumes/launches the managed child. External sidecars and
@@ -439,9 +492,13 @@ func (m *Manager) StartManaged(ctx context.Context) (Status, error) {
 	state := m.status.State
 	liveness := m.status.Liveness
 	lockedStatus := m.statusCopyLocked()
+	off := m.off
 	m.mu.Unlock()
 	if closed {
 		return lockedStatus, apperr.Internal(errors.New("companion: manager is closed"))
+	}
+	if off {
+		return lockedStatus, errOff()
 	}
 	if !cfg.Enabled {
 		return lockedStatus, apperr.Validation("companion autolaunch is disabled", "set app.companion.autolaunch to true to manage the sidecar")
@@ -485,6 +542,11 @@ func (m *Manager) StopManaged(ctx context.Context) (Status, error) {
 		st := m.statusCopyLocked()
 		m.mu.Unlock()
 		return st, apperr.Internal(errors.New("companion: manager is closed"))
+	}
+	if m.off {
+		st := m.statusCopyLocked()
+		m.mu.Unlock()
+		return st, errOff()
 	}
 	if !cfg.Enabled {
 		st := m.statusCopyLocked()
@@ -534,6 +596,11 @@ func (m *Manager) RestartManaged(ctx context.Context) (Status, error) {
 		st := m.statusCopyLocked()
 		m.mu.Unlock()
 		return st, apperr.Internal(errors.New("companion: manager is closed"))
+	}
+	if m.off {
+		st := m.statusCopyLocked()
+		m.mu.Unlock()
+		return st, errOff()
 	}
 	if !cfg.Enabled {
 		st := m.statusCopyLocked()
@@ -586,8 +653,11 @@ func (m *Manager) stepLocked(ctx context.Context) {
 		m.mu.Unlock()
 		return
 	}
-	paused := m.paused
+	paused, off := m.paused, m.off
 	m.mu.Unlock()
+	if off {
+		return
+	}
 	if paused {
 		m.mu.Lock()
 		m.status.State = StateStopped
@@ -870,15 +940,25 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 		m.waitForSetup(now, NodeRuntime{Note: "the companion folder is missing"}, "")
 		return
 	}
-	node := m.resolveNode(script, cfg.Node)
+	at, err := locate(script, cfg.DataDir, NodeProbe{})
+	if err != nil {
+		m.failAttempt(now, fmt.Sprintf("companion: %v", err))
+		return
+	}
+	node := m.resolveNode(at.Script, cfg.Node)
 	if node.Note != "" {
-		m.waitForSetup(now, node, currentSetupCommand(cfg.DataDir, cfg.Node))
+		m.waitForSetup(now, node, currentSetupCommand(script, cfg.DataDir, cfg.Node))
 		return
 	}
 	m.mu.Lock()
 	m.status.Runtime = node.Path
 	m.status.RuntimeNote = ""
 	m.status.SetupCommand = ""
+	m.status.Script = at.Script
+	m.status.Shared = at.Shared
+	m.status.PackagesDir = at.dir()
+	m.status.ModelsDir = at.Models
+	m.status.RemoveCommand = currentRemoveCommand(cfg.DataDir, at.Shared)
 	m.setupLogged = false
 	m.runtimeCheckAt = now
 	m.mu.Unlock()
@@ -887,15 +967,15 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	if m.newToken != nil {
 		token = m.newToken()
 	}
-	args := launchArgs(script, cfg)
+	args := launchArgs(at.Script, cfg)
 	spec := launchSpec{
 		Path:          node.Path,
 		Args:          args,
-		Script:        script,
+		Script:        at.Script,
 		Host:          cfg.Host,
 		Port:          cfg.Port,
 		ShutdownToken: token,
-		CacheDir:      cacheDir(cfg.DataDir),
+		CacheDir:      at.Models,
 	}
 	proc, err := m.launch(spec)
 	if err != nil {
@@ -941,6 +1021,10 @@ func (m *Manager) waitForSetup(now time.Time, node NodeRuntime, command string) 
 	m.status.Runtime = node.Path
 	m.status.RuntimeNote = node.Note
 	m.status.SetupCommand = command
+	m.status.Shared = false
+	m.status.PackagesDir = ""
+	m.status.ModelsDir = ""
+	m.status.RemoveCommand = ""
 	m.status.Error = ""
 	m.status.Managed = false
 	m.status.Running = false
@@ -954,9 +1038,9 @@ func (m *Manager) waitForSetup(now time.Time, node NodeRuntime, command string) 
 	}
 	suffix := ""
 	if command != "" {
-		suffix = ". To set it up: " + command
+		suffix = ". To install it: " + command
 	}
-	m.logf("companion: optional compression sidecar is not set up (%s)%s", node.Note, suffix)
+	m.logf("companion: optional compression sidecar is not installed (%s)%s", node.Note, suffix)
 }
 
 func (m *Manager) failAttempt(now time.Time, msg string) {

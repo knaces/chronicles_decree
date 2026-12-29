@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"slices"
 	"sort"
 
 	"chronicles-decree/server/internal/apperr"
@@ -177,6 +178,10 @@ func (h *handlers) applySystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 		effects = config.DefaultAppConfigEffects()
 	}
 	report := effects.Classify(changed)
+	if slices.Contains(changed, "companion.enabled") {
+		// A sidecar that does not end in time is killed; the switch holds either way.
+		_ = h.deps.Companion.SetUsed(c.Context, configBool(after, "companion.enabled"))
+	}
 	restartRequired := false
 	if h.deps.SysControl != nil {
 		for _, reason := range report.RestartReasons {

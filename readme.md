@@ -109,7 +109,7 @@ The first visit from another device asks for a setup code, which is in the progr
 
 ### Optional: compression helper
 
-Older turns can be shortened by a small helper program (LLMLingua-2) that needs Node.js 20 or newer: run `install_companion.cmd` (Windows) or `install_companion.sh` (Linux) in the app's folder ([setup](companion/docs/setup.md)). The browser or a model of your choice can do the same if you turn that on. With none of them, older turns are sent in full or as summaries.
+Older turns can be shortened by a small helper program (LLMLingua-2) that needs Node.js 20 or newer: run `install_companion.cmd` (Windows) or `install_companion.sh` (Linux) in the app's folder, once per computer account; new versions of the app find it ([setup](companion/docs/setup.md)). The browser or a model of your choice can do the same if you turn that on. With none of them, older turns are sent in full or as summaries.
 
 ---
 

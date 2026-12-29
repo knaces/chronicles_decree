@@ -38,6 +38,10 @@ type ServerSetup struct {
 	Remote            bool `json:"remote"`
 	MeaningAllowed    bool `json:"meaning_allowed"`
 	ServerCompression bool `json:"server_compression"`
+	CompanionUsed     bool `json:"companion_used"`
+	// CompanionCommand installs the companion: set while it is missing, for the
+	// same clients as DataDir.
+	CompanionCommand string `json:"companion_command"`
 }
 
 func (h *handlers) serverSetup(c *Call) (ServerSetup, error) {
@@ -56,8 +60,10 @@ func (h *handlers) serverSetup(c *Call) (ServerSetup, error) {
 		Remote:            !c.Client.Loopback,
 		MeaningAllowed:    configBool(values, "vectors.allowed"),
 		ServerCompression: configBool(values, "compression.server.enabled"),
+		CompanionUsed:     configBool(values, "companion.enabled"),
 	}
 	if c.Client.Loopback || c.Authenticated {
+		setup.CompanionCommand = h.deps.Companion.Status().SetupCommand
 		setup.NetworkAddress = homeaccess.NetworkAddress()
 		if setup.DataDir, err = filepath.Abs(h.deps.DataDir); err != nil {
 			return ServerSetup{}, apperr.Internal(err)

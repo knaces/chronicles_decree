@@ -71,6 +71,9 @@
               "autolaunch": {
                 "type": "boolean"
               },
+              "enabled": {
+                "type": "boolean"
+              },
               "health_timeout_seconds": {
                 "minimum": 1,
                 "type": "integer"
@@ -305,6 +308,7 @@
         "companion": {
           "allowed_models": [],
           "autolaunch": true,
+          "enabled": true,
           "health_timeout_seconds": 5,
           "interval_seconds": 15,
           "listen": "127.0.0.1",
@@ -7605,6 +7609,7 @@
     "companion": {
       "allowed_models": [],
       "autolaunch": true,
+      "enabled": true,
       "health_timeout_seconds": 5,
       "interval_seconds": 15,
       "listen": "127.0.0.1",

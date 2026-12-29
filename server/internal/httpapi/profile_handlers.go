@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/companion"
 	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/space"
 )
@@ -26,10 +27,25 @@ func (h *handlers) profileEffective(c *Call, _ NoRequest) (ProfileEffectiveRespo
 	if err != nil {
 		return ProfileEffectiveResponse{}, err
 	}
+	endpoint, _, err := h.deps.Resolver.ApplicationValue(c.Context, "compression.server.endpoint")
+	if err != nil {
+		return ProfileEffectiveResponse{}, err
+	}
+	block := ""
+	// An explicit endpoint is another sidecar than the one supervised here.
+	if endpoint == nil || endpoint == "" {
+		switch h.deps.Companion.Status().State {
+		case companion.StateNotSetUp:
+			block = "not_installed"
+		case companion.StateOff:
+			block = "off"
+		}
+	}
 	return ProfileEffectiveResponse{
 		Values:                     values,
 		ServerCompressionAvailable: available == true,
 		ServerCompressionReady:     available == true && c.Space.ServerCompressionReady(c.Context),
+		ServerCompressionBlock:     block,
 	}, nil
 }
 

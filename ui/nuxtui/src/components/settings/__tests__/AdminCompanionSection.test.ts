@@ -100,6 +100,26 @@ describe('AdminCompanionSection', () => {
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(2);
   });
 
+  it('switches the companion off at once, and then shows neither controls nor how to install it', async () => {
+    setup(companionStatusFixture({ state: 'not_set_up', setup_command: 'app -companion-setup' }));
+    const { app } = mountAdminSystemComponent(AdminCompanionSection);
+    await settleAdminSystem();
+    expect(app.find('[data-companion-setup-command]').text()).toBe('app -companion-setup');
+    expect(app.find('[data-companion-state]').text()).toBe('not installed');
+
+    adminSystemHarness.statusGet.mockResolvedValue(
+      companionState({ state: 'off', setup_command: 'app -companion-setup' }),
+    );
+    await app.find('[data-companion-choice] [role="switch"]').trigger('click');
+    await settleAdminSystem();
+    expect(adminSystemHarness.systemConfigUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ patch: { companion: { enabled: false } } }),
+    );
+    expect(app.find('[data-companion-off]').exists()).toBe(true);
+    expect(app.find('[data-companion-setup-command]').exists()).toBe(false);
+    expect(app.find('[data-companion-controls]').exists()).toBe(false);
+  });
+
   it('shows loading skeleton and status error with Retry', async () => {
     resetAdminSystemHarness();
     const pending = deferred<ReturnType<typeof syscontrolStatusFixture>>();

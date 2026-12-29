@@ -11,6 +11,8 @@ const setup = (over: Partial<ServerSetup> = {}): ServerSetup => ({
   remote: false,
   meaning_allowed: false,
   server_compression: true,
+  companion_used: true,
+  companion_command: '',
   ...over,
 });
 
@@ -33,8 +35,8 @@ describe('server-setup', () => {
   });
 
   it('suggests by use, and leaves an address alone that cannot change from here', () => {
-    expect(suggested('alone', setup())).toEqual({ reach: 'local', meaning: true, compression: true });
-    expect(suggested('several', setup())).toEqual({ reach: 'network', meaning: false, compression: false });
+    expect(suggested('alone', setup())).toEqual({ reach: 'local', meaning: true, compression: true, companion: true });
+    expect(suggested('several', setup())).toEqual({ reach: 'network', meaning: false, compression: true, companion: true });
     const docker = setup({ listen: '0.0.0.0:8080', listen_fixed: 'address', remote: true });
     expect(suggested('alone', docker).reach).toBe('network');
   });
@@ -43,7 +45,9 @@ describe('server-setup', () => {
     expect(settingsPatch(answersNow(setup()), setup())).toEqual({});
     expect(settingsPatch(suggested('several', setup()), setup())).toEqual({
       server: { listen: '0.0.0.0:8080' },
-      compression: { server: { enabled: false } },
+    });
+    expect(settingsPatch({ ...answersNow(setup()), companion: false }, setup())).toEqual({
+      companion: { enabled: false },
     });
     const fixed = setup({ listen_fixed: 'address' });
     expect(settingsPatch({ ...answersNow(fixed), reach: 'network' }, fixed)).toEqual({});

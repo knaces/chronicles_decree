@@ -302,6 +302,8 @@ export const AttemptErrorResponseSchema = z.looseObject({
 export type AttemptErrorResponse = z.infer<typeof AttemptErrorResponseSchema>;
 
 export const ServerSetupSchema = z.looseObject({
+  companion_command: z.string(),
+  companion_used: z.boolean(),
   data_dir: z.string(),
   listen: z.string(),
   listen_fixed: z.string(),
@@ -1758,13 +1760,17 @@ export const CompanionStatusSchema = z.looseObject({
   managed: z.boolean(),
   model: z.string().optional(),
   models: z.array(z.string()).optional(),
+  models_dir: z.string().optional(),
+  packages_dir: z.string().optional(),
   ready: z.boolean(),
+  remove_command: z.string().optional(),
   restarts: z.number().int(),
   running: z.boolean(),
   runtime: z.string(),
   runtime_note: z.string().optional(),
   script: z.string(),
   setup_command: z.string().optional(),
+  shared: z.boolean(),
   state: z.string(),
 });
 export type CompanionStatus = z.infer<typeof CompanionStatusSchema>;
@@ -2975,6 +2981,7 @@ export type ProfileConfigResponse = z.infer<typeof ProfileConfigResponseSchema>;
 
 export const ProfileEffectiveResponseSchema = z.looseObject({
   server_compression_available: z.boolean(),
+  server_compression_block: z.string(),
   server_compression_ready: z.boolean(),
   values: z.record(z.string(), z.unknown()),
 });

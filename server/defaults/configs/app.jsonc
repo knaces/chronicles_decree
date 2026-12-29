@@ -123,6 +123,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "enabled": { "type": "boolean" },
           "autolaunch": { "type": "boolean" },
           "listen": { "type": "string" },
           "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
@@ -202,6 +203,9 @@
       }
     },
     "companion": {
+      // Off: the companion is neither started nor looked for. autolaunch off only
+      // connects to one that already runs.
+      "enabled": true,
       "autolaunch": true,
       "listen": "127.0.0.1",
       "port": 8099,

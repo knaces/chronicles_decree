@@ -149,7 +149,7 @@ export function makeEffective(
   return {
     values,
     server_compression_available: serverCompressionAvailable,
-    server_compression_ready: serverCompressionReady,
+    server_compression_ready: serverCompressionReady, server_compression_block: '',
   };
 }
 

@@ -21,6 +21,7 @@ function choose(settings: ReturnType<typeof useSettingsStore>): ManualCompressio
     values: settings.effectiveValues,
     serverAvailable: settings.serverCompressionAvailable,
     serverReady: settings.serverCompressionReady,
+    serverBlock: settings.serverCompressionBlock,
     browserSupported: typeof Worker !== 'undefined' && typeof WebAssembly === 'object',
   });
 }
@@ -38,6 +39,7 @@ export function useManualCompression(): Readonly<ManualCompressionChoice> {
   return reactive({
     method: computed(() => choice.value.method),
     hint: computed(() => choice.value.hint),
+    block: computed(() => choice.value.block),
   }) as Readonly<ManualCompressionChoice>;
 }
 

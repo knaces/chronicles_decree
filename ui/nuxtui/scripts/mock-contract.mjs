@@ -1250,7 +1250,9 @@ export function systemConfigEffects(before, after) {
     ['http.trusted_proxies', 'http', 19],
     ['compression.server.', '', 17],
     ['compression.browser.', '', 17],
+    ['vectors.', '', 8],
     ['companion.', 'companion', 9],
+    ['companion.enabled', '', 17],
   ];
   const reasons = new Map();
   for (const path of unique) {

@@ -28,6 +28,7 @@ import UTabs from '@nuxt/ui/components/Tabs.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import CompressReview from './CompressReview.vue';
+import CompressUnavailable from './CompressUnavailable.vue';
 import { useUnfinishedText } from '@/composables/use-unfinished-text';
 import { useManualCompression } from '@/stores';
 import {
@@ -783,13 +784,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         @apply="applyCompressed"
         @dismiss="compressing = false"
       />
-      <p
-        v-else-if="!isReadonly && manualCompression.method === null"
-        data-compress-unavailable
-        class="m-0 text-xs text-muted"
-      >
-        Compress is not available. {{ manualCompression.hint }}
-      </p>
+      <CompressUnavailable v-else-if="!isReadonly && manualCompression.method === null" what="Compress" />
       <UButton
         v-else-if="!isReadonly"
         data-entry-compress

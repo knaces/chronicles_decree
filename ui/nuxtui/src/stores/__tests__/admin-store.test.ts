@@ -113,6 +113,7 @@ function companionFixture(overrides: Partial<CompanionStatus> = {}): CompanionSt
     restarts: 0,
     running: true,
     script: 'companion.py',
+    shared: false,
     state: 'running',
     ...overrides,
   };

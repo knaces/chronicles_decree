@@ -172,13 +172,15 @@ export interface ManualCompressionInput {
   /** Administrator's server switch and server readiness; null until loaded. */
   serverAvailable: boolean | null;
   serverReady: boolean | null;
+  /** What somebody has to change first, '' for nothing: `server_compression_block`. */
+  serverBlock: string;
   /** This browser can run the compression worker. */
   browserSupported: boolean;
 }
 
 export type ManualCompressionChoice =
   /** `preview`: the server compresses (server engine or LLM method). */
-  { method: 'preview' | 'browser'; hint: '' } | { method: null; hint: string };
+  { method: 'preview' | 'browser'; hint: ''; block: '' } | { method: null; hint: string; block: string };
 
 /**
  * The method a manual compression uses: the first usable entry of
@@ -188,16 +190,18 @@ export type ManualCompressionChoice =
 export function selectManualCompression(input: ManualCompressionInput): ManualCompressionChoice {
   const { values, serverAvailable } = input;
   const engines = parseCompressionEngines(getByPath(values, 'compression.engines'));
-  if (serverAvailable === null || engines === null) return { method: 'preview', hint: '' };
+  const use = (method: 'preview' | 'browser'): ManualCompressionChoice => ({ method, hint: '', block: '' });
+  if (serverAvailable === null || engines === null) return use('preview');
+  let block = '';
   let hint = 'Turn a compression method on in Settings > Compression.';
   for (const { id, enabled } of engines) {
     if (!enabled) continue;
     if (id === 'browser') {
-      if (input.browserSupported) return { method: 'browser', hint: '' };
+      if (input.browserSupported) return use('browser');
       hint = 'This browser cannot run the browser engine. Turn another method on in Settings > Compression.';
     } else if (id === 'llm') {
       const connection = getByPath(values, COMPRESSION_LLM_CONNECTION_PATH);
-      if (typeof connection === 'string' && connection.trim()) return { method: 'preview', hint: '' };
+      if (typeof connection === 'string' && connection.trim()) return use('preview');
       hint = 'Pick a connection for the LLM method in Settings > Compression.';
     } else if (!serverAvailable) {
       hint =
@@ -207,14 +211,22 @@ export function selectManualCompression(input: ManualCompressionInput): ManualCo
       getByPath(values, 'compression.server_profile') === 'off'
     ) {
       hint = 'Turn server compression or another method on in Settings > Compression.';
+    } else if (input.serverReady === false && input.serverBlock === 'not_installed') {
+      block = input.serverBlock;
+      hint =
+        'The server compresses with the companion, an optional program that is not installed. Install it, or turn another method on in Settings > Compression.';
+    } else if (input.serverReady === false && input.serverBlock === 'off') {
+      block = input.serverBlock;
+      hint =
+        'The server compresses with the companion, an optional program that an administrator has switched off. Turn another method on in Settings > Compression.';
     } else if (input.serverReady === false) {
       hint =
         'Server compression is not working right now. Try again later, or turn another method on in Settings > Compression.';
     } else {
-      return { method: 'preview', hint: '' };
+      return use('preview');
     }
   }
-  return { method: null, hint };
+  return { method: null, hint, block };
 }
 
 export const COMPRESSION_PROFILE_OPTIONS: readonly ProfileFieldOption[] = [
