@@ -4,6 +4,8 @@ import { CUSTOM_CSS_MAX, DEFAULT_APPEARANCE, parseAppearance } from '@/shared/ap
 import type { Appearance } from '@/shared/appearance';
 import { cloneValue, isRecord } from '@/shared/json';
 import { DEFAULT_LOOK, isLook } from '@/shared/theme';
+import { DEFAULT_TAG_MENU, parseTagMenu } from '@/shared/tag-menu';
+import type { TagMenu } from '@/shared/tag-menu';
 import type { LookPreference, ThemePreference } from '@/shared/theme';
 
 // Pure UI-state defaults, value validation, and key/address builders. Reads
@@ -76,6 +78,8 @@ export interface PrefsState {
   quickListHidden: string[];
   /** Lists of connections keep those that share a prompt cache together. */
   connectionCacheGroups: boolean;
+  /** Which tags the Tags menus offer. */
+  tagMenu: TagMenu;
 }
 
 export const PREF_KEYS = [
@@ -99,6 +103,7 @@ export const PREF_KEYS = [
   'connectionOrder',
   'quickListHidden',
   'connectionCacheGroups',
+  'tagMenu',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -123,6 +128,7 @@ export const DEFAULT_PREFS: PrefsState = {
   connectionOrder: [],
   quickListHidden: [],
   connectionCacheGroups: true,
+  tagMenu: { ...DEFAULT_TAG_MENU },
 };
 
 /** Tombstone close/dock intent persisted on a closed window record. */
@@ -222,6 +228,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     connectionOrder: stringList(rowValues.connectionOrder),
     quickListHidden: stringList(rowValues.quickListHidden),
     connectionCacheGroups: DEFAULT_PREFS.connectionCacheGroups,
+    tagMenu: parseTagMenu(rowValues.tagMenu),
   };
   const tagSets = rowValues.galleryTagSets;
   if (Array.isArray(tagSets)) {

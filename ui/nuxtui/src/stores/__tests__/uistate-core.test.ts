@@ -39,6 +39,7 @@ describe('UI-state defaults', () => {
       galleryLargeTurns: 0,
       connectionOrder: [],
       quickListHidden: [],
+      tagMenu: { shown: [], hidden: [], hideNew: false },
       connectionCacheGroups: true,
     });
     expect(PREF_KEYS).toContain('tourSeen');

@@ -10,6 +10,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
+import TagMenuDialog from '@/components/library/TagMenuDialog.vue';
 import MarkdownProse from '@/components/chat/MarkdownProse.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormField from '@/components/container/FormField.vue';
@@ -81,6 +82,8 @@ const chooseFont = (key: 'chatFont' | 'appFont', value: unknown): void =>
   void set(key, value as FontChoice);
 const chooseColor = (key: 'speech' | 'action', value: unknown): void =>
   void set(key, value as TextColor);
+
+const choosingTags = ref(false);
 
 const css = ref(uiState.prefs.customCss);
 const cssChanged = computed(() => css.value !== uiState.prefs.customCss);
@@ -392,6 +395,20 @@ function removeCss(): void {
           @click="reset(PICTURES)"
         />
       </div>
+    </FormSection>
+
+    <FormSection title="Tags" closed summary="Which tags the Tags menu offers" data-appearance-tags>
+      <UButton
+        label="Choose tags..."
+        type="button"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        class="touch-target"
+        data-appearance-choose-tags
+        @click="choosingTags = true"
+      />
+      <TagMenuDialog v-model:open="choosingTags" />
     </FormSection>
 
     <FormSection title="Custom CSS" closed data-appearance-css>

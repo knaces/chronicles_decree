@@ -1,12 +1,20 @@
 <script setup lang="ts">
 // Tags in use as one menu with search: a list keeps what carries every picked one.
+// The user chooses in TagMenuDialog which tags it offers.
 import { computed, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import { tagOffered } from '@/shared/tag-menu';
+import { useUiStateStore } from '@/stores';
+import TagMenuDialog from './TagMenuDialog.vue';
 
 const props = defineProps<{ tags: readonly string[] }>();
 const picked = defineModel<string[]>({ required: true });
+
+const uiState = useUiStateStore();
+const offered = computed(() => props.tags.filter((tag) => tagOffered(uiState.prefs.tagMenu, tag)));
+const choosing = ref(false);
 
 const open = ref(false);
 // On a phone the keyboard would cover the list before anyone wants to type.
@@ -15,7 +23,7 @@ const touch = useMediaQuery('(pointer: coarse)');
 const first = ref<string[]>([]);
 const items = computed(() => [
   ...first.value,
-  ...props.tags.filter((tag) => !first.value.includes(tag)),
+  ...offered.value.filter((tag) => !first.value.includes(tag)),
 ]);
 // Picked elsewhere, or carried by nothing any more: it must stay to be unpicked.
 const all = computed(() => [
@@ -51,6 +59,7 @@ function onOpen(now: boolean): void {
     @update:open="onOpen"
   >
     <span class="truncate" :class="picked.length === 0 && 'text-muted'" data-tag-filter-label>{{ label }}</span>
+    <template #empty="{ searchTerm }">{{ searchTerm ? 'No tag matches.' : 'No tags chosen for this menu.' }}</template>
     <template #content-bottom>
       <div class="flex shrink-0 items-center justify-between gap-2 border-t border-default p-1">
         <UButton
@@ -64,6 +73,16 @@ function onOpen(now: boolean): void {
           @click="picked = []"
         />
         <UButton
+          data-tag-filter-choose
+          label="Choose tags..."
+          title="Choose which tags this menu offers"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          class="touch-target"
+          @click="open = false; choosing = true"
+        />
+        <UButton
           data-tag-filter-done
           label="Done"
           size="sm"
@@ -75,4 +94,5 @@ function onOpen(now: boolean): void {
       </div>
     </template>
   </USelectMenu>
+  <TagMenuDialog v-model:open="choosing" />
 </template>

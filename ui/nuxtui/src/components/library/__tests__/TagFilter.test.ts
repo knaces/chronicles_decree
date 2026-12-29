@@ -1,11 +1,38 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
-import { h, nextTick, ref } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h, nextTick, reactive, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import { DEFAULT_TAG_MENU } from '@/shared/tag-menu';
+import type { TagMenu } from '@/shared/tag-menu';
 import TagFilter from '../TagFilter.vue';
 
+const mocks = vi.hoisted(() => ({ uiState: null as any, collections: null as any }));
+vi.mock('@/stores', () => ({
+  useUiStateStore: () => mocks.uiState,
+  useCollectionsStore: () => mocks.collections,
+}));
+
 enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+  mocks.uiState = reactive({
+    prefs: { tagMenu: DEFAULT_TAG_MENU as TagMenu },
+    setPref: vi.fn(async (_key: string, value: TagMenu) => {
+      mocks.uiState.prefs.tagMenu = value;
+      return true;
+    }),
+  });
+  mocks.collections = reactive({
+    ensureLoaded: vi.fn(async () => {}),
+    loaded: { universes: true, characters: true, lorebooks: true, promptbookEntries: true, promptbook: true, quickReplies: true },
+    universes: [{ id: 'u1', name: 'One', tags: ['elf', 'city'] }],
+    characters: [{ id: 'c1', name: 'Two', tags: ['elf'] }],
+    lorebooks: [],
+    promptbookEntries: [],
+    quickReplies: [],
+  });
+});
 
 const TAGS = Array.from({ length: 40 }, (_, n) => `tag ${n}`);
 
@@ -49,6 +76,26 @@ describe('TagFilter', () => {
     const { options, open } = setup(['gone', 'tag 7']);
     await open();
     expect(options().slice(0, 3).map((el) => el.textContent?.trim())).toEqual(['gone', 'tag 7', 'tag 0']);
+  });
+
+  it('offers only the tags chosen for it, and keeps a picked one', async () => {
+    const { picked, options, open } = setup(['elf'], ['elf', 'city']);
+    await open();
+    document.querySelector<HTMLElement>('[data-tag-filter-choose]')!.click();
+    await flushPromises();
+    const dialog = document.querySelector<HTMLElement>('[data-tag-menu-dialog]')!;
+    expect([...dialog.querySelectorAll('[data-tag-menu-tag]')].map((el) => el.getAttribute('data-tag-menu-tag'))).toEqual(['city', 'elf']);
+    dialog.querySelector<HTMLElement>('[data-tag-menu-hide-all]')!.click();
+    await flushPromises();
+    expect(dialog.querySelector('[data-tag-menu-count]')!.textContent).toContain('0 of 2 shown');
+    dialog.querySelector<HTMLElement>('[data-tag-menu-new]')!.click();
+    await flushPromises();
+    mocks.collections.universes[0].tags.push('late');
+    await flushPromises();
+    expect(dialog.querySelector('li')!.textContent).toMatch(/late.*new/s);
+    expect(mocks.uiState.prefs.tagMenu).toMatchObject({ hidden: ['city', 'elf'], hideNew: true });
+    expect(picked.value).toEqual(['elf']);
+    expect(options()).toHaveLength(0);
   });
 
   it('is not there without tags', () => {

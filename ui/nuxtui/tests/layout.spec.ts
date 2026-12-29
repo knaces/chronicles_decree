@@ -311,6 +311,13 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
       }),
   ],
   ServerSetupDialog: ['/server/system', (page) => page.locator('[data-admin-ask]').click()],
+  TagMenuDialog: [
+    '/settings/appearance',
+    async (page) => {
+      await page.locator('[data-appearance-tags]').getByRole('button').first().click();
+      await page.locator('[data-appearance-choose-tags]').click();
+    },
+  ],
   // A profile reset asks again, for who you play first; the tallest state is the list. Last, as the question stays.
   StarterDialog: [
     '/chat/c1',
