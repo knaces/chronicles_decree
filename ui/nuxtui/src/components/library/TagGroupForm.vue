@@ -42,7 +42,12 @@ const taken = computed(() => {
   const group = name.value.trim() === '' ? undefined : other(name.value);
   return group ? `This name is already used by the group "${group.name}".` : undefined;
 });
-const ready = computed(() => name.value.trim() !== '' && picked.value.length > 0 && !taken.value);
+// Another window can put a picked tag into a group of its own meanwhile.
+const claimed = computed(() => {
+  const tag = picked.value.find((one) => other(one));
+  return tag ? `"${tag}" is in the group "${other(tag)?.name}" now. Take it out of one of them.` : undefined;
+});
+const ready = computed(() => name.value.trim() !== '' && picked.value.length > 0 && !taken.value && !claimed.value);
 
 // It opens above the list, which may be scrolled.
 const form = useTemplateRef<HTMLFormElement>('form');
@@ -62,7 +67,7 @@ function save(): void {
     @submit.prevent="save"
   >
     <div class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
-      <FormField label="Tags" name="tag-group-tags">
+      <FormField label="Tags" name="tag-group-tags" :error="claimed">
         <USelectMenu
           v-model="picked"
           data-tag-group-tags

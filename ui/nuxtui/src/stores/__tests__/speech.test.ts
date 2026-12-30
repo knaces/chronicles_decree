@@ -272,6 +272,11 @@ describe('reading by a voice of the browser', () => {
     speech.play('r2');
     speech.play('u1');
     expect(synth.said).toEqual([['"Stay close."', 'Zira'], ['"Wait!"', 'Mark'], ['"Mine."', 'David']]);
+    // A reaction names who it is about; the universe tells it.
+    mocks.chat.rows[1].origin = 'universe';
+    synth.said.length = 0;
+    speech.play('r1');
+    expect(synth.said).toEqual([['"Stay close."', 'Mark']]);
   });
 
   it('stops for another message and when the chat is left', async () => {

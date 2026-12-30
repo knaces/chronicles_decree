@@ -362,18 +362,22 @@ export function useConfigForm<V extends Record<string, unknown>>(
   }
 
   async function overwrite(): Promise<void> {
-    if (saving.value) return;
+    if (saving.value || validationIssues.value.length > 0 || hasLocalErrors.value) return;
     source.beforeOverwrite?.();
     const result = await drafts.overwrite(key);
-    if (result.ok) refreshError.value = '';
-    syncControls();
+    if (result.ok) {
+      refreshError.value = '';
+      syncControls();
+    }
     await source.afterOverwrite?.(result);
   }
 
   async function reload(): Promise<void> {
     const result = await drafts.reload(key);
-    if (result.ok) refreshError.value = '';
-    syncControls();
+    if (result.ok) {
+      refreshError.value = '';
+      syncControls();
+    }
     await source.afterReload?.(result);
   }
 

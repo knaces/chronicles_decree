@@ -203,8 +203,8 @@ export function toRulePayload(section: RegexSection, rule: Rule): RuleStrict {
       const value = source[field];
       if (typeof value === 'string' && value.length > 0) out[field] = value;
     }
-    if (typeof source.capture_once === 'boolean') out.capture_once = source.capture_once;
   }
+  if (typeof source.capture_once === 'boolean') out.capture_once = source.capture_once;
   return out as unknown as RuleStrict;
 }
 

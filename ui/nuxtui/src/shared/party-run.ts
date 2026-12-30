@@ -56,6 +56,8 @@ export interface PartyRun {
   /** The queued reply; `uncounted` when the user wrote after it was asked for. */
   asked: { key: string; memberId: string; afterRowId: string; uncounted?: boolean } | null;
   error: string | null;
+  /** Grows when an answer about who is next, asked for before, no longer counts. */
+  picks?: number;
 }
 
 export interface PartyBrakes {
@@ -127,8 +129,10 @@ export function idleRun(paused: PartyPause): PartyRun {
 /** The user wrote, or lets the members go on: everything counts from here. */
 export function runningRun(run: PartyRun | undefined): PartyRun {
   const asked = run?.asked ? { ...run.asked, uncounted: true } : null;
-  return { ...idleRun('user'), paused: null, go: true, asked };
+  return { ...idleRun('user'), paused: null, go: true, asked, picks: nextPicks(run) };
 }
+
+export const nextPicks = (run: PartyRun | undefined): number => (run?.picks ?? 0) + 1;
 
 /** When the next reply may start, or null when nothing has to be read first. */
 export function gapEnd(run: PartyRun, pace: number, newestRowId: string | null): number | null {

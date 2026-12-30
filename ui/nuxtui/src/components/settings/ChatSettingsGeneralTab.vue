@@ -68,10 +68,10 @@ const connectionFacts = computed(() => {
 });
 
 const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
-/** The number of turns counts for Periodic only. */
+/** The number of turns counts for Periodic only; one that blocks saving stays to be fixed. */
 const shownExampleDefs = computed(() => {
   const mode = props.draft['scroll.examples.mode'] ?? defaults.value('scroll.examples.mode');
-  return exampleDefs.filter((def) => def.choices || mode === 'periodic');
+  return exampleDefs.filter((def) => def.choices || mode === 'periodic' || props.errors[def.key]);
 });
 /** How the two lore fields work together, with the numbers of this chat. */
 const loreLimit = computed(() => {

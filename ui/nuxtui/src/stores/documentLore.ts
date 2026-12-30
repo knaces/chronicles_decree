@@ -83,6 +83,9 @@ export interface DocumentEstimate {
   included: boolean;
 }
 
+/** Shorter text, a scan and a search have nothing worth cutting. */
+const canSplit = (part: DocumentPart): boolean => part.text.length > 400;
+
 export function documentKey(host: GuidedHostBinding): string {
   return `${host.hostKind}:${host.hostId}`;
 }
@@ -105,16 +108,15 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
   const run = computed<DocumentRun | null>(() => runs.value[key.value] ?? null);
   const running = computed(() => active.value !== null && active.value.key === key.value);
 
-  function save(at: string): void {
+  async function save(at: string): Promise<void> {
     const current = runs.value[at];
-    if (!current) return;
     // Plain JSON: a reactive object cannot be stored.
-    void sync.putDocumentRun(at, JSON.parse(JSON.stringify(current)));
+    if (current) await sync.putDocumentRun(at, JSON.parse(JSON.stringify(current)));
   }
 
   function set(at: string, next: DocumentRun): void {
     runs.value = { ...runs.value, [at]: next };
-    save(at);
+    void save(at);
   }
 
   function remove(at: string): void {
@@ -156,7 +158,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         if (!draft) remove(at);
         else if (current && !draft.draftError && draft.draftJson !== current.draftJson) {
           current.draftJson = draft.draftJson;
-          save(at);
+          void save(at);
         }
       }
     },
@@ -385,33 +387,48 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     };
   }
 
-  /** Only one window works on a run at a time. */
-  async function alone(at: string, work: () => Promise<void>): Promise<void> {
+  /** Only one window works on a run at a time; false when another one does. */
+  async function alone(at: string, work: () => Promise<void>): Promise<boolean> {
     const locks = globalThis.navigator?.locks;
-    if (!locks) return work();
-    await locks.request(`chronicles-document:${at}`, { ifAvailable: true }, async (lock) => {
-      if (lock) return work();
-      const current = runs.value[at];
-      if (current) current.stopped = 'Another window is reading this document.';
+    if (!locks) {
+      await work();
+      return true;
+    }
+    return locks.request(`chronicles-document:${at}`, { ifAvailable: true }, async (lock) => {
+      if (lock) await work();
+      return lock !== null;
     });
   }
 
   async function start(): Promise<void> {
     const at = key.value;
-    const current = run.value;
-    if (!current || active.value) return;
-    current.connectionId = guided.activeConnectionId || current.connectionId;
-    if (current.parts.length === 0) {
-      current.parts = plan(current);
-      current.instruction = guided.activeInput.brief;
-    }
-    delete current.stopped;
+    if (!run.value || active.value) return;
     active.value = { key: at, label: '', stopping: false };
     try {
-      await alone(at, () => work(at));
+      const mine = await alone(at, async () => {
+        // Another window may have read on since this one loaded the run.
+        const stored = (await sync.getDocumentRun(at)) as DocumentRun | null;
+        if (stored && stored.parts.length > 0) runs.value = { ...runs.value, [at]: stored };
+        const current = runs.value[at];
+        if (!current) return;
+        if (current.draftJson && current.parts.every((part) => part.state === 'done')) return showDraft(at);
+        current.connectionId = guided.activeConnectionId || current.connectionId;
+        if (current.parts.length === 0) {
+          current.parts = plan(current);
+          current.instruction = guided.activeInput.brief;
+        }
+        delete current.stopped;
+        try {
+          await work(at);
+        } finally {
+          await save(at);
+        }
+      });
+      // Shown here only: the run is the other window's to write.
+      const current = runs.value[at];
+      if (!mine && current) current.stopped = 'Another window is reading this document.';
     } finally {
       active.value = null;
-      save(at);
     }
   }
 
@@ -424,7 +441,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
       const part = current.parts[index];
       if (part.state === 'done') continue;
       if (state.stopping) break;
-      if (part.truncated && part.text.length > 400) {
+      if (part.truncated && canSplit(part)) {
         const halves = splitDocument(part.text, Math.ceil(part.text.length / 2) + 100).map(
           (text, half) => ({ title: `${part.title} (${half + 1})`, text, state: 'todo' as const }),
         );
@@ -457,7 +474,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
       } else {
         part.state = 'failed';
         part.error = outcome.truncated
-          ? 'The answer hit the output limit. Retrying cuts this part in two.'
+          ? `The answer hit the output limit. ${canSplit(part) ? 'Retrying cuts this part in two.' : 'Raise the output limit of the connection, then retry.'}`
           : outcome.message || 'This part could not be read.';
         if (part.scan && !outcome.badResult) {
           part.error = `The scanned pages were not taken: ${part.error} "Use what is read" goes on without them.`;
@@ -469,7 +486,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
           return save(at);
         }
       }
-      save(at);
+      await save(at);
     }
     if (state.stopping) {
       current.stopped = 'Stopped. Finished parts are kept.';
@@ -516,7 +533,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     }
     delete current.stopped;
     current.draftJson = JSON.stringify(documentArtifact(current.name, merged), null, 2);
-    save(at);
+    await save(at);
     showDraft(at);
   }
 

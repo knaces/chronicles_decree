@@ -1532,3 +1532,20 @@ describe('ChatComposer dictation', () => {
     expect(await failWith('network')).toContain('not available');
   });
 });
+
+describe('ChatComposer quick reply after typed text', () => {
+  it('adds the reply although the text ends in the same words, and once after a failed send', async () => {
+    mocks.collections.quickReplies = [{ ...nodReply, text: 'Go.' }];
+    Object.assign(mocks.chat, { sendState: 'text', canSend: true, draftText: 'I say: Go.' });
+    mountComposer();
+    await settle();
+    mocks.chat.send.mockResolvedValue({ ok: false, reason: 'refused' });
+    const chip = query<HTMLButtonElement>('[data-quick-reply="qr1"]')!;
+    chip.click();
+    await settle();
+    expect(mocks.chat.draftText).toBe('I say: Go. Go.');
+    chip.click();
+    await settle();
+    expect(mocks.chat.draftText).toBe('I say: Go. Go.');
+  });
+});

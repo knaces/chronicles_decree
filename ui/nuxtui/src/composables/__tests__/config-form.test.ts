@@ -550,3 +550,31 @@ describe('useConfigForm', () => {
     wrapper.unmount();
   });
 });
+
+describe('useConfigForm after a conflict', () => {
+  const conflict = { status: 409, code: 'conflict', message: 'Changed elsewhere', current: { name: 'Server', revision: 4 } };
+
+  async function conflicted() {
+    setActivePinia(createPinia());
+    const harness = makeHarness();
+    const { form } = mountForm(harness.source);
+    form.setField('name', 'Mine');
+    harness.save.mockRejectedValueOnce(conflict);
+    await form.save();
+    expect(form.conflict.value).not.toBeNull();
+    harness.save.mockClear();
+    return { harness, form };
+  }
+
+  it('does not overwrite with a value it would not save', async () => {
+    const { harness, form } = await conflicted();
+    harness.state.issues = [{ path: 'name', message: 'Too short' }];
+    await form.overwrite();
+    expect(harness.save).not.toHaveBeenCalled();
+    harness.state.issues = [];
+    form.setLocalErrors('name', ['Not a number']);
+    await form.overwrite();
+    expect(harness.save).not.toHaveBeenCalled();
+    expect(form.value.value).toEqual({ name: 'Mine' });
+  });
+});

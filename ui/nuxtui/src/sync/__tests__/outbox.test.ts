@@ -632,6 +632,56 @@ describe('drainOutbox state machine', () => {
     expect(row?.bodyVersion).toBe(2);
   });
 
+  it('sends what was written while an older body was refused', async () => {
+    const messageKey = 'ui:ui.prefs:theme:ui';
+    const write = (patch: Record<string, unknown>) =>
+      enqueueIntent({
+        messageKey,
+        group: 'ui:ui.prefs',
+        intentKind: 'uistate-patch',
+        method: 'PUT',
+        path: '/ui-state/nuxtui/ui.prefs/theme?scope=ui',
+        body: { patch, revision: 2, schema_version: 1 },
+      });
+    const initial = await write({ a: 'wrong' });
+    const sent: unknown[] = [];
+    const settled: string[] = [];
+    await drainOutbox({
+      execute: async (row) => {
+        sent.push((row.body as { patch: unknown }).patch);
+        if (sent.length > 1) return { result: { revision: 3 } };
+        await write({ a: 'right' });
+        throw new ApiError({ status: 400, code: 'validation', message: 'refused' });
+      },
+      onSettled: async ({ outcome }) => void settled.push(outcome),
+    });
+    expect(sent).toEqual([{ a: 'wrong' }, { a: 'right' }]);
+    expect(settled).toEqual(['requeued', 'done']);
+    expect((await db.outbox.get(initial.seq ?? 0))?.state).toBe('done');
+  });
+
+  it('tries again when the current row of a conflict could not be read', async () => {
+    const initial = await enqueueIntent({
+      messageKey: 'ui:ui.prefs:theme:ui',
+      group: 'ui:ui.prefs',
+      intentKind: 'uistate-patch',
+      method: 'PUT',
+      path: '/ui-state/nuxtui/ui.prefs/theme?scope=ui',
+      body: { patch: { a: 1 }, revision: 2, schema_version: 1 },
+    });
+    await drainOutbox({
+      execute: async () => {
+        throw new ApiError({ status: 409, code: 'ui_state_conflict', message: 'revision mismatch' });
+      },
+      onConflict: async () => {
+        throw new ApiError({ status: 503, code: 'unavailable', message: 'busy' });
+      },
+    });
+    const row = await db.outbox.get(initial.seq ?? 0);
+    expect(row?.state).toBe('pending');
+    expect(row?.retryAt).toBeGreaterThan(0);
+  });
+
   it('resets conflict budget on retryFailed and on a new local write reviving a failed row', async () => {
     const messageKey = 'ui:ui.prefs:theme:ui';
     const row = await enqueueIntent({

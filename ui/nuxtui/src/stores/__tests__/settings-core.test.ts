@@ -380,6 +380,7 @@ describe('assignedRoleLabels', () => {
     expect(assignedRoleLabels('c2', effective)).toEqual([PARTY_PAIR_COMBINED_LABEL]);
     expect(assignedRoleLabels('c3', effective)).toEqual(['Pictures']);
     expect(assignedRoleLabels('none', effective)).toEqual([]);
+    expect(assignedRoleLabels('c4', { compression: { llm: { connection_id: 'c4' } } })).toEqual(['Compression']);
     expect(assignedRoleLabels('', effective)).toEqual([]);
   });
 

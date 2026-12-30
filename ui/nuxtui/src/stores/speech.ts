@@ -47,6 +47,7 @@ interface Reading extends Speaker {
 
 interface SpokenRow {
   role: string;
+  origin?: string;
   member_id?: string;
   text?: string;
 }
@@ -179,7 +180,8 @@ export const useSpeechStore = defineStore('speech', () => {
     const sheetId =
       row.role === 'user'
         ? chat.party?.user.character_id
-        : row.member_id && chat.party?.members.find((member) => member.id === row.member_id)?.character_id;
+        : // A universe reaction names the member it is about, not its speaker.
+          row.origin !== 'universe' && row.member_id && chat.party?.members.find((member) => member.id === row.member_id)?.character_id;
     const cardId = row.role === 'user' ? undefined : chatSettingValue(chat.settings, 'universe_id');
     return (
       (sheetId && browserVoices.pickedFor(`character:${sheetId}`)) ||

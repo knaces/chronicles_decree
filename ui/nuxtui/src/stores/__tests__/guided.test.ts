@@ -1456,6 +1456,19 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     expect(store.requests.every((request) => !request.accepted)).toBe(true);
   });
 
+  it('keeps the record a waiting result was asked for when it opens again', async () => {
+    const store = useGuidedStore();
+    const drafts = useDraftsStore();
+    await prepareReady(store, 'a city');
+    await store.generateCard();
+    await flush();
+    store.close();
+    drafts.setValue(draftKey('universe', 'u1'), (prev) => ({ ...(prev as UniverseDraftValue), name: 'Changed Meanwhile' }));
+    await openBoundUniverse(store);
+    await flush();
+    expect(store.staleHost).toBe(true);
+  });
+
   it('disables Finish on a stale host and refuses to merge', async () => {
     const store = useGuidedStore();
     const drafts = useDraftsStore();

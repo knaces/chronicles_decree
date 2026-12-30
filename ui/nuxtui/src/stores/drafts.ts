@@ -245,7 +245,8 @@ export const useDraftsStore = defineStore('drafts', () => {
     latestSnapshots.set(key, { value: cloneValue(snapshotValue), revision });
     const changed =
       !jsonEqual(snapshotValue, current.baseline) || revision !== current.revision;
-    if (!isDraftDirty(current)) {
+    // Unfinished text would go with the values it stands for.
+    if (!isDraftDirty(current) && unfinishedText(key) === '') {
       if (!changed) return;
       updateDraft(key, {
         baseline: cloneValue(snapshotValue),

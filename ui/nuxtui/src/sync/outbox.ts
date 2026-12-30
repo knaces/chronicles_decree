@@ -985,7 +985,16 @@ async function handleExecutionError(
     conflictAttemptsUsed < MAX_UI_STATE_CONFLICT_RETRIES
   ) {
     const conflictBodyVersion = fresh.bodyVersion ?? 1;
-    const resolution = await executor.onConflict(fresh, error, ctx);
+    let resolution: ConflictResolution;
+    try {
+      resolution = await executor.onConflict(fresh, error, ctx);
+    } catch (conflictErr) {
+      // The current row could not be read: that failure decides when to retry.
+      const { error: readError } = classifyError(conflictErr);
+      if (readError.status === 409) throw conflictErr;
+      await handleExecutionError(claimedRow, conflictErr, executor, ctx, counts, lease, shutdownSignal);
+      return;
+    }
     if (lease.error) {
       await reportLeaseLost(claimedRow, lease.error, executor, counts);
       return;
@@ -1073,16 +1082,24 @@ async function handleExecutionError(
     return;
   }
   const now = nowFn();
-  const updated = await updateClaimedRow(seq, leaseToken, (current) => ({
-    ...current,
-    state: 'failed',
-    error: classified.shape,
-    retryAt: undefined,
-    leaseToken: undefined,
-    leaseAt: undefined,
-    updatedAt: now,
-  }));
-  if (updated) {
+  const updated = await updateClaimedRow(seq, leaseToken, (current) => {
+    // The server refused what was sent; what was written since goes to it now.
+    const rewritten = (current.bodyVersion ?? 1) !== (claimedRow.bodyVersion ?? 1);
+    return {
+      ...current,
+      state: rewritten ? 'pending' : 'failed',
+      error: rewritten ? undefined : classified.shape,
+      retryAt: undefined,
+      leaseToken: undefined,
+      leaseAt: undefined,
+      updatedAt: now,
+    };
+  });
+  if (updated?.state === 'pending') {
+    lease.stop();
+    counts.requeued++;
+    await executor.onSettled?.({ row: updated, outcome: 'requeued' });
+  } else if (updated) {
     lease.stop();
     counts.failed++;
     await executor.onSettled?.({ row: updated, outcome: 'failed' });

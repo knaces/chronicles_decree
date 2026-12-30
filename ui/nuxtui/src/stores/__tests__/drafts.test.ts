@@ -713,3 +713,17 @@ describe('unsaved edits across the reload after a session ended', () => {
     expect(back.isDirty(open(back, 'universe'))).toBe(false);
   });
 });
+
+describe('unfinished text', () => {
+  it('is not lost to a newer record from the server', () => {
+    setActivePinia(createPinia());
+    const store = useDraftsStore();
+    const key = store.open<Value>({ kind: 'universe', id: 'u1', value: value('a'), revision: 1, save: vi.fn() });
+    store.setUnfinished('field', key, 'Finish the number');
+    store.external(key, value('server'), 2);
+    expect(store.get<Value>(key)).toMatchObject({ value: value('a'), revision: 1 });
+    store.setUnfinished('field', key, '');
+    store.external(key, value('server'), 2);
+    expect(store.get<Value>(key)).toMatchObject({ value: value('server'), revision: 2 });
+  });
+});

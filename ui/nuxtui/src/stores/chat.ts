@@ -1475,15 +1475,15 @@ export const useChatStore = defineStore('chat', () => {
   /**
    * Queue a send for the active chat. Blocks empty/offline/blocked/running
    * states client-side (no rejected requests). Draft clears only on observed
-   * 2xx/stream-start acceptance when unchanged; pre-seal 4xx restores it.
+   * 2xx/stream-start acceptance when unchanged; pre-seal 4xx restores it. A
+   * given text is not the draft, even when the draft holds the same words.
    */
-  async function send(text?: string): Promise<SendResult> {
+  async function send(text?: string, fromDraft = text === undefined): Promise<SendResult> {
     const id = activeChatId.value;
     if (!id) return { ok: false, reason: 'No active chat' };
     const attempt = text ?? draftText.value;
     const trimmed = attempt.trim();
     if (!trimmed) return { ok: false, reason: 'Message is empty' };
-    const fromDraft = attempt === draftText.value;
 
     const block = health.sendBlockReason(id);
     if (block) {
@@ -1553,9 +1553,9 @@ export const useChatStore = defineStore('chat', () => {
     const attempt = text ?? draftText.value;
     const trimmed = attempt.trim();
     if (!trimmed) return { ok: false, reason: 'Message is empty' };
-    const fromDraft = attempt === draftText.value;
+    const fromDraft = text === undefined;
     const active = activeTextJob.value;
-    if (!active || active.state === 'done' || isPartyChat.value) return send(attempt);
+    if (!active || active.state === 'done' || isPartyChat.value) return send(attempt, fromDraft);
     const block = health.sendBlockReason(id);
     if (block) {
       error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };

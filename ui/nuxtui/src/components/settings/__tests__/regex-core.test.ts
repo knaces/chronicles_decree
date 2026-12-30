@@ -129,6 +129,7 @@ describe('regex-core payloads and conflict snapshots', () => {
       enabled: false,
       lore: true,
       older_than: 3,
+      capture_once: true,
     });
     expect(payload.request?.[0]?.replace).toBe('');
 

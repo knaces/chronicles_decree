@@ -470,6 +470,16 @@ async function sendTextDirect(text: string): Promise<void> {
   }
 }
 
+/** The message a quick reply completed, until something else is typed. */
+let quickDraft = '';
+watch(
+  () => chat.draftText,
+  (text) => {
+    if (text !== '' && text.trimEnd() !== quickDraft) quickDraft = '';
+  },
+  { flush: 'sync' },
+);
+
 /**
  * Sends a quick reply after what is already typed, as one message. A command,
  * on either side, stays by itself.
@@ -482,7 +492,8 @@ function sendQuickReply(text: string): void {
     return;
   }
   // After a failed send the text is there already.
-  if (!typed.endsWith(text)) chat.setDraft(`${typed} ${text}`);
+  if (typed !== quickDraft) quickDraft = `${typed} ${text}`;
+  chat.setDraft(quickDraft);
   void submitDraft();
 }
 

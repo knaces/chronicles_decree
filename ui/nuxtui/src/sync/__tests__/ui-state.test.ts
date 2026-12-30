@@ -759,6 +759,22 @@ describe('convergeUiStateSettled (worker settle convergence)', () => {
   });
 });
 
+it('a refused write does not replace a value written since', async () => {
+  const dbKey = ['nuxtui', 'ui.prefs', 'theme', 'ui'] as [string, string, string, string];
+  const mine = docRow({ value: { mode: 'dark', newer: true }, revision: 2, pending: true });
+  await db.uiState.put(mine);
+  const row = {
+    messageKey: 'ui:ui.prefs:theme:ui', group: 'ui:ui.prefs', intentKind: 'uistate-patch', method: 'PUT',
+    path: '/ui-state/nuxtui/ui.prefs/theme?scope=ui', body: {}, state: 'failed', attempts: 0, createdAt: 1, updatedAt: 1,
+    bodyVersion: 1,
+    error: { name: 'ApiError', status: 400, code: 'validation', message: 'no', retryable: false, network: false },
+  } as unknown as OutboxRow;
+  const seq = await db.outbox.add({ ...row, state: 'pending', bodyVersion: 2 });
+  vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(makeUiStateRow({ value: { mode: 'server' }, revision: 8 }))));
+  await convergeUiStateSettled({ row: { ...row, seq }, outcome: 'failed' });
+  expect(await db.uiState.get(dbKey)).toMatchObject({ value: { mode: 'dark', newer: true }, pending: true });
+});
+
 describe('retryFailedUiStateRow', () => {
   const themeKey = 'ui:ui.prefs:theme:ui';
   const dbKey = ['nuxtui', 'ui.prefs', 'theme', 'ui'] as [string, string, string, string];

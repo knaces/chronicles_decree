@@ -9,6 +9,7 @@ import {
   askPayload,
   idleRun,
   isPartyChat,
+  nextPicks,
   partyBrakes,
   partyStep,
   picked,
@@ -63,7 +64,7 @@ export const skipPartyGap = (chatId: string): Promise<void> =>
 export const repickPartyNext = (chatId: string): Promise<void> =>
   db.transaction('rw', db.meta, async () => {
     const run = await getMeta<PartyRun>(partyRunKey(chatId));
-    if (run?.next) await setMeta(partyRunKey(chatId), { ...run, next: null });
+    if (run) await setMeta(partyRunKey(chatId), { ...run, next: null, picks: nextPicks(run) });
   });
 
 /** A visible window shows the chat. */
@@ -91,6 +92,9 @@ function askedState(row: OutboxRow | undefined): PartyScene['asked'] {
   return { state: 'replied', error: result.outcome?.attempt_errors?.[0]?.message };
 }
 
+const newestRow = (chatId: string) =>
+  db.rows.where('[chatId+position]').between([chatId, -Infinity], [chatId, Infinity]).last();
+
 async function readScene(chatId: string, now: number): Promise<PartyScene | null> {
   const run = await getMeta<PartyRun>(partyRunKey(chatId));
   if (!run || (run.paused !== null && run.paused !== 'user' && !run.asked)) return null;
@@ -98,10 +102,7 @@ async function readScene(chatId: string, now: number): Promise<PartyScene | null
   if (!chat || !isPartyChat(chat.settings.values)) return null;
   const turn = await db.outbox.where('group').equals(`chat:${chatId}:turn`).toArray();
   const jobs = await db.jobs.where('chatId').equals(chatId).toArray();
-  const newest = await db.rows
-    .where('[chatId+position]')
-    .between([chatId, -Infinity], [chatId, Infinity])
-    .last();
+  const newest = await newestRow(chatId);
   const busy =
     turn.some((row) => row.state === 'pending' || row.state === 'inflight') ||
     jobs.some(
@@ -176,11 +177,16 @@ export function createPartyConductor({ pick, queued }: PartyConductorOptions): P
       (next) => ({ next }),
       (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }),
     );
+    const newest = await newestRow(chatId);
     await changeRun(chatId, (current) => {
       const now = current ?? idleRun('user');
+      // The user wrote or the roster changed meanwhile; that change looks again.
+      if (now.picks !== run.picks) return now;
       if (now.paused !== null && (now.paused !== 'user' || 'error' in answer || !answer.next.member_id)) return now;
       if ('error' in answer) return { ...now, paused: 'error', error: answer.error };
       const { member_id: memberId, name, after_row_id: afterRowId } = answer.next;
+      // Nobody answers a message that is no longer the newest.
+      if (!memberId && afterRowId && newest && afterRowId !== newest.id) return now;
       // The mirror lacks that message yet: its arrival looks again, a write here would loop.
       if (memberId && now.next?.memberId === memberId && now.next.afterRowId === afterRowId) return now;
       const line = answer.next.line.map((one) => ({ memberId: one.member_id, reason: one.reason, waited: one.waited }));

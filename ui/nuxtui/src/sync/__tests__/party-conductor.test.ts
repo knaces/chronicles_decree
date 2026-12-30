@@ -109,3 +109,33 @@ it('does not go on by itself after the app was closed', async () => {
   await setMeta('unrelated', 1);
   expect(await asked()).toHaveLength(0);
 });
+
+/** The next answer about who is next, given by the test. */
+function heldPick() {
+  let give!: (next: Awaited<ReturnType<typeof pick>>) => void;
+  pick.mockImplementationOnce(() => new Promise((resolve) => (give = resolve)));
+  return (next: { after_row_id: string; member_id: string; name: string }) => give({ ...next, line: [] });
+}
+
+it('drops an answer about who is next once the user wrote or asked again', async () => {
+  const give = heldPick();
+  await conductor.start();
+  await startPartyRun('c1');
+  await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
+  await addRow(1, { role: 'user', text: 'Wait, b?' });
+  await startPartyRun('c1');
+  give({ after_row_id: 'r0', member_id: 'b', name: 'B' });
+  await vi.waitFor(async () => expect(await asked()).toHaveLength(1));
+  expect((await asked())[0]!.payload).toEqual({ member_ids: ['a'], after_row_id: 'r1' });
+});
+
+it('does not pause because nobody answers an older message', async () => {
+  const give = heldPick();
+  await conductor.start();
+  await startPartyRun('c1');
+  await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
+  await addRow(1, { role: 'user', text: 'And now?' });
+  give({ after_row_id: 'r0', member_id: '', name: '' });
+  await vi.waitFor(async () => expect(await asked()).toHaveLength(1));
+  expect((await run())?.paused).toBeNull();
+});

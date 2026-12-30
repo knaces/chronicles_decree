@@ -432,7 +432,7 @@ function onOlderThan(value: unknown): void {
               @update:model-value="onBoundaryEnd"
             />
           </FormField>
-          <WithHelp label="Capture once" text="Applies the rule to the first match only.">
+          <WithHelp label="Capture once" text="Applies the rule to the first match only. With boundaries, to the first match in each part between them.">
             <UCheckbox
               data-regex-row-capture-once
               label="Capture once"

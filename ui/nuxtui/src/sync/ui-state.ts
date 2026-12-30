@@ -905,18 +905,15 @@ async function convergeUiStateFailed(
   dbKey: [string, string, string, string],
   now: number,
 ): Promise<void> {
-  const existing = await db.uiState.get(dbKey);
-  const current = parseCurrentFromError(row.error);
-  if (current) {
-    await db.uiState.put(mirrorDocFromServerRow(existing, current, false, now));
-    return;
-  }
-  const fetched = await fetchUiStateRow(address);
-  if (fetched) {
-    await db.uiState.put(mirrorDocFromServerRow(existing, fetched, false, now));
-    return;
-  }
-  if (existing) await db.uiState.delete(dbKey);
+  const server = parseCurrentFromError(row.error) ?? (await fetchUiStateRow(address));
+  await db.transaction('rw', [db.uiState, db.outbox], async () => {
+    // A value written while the server was asked is newer than its answer.
+    const queued = row.seq === undefined ? undefined : await db.outbox.get(row.seq);
+    if (queued && (queued.bodyVersion ?? 1) !== (row.bodyVersion ?? 1)) return;
+    const existing = await db.uiState.get(dbKey);
+    if (server) await db.uiState.put(mirrorDocFromServerRow(existing, server, false, now));
+    else if (existing) await db.uiState.delete(dbKey);
+  });
 }
 
 /**

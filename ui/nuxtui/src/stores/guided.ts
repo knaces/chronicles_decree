@@ -1506,6 +1506,14 @@ export const useGuidedStore = defineStore('guided', () => {
     open.value = false;
   }
 
+  /** Finishing writes what was asked for on the record as it was then. */
+  function holdsResults(host: GuidedHostBinding): boolean {
+    return (
+      acceptedArtifacts.value.some((item) => hostMatch(host, item.host)) ||
+      cards.value.some((card) => hostMatch(host, card.host))
+    );
+  }
+
   // --- Open / close / recovery ----------------------------------------------
   function close(): void {
     open.value = false;
@@ -1558,11 +1566,8 @@ export const useGuidedStore = defineStore('guided', () => {
     }
     boundHost.value = { ...host };
     open.value = true;
-    const acceptedForHost = acceptedArtifacts.value.some(
-      (item) =>
-        item.host.hostKind === host.hostKind && item.host.hostId === host.hostId,
-    );
-    const preserveSnapshot = sameHost && acceptedForHost && hostSnapshot.value !== null;
+    const held = holdsResults(host);
+    const preserveSnapshot = sameHost && held && hostSnapshot.value !== null;
     if (!preserveSnapshot) {
       if (
         host.hostKind !== GUIDED_LORE_ENTRY_KIND &&
@@ -1739,10 +1744,8 @@ export const useGuidedStore = defineStore('guided', () => {
           greetingIndex: request.rewrites?.index ?? null,
         });
       }
-      const acceptedForHost = acceptedArtifacts.value.some(
-        (item) => item.host.hostKind === host.hostKind && item.host.hostId === host.hostId,
-      );
-      if (!(sameHost && acceptedForHost && hostSnapshot.value !== null)) {
+      const held = holdsResults(host);
+      if (!(sameHost && held && hostSnapshot.value !== null)) {
         recaptureHostSnapshot();
       }
     } else {
