@@ -423,7 +423,7 @@ func decodeImageData(ctx context.Context, data api.ImageData, allowBareB64, allo
 	if parsed, err := url.Parse(source); err == nil &&
 		(strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https")) &&
 		parsed.Host != "" {
-		raw, err := fetchImageURL(ctx, source, maxImageResultBytes, allowLocal)
+		raw, err := fetchResultURL(ctx, "image", source, maxImageResultBytes, allowLocal)
 		if err != nil {
 			return GeneratedImage{}, err
 		}
@@ -493,24 +493,24 @@ const (
 	imageResultFetchTimeout = 30 * time.Second
 )
 
-// fetchImageURL downloads one provider-returned image URL with a bounded
+// fetchResultURL downloads one provider-returned result with a bounded
 // timeout and size. Local targets are refused unless the upstream API base is
 // itself local.
-func fetchImageURL(ctx context.Context, rawURL string, maxBytes int64, allowLocal bool) ([]byte, error) {
+func fetchResultURL(ctx context.Context, what, rawURL string, maxBytes int64, allowLocal bool) ([]byte, error) {
 	u, err := webfetch.ParseURL(rawURL)
 	if err != nil {
-		return nil, imageParseError("image: unsupported result URL")
+		return nil, imageParseError("%s: unsupported result URL", what)
 	}
 	fetchCtx, cancel := context.WithTimeout(ctx, imageResultFetchTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, imageParseError("image: build result request: %v", err)
+		return nil, imageParseError("%s: build result request: %v", what, err)
 	}
 	res, err := webfetch.NewClient(allowLocal).Do(req)
 	if err != nil {
 		if errors.Is(err, webfetch.ErrNotPublic) {
-			return nil, imageParseError("image: refusing local result address")
+			return nil, imageParseError("%s: refusing local result address", what)
 		}
 		return nil, imageFetchError(fetchCtx, err)
 	}
@@ -519,7 +519,7 @@ func fetchImageURL(ctx context.Context, rawURL string, maxBytes int64, allowLoca
 		return nil, &api.UpstreamError{
 			Status:  res.StatusCode,
 			Type:    "fetch",
-			Message: fmt.Sprintf("image: result fetch status %d", res.StatusCode),
+			Message: fmt.Sprintf("%s: result fetch status %d", what, res.StatusCode),
 		}
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
@@ -527,10 +527,10 @@ func fetchImageURL(ctx context.Context, rawURL string, maxBytes int64, allowLoca
 		return nil, imageFetchError(fetchCtx, err)
 	}
 	if int64(len(data)) > maxBytes {
-		return nil, imageParseError("image: result exceeds %d bytes", maxBytes)
+		return nil, imageParseError("%s: result exceeds %d bytes", what, maxBytes)
 	}
 	if len(data) == 0 {
-		return nil, imageParseError("image: result is empty")
+		return nil, imageParseError("%s: result is empty", what)
 	}
 	return data, nil
 }

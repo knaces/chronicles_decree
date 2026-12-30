@@ -54,11 +54,11 @@ func TestFetchImageURLGuards(t *testing.T) {
 			_, _ = w.Write(png)
 		}))
 		defer srv.Close()
-		_, err := fetchImageURL(context.Background(), srv.URL+"/x.png", maxImageResultBytes, false)
+		_, err := fetchResultURL(context.Background(), "image", srv.URL+"/x.png", maxImageResultBytes, false)
 		if err == nil || !strings.Contains(err.Error(), "refusing local result address") {
 			t.Fatalf("err = %v", err)
 		}
-		_, err = fetchImageURL(context.Background(), "http://localhost:1234/x.png", maxImageResultBytes, false)
+		_, err = fetchResultURL(context.Background(), "image", "http://localhost:1234/x.png", maxImageResultBytes, false)
 		if err == nil || !strings.Contains(err.Error(), "refusing local result address") {
 			t.Fatalf("localhost err = %v", err)
 		}
@@ -70,9 +70,9 @@ func TestFetchImageURLGuards(t *testing.T) {
 			_, _ = w.Write(png)
 		}))
 		defer srv.Close()
-		data, err := fetchImageURL(context.Background(), srv.URL+"/x.png", maxImageResultBytes, true)
+		data, err := fetchResultURL(context.Background(), "image", srv.URL+"/x.png", maxImageResultBytes, true)
 		if err != nil {
-			t.Fatalf("fetchImageURL: %v", err)
+			t.Fatalf("fetchResultURL: %v", err)
 		}
 		if !bytes.Equal(data, png) {
 			t.Fatalf("data mismatch")
@@ -94,19 +94,19 @@ func TestFetchImageURLGuards(t *testing.T) {
 		}))
 		defer textSrv.Close()
 		for _, raw := range []string{"file:///etc/passwd", "ftp://127.0.0.1/x", "not a url"} {
-			if _, err := fetchImageURL(context.Background(), raw, maxImageResultBytes, true); err == nil || !strings.Contains(err.Error(), "unsupported result URL") {
+			if _, err := fetchResultURL(context.Background(), "image", raw, maxImageResultBytes, true); err == nil || !strings.Contains(err.Error(), "unsupported result URL") {
 				t.Fatalf("%q err = %v", raw, err)
 			}
 		}
 		// The media owner rejects unsupported formats at the executor boundary;
-		// fetchImageURL returns raw bytes without a parallel image allowlist.
-		if data, err := fetchImageURL(context.Background(), textSrv.URL+"/text", maxImageResultBytes, true); err != nil || string(data) != "hello" {
+		// fetchResultURL returns raw bytes without a parallel image allowlist.
+		if data, err := fetchResultURL(context.Background(), "image", textSrv.URL+"/text", maxImageResultBytes, true); err != nil || string(data) != "hello" {
 			t.Fatalf("text fetch = %q, %v", data, err)
 		}
-		if _, err := fetchImageURL(context.Background(), textSrv.URL+"/large", int64(len(png)-1), true); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		if _, err := fetchResultURL(context.Background(), "image", textSrv.URL+"/large", int64(len(png)-1), true); err == nil || !strings.Contains(err.Error(), "exceeds") {
 			t.Fatalf("oversize err = %v", err)
 		}
-		_, err := fetchImageURL(context.Background(), textSrv.URL+"/missing", maxImageResultBytes, true)
+		_, err := fetchResultURL(context.Background(), "image", textSrv.URL+"/missing", maxImageResultBytes, true)
 		if err == nil || !strings.Contains(err.Error(), "404") {
 			t.Fatalf("missing err = %v", err)
 		}
@@ -120,7 +120,7 @@ func TestFetchImageURLGuards(t *testing.T) {
 			http.Redirect(w, r, redirectSrv.URL+"/hop", http.StatusFound)
 		}))
 		defer redirectSrv.Close()
-		if _, err := fetchImageURL(context.Background(), redirectSrv.URL+"/start", maxImageResultBytes, true); err == nil || !strings.Contains(err.Error(), "redirect") {
+		if _, err := fetchResultURL(context.Background(), "image", redirectSrv.URL+"/start", maxImageResultBytes, true); err == nil || !strings.Contains(err.Error(), "redirect") {
 			t.Fatalf("redirect err = %v", err)
 		}
 	})

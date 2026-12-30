@@ -38,6 +38,9 @@ func CheckSpeechConnection(snap ConnectionSnapshot) error {
 	return nil
 }
 
+// maxSpeechResultBytes bounds a spoken part downloaded from its own address.
+const maxSpeechResultBytes = 64 << 20
+
 // GenerateSpeech reads one text aloud and returns the audio bytes. The API and
 // its key are read for each call, so a new key counts at once.
 func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte, error) {
@@ -66,7 +69,12 @@ func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte
 	if err := json.Unmarshal(raw, &opts); err != nil {
 		return nil, apperr.Internal(fmt.Errorf("provider: decode speech options: %w", err))
 	}
-	typed := map[string]any{"input": req.Text, "response_format": "mp3"}
+	// Gemini's voices at NanoGPT give WAV and refuse any other format.
+	format := "mp3"
+	if target.apiRow.Protocol == api.ProtocolNanoGPT && strings.Contains(strings.ToLower(conn.Model), "gemini") {
+		format = "wav"
+	}
+	typed := map[string]any{"input": req.Text, "response_format": format}
 	if voice := imageStringOverride(req.Voice, opts.Voice); voice != "" {
 		typed["voice"] = voice
 	}
@@ -82,7 +90,11 @@ func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte
 	errs := m.errorReporter(target.auth, target.headers)
 	apiReq := &api.Request{Kind: "speech", Model: conn.Model, Typed: typed, Params: vals.CloneMap(opts.ExtraParams)}
 	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, apiReq)
-	data, id, err := m.client.GenerateSpeech(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
+	spoken, err := m.client.GenerateSpeech(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
+	data, id := spoken.Audio, spoken.ResponseID
+	if err == nil && spoken.URL != "" {
+		data, err = fetchResultURL(ctx, "speech", spoken.URL, maxSpeechResultBytes, upstreamBaseAllowsLocalResult(target.apiRow))
+	}
 	if err != nil {
 		err = errs.appError(ctx, err)
 	}

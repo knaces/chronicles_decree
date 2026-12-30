@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/internal/apperr"
 )
@@ -115,46 +118,144 @@ func parseVoices(body []byte, model string) ([]Voice, error) {
 	return out, nil
 }
 
-// GenerateSpeech performs one speech request and returns the audio bytes and the
-// provider's id for the call when a header names one. An
-// answer that says it is text or JSON is a provider error, whatever its status.
-func (c *Client) GenerateSpeech(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, req *Request) (audio []byte, responseID string, err error) {
+// SpeechResult is one spoken part: the sound, or the public address it is kept
+// at, and the provider's id for the call when it names one.
+type SpeechResult struct {
+	Audio      []byte
+	URL        string
+	ResponseID string
+}
+
+// speechJobProtocol is a protocol that answers some speech models with a ticket
+// instead of sound: the job is asked about until the sound is ready.
+type speechJobProtocol interface {
+	// speechJob reads a ticket; the path asks about its job.
+	speechJob(body []byte, model string) (statusPath, runID string)
+}
+
+// speechJobPatience bounds the wait for one job (NanoGPT suggests 2-3 minutes).
+var speechJobPatience = 3 * time.Minute
+
+// speechJobPause is the time between two questions about a job.
+var speechJobPause = 1500 * time.Millisecond
+
+func (p *openAIProtocol) speechJob(body []byte, model string) (string, string) {
+	if p.kind.name != ProtocolNanoGPT {
+		return "", ""
+	}
+	var ticket struct {
+		Status        string      `json:"status"`
+		RunID         string      `json:"runId"`
+		Cost          json.Number `json:"cost"`
+		PaymentSource string      `json:"paymentSource"`
+		IsAPIRequest  *bool       `json:"isApiRequest"`
+	}
+	if json.Unmarshal(body, &ticket) != nil || ticket.Status != "pending" || ticket.RunID == "" {
+		return "", ""
+	}
+	// The status address gives a failed job its money back when it is told what
+	// was charged.
+	query := url.Values{"runId": {ticket.RunID}, "model": {model}}
+	if ticket.Cost != "" {
+		query.Set("cost", ticket.Cost.String())
+	}
+	if ticket.PaymentSource != "" {
+		query.Set("paymentSource", ticket.PaymentSource)
+	}
+	if ticket.IsAPIRequest != nil {
+		query.Set("isApiRequest", strconv.FormatBool(*ticket.IsAPIRequest))
+	}
+	return "/api/tts/status?" + query.Encode(), ticket.RunID
+}
+
+// awaitSpeech asks about a speech job until it has an address for the sound.
+func (c *Client) awaitSpeech(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, path string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, speechJobPatience)
+	defer cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return "", timeoutError(ctx, ctx.Err())
+		case <-time.After(speechJobPause):
+		}
+		body, _, err := c.getList(ctx, protocol, ep, auth, headers, path)
+		if err != nil {
+			return "", err
+		}
+		var state struct {
+			Status   string          `json:"status"`
+			AudioURL string          `json:"audioUrl"`
+			Error    json.RawMessage `json:"error"`
+		}
+		if err := json.Unmarshal(body, &state); err != nil {
+			return "", &UpstreamError{Message: "provider speech job answer could not be decoded", Type: "parse"}
+		}
+		switch {
+		case state.Status == "completed" && state.AudioURL != "":
+			return state.AudioURL, nil
+		case state.Status == "pending":
+		default:
+			return "", &UpstreamError{Type: "provider_error", Message: "provider could not make the audio", providerText: providerErrorText(state.Error)}
+		}
+	}
+}
+
+// GenerateSpeech performs one speech request. An answer that says it is text or
+// JSON is a provider error, whatever its status, unless it is the ticket of a
+// job this protocol knows how to wait for, or names where the sound is.
+func (c *Client) GenerateSpeech(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, req *Request) (SpeechResult, error) {
+	none := SpeechResult{}
 	speech, ok := protocol.(SpeechProtocol)
 	if !ok {
-		return nil, "", apperr.NotConfigured("this API's protocol does not support speech")
+		return none, apperr.NotConfigured("this API's protocol does not support speech")
 	}
 	body, err := buildBody(protocol, req)
 	if err != nil {
-		return nil, "", err
+		return none, err
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return nil, "", fmt.Errorf("api: encode request: %w", err)
+		return none, fmt.Errorf("api: encode request: %w", err)
 	}
 	reqCtx, cancel := c.requestContext(ctx)
 	defer cancel()
 	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodPost, speech.SpeechPath(), payload, "audio/*, application/octet-stream")
 	if err != nil {
-		return nil, "", err
+		return none, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	reader := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = reader.Close() }()
 	data, err := io.ReadAll(io.LimitReader(reader, maxSpeechBytes+1))
 	if err != nil {
-		return nil, "", timeoutError(reqCtx, err)
+		return none, timeoutError(reqCtx, err)
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, "", upstreamStatusErrorWithHeader(res.StatusCode, string(data), res.Header)
+		return none, upstreamStatusErrorWithHeader(res.StatusCode, string(data), res.Header)
 	}
 	kind := strings.ToLower(res.Header.Get("Content-Type"))
 	switch {
 	case strings.HasPrefix(kind, "text/"), strings.Contains(kind, "json"):
-		return nil, "", &UpstreamError{Message: "provider answered a speech request without audio", Type: "parse"}
+		if jobs, ok := protocol.(speechJobProtocol); ok {
+			if path, runID := jobs.speechJob(data, req.Model); path != "" {
+				audioURL, err := c.awaitSpeech(ctx, protocol, ep, auth, headers, path)
+				if err != nil {
+					return none, err
+				}
+				return SpeechResult{URL: audioURL, ResponseID: runID}, nil
+			}
+		}
+		var named struct {
+			AudioURL string `json:"audioUrl"`
+		}
+		if json.Unmarshal(data, &named) == nil && named.AudioURL != "" {
+			return SpeechResult{URL: named.AudioURL}, nil
+		}
+		return none, &UpstreamError{Message: "provider answered a speech request without audio", Type: "parse", providerText: providerErrorText(data)}
 	case len(data) == 0:
-		return nil, "", &UpstreamError{Message: "provider returned no audio", Type: "parse"}
+		return none, &UpstreamError{Message: "provider returned no audio", Type: "parse"}
 	case len(data) > maxSpeechBytes:
-		return nil, "", &UpstreamError{Message: "provider returned too much audio for one part", Type: "parse"}
+		return none, &UpstreamError{Message: "provider returned too much audio for one part", Type: "parse"}
 	}
-	return data, res.Header.Get("X-Generation-Id"), nil
+	return SpeechResult{Audio: data, ResponseID: res.Header.Get("X-Generation-Id")}, nil
 }
