@@ -109,8 +109,8 @@ The figures others give are far better: 10 to 18 seconds for 2 minutes on such a
 
 So, by the rule at the top:
 
-- **On the program that writes the chat** (same address), a track the AI asked for waits until no chat is open in any window, or until the user presses `Make now` in the player, which says how long replies will wait. Tracks are mostly made ahead there.
-- **Anywhere else** it starts at once.
+- **`Make tracks during a chat`** is a switch of the music connection: off by default when it has the same address as the connection that writes the chat, on otherwise. A faster computer can switch it on. Its tooltip says in plain words what it costs: "Replies wait while a track is made. On a laptop RTX 4060 with 8 GB that was about 50 seconds for one minute of music."
+- **Off:** a track the AI asked for waits until no chat is open in any window, or until the user presses `Make now` in the player.
 - The time is learned from the finished jobs and shown before a track is made. Cancel drops the result; the program still finishes it.
 - The same lock holds up a chat while KoboldCpp makes a picture. Worth the same treatment when the shared gate is built.
 
