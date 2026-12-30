@@ -1483,6 +1483,7 @@ No test functions.
 - TestCharacterSynthesisAndSelfPrefix
 - TestChatLoreAppendOrderStable
 - TestCompressibleRows
+- TestCooldownFollowsItsReply
 - TestCooldownSurvivesNewNeighbor
 - TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction

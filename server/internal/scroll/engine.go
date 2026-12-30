@@ -107,17 +107,10 @@ type ScrollEngine struct {
 
 	mu      sync.Mutex
 	entries map[EntryKey]*entryState
-	// cooldowns holds the reply counts at which each entry that stays or rests fired and was
-	// last placed. It outlives cache entries, so a rebuild keeps it.
-	cooldowns map[cooldownScope]map[string][]int
+	// cooldowns outlives cache entries, so a rebuild keeps it.
+	cooldowns map[cooldownScope]cooldownState
 	clock     func() time.Time
 	rand      func() float64
-}
-
-// cooldownScope separates cooldown state per chat and surface.
-type cooldownScope struct {
-	chatID  string
-	surface promptscope.Surface
 }
 
 var _ Engine = (*ScrollEngine)(nil)
@@ -134,7 +127,7 @@ func NewEngine(opts EngineOptions) *ScrollEngine {
 	}
 	return &ScrollEngine{
 		entries:   make(map[EntryKey]*entryState),
-		cooldowns: make(map[cooldownScope]map[string][]int),
+		cooldowns: make(map[cooldownScope]cooldownState),
 		clock:     clock,
 		rand:      randFn,
 		meaning:   opts.Meaning,
@@ -394,7 +387,8 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 	refreshLifecycle(entry, res.cacheCfg, res.now)
 	e.sharePrefix(entry, res, req.Connection)
 	scope := cooldownScope{chatID: res.key.ChatID, surface: res.surface}
-	res.snap.loreLastPlaced = lastPlaced(e.cooldowns[scope], res.snap.Rows)
+	cooldowns := e.cooldowns[scope].follow(res.snap.Rows)
+	res.snap.loreLastPlaced = cooldowns.lastPlaced()
 	payload, err := e.pullEntry(entry, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg)
 	if err != nil {
 		if !exists && !entry.built {
@@ -403,58 +397,15 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		return Payload{}, err
 	}
 	if profileIncludesLore(res.profile) {
-		e.recordCooldowns(scope, entry.loreFiredKeys, res.snap.Rows)
+		cooldowns.record(placementOf(res, req.Window.Main), entry.loreFiredKeys)
+		if len(cooldowns.placed) > 0 {
+			e.cooldowns[scope] = cooldowns
+		} else {
+			delete(e.cooldowns, scope)
+		}
 	}
 	payload.Build.BuildMs = float64(time.Since(started).Microseconds()) / 1000
 	return payload, nil
-}
-
-// recordCooldowns stores the entries one pull placed and forgets placements
-// made on turns that were deleted since.
-func (e *ScrollEngine) recordCooldowns(scope cooldownScope, placed []string, rows []Row) {
-	state := e.cooldowns[scope]
-	if len(state) == 0 && len(placed) == 0 {
-		return
-	}
-	replies := lore.UniverseReplyCount(loreTurns(rows, nil))
-	for key, turns := range state {
-		if turns = turns[:firstAfter(turns, replies)]; len(turns) == 0 {
-			delete(state, key)
-		} else {
-			state[key] = turns
-		}
-	}
-	if state == nil {
-		state = make(map[string][]int, len(placed))
-		e.cooldowns[scope] = state
-	}
-	for _, key := range placed {
-		if turns := state[key]; len(turns) == 0 || turns[len(turns)-1] < replies {
-			state[key] = append(turns, replies)
-		}
-	}
-}
-
-// firstAfter is the index of the first turn past the given one.
-func firstAfter(turns []int, turn int) int {
-	i, _ := slices.BinarySearch(turns, turn+1)
-	return i
-}
-
-// lastPlaced returns for each entry the last turn that placed it before the
-// turn being pulled, so writing a turn again starts from the same state.
-func lastPlaced(state map[string][]int, rows []Row) map[string]int {
-	if len(state) == 0 {
-		return nil
-	}
-	replies := lore.UniverseReplyCount(loreTurns(rows, nil))
-	out := make(map[string]int, len(state))
-	for key, turns := range state {
-		if i := firstAfter(turns, replies-1); i > 0 {
-			out[key] = turns[i-1]
-		}
-	}
-	return out
 }
 
 // Preview computes a read-only preview payload. It never mutates stored entry
@@ -467,7 +418,7 @@ func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req Pul
 
 	e.mu.Lock()
 	clone := e.predictEntry(res, req.Connection)
-	res.snap.loreLastPlaced = lastPlaced(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}], res.snap.Rows)
+	res.snap.loreLastPlaced = e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}].follow(res.snap.Rows).lastPlaced()
 	e.mu.Unlock()
 	return e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg)
 }
@@ -523,7 +474,7 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 
 	e.mu.Lock()
 	clone := e.predictEntry(res, req.Connection)
-	res.snap.loreLastPlaced = lastPlaced(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}], res.snap.Rows)
+	res.snap.loreLastPlaced = e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}].follow(res.snap.Rows).lastPlaced()
 	e.mu.Unlock()
 	if _, err := e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg); err != nil {
 		return WarmSnapshot{}, err

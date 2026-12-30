@@ -3,6 +3,7 @@ package scroll
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"chronicles-decree/server/internal/lore"
@@ -101,5 +102,129 @@ func TestLoreStayAcrossPulls(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// timedChat pulls prompts for a chat with one entry whose chance the test sets.
+type timedChat struct {
+	t    *testing.T
+	eng  *ScrollEngine
+	lore lore.Entry
+	hit  bool
+	rows []Row
+}
+
+func newTimedChat(t *testing.T, sticky, cooldown int) *timedChat {
+	c := &timedChat{t: t}
+	c.eng = newEngineForTest(newTestClock(), func() float64 {
+		if c.hit {
+			return 0
+		}
+		return 0.99
+	})
+	c.lore = alwaysOnLore("1", "Rumor", "A rumor spreads.")
+	c.lore.TurnCount, c.lore.Transient = 0, true
+	c.lore.Probability, c.lore.ProbabilitySet = 50, true
+	c.lore.Sticky, c.lore.Cooldown = sticky, cooldown
+	return c
+}
+
+func (c *timedChat) write(id, role, origin string) {
+	position := 0
+	if n := len(c.rows); n > 0 {
+		position = c.rows[n-1].Position + 1
+	}
+	c.rows = append(c.rows, Row{ID: id, Position: position, Role: role, Origin: origin, Text: "go on"})
+}
+
+func (c *timedChat) drop(ids ...string) {
+	c.rows = slices.DeleteFunc(slices.Clone(c.rows), func(r Row) bool { return slices.Contains(ids, r.ID) })
+}
+
+// pull reports whether the entry was placed for the speaker.
+func (c *timedChat) pull(profile ProfileKind, speaker string, main Main, hit bool) bool {
+	c.t.Helper()
+	c.hit = hit
+	req := PullRequest{Window: Window{ChatID: "c", Profile: profile, ScopeID: speaker, Main: main}, Connection: testConn(8192)}
+	src := &memSource{snap: Snapshot{ChatLore: []lore.Entry{c.lore}, Rows: c.rows}}
+	seen, err := c.eng.Preview(context.Background(), src, req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	p, err := c.eng.Pull(context.Background(), src, req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	placed := len(p.LoreActivation.Transient) == 1
+	if (len(seen.LoreActivation.Transient) == 1) != placed {
+		c.t.Error("the preview does not show what is sent")
+	}
+	return placed
+}
+
+// send is a new message with its reply, named by the turn.
+func (c *timedChat) send(turn int, hit bool) bool {
+	c.t.Helper()
+	placed := c.pull(ProfileScene, "main", Main{Kind: MainText, Text: "go on"}, hit)
+	c.write(fmt.Sprintf("u%d", turn), "user", "")
+	c.write(fmt.Sprintf("a%d", turn), "assistant", "")
+	return placed
+}
+
+// A placement stays with its reply when other turns are deleted or moved.
+func TestCooldownFollowsItsReply(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(c *timedChat)
+		want   []bool // the turns after it
+	}{
+		{"nothing", func(*timedChat) {}, []bool{false, true}},
+		{"earlier turn deleted", func(c *timedChat) { c.drop("u1", "a1") }, []bool{false, true}},
+		{"all earlier turns deleted", func(c *timedChat) { c.drop("u0", "a0", "u1", "a1", "u2", "a2") }, []bool{false, true}},
+		{"turn after it deleted", func(c *timedChat) { c.drop("u4", "a4") }, []bool{false, false, true}},
+		{"its reply deleted", func(c *timedChat) { c.drop("u3", "a3") }, []bool{true}},
+		{"later turn moved before it", func(c *timedChat) {
+			c.rows = slices.Concat(c.rows[:2], c.rows[8:], c.rows[2:8])
+			for i := range c.rows {
+				c.rows[i].Position = i
+			}
+		}, []bool{false, false, true}},
+	} {
+		c := newTimedChat(t, 0, 2)
+		for turn := range 5 {
+			c.send(turn, turn == 3)
+		}
+		tc.change(c)
+		for i, want := range tc.want {
+			if got := c.send(5+i, true); got != want {
+				t.Errorf("%s, turn %d after: placed %v, want %v", tc.name, i+1, got, want)
+			}
+		}
+	}
+
+	// Right after the turn, when no pull has seen its reply yet.
+	c := newTimedChat(t, 0, 1)
+	c.send(0, false)
+	c.send(1, false)
+	c.send(2, true)
+	c.drop("u1", "a1")
+	if c.send(3, true) || !c.send(4, true) {
+		t.Error("the newest placement does not follow its reply")
+	}
+
+	// A party reply belongs to the main reply before it.
+	c = newTimedChat(t, 0, 1)
+	member := func(turn int, hit bool) bool {
+		c.send(turn, false)
+		placed := c.pull(ProfilePartyPiggyback, "party:1", Main{Kind: MainTurnRefs, TurnIDs: []string{fmt.Sprintf("a%d", turn)}}, hit)
+		c.write(fmt.Sprintf("p%d", turn), "assistant", "party")
+		return placed
+	}
+	member(0, false)
+	member(1, false)
+	member(2, true)
+	c.drop("u0", "a0", "p0")
+	if member(3, true) || !member(4, true) {
+		t.Error("a party placement does not follow its turn")
 	}
 }

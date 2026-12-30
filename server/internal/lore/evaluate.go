@@ -232,14 +232,18 @@ func UniverseTurnIndex(chat []Turn) int {
 }
 
 // UniverseReplyCount counts the universe main responses, greeting included.
-func UniverseReplyCount(chat []Turn) int {
-	count, ends := 0, turnEnds()
+func UniverseReplyCount(chat []Turn) int { return len(UniverseReplyIDs(chat)) }
+
+// UniverseReplyIDs returns the ids of the messages UniverseReplyCount counts.
+func UniverseReplyIDs(chat []Turn) []string {
+	var out []string
+	ends := turnEnds()
 	for _, t := range chat {
 		if ends(t) {
-			count++
+			out = append(out, t.ID)
 		}
 	}
-	return count
+	return out
 }
 
 // firedBefore returns how many turns ago the entry last fired. Firing on the
