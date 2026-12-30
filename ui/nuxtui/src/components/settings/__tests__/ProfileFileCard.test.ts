@@ -58,7 +58,7 @@ describe('ProfileFileCard', () => {
     expect(find('[data-profile-keys-warning]')).toBeNull();
     await press('[data-profile-export-submit]');
     expect(mocks.account.exportProfile).toHaveBeenCalledWith(
-      ['settings', 'connections', 'library', 'chats', 'pictures'],
+      ['settings', 'connections', 'library', 'chats', 'pictures', 'music'],
       '',
     );
     expect(mocks.download).toHaveBeenCalled();

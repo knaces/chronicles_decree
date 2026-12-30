@@ -776,8 +776,8 @@ func TestW5ActionAndMediaSchemas(t *testing.T) {
 	}{
 		{"duplicate owner_action key", `INSERT INTO owner_action (id, owner_kind, owner_id, idempotency_key, body_hash, type, state, seq, created_at, updated_at) VALUES ('a2', 'character', 'c1', 'k1', 'h2', 'image.generate', 'queued', 2, 1, 1)`},
 		{"owner_action state check", `INSERT INTO owner_action (id, owner_kind, owner_id, idempotency_key, body_hash, type, state, seq, created_at, updated_at) VALUES ('a3', 'character', 'c1', 'k3', 'h3', 'image.generate', 'bogus', 3, 1, 1)`},
-		{"owner_action owner_kind check", `INSERT INTO owner_action (id, owner_kind, owner_id, idempotency_key, body_hash, type, state, seq, created_at, updated_at) VALUES ('a4', 'chat', 'c1', 'k4', 'h4', 'image.generate', 'queued', 4, 1, 1)`},
-		{"entity_media entity_kind check", `INSERT INTO entity_media (id, entity_kind, entity_id, storage_path, mime, created_at, updated_at) VALUES ('m2', 'chat', 'c1', 'p', 'image/png', 1, 1)`},
+		{"owner_action owner_kind check", `INSERT INTO owner_action (id, owner_kind, owner_id, idempotency_key, body_hash, type, state, seq, created_at, updated_at) VALUES ('a4', 'lorebook', 'c1', 'k4', 'h4', 'image.generate', 'queued', 4, 1, 1)`},
+		{"entity_media entity_kind check", `INSERT INTO entity_media (id, entity_kind, entity_id, storage_path, mime, created_at, updated_at) VALUES ('m2', 'lorebook', 'c1', 'p', 'image/png', 1, 1)`},
 	}
 	for _, tc := range profileCases {
 		err := profile.Write(ctx, func(tx Tx) error {

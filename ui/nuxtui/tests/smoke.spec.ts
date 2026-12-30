@@ -3047,7 +3047,9 @@ test('music of a chat is picked by mood and pauses, and a track of the user can 
 
   await page.goto('/library/music');
   await page.locator('[data-track-edit="tr3"]').click();
-  await page.locator('[data-track-name]').fill('River at night');
-  await page.locator('[data-track-name]').blur();
+  // Typed, because Firefox reports no change after fill().
+  await page.locator('[data-track-name]').selectText();
+  await page.keyboard.type('River at night');
+  await page.keyboard.press('Tab');
   await expect(page.locator('[data-track="tr3"]')).toContainText('River at night');
 });

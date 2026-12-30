@@ -983,12 +983,12 @@ var tierMigrations = map[Tier][]migration{
 			},
 		},
 		{
-			// v27: a gallery can be the user's own and hold tracks, with what was
+			// v27: a gallery can be the user's own or a chat's, and hold tracks, with what was
 			// measured of them. SQLite changes a CHECK only with a new table.
 			version: 27,
 			statements: []string{
 				strings.Replace(strings.Replace(createEntityMedia, "entity_media (", "entity_media_new (", 1),
-					"'character', 'universe'", "'character', 'universe', 'profile'", 1),
+					"'character', 'universe'", "'character', 'universe', 'profile', 'chat'", 1),
 				`ALTER TABLE entity_media_new ADD COLUMN position INTEGER NOT NULL DEFAULT 0`,
 				`ALTER TABLE entity_media_new ADD COLUMN short_id TEXT NOT NULL DEFAULT ''`,
 				`ALTER TABLE entity_media_new ADD COLUMN made_json TEXT NOT NULL DEFAULT ''`,
