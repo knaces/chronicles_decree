@@ -265,6 +265,7 @@ import {
 import type { WorkerHeartbeat } from './worker-heartbeat';
 import { normalizeSyncStatus } from './worker-rpc';
 import type { LogoutReason, LogoutResult, SyncStatus } from './worker-rpc';
+import type { ProfileLeftOut } from './left-out';
 import type { RecordKind } from './records';
 import {
   partyRunKey,
@@ -1174,7 +1175,7 @@ const profileApi = {
   reset: (body: ProfileResetRequestStrict): Promise<ProfileResetResponse> =>
     rpc('profile.reset', { body }),
   file: {
-    export: (body: ProfileExportRequestStrict): Promise<{ blob: Blob; name: string }> =>
+    export: (body: ProfileExportRequestStrict): Promise<{ blob: Blob; name: string; leftOut: ProfileLeftOut | null }> =>
       rpc('profile.file.export', { body }),
     preview: (file: Blob): Promise<ProfileFilePreview> => rpc('profile.file.preview', { file }),
     import: (file: Blob, parts: string[], mode: string): Promise<ProfileImportResult> =>
@@ -2079,6 +2080,7 @@ export type {
   UiStateWriteOptions,
   UiStateWriteResult,
 } from './ui-state';
+export type { ProfileLeftOut } from './left-out';
 export type { RecordKind, KnownRecordKind } from './records';
 export type { RecordDoc as MirrorRecordDoc } from './db';
 export type { SyncStatus, RpcRequest, RpcResponse } from './worker-rpc';

@@ -58,6 +58,39 @@ jobs:
       - name: Verify (typecheck, tests, boundary/allowlist/vendor/design/deps/contract checks, build, mock smoke)
         run: npm run verify
 
+  real-server:
+    # The app in a browser against the built server; the other UI checks use a stand-in for the server.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/nuxtui/package-lock.json
+      - name: Install UI dependencies and the browser
+        working-directory: ui/nuxtui
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Real-server smoke
+        working-directory: ui/nuxtui
+        # On a failure the reason also becomes an annotation, which can be read without signing in; the log cannot.
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/smoke.log"
+          npm run smoke:real 2>&1 | tee "$log" && exit 0
+          text="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -A25 -E '^ +[0-9]+\) |^ +[0-9]+ (failed|flaky|passed)|\[smoke:real\].*(failed|exited)')"
+          text="${text:0:3500}"
+          text="${text//'%'/%25}"
+          text="${text//$'\r'/}"
+          text="${text//$'\n'/%0A}"
+          echo "::error title=Real-server smoke::$text"
+          exit 1
+
   release-linux:
     runs-on: ubuntu-latest
     steps:

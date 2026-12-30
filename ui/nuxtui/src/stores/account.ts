@@ -16,7 +16,7 @@ import type {
 import { runStoreMutation } from './mutation';
 import { createResourceLoader } from './resource';
 import { useSessionStore } from './session';
-import type { StoreResult } from './types';
+import type { ProfileLeftOut, StoreResult } from './types';
 
 // Account store: current account profile, session family list, password
 // set/change/clear, session revoke actions, and profile reset. Single owner of
@@ -124,7 +124,7 @@ export const useAccountStore = defineStore('account', () => {
   function exportProfile(
     parts: string[],
     password: string,
-  ): Promise<StoreResult<{ blob: Blob; name: string }>> {
+  ): Promise<StoreResult<{ blob: Blob; name: string; leftOut: ProfileLeftOut | null }>> {
     return runStoreMutation(() =>
       sync.profile.file.export({ parts, ...(password ? { password } : {}) }),
     );

@@ -1,5 +1,6 @@
 // The parts of a profile file as the export and import dialogs offer them.
 import type { ProfileImportResult, ProfilePartResult } from '@/contracts/wire.generated';
+import type { ProfileLeftOut } from '@/stores/types';
 import { tallyEntries } from '@/components/library/import/import-helpers';
 
 export const PROFILE_PARTS = [
@@ -28,6 +29,19 @@ export const PROFILE_PARTS = [
 ] as const;
 
 export type ProfilePart = (typeof PROFILE_PARTS)[number]['value'];
+
+const LEFT_OUT_REASONS: Record<string, string> = {
+  older: 'made with an older version',
+  newer: 'made with a newer version',
+  damaged: 'damaged',
+  missing: 'its file is missing',
+};
+
+/** One line for each chat an export could not read, and one for those without a name here. */
+export function leftOutLines({ count, chats }: ProfileLeftOut): string[] {
+  const lines = chats.map((chat) => `${chat.name || 'Untitled chat'}: ${LEFT_OUT_REASONS[chat.reason] ?? 'cannot be read'}`);
+  return count > chats.length ? [...lines, `and ${count - chats.length} more`] : lines;
+}
 
 /** Parts that mean nothing without another one. */
 export function partAvailable(part: ProfilePart, chosen: readonly ProfilePart[]): boolean {

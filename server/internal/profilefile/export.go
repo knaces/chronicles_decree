@@ -21,12 +21,21 @@ func (m *Manager) FileName() string {
 	return "chronicles_profile_" + m.deps.Clock().Format("2006-01-02") + ".zip"
 }
 
-// Export writes the chosen parts to w, one entry at a time.
-func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersion string) error {
+// LeftOut is a chat that is not in the file because it cannot be read.
+type LeftOut struct {
+	Name string `json:"name"`
+	// Reason is older, newer, damaged or missing.
+	Reason string `json:"reason"`
+}
+
+// Export writes the chosen parts to w, one entry at a time, and returns the
+// chats it had to leave out.
+func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersion string) ([]LeftOut, error) {
 	all, err := m.inventory(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var leftOut []LeftOut
 	x := exporter{m: m, zip: zip.NewWriter(w), owner: map[string]int{}, used: make([]bool, len(all))}
 	for i, e := range all {
 		x.owner[e.ID] = i
@@ -41,11 +50,17 @@ func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersi
 			continue
 		}
 		err := x.entry(ctx, e, i, parts)
-		if e.Kind == bundle.KindChat && chat.Skip(e.ID, err) || apperr.Is(err, apperr.CodeNotFound) { // unreadable, or deleted meanwhile
+		if reason := chat.SkipReason(e.ID, err); e.Kind == bundle.KindChat && reason != "" {
+			if _, gone := m.deps.Chat.Get(ctx, e.ID); !apperr.Is(gone, apperr.CodeNotFound) { // else deleted meanwhile
+				leftOut = append(leftOut, LeftOut{Name: e.Label, Reason: reason})
+			}
+			continue
+		}
+		if apperr.Is(err, apperr.CodeNotFound) { // deleted meanwhile
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("%s %q: %w", e.Kind, e.Label, err)
+			return nil, fmt.Errorf("%s %q: %w", e.Kind, e.Label, err)
 		}
 		if e.secret != "" && !chatgpt.IsSecret(e.secret) && !slices.Contains(keys, e.secret) {
 			keys = append(keys, e.secret)
@@ -53,12 +68,12 @@ func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersi
 	}
 	if parts.Has(PartSettings) {
 		if err := x.settings(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if parts.Has(PartKeys) {
 		if err := x.keys(ctx, keys); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	out := manifest{Format: fileFormat, Version: fileVersion, ExportedAt: m.deps.Clock().UTC().Format(time.RFC3339),
@@ -70,9 +85,9 @@ func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersi
 	}
 	raw, err := marshal(out)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return errors.Join(x.write(manifestPath, raw, zip.Deflate), x.zip.Close())
+	return leftOut, errors.Join(x.write(manifestPath, raw, zip.Deflate), x.zip.Close())
 }
 
 type exporter struct {

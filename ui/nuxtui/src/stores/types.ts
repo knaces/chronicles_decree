@@ -12,6 +12,8 @@ import type {
   SessionInfo,
 } from '../contracts/wire.generated';
 
+export type { ProfileLeftOut } from '@/sync';
+
 /** Normalized UI error shape used by all stores (derived from ApiError/RpcErrorShape). */
 export interface UiError {
   message: string;

@@ -122,8 +122,9 @@ func TestOneUnreadableChatStopsNothingElse(t *testing.T) {
 					t.Fatalf("delete a %s: %v", kind, err)
 				}
 			}
-			if err := sp.ProfileFile.Export(ctx, io.Discard, profilefile.Parts{profilefile.PartLibrary, profilefile.PartChats}, "test"); err != nil {
-				t.Fatalf("export: %v", err)
+			left, err := sp.ProfileFile.Export(ctx, io.Discard, profilefile.Parts{profilefile.PartLibrary, profilefile.PartChats}, "test")
+			if err != nil || !slices.Equal(left, []profilefile.LeftOut{{Name: "Bad", Reason: reason}}) {
+				t.Fatalf("export left out %+v, %v", left, err)
 			}
 
 			if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {

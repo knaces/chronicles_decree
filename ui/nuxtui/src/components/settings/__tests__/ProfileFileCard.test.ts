@@ -29,7 +29,7 @@ beforeEach(() => {
   mocks.account.account = { has_password: true };
   mocks.account.exportProfile.mockResolvedValue({
     ok: true,
-    value: { blob: new Blob(['x']), name: 'profile.zip' },
+    value: { blob: new Blob(['x']), name: 'profile.zip', leftOut: null },
   });
 });
 
@@ -62,6 +62,24 @@ describe('ProfileFileCard', () => {
       '',
     );
     expect(mocks.download).toHaveBeenCalled();
+  });
+
+  it('names the chats that could not go into the file, and why', async () => {
+    mocks.account.exportProfile.mockResolvedValue({
+      ok: true,
+      value: {
+        blob: new Blob(['x']),
+        name: 'profile.zip',
+        leftOut: { count: 3, chats: [{ name: 'Harbor', reason: 'older' }, { name: 'Pier', reason: 'damaged' }] },
+      },
+    });
+    mountCard();
+    await press('[data-profile-export-open]');
+    await press('[data-profile-export-submit]');
+    expect(mocks.download).toHaveBeenCalled();
+    const lines = [...find('[data-profile-left-out]').querySelectorAll('li')].map((line) => line.textContent);
+    expect(lines).toEqual(['Harbor: made with an older version', 'Pier: damaged', 'and 1 more']);
+    expect(find('[data-profile-export-submit]')).toBeNull();
   });
 
   it('warns about keys and asks for the password first', async () => {

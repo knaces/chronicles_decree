@@ -31,6 +31,21 @@ func (e *UnreadableError) Error() string {
 
 func (e *UnreadableError) Unwrap() error { return e.Err }
 
+// SkipReason says why Skip passes over a chat: one of the Unreadable reasons,
+// "missing", or nothing when it does not.
+func SkipReason(chatID string, err error) string {
+	if bad, ok := errors.AsType[*UnreadableError](err); ok {
+		return bad.Reason
+	}
+	if apperr.Is(err, apperr.CodeNotFound) {
+		return "missing"
+	}
+	if Skip(chatID, err) {
+		return UnreadableDamaged
+	}
+	return ""
+}
+
 // Skip reports whether work over many chats goes on without this one: its file
 // is gone, or cannot be read. Every such loop asks here, so that one chat never
 // stops the profile or the others; any other error is the loop's to return.

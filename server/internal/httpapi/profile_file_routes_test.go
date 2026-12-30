@@ -25,6 +25,9 @@ func TestProfileFileRoutes(t *testing.T) {
 	if got := resp.Header.Get("Content-Disposition"); !strings.HasPrefix(got, `attachment; filename="chronicles_profile_`) {
 		t.Fatalf("disposition = %q", got)
 	}
+	if got := resp.Header.Get("X-Left-Out"); got != "" {
+		t.Fatalf("left out = %q", got)
+	}
 	file := resp.Body
 
 	resp = h.request(t, client, http.MethodPost, "/profile/import/preview", file, "application/zip", nil)

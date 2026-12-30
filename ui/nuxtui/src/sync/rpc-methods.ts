@@ -79,6 +79,7 @@ import type {
 import type { JsonObject, JsonValue } from '../contracts/common';
 import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
 import { isPlainJsonObject, isRecord, sameJson } from '../shared/json';
+import { readLeftOut } from './left-out';
 import {
   ApiError,
   ContractError,
@@ -1322,7 +1323,11 @@ const rpcMethodHandlers = {
           body: JSON.stringify(reqBody(p)),
         });
         const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '');
-        return { blob: await response.blob(), name: name?.[1] ?? 'chronicles_profile.zip' };
+        return {
+          blob: await response.blob(),
+          name: name?.[1] ?? 'chronicles_profile.zip',
+          leftOut: readLeftOut(response.headers.get('x-left-out')),
+        };
       },
       'profile.file.preview': async (p) =>
         requestWithRawBody('profile.import.preview', { body: reqBlob(p), contentType: 'application/zip' }),

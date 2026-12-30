@@ -12,7 +12,7 @@ import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useAccountStore } from '@/stores';
 import { throttleRetryMessage } from '@/stores/helpers';
 import ProfilePartPicker from './ProfilePartPicker.vue';
-import { PROFILE_PARTS, effectiveParts } from './profile-file';
+import { PROFILE_PARTS, effectiveParts, leftOutLines } from './profile-file';
 import type { ProfilePart } from './profile-file';
 
 const open = defineModel<boolean>('open', { required: true });
@@ -24,11 +24,14 @@ const chosen = ref<ProfilePart[]>([]);
 const password = ref('');
 const busy = ref(false);
 const failure = ref<string | null>(null);
+/** Saved, but without these: the dialog stays to say so. */
+const leftOut = ref<string[]>([]);
 
 watch(open, () => {
   chosen.value = PROFILE_PARTS.map((row) => row.value).filter((part) => part !== 'keys');
   password.value = '';
   failure.value = null;
+  leftOut.value = [];
 }, { immediate: true });
 watch([chosen, password], () => (failure.value = null));
 
@@ -56,6 +59,10 @@ async function submit(): Promise<void> {
     return;
   }
   toasts.done('Profile exported.');
+  if (result.value.leftOut) {
+    leftOut.value = leftOutLines(result.value.leftOut);
+    return;
+  }
   open.value = false;
 }
 </script>
@@ -63,7 +70,16 @@ async function submit(): Promise<void> {
 <template>
   <DialogContainer v-model:open="open" title="Export profile" :dismissible="!busy">
     <template #body>
-      <form data-profile-export class="flex min-w-0 flex-col gap-4 p-3" novalidate @submit.prevent="submit">
+      <div v-if="leftOut.length > 0" data-profile-left-out class="p-3" role="status">
+        <UAlert color="warning" variant="subtle" title="The file was saved without these chats, because they cannot be read">
+          <template #description>
+            <ul class="m-0 list-disc pl-5 wrap-anywhere">
+              <li v-for="(line, index) in leftOut" :key="index">{{ line }}</li>
+            </ul>
+          </template>
+        </UAlert>
+      </div>
+      <form v-else data-profile-export class="flex min-w-0 flex-col gap-4 p-3" novalidate @submit.prevent="submit">
         <p class="m-0 text-sm text-muted">Choose what goes into the file.</p>
         <ProfilePartPicker v-model="chosen" :disabled="busy" />
         <UAlert
@@ -88,7 +104,10 @@ async function submit(): Promise<void> {
       </form>
     </template>
     <template #footer="{ close }">
-      <div class="flex flex-wrap items-center justify-end gap-2 border-t border-default p-2">
+      <div v-if="leftOut.length > 0" class="flex justify-end border-t border-default p-2">
+        <UButton class="touch-target" type="button" label="Close" @click="close" />
+      </div>
+      <div v-else class="flex flex-wrap items-center justify-end gap-2 border-t border-default p-2">
         <span v-if="reason" class="text-xs text-muted">{{ reason }}</span>
         <UButton class="touch-target" type="button" label="Cancel" color="neutral" variant="ghost" :disabled="busy" @click="close" />
         <UButton

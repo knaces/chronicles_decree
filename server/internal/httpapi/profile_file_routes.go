@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -58,7 +60,8 @@ func (h *handlers) exportProfile(c *Call, req ProfileExportRequest) error {
 		return err
 	}
 	defer discard(f)
-	if err := files.Export(c.Context, f, parts, h.deps.Version); err != nil {
+	leftOut, err := files.Export(c.Context, f, parts, h.deps.Version)
+	if err != nil {
 		return err
 	}
 	size, err := f.Seek(0, io.SeekEnd)
@@ -76,9 +79,30 @@ func (h *handlers) exportProfile(c *Call, req ProfileExportRequest) error {
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	w.Header().Set("Cache-Control", "no-store")
 	setAttachment(c, files.FileName())
+	if len(leftOut) > 0 {
+		w.Header().Set(leftOutHeader, leftOutValue(leftOut))
+	}
 	w.WriteHeader(http.StatusOK)
 	_, err = io.Copy(w, f)
 	return err
+}
+
+// leftOutHeader names, beside the file, the chats that are not in it: percent-encoded
+// JSON {count, chats: [{name, reason}]}.
+const leftOutHeader = "X-Left-Out"
+
+func leftOutValue(all []profilefile.LeftOut) string {
+	// A header has little room: the first ones by name, the rest as a number.
+	const maxChats, maxName = 10, 40
+	named := make([]profilefile.LeftOut, 0, maxChats)
+	for _, one := range all[:min(len(all), maxChats)] {
+		if name := []rune(one.Name); len(name) > maxName {
+			one.Name = string(name[:maxName]) + "..."
+		}
+		named = append(named, one)
+	}
+	raw, _ := json.Marshal(map[string]any{"count": len(all), "chats": named})
+	return url.PathEscape(string(raw))
 }
 
 func discard(f *os.File) {

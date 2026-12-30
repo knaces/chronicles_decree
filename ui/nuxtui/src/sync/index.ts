@@ -55,6 +55,7 @@ export {
   SINGLETON_RECORD_ID,
   replaceScopedRecords,
 } from './records';
+export type { ProfileLeftOut } from './left-out';
 export type { RecordKind, KnownRecordKind } from './records';
 export { UI_NAMESPACES, UI_OWNER_ID } from '../contracts/uistate';
 export type {

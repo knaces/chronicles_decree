@@ -165,7 +165,7 @@ func exportParts(t *testing.T, sp *Space, parts ...string) string {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := sp.ProfileFile.Export(context.Background(), f, chosen, "test"); err != nil {
+	if _, err := sp.ProfileFile.Export(context.Background(), f, chosen, "test"); err != nil {
 		t.Fatal(err)
 	}
 	return f.Name()
