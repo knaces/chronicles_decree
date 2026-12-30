@@ -18,6 +18,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [prompting-blocks.md](prompting-blocks.md) | Prompt pipeline, contributors, scopes, profiles, macros/regex, main slot |
 | [prompting-cache.md](prompting-cache.md) | Scroll engine entries, profiles, scope IDs, prefix/prompt-cache keys, response chains |
 | [prompting-scroll.md](prompting-scroll.md) | Budgets, rebuilds, invalidation, compression, tokenizer |
+| [prompting-examples.md](prompting-examples.md) | Example messages: how long they stay (once, always, periodic) and where they stand |
 | [cache-keepalive.md](cache-keepalive.md) | Provider cache warm calls: reference profiles, economics, presence, keeper dispatch |
 | [prompting-lore.md](prompting-lore.md) | Lore entries, triggers, surfaces, recursion, placement |
 | [chat-lorebook.md](chat-lorebook.md) | The one lorebook of a chat, starred entries, changes to shared entries for one chat |
