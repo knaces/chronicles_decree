@@ -89,6 +89,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Follows the instruction above until a member has answered your message, and for Reply now.',
   'prompting.party.chat_pass':
     'Follows the instruction above once somebody has answered. Without it nobody stays silent.',
+  'prompting.party.chat_leave':
+    'Joins the instruction above for a member who stays on stage. Keep OFFSTAGE: the app reads from it that they left.',
   'prompting.party.group':
     'Asks for all replies in one call. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.group_sticky':

@@ -10,8 +10,8 @@ import (
 
 func TestSettingKeys(t *testing.T) {
 	keys := SettingKeys()
-	if len(keys) != 11 {
-		t.Fatalf("SettingKeys len = %d, want 7", len(keys))
+	if len(keys) != 12 {
+		t.Fatalf("SettingKeys len = %d, want 12", len(keys))
 	}
 	byKey := map[string]chat.SettingKey{}
 	for _, k := range keys {
@@ -114,5 +114,13 @@ func TestPartyEnabledDefault(t *testing.T) {
 	// Stored malformed non-bool values are treated as absent (enabled).
 	if !PartyEnabled(map[string]any{SettingEnabled: "yes"}) {
 		t.Fatal("non-bool party.enabled must default enabled")
+	}
+}
+
+func TestWaitingKeepsAMinimum(t *testing.T) {
+	for raw, ok := range map[string]bool{"0.25": true, "3": true, "0": false, "0.2": false, "null": false} {
+		if _, err := parseWaiting([]byte(raw)); (err == nil) != ok {
+			t.Errorf("waiting %s: %v", raw, err)
+		}
 	}
 }

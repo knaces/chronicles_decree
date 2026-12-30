@@ -138,7 +138,7 @@ func promptSourceDeps(
 	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules}
 	if partyMgr != nil {
 		deps.PartyRoster = partyMgr.PromptRoster
-		deps.TurnOrder = party.TurnOrder
+		deps.TurnOrder = partyMgr.TurnOrder
 	}
 	if extMgr != nil {
 		deps.Galleries = extMgr.Galleries
@@ -322,6 +322,7 @@ func applyPromptProfilePieces(effective, own map[string]any, out *chat.PromptPro
 		SingleChat:        promptStringPath(effective, "prompting.party.single_chat"),
 		ChatAnswer:        promptStringPath(effective, "prompting.party.chat_answer"),
 		ChatPass:          promptStringPath(effective, "prompting.party.chat_pass"),
+		ChatLeave:         promptStringPath(effective, "prompting.party.chat_leave"),
 		Group:             promptStringPath(effective, "prompting.party.group"),
 		GroupSticky:       promptStringPath(effective, "prompting.party.group_sticky"),
 		PostPiggyback:     promptStringPath(effective, "prompting.party.post_piggyback"),

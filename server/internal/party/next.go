@@ -13,6 +13,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
 )
 
 // Settings of a party chat (chat.TypeParty). The windows that show the chat
@@ -27,6 +28,9 @@ const (
 	SettingChatReplyLimit = "party.chat.reply_limit"
 	// SettingChatCutOnPause has Pause stop the reply being written.
 	SettingChatCutOnPause = "party.chat.cut_on_pause"
+	// SettingChatWaiting weighs waiting against everything else: 1 is normal.
+	// More evens the turns out, less lets a lively exchange run longer.
+	SettingChatWaiting = "party.chat.waiting"
 	// SettingChatMentions weighs being named against waiting: 1 is normal, 0
 	// ignores names.
 	SettingChatMentions = "party.chat.mentions"
@@ -73,26 +77,111 @@ const (
 	ReasonWaited      = "waited"
 	ReasonNamed       = "named"
 	ReasonNamedByUser = "named_by_user"
+	ReasonKeyword     = "keyword"
 	ReasonTriggered   = "triggered"
 )
 
 // speaker is one member who may be picked.
 type speaker struct {
 	id, name string
+	triggers []parsedTrigger
+	cooldown int
+	// entry searches a text the way the member was set up to.
+	entry lore.Entry
+	// stays is on stage to stay, away is off it until a trigger fires.
+	stays, away bool
+}
+
+// speakerOf reads the member's triggers for the turn order. The own name is
+// left out of the keywords, since being named has a weight of its own; byName
+// remembers it for a member who is away.
+func speakerOf(m Member, name string) speaker {
+	sticky := m.TriggerMode == TriggerModeSticky
+	s := speaker{id: m.ID, name: name, cooldown: m.Cooldown, entry: m.loreEntry(name, nil), stays: sticky && m.Present, away: sticky && !m.Present}
+	for _, token := range m.Triggers {
+		parsed, err := parseTriggerToken(token)
+		if err != nil {
+			continue
+		}
+		if parsed.kind == triggerKeyword {
+			all := len(parsed.keywords)
+			parsed.keywords = slices.DeleteFunc(parsed.keywords, func(word string) bool {
+				return word == OwnNameKeyword || strings.EqualFold(word, strings.TrimSpace(name))
+			})
+			parsed.byName = len(parsed.keywords) < all
+		}
+		s.triggers = append(s.triggers, parsed)
+	}
+	return s
+}
+
+// hearing is what a speaker's triggers made of the messages since its last turn.
+type hearing struct {
+	due              bool // by its cadence, or on stage to stay
+	keywords, chance int  // messages with a keyword, and won rolls
+	byName           bool // its own name is one of its keywords
+}
+
+func (h hearing) fired(named bool) bool {
+	return h.due || h.keywords > 0 || h.chance > 0 || (h.byName && named)
+}
+
+// hear reads rows for the triggers of s, whose last turn was at message last.
+// Every message since then counts, except those of the cooldown.
+func (s speaker) hear(rows []chat.Row, last int) hearing {
+	out := hearing{due: s.stays && len(rows) > last}
+	from := last
+	if last > 0 {
+		from += s.cooldown
+	}
+	if from >= len(rows) {
+		return out
+	}
+	listen := rows[max(from, len(rows)-listenLimit):]
+	for _, trigger := range s.triggers {
+		switch trigger.kind {
+		case triggerTurn:
+			out.due = out.due || len(rows)-last >= trigger.every
+		case triggerKeyword:
+			out.byName = out.byName || trigger.byName
+			if len(trigger.keywords) == 0 {
+				continue
+			}
+			entry := s.entry
+			entry.Keywords = trigger.keywords
+			for _, row := range listen {
+				if saidIn(entry, row) {
+					out.keywords++
+				}
+			}
+		case triggerProbability:
+			for _, row := range listen {
+				if roll(row.ID, s.id+"\x00chance") < trigger.chance {
+					out.chance++
+				}
+			}
+		}
+	}
+	return out
+}
+
+// saidIn reports whether one message holds a keyword of entry.
+func saidIn(entry lore.Entry, row chat.Row) bool {
+	story := lore.Context{Chat: []lore.Turn{{Role: row.Role, Text: row.Text}}}
+	return len(lore.Evaluate([]lore.Entry{entry}, story, nil)) > 0
 }
 
 // orderWeights are the settings of the turn order.
 type orderWeights struct {
-	mentions, variety float64
+	waiting, mentions, variety float64
 }
 
 func orderWeightsOf(values map[string]any) orderWeights {
-	w := orderWeights{mentions: 1, variety: 0.5}
-	if v, ok := values[SettingChatMentions].(float64); ok {
-		w.mentions = v
-	}
-	if v, ok := values[SettingChatVariety].(float64); ok {
-		w.variety = v
+	w := orderWeights{waiting: 1, mentions: 1, variety: 0.5}
+	for key, to := range map[string]*float64{SettingChatWaiting: &w.waiting, SettingChatMentions: &w.mentions, SettingChatVariety: &w.variety} {
+		if v, ok := values[key].(float64); ok {
+			*to = v
+		}
 	}
 	return w
 }
@@ -100,12 +189,27 @@ func orderWeightsOf(values map[string]any) orderWeights {
 const (
 	mentionWeight     = 1.0
 	userMentionWeight = 3.0
-	triggerWeight     = 1.0
-	worldWaitCap      = 1.5
+	keywordWeight     = 1.0
+	chanceWeight      = 1.0
+	dueWeight         = 1.0
+	// worldWeight is a world whose trigger fired: that of a member who is due,
+	// and as much again.
+	worldWeight  = 2.0
+	worldWaitCap = 1.5
+	// listenLimit is how many of the newest messages triggers search. Repeats
+	// hardly add anything long before that.
+	listenLimit = 200
 )
 
-// repeated is the weight of being named count times: each repeat adds half of
-// the one before, so any number stays below twice the first.
+// waited is the weight of so many rounds without a turn. It slows down, so
+// that a talk in progress can go on, and has no limit, so that nobody is
+// forgotten: after 1, 4 and 16 rounds it is 1, 2.8 and 8.
+func (w orderWeights) waited(messages int, round float64) float64 {
+	return w.waiting * math.Pow(float64(messages)/round, 0.75)
+}
+
+// repeated is the weight of something that happened count times: each repeat
+// adds half of the one before, so any number stays below twice the first.
 func repeated(first float64, count int) float64 {
 	return first * (2 - math.Pow(2, 1-float64(count)))
 }
@@ -118,19 +222,28 @@ func roll(rowID, id string) float64 {
 	return rand.New(rand.NewSource(int64(h.Sum64()))).Float64()
 }
 
+// part is one part of a weight and what it says about the member.
+type part struct {
+	weight float64
+	reason string
+}
+
 // lineUp weighs who answers the newest of rows, the heaviest first. roster is
 // every member who may speak; passed maps a member to the message it last had
-// nothing to say to, which counts as its turn there. The unit is one round, the
-// time in which all others have a turn. A weight is the sum of
+// nothing to say to, which counts as its turn there. A weight is the sum of
+// parts, each read from the messages since the member's last turn. All but
+// waiting are limited, so in the end everyone gets a turn:
 //
-//   - waiting: the messages since its last turn. It has no limit and the rest
-//     has, so in the end everyone gets a turn;
-//   - being named since then, by the user or, for less, by others;
-//   - chance.
+//   - waiting, in rounds, the time in which all others have a turn;
+//   - its cadence: a member who is due weighs a little more;
+//   - being named, by the user or, for less, by others;
+//   - its keywords;
+//   - chance: a little for everyone, and what its own probability won.
 //
-// Whoever wrote last has waited for nothing and so comes last. Left out are
-// those who passed on the newest message, and one who only chance speaks for
-// when nobody else is there. world, when not nil, is the universe's own wish.
+// Nothing here forces who is next. Whoever wrote last has nothing to add up
+// and so comes last. Left out are those who passed on the newest message, those
+// off stage whom no trigger called, and one who only chance speaks for when
+// nobody else is there. world, when not nil, is the universe's own wish.
 func lineUp(rows []chat.Row, roster []speaker, passed map[string]string, w orderWeights, world *Candidate) []Candidate {
 	if len(rows) == 0 {
 		return nil
@@ -169,34 +282,51 @@ func lineUp(rows []chat.Row, roster []speaker, passed map[string]string, w order
 			}
 		}
 	}
-	round := float64(max(1, len(roster)-1))
+	inLine := make([]int, 0, len(roster))
+	ears := make([]hearing, len(roster))
+	for i, s := range roster {
+		ears[i] = s.hear(rows, last[s.id])
+		if !s.away || ears[i].fired(byUser[i]+byOthers[i] > 0) {
+			inLine = append(inLine, i)
+		}
+	}
+	round := float64(max(1, len(inLine)-1))
 	var line []Candidate
 	reasons := false
-	add := func(c Candidate, waiting, named, user, trigger float64) {
-		c.weight = waiting + named + user + trigger
-		reasons = reasons || c.weight > 0
+	add := func(c Candidate, waiting, chance float64, parts ...part) {
+		c.weight = waiting
 		c.Reason = ReasonWaited
-		for _, r := range []struct {
-			weight float64
-			reason string
-		}{{named, ReasonNamed}, {trigger, ReasonTriggered}, {user, ReasonNamedByUser}} {
-			if r.weight > 0 && (r.weight >= waiting || r.reason == ReasonTriggered) {
-				c.Reason = r.reason
+		for _, p := range parts {
+			c.weight += p.weight
+			if p.reason != "" && p.weight > 0 && (p.weight >= waiting || p.reason == ReasonTriggered) {
+				c.Reason = p.reason
 			}
 		}
-		c.weight += w.variety * roll(rows[newest].ID, c.MemberID)
+		reasons = reasons || c.weight > 0
+		c.weight += chance
 		line = append(line, c)
 	}
-	for i, s := range roster {
+	for _, i := range inLine {
+		s := roster[i]
 		if passed[s.id] == rows[newest].ID {
 			continue
 		}
 		waited := len(rows) - last[s.id]
-		add(Candidate{MemberID: s.id, Waited: waited}, float64(waited)/round,
-			w.mentions*repeated(mentionWeight, byOthers[i]), w.mentions*repeated(userMentionWeight, byUser[i]), 0)
+		due, chance := 0.0, 0.0
+		if ears[i].due {
+			due = dueWeight
+		}
+		if waited > 0 {
+			chance = w.variety*roll(rows[newest].ID, s.id) + repeated(chanceWeight, ears[i].chance)
+		}
+		add(Candidate{MemberID: s.id, Waited: waited}, w.waited(waited, round), chance,
+			part{weight: due},
+			part{repeated(keywordWeight, ears[i].keywords), ReasonKeyword},
+			part{w.mentions * repeated(mentionWeight, byOthers[i]), ReasonNamed},
+			part{w.mentions * repeated(userMentionWeight, byUser[i]), ReasonNamedByUser})
 	}
 	if world != nil {
-		add(*world, min(worldWaitCap, float64(world.Waited)/round), 0, 0, triggerWeight)
+		add(*world, min(w.waiting*worldWaitCap, w.waited(world.Waited, round)), w.variety*roll(rows[newest].ID, WorldID), part{worldWeight, ReasonTriggered})
 	}
 	if !reasons {
 		return nil
@@ -223,7 +353,7 @@ func worldWish(rows []chat.Row, members int, passed map[string]string, triggers 
 		return nil
 	}
 	// The message that ends the room is the first that can trigger.
-	heard := rows[min(len(rows), from+max(0, room-1)):]
+	listen := rows[min(len(rows), from+max(0, room-1)):]
 	fires := func(token string) bool {
 		parsed, err := parseTriggerToken(token)
 		if err != nil {
@@ -236,13 +366,10 @@ func worldWish(rows []chat.Row, members int, passed map[string]string, triggers 
 			}
 			return since >= parsed.every
 		case triggerKeyword:
-			entry := []lore.Entry{Member{ID: WorldID, Fuzzy: true}.loreEntry("", parsed.keywords)}
-			return slices.ContainsFunc(heard, func(row chat.Row) bool {
-				story := lore.Context{Chat: []lore.Turn{{Role: row.Role, Text: row.Text}}}
-				return len(lore.Evaluate(entry, story, nil)) > 0
-			})
+			entry := Member{ID: WorldID, Fuzzy: true}.loreEntry("", parsed.keywords)
+			return slices.ContainsFunc(listen, func(row chat.Row) bool { return saidIn(entry, row) })
 		case triggerProbability:
-			return slices.ContainsFunc(heard, func(row chat.Row) bool {
+			return slices.ContainsFunc(listen, func(row chat.Row) bool {
 				return roll(row.ID, token) < parsed.chance
 			})
 		}
@@ -295,8 +422,8 @@ func namedByUser(text string, names []string) []bool {
 	return lore.NamesIn(strings.ToUpper(text), upper)
 }
 
-// Next picks who writes next in a party chat. A muted member and one without a
-// character are never picked, and nobody is while the party is off, which mutes
+// Next picks who writes next in a party chat. A muted member, one without a
+// character and one that nothing brings in are never picked, and nobody is while the party is off, which mutes
 // everyone; values are the chat's settings. It writes nothing.
 func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any, rows []chat.Row, passed map[string]string) (NextSpeaker, error) {
 	if len(rows) == 0 {
@@ -309,7 +436,7 @@ func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any
 	var roster []speaker
 	on := PartyEnabled(values)
 	for _, mem := range p.Members {
-		if !on || !mem.Enabled {
+		if !on || !mem.Enabled || !mem.byItself() {
 			continue
 		}
 		ok, err := m.resolvable(ctx, mem)
@@ -323,7 +450,7 @@ func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any
 		if err != nil {
 			return NextSpeaker{}, err
 		}
-		roster = append(roster, speaker{id: mem.ID, name: name})
+		roster = append(roster, speakerOf(mem, name))
 	}
 	out := NextSpeaker{AfterRowID: rows[len(rows)-1].ID}
 	if len(roster) == 0 {
@@ -345,20 +472,28 @@ func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any
 
 // TurnOrder lists the characters of a party chat by the weight Next gives them,
 // the heaviest first. Those who take no turns are not in it: the user's, muted
-// members and members whose character is not in characters. Who passed is only
-// known to the client and has no part.
-func TurnOrder(values map[string]any, rows []chat.Row, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) []string {
+// members, members nothing brings in and members whose character is not in
+// characters. Who passed is only known to the client and has no part.
+func (m *Manager) TurnOrder(ctx context.Context, tx storage.Tx, values map[string]any, rows []chat.Row, characters map[string]scroll.CharacterSheet) ([]string, error) {
 	if !PartyEnabled(values) {
-		return nil
+		return nil, nil
+	}
+	stored, err := m.loadPartyTx(ctx, tx)
+	if err != nil {
+		return nil, err
 	}
 	var speakers []speaker
 	owner := map[string]string{}
-	for _, mem := range roster.Members {
+	for _, mem := range stored.Party.Members {
 		_, known := characters[mem.CharacterID]
-		if mem.IsUser || !mem.Enabled || (!known && (mem.CharacterID != "" || mem.Name == "")) {
+		if !mem.Enabled || !mem.byItself() || (!known && (mem.CharacterID != "" || mem.Name == "")) {
 			continue
 		}
-		speakers = append(speakers, speaker{id: mem.ID, name: mem.Name})
+		name, err := m.resolvePromptName(ctx, mem.Name, mem.CharacterID)
+		if err != nil {
+			return nil, err
+		}
+		speakers = append(speakers, speakerOf(mem, name))
 		owner[mem.ID] = mem.CharacterID
 	}
 	var out []string
@@ -367,7 +502,7 @@ func TurnOrder(values map[string]any, rows []chat.Row, roster scroll.PartyRoster
 			out = append(out, id)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // SelectWorld is the selection of one turn of the universe in a party chat. It

@@ -17,7 +17,7 @@ export type PartyRunView =
   | { state: 'gap'; memberId: string; name: string; seconds: number; done: number }
   | { state: 'paused'; reason: NonNullable<PartyRun['paused']>; memberId: string; name: string; error: string | null; seconds: number }
   /** Nobody can write by themselves. */
-  | { state: 'nobody'; why: 'empty' | 'muted' };
+  | { state: 'nobody'; why: 'empty' | 'muted' | 'asked_only' };
 
 export const usePartyRunStore = defineStore('partyRun', () => {
   const chat = useChatStore();

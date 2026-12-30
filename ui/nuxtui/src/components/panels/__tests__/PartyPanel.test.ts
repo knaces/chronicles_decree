@@ -804,7 +804,7 @@ describe('PartyPanel', () => {
     expect(wrapper.find('[data-party-member-when]').text()).toBe('Next: you named them');
     expect(wrapper.find('[data-party-world-advance]').exists()).toBe(false);
     expect(wrapper.find('[data-party-universe-reaction]').exists()).toBe(false);
-    expect(wrapper.text()).toContain('Names count 1; Variety 0.25');
+    expect(wrapper.text()).toContain('Waiting counts 1; Names count 1; Variety 0.25');
 
     await wrapper.find('[data-party-world-on]').trigger('click');
     await pause();

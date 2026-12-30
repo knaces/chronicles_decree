@@ -3,6 +3,7 @@ package party
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"chronicles-decree/server/internal/chat"
 )
@@ -29,6 +30,7 @@ func SettingKeys() []chat.SettingKey {
 		{Key: SettingChatWaitForMe, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
 		{Key: SettingChatReplyLimit, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
 		{Key: SettingChatCutOnPause, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
+		{Key: SettingChatWaiting, Parse: parseWaiting, KeepsPrompt: true},
 		{Key: SettingChatMentions, Parse: parseWeight, KeepsPrompt: true},
 		{Key: SettingChatVariety, Parse: parseWeight, KeepsPrompt: true},
 		{Key: SettingChatWorld, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
@@ -45,6 +47,17 @@ func parseWeight(raw json.RawMessage) (any, error) {
 		return nil, errors.New("must be 0 or more")
 	}
 	return *weight, nil
+}
+
+// minWaiting keeps waiting strong enough that a quiet member is not forgotten.
+const minWaiting = 0.25
+
+func parseWaiting(raw json.RawMessage) (any, error) {
+	value, err := parseWeight(raw)
+	if err == nil && value.(float64) < minWaiting {
+		return nil, fmt.Errorf("must be at least %v", minWaiting)
+	}
+	return value, err
 }
 
 func parseWorldTriggers(raw json.RawMessage) (any, error) {

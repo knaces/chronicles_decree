@@ -87,7 +87,7 @@ export function emptyPartyDraft(): PartyDraft {
 }
 
 /** What the server uses for a turn order that was never set. */
-const ORDER_DEFAULTS = { mentions: 1, variety: 0.5 };
+const ORDER_DEFAULTS = { waiting: 1, mentions: 1, variety: 0.5 };
 
 export function emptyPartySettingsDraft(): PartySettingsDraft {
   return { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none', world: false, worldTriggers: [], ...ORDER_DEFAULTS };
@@ -147,6 +147,7 @@ export interface PartySettingsDraft {
   world: boolean;
   worldTriggers: string[];
   /** Free-form party: how much being named counts, and how much chance does. */
+  waiting: number;
   mentions: number;
   variety: number;
 }
@@ -163,6 +164,7 @@ export const PARTY_SETTING_KEYS = {
   worldAdvance: 'party.world_advance',
   world: WORLD_SETTINGS.on,
   worldTriggers: WORLD_SETTINGS.triggers,
+  waiting: 'party.chat.waiting',
   mentions: 'party.chat.mentions',
   variety: 'party.chat.variety',
 } as const;
@@ -446,6 +448,7 @@ export function buildPartySettingsDraft(
     ),
     world: world.on,
     worldTriggers: world.triggers,
+    waiting: weight(PARTY_SETTING_KEYS.waiting, ORDER_DEFAULTS.waiting),
     mentions: weight(PARTY_SETTING_KEYS.mentions, ORDER_DEFAULTS.mentions),
     variety: weight(PARTY_SETTING_KEYS.variety, ORDER_DEFAULTS.variety),
   };
@@ -474,7 +477,7 @@ export function buildPartySettingsPatch(
   if (draft.worldAdvance !== baseline.worldAdvance) {
     patch[PARTY_SETTING_KEYS.worldAdvance] = draft.worldAdvance;
   }
-  for (const key of ['mentions', 'variety'] as const) {
+  for (const key of ['waiting', 'mentions', 'variety'] as const) {
     if (draft[key] !== baseline[key]) patch[PARTY_SETTING_KEYS[key]] = draft[key];
   }
   if (draft.world !== baseline.world) patch[PARTY_SETTING_KEYS.world] = draft.world;
@@ -568,13 +571,13 @@ export function keywordText(keyword: string): string {
 }
 
 /** One trigger in words, such as "every 3 turns"; what the app cannot read shows as it is. */
-export function triggerText(token: string): string {
+export function triggerText(token: string, partyChat = false): string {
   const parsed = parseTriggerToken(token);
   switch (parsed?.kind) {
     case 'keyword':
       return `keywords: ${parsed.keywords.map(keywordText).join(', ')}`;
     case 'turn':
-      return parsed.every === 1 ? 'every turn' : `every ${parsed.every} turns`;
+      return parsed.every === 1 ? 'every turn' : `every ${parsed.every} ${partyChat ? 'messages' : 'turns'}`;
     case 'probability':
       return `${Math.round(parsed.chance * 1000) / 10}% chance`;
     default:
@@ -585,6 +588,7 @@ export function triggerText(token: string): string {
 /** When a member replies by themself, in plain words, such as "Keywords: storm, ship or 30% chance". */
 export function memberRepliesWhen(
   member: Pick<PartyDraftMember, 'present' | 'triggerMode' | 'triggers' | 'cooldown'>,
+  partyChat = false,
 ): string {
   const parts: string[] = [];
   const add = (part: string): void => {
@@ -594,11 +598,11 @@ export function memberRepliesWhen(
   if (staying) add('on stage');
   else if (member.triggers.length === 0) return 'Only with Reply now';
   else {
-    member.triggers.forEach((token) => add(triggerText(token)));
+    member.triggers.forEach((token) => add(triggerText(token, partyChat)));
     if (parts.includes('every turn')) parts.splice(0, parts.length, 'every turn');
   }
   let text = parts.join(' or ');
-  if (member.cooldown > 0 && !staying) text += `; cooldown ${member.cooldown} ${member.cooldown === 1 ? 'turn' : 'turns'}`;
+  if (member.cooldown > 0 && !staying) text += `; cooldown ${member.cooldown} ${partyChat ? 'message' : 'turn'}${member.cooldown === 1 ? '' : 's'}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

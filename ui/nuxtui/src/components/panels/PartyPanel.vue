@@ -255,6 +255,7 @@ const settingsSummary = computed(() =>
   !partyChat.value
     ? partySettingsSummary(draftParty.value, draftSettings.value)
     : [
+        `Waiting counts ${draftSettings.value.waiting}`,
         `Names count ${draftSettings.value.mentions}`,
         `Variety ${draftSettings.value.variety}`,
         ...(draftSettings.value.responseConnectionId || draftSettings.value.generationConnectionId ? ['Own connections'] : []),
@@ -853,9 +854,23 @@ onMounted(() => {
 
             <template v-if="partyChat">
               <FormField
+                label="How much waiting counts"
+                name="party-chat-waiting"
+                help="Whoever waited longest moves forward, so nobody is forgotten. Higher: more equal shares. Lower: a lively exchange between a few runs longer. 1 is normal. It adjusts itself to the size of the party."
+              >
+                <UInputNumber
+                  v-model="draftSettings.waiting"
+                  data-party-waiting
+                  :min="0.25"
+                  :step="0.25"
+                  :step-snapping="false"
+                  class="w-full"
+                />
+              </FormField>
+              <FormField
                 label="How much names count"
                 name="party-chat-mentions"
-                help="Whoever waited longest comes next, and being named moves someone forward: by you more than by others, and less with each repeat. 1 is normal, 0 ignores names."
+                help="Being named moves someone forward: by you more than by others, and less with each repeat. 1 is normal, 0 ignores names."
               >
                 <UInputNumber
                   v-model="draftSettings.mentions"
@@ -869,7 +884,7 @@ onMounted(() => {
               <FormField
                 label="Variety"
                 name="party-chat-variety"
-                help="How much chance mixes up the order. 0 is none. From 1 on, someone may now and then speak twice in a row."
+                help="How much chance mixes up the order. 0 is none: with equal triggers and names at 0 too, they take turns in the order of the list."
               >
                 <UInputNumber
                   v-model="draftSettings.variety"

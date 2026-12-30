@@ -117,7 +117,7 @@ function freshMember(overrides: Partial<PartyDraftMember> = {}): PartyDraftMembe
   };
 }
 
-const noWorld = { worldAdvance: 'none', world: false, worldTriggers: ['turn:party:1'], mentions: 1, variety: 0.5 };
+const noWorld = { worldAdvance: 'none', world: false, worldTriggers: ['turn:party:1'], waiting: 1, mentions: 1, variety: 0.5 };
 
 describe('party draft model', () => {
   it('returns empty defaults and new-member defaults from character display_name', () => {

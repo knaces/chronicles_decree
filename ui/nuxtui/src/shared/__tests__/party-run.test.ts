@@ -119,8 +119,12 @@ describe('a party chat', () => {
 
   it('knows an empty party from a muted one', () => {
     expect(whyNobody([])).toBe('empty');
-    expect(whyNobody([{ enabled: false }])).toBe('muted');
-    expect(whyNobody([{ enabled: false }, { enabled: true }])).toBeNull();
+    const triggers = ['turn:any:1'];
+    expect(whyNobody([{ enabled: false, triggers }])).toBe('muted');
+    expect(whyNobody([{ enabled: false, triggers }, { enabled: true, triggers }])).toBeNull();
+    expect(whyNobody([{ enabled: true, triggers }], false)).toBe('muted');
+    expect(whyNobody([{ enabled: false, triggers }, { enabled: true, triggers: [] }])).toBe('asked_only');
+    expect(whyNobody([{ enabled: true, triggers: [], trigger_mode: 'sticky', present: true }])).toBeNull();
   });
 
   it('stops at the limit, and a message starts the count again', () => {

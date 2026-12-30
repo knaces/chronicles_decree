@@ -45,6 +45,7 @@ const status = computed(() => {
   const at = view.value;
   switch (at.state) {
     case 'nobody':
+      if (at.why === 'asked_only') return 'All triggers are off: they reply only with Reply now';
       return at.why === 'empty' ? 'Nobody is in the party yet' : 'Everyone in the party is muted';
     case 'idle':
       return 'Write something, or let the members start.';

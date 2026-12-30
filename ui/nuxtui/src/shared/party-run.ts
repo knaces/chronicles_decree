@@ -35,6 +35,7 @@ export function lineText(line: readonly PartyCandidate[], memberId: string): str
   const why: Record<string, string> = {
     named_by_user: 'you named them',
     named: 'was named',
+    keyword: 'a keyword came up',
     triggered: 'its trigger fired',
   };
   const waited = one.waited === 0 ? 'just spoke' : `waited ${one.waited} ${one.waited === 1 ? 'message' : 'messages'}`;
@@ -134,9 +135,15 @@ export const readingMs = (words: number, speed: number): number =>
   speed > 0 ? Math.round((words / speed) * 60_000) : 0;
 
 /** Why nobody can write by themselves, from the switches of the party (`on`) and its members. */
-export function whyNobody(members: readonly { enabled: boolean }[], on = true): 'empty' | 'muted' | null {
+export function whyNobody(
+  members: readonly { enabled: boolean; triggers: readonly unknown[]; trigger_mode?: string; present?: boolean }[],
+  on = true,
+): 'empty' | 'muted' | 'asked_only' | null {
   if (members.length === 0) return 'empty';
-  return on && members.some((member) => member.enabled) ? null : 'muted';
+  const speaking = on ? members.filter((member) => member.enabled) : [];
+  if (speaking.length === 0) return 'muted';
+  const byThemselves = speaking.some((member) => member.triggers.length > 0 || (member.trigger_mode === 'sticky' && member.present));
+  return byThemselves ? null : 'asked_only';
 }
 
 export function idleRun(paused: PartyPause): PartyRun {

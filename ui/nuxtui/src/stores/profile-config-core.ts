@@ -725,6 +725,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'textarea',
   },
   {
+    path: 'prompting.party.chat_leave',
+    tab: 'prompts',
+    section: 'Party prompt',
+    subgroup: 'Whose turn it is',
+    label: 'Free-form party: leaving the stage',
+    control: 'textarea',
+  },
+  {
     path: 'prompting.party.group',
     tab: 'prompts',
     section: 'Party prompt',

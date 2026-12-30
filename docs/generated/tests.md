@@ -937,7 +937,9 @@ No test functions.
 - TestPartyChatGreeting
 - TestPartyChatLongRun
 - TestPartyChatLongRunWithWorld
+- TestPartyChatMessageDoesNotWaitForTheProvider
 - TestPartyChatRules
+- TestPartyChatStage
 - TestPartyChatWorld
 - TestPartyChatWorldDefaults
 - TestPartyRouteRegistrationMetadata
@@ -1252,10 +1254,12 @@ No test functions.
 - TestCloneMissingSourceStateInitializesDefaults
 - TestConnectionRefsTxCollectsMemberAndOverrideConnectionIDs
 - TestConnectionRefsTxTolerantMalformedAndEmpty
+- TestCooldownQuietsTriggers
 - TestGetPutMissingChatAndState
 - TestInitDefaultsAndPersona
 - TestKeywordReadsAsManyMessagesAsSet
 - TestLineUp
+- TestLineUpByTriggers
 - TestLineUpLongRuns
 - TestMalformedChatIDRejectedBeforeHook
 - TestManagerSelectSkipsMissingCharacterAndIsReadOnly
@@ -1263,6 +1267,7 @@ No test functions.
 - TestMemberCooldown
 - TestMemberOverridesInstructionAppend
 - TestNobodyIsNextWhileThePartyIsMuted
+- TestOffStageWaitsForATrigger
 - TestOffstageClearPersistsAndClearsNextSelection
 - TestPartyAndUniverseStageSlots
 - TestPartyEnabledDefault
@@ -1293,6 +1298,7 @@ No test functions.
 - TestSettingKeys
 - TestSlotMathVectors
 - TestTriggerTokens
+- TestWaitingKeepsAMinimum
 - TestWithoutTriggersNobodyRepliesByThemselves
 - TestWorldTakesTurns
 

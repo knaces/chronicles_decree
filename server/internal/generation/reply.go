@@ -695,6 +695,7 @@ func (r *replyRun) runAskedMembers(memberIDs []string, afterRowID string) jobRes
 			return jobResult{Err: err}
 		}
 		r.st.mayPass = memberSpokeSinceUser(rows)
+		sel = sel.InTurn()
 	}
 	plans := r.stagePlansForSelection(sel, "")
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})

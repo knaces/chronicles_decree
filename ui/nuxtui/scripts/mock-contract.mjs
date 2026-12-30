@@ -1730,6 +1730,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['party.chat.reply_limit', { type: 'int', min: 1 }],
   ['party.chat.cut_on_pause', { type: 'bool' }],
   ['party.chat.mentions', { type: 'float' }],
+  ['party.chat.waiting', { type: 'float' }],
   ['party.chat.variety', { type: 'float' }],
   ['party.chat.world', { type: 'bool' }],
   ['party.chat.world_triggers', { type: 'string-array' }],

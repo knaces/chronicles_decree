@@ -318,6 +318,9 @@ two
 	if got := stripPartyWrapperTags(`<turn character="Mira">hello`); got != "hello" {
 		t.Fatalf("strip unclosed open tag = %q", got)
 	}
+	if got := stripPartyWrapperTags("hello</turn>"); got != "hello" {
+		t.Fatalf("strip closing tag alone = %q", got)
+	}
 }
 
 func TestTriggerContextRows(t *testing.T) {

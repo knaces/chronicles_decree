@@ -67,7 +67,9 @@ const emit = defineEmits<{
 
 const settings = useSettingsStore();
 
-const when = computed(() => (props.partyChat ? props.inLine || 'Takes part' : memberRepliesWhen(props.member)));
+const triggers = computed(() => memberRepliesWhen(props.member, props.partyChat));
+/** In a free-form party the place in line, else what makes them reply. */
+const when = computed(() => (props.partyChat ? props.inLine || triggers.value : triggers.value));
 const busy = computed(() => props.activity?.state === 'writing' || props.activity?.state === 'waiting');
 const status = computed(() => {
   switch (props.activity?.state) {
@@ -141,7 +143,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
 ]);
 
 /** On stage exists only for a member who stays once triggered. */
-const stays = computed(() => !props.partyChat && props.member.triggerMode === 'sticky');
+const stays = computed(() => props.member.triggerMode === 'sticky');
 /** The story sends them off, and the next turn brings them back. */
 const returnsAtOnce = computed(
   () => stays.value && props.member.triggers.some((token) => /^turn:\w+:1$/.test(token.trim())),
@@ -157,7 +159,7 @@ const stageText = computed(() => {
     case 'muted':
       return 'Muted: replies only with Reply now';
     case 'on_stage':
-      return 'On stage: replies every turn';
+      return props.partyChat ? 'On stage: in line for a turn' : 'On stage: replies every turn';
     case 'off_stage':
       return 'Off stage: comes on when a trigger fires';
     default:
@@ -200,20 +202,13 @@ const stageText = computed(() => {
         />
         <span class="line-clamp-2 wrap-anywhere">{{ status }}</span>
       </span>
-      <span
-        v-else-if="props.partyChat"
-        data-party-member-when
-        class="text-meta"
-        :class="stage !== 'muted' && props.inLine?.startsWith('Next') ? 'text-primary' : 'text-muted'"
-      >
-        {{ stage === 'muted' ? 'Muted' : when }}
-      </span>
       <button
         v-else
         type="button"
         data-party-member-when
-        class="min-w-0 cursor-pointer line-clamp-2 wrap-anywhere rounded-sm text-left text-meta text-muted hover:text-default hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-        :title="`${stage === 'muted' ? `Muted. Would reply: ${when}` : when}. Change when they reply`"
+        class="min-w-0 cursor-pointer line-clamp-2 wrap-anywhere rounded-sm text-left text-meta hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+        :class="stage !== 'muted' && props.inLine?.startsWith('Next') ? 'text-primary' : 'text-muted hover:text-default'"
+        :title="`${stage === 'muted' ? `Muted. Would reply: ${triggers}` : when}. Change when they reply`"
         @click="openSection(whenSection)"
       >
         {{ stage === 'muted' ? 'Muted' : when }}
@@ -236,7 +231,7 @@ const stageText = computed(() => {
         data-party-member-present
         size="sm"
         :aria-label="`${props.name} is on stage`"
-        :title="props.member.present ? 'On stage: replies every turn. Turn off to send them off' : 'Off stage: comes on when a trigger fires. Turn on to bring them on now'"
+        :title="props.member.present ? `${stageText}. Turn off to send them off` : 'Off stage: comes on when a trigger fires. Turn on to bring them on now'"
         :checked-icon="icons.onStage"
         :unchecked-icon="icons.offStage"
         :model-value="props.member.present"
@@ -284,11 +279,11 @@ const stageText = computed(() => {
       </UDropdownMenu>
     </template>
 
-    <FormSection v-if="!props.partyChat" ref="whenSection" title="When they reply" row closed :summary="when" body-class="flex min-w-0 flex-col gap-3">
-      <PartyTriggers :member="props.member" :name="props.name" :errors="props.errors" />
+    <FormSection ref="whenSection" title="When they reply" row closed :summary="triggers" body-class="flex min-w-0 flex-col gap-3">
+      <PartyTriggers :member="props.member" :name="props.name" :errors="props.errors" :party-chat="props.partyChat" />
       <FormField
         label="When triggered"
-        help="Reply once: they answer that turn. Come on stage and stay: from then on they answer every turn, until the story or you send them off."
+        :help="props.partyChat ? 'Reply once: they are always in line. Come on stage and stay: off stage they wait for a trigger, then stay in line until the story or you send them off.' : 'Reply once: they answer that turn. Come on stage and stay: from then on they answer every turn, until the story or you send them off.'"
         :name="`party-member-${props.member.key}-trigger-mode`"
       >
         <USelect

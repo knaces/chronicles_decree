@@ -427,6 +427,8 @@ type PartyPrompts struct {
 	// ChatAnswer or ChatPass follows SingleChat: whether silence is allowed.
 	ChatAnswer string `json:"chat_answer,omitempty"`
 	ChatPass   string `json:"chat_pass,omitempty"`
+	// ChatLeave joins ChatPass for a member who stays on stage once there.
+	ChatLeave string `json:"chat_leave,omitempty"`
 	// Narrator goes to the scene call only, with the names already filled in.
 	Narrator          string `json:"narrator,omitempty"`
 	Group             string `json:"group,omitempty"`

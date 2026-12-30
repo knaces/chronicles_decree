@@ -22,12 +22,17 @@ const (
 // takes it.
 const basisParty = "party"
 
+// OwnNameKeyword is the keyword that stands for the member's name in this chat.
+const OwnNameKeyword = "{{self}}"
+
 type parsedTrigger struct {
 	kind     triggerKind
 	keywords []string
 	basis    string
 	every    int
 	chance   float64
+	// byName is set where the own name was taken out of keywords.
+	byName bool
 }
 
 // parseTriggerToken parses one frozen trigger grammar token:
@@ -91,9 +96,9 @@ func parseTriggerToken(raw string) (parsedTrigger, error) {
 // messages in a party chat and in story replies elsewhere, and its own name.
 func newMemberTriggers(partyChat bool) []string {
 	if partyChat {
-		return []string{"turn:any:1", "keyword:{{self}}"}
+		return []string{"turn:any:1", "keyword:" + OwnNameKeyword}
 	}
-	return []string{"turn:universe:1", "keyword:{{self}}"}
+	return []string{"turn:universe:1", "keyword:" + OwnNameKeyword}
 }
 
 func validateMemberTriggers(triggers []string) error {

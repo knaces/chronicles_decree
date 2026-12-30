@@ -63,7 +63,7 @@ type PromptSourceDeps struct {
 	Galleries func(ctx context.Context, chatID, character string) ([]pictures.Gallery, error)
 	// TurnOrder lists the characters of a party chat by who should speak next.
 	// Without it their rules keep the party order.
-	TurnOrder func(settings map[string]any, rows []Row, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) []string
+	TurnOrder func(ctx context.Context, tx storage.Tx, settings map[string]any, rows []Row, characters map[string]scroll.CharacterSheet) ([]string, error)
 }
 
 // PromptSource implements scroll.PromptSource over one chat's committed state.
@@ -162,8 +162,11 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			// Everyone takes turns here, so the turn order decides; in a
 			// narrative the party order does.
 			before := slices.DeleteFunc(slices.Clone(rows), func(r Row) bool { return slices.Contains(rowIDs, r.ID) })
-			profileData.ProfileRules = profileData.ProfileRules.InTurnOrder(
-				s.deps.TurnOrder(settingsValues, before, roster, profileData.Characters))
+			order, err := s.deps.TurnOrder(ctx, tx, settingsValues, before, profileData.Characters)
+			if err != nil {
+				return err
+			}
+			profileData.ProfileRules = profileData.ProfileRules.InTurnOrder(order)
 		}
 
 		// Numbered before any row is left out, as the chat shows them.

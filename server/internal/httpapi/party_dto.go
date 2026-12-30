@@ -189,8 +189,8 @@ type PartyNextResponse struct {
 }
 
 // PartyCandidateResponse is one who could write next. Reason is what speaks
-// most for it: waited, named, named_by_user or triggered (the world). Waited is
-// how many messages came since its last turn.
+// most for it: waited, named, named_by_user, keyword or triggered (the world).
+// Waited is how many messages came since its last turn.
 type PartyCandidateResponse struct {
 	MemberID string `json:"member_id"`
 	Reason   string `json:"reason"`

@@ -280,6 +280,18 @@ func (m *Manager) SelectAsked(ctx context.Context, chatID string, memberIDs []st
 	return sel, nil
 }
 
+// InTurn marks an asked selection as picked by the turn order: a member who is
+// off stage comes on with its reply.
+func (s Selection) InTurn() Selection {
+	s.TakesTurn = true
+	for _, m := range s.Members {
+		if m.TriggerMode == TriggerModeSticky && !m.Present {
+			s.PresenceChanges[m.ID] = true
+		}
+	}
+	return s
+}
+
 // Select loads the roster read-only, marks members whose character reference
 // cannot be resolved, and computes selection without mutating the database.
 func (m *Manager) Select(ctx context.Context, chatID string, tc TriggerContext) (Selection, error) {

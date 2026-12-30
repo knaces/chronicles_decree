@@ -198,7 +198,10 @@ type Selection struct {
 	Grouped      bool
 	// Asked marks members the user asked to reply (SelectAsked). Their replies
 	// leave presence as it is.
-	Asked           bool
+	Asked bool
+	// TakesTurn marks an asked member whom the turn order of a party chat
+	// picked. It comes on stage and may leave it, as in a narrative chat.
+	TakesTurn       bool
 	Members         []Member
 	UniverseMode    string
 	Reacting        []Member

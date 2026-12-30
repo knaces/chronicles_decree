@@ -8093,7 +8093,7 @@ handlers['chats.party.next'] = (ctx) => {
   const newest = rows.at(-1);
   if (!newest) throw bad('nothing to answer yet', 'chat');
   const passed = ctx.body.passed ?? {};
-  const members = values['party.enabled'] === false ? [] : chat.party.members.filter((member) => member.enabled);
+  const members = values['party.enabled'] === false ? [] : chat.party.members.filter((member) => member.enabled && (member.trigger_mode === 'sticky' ? member.present : member.triggers.length > 0));
   const waited = (index) => rows.length - 1 - index;
   const last = (member) => rows.findLastIndex((row) => row.member_id === member.id);
   const line = members

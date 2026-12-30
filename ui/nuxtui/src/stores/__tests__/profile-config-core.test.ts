@@ -131,6 +131,7 @@ const PROMPT_PATHS = [
   'prompting.party.single_chat',
   'prompting.party.chat_answer',
   'prompting.party.chat_pass',
+  'prompting.party.chat_leave',
   'prompting.party.group',
   'prompting.party.group_sticky',
   'prompting.party.cot',
@@ -246,7 +247,7 @@ describe('profile field defs', () => {
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
     expect(defaults).toHaveLength(9);
     expect(newChats).toHaveLength(13);
-    expect(prompts).toHaveLength(54);
+    expect(prompts).toHaveLength(55);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(28);
@@ -255,7 +256,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(76 + 12 + 23 + 28 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(77 + 12 + 23 + 28 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

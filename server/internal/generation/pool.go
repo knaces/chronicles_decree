@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/provider"
 )
 
@@ -354,7 +355,7 @@ type AdmissionHintRequest struct {
 }
 
 func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) AdmissionHint {
-	if rec == nil || rec.Kind == "" || rec.IsCancel {
+	if rec == nil || rec.Kind == "" || rec.IsCancel || m.onlyWrites(ctx, rec) {
 		return AdmissionHint{}
 	}
 	scene := rec.TextAction || rec.Kind == KindDraft || rec.Kind == KindReword // the resolver knows the connection
@@ -387,6 +388,16 @@ func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) A
 		return AdmissionHint{}
 	}
 	return connectionHint(resolved)
+}
+
+// onlyWrites reports whether rec is the user's message in a party chat. No
+// model is asked, so neither a full connection nor a resting provider holds it.
+func (m *Manager) onlyWrites(ctx context.Context, rec *actionRecord) bool {
+	if rec.Type != "send" || m.chat == nil {
+		return false
+	}
+	settings, err := m.chat.GetSettings(ctx, rec.Owner.ID)
+	return err == nil && chat.IsPartyChat(settings.Values)
 }
 
 // SnapshotHint is the admission constraint of a call on one connection; every

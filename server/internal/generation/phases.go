@@ -121,7 +121,8 @@ type phaseCall struct {
 	grouped         bool
 	members         []party.Member
 	sticky          bool
-	asked           bool // the user asked for this reply; presence stays as it is
+	asked           bool // named by the action, not selected by the turn
+	mayLeave        bool // OFFSTAGE takes the member off stage
 	inTurn          bool // waits for the replies before it and sees them
 	scopeID         string
 	position        int64
@@ -162,7 +163,7 @@ func (r *replyRun) buildPhaseCalls(sel party.Selection, mainPosition int64) []ph
 		}
 		calls = append(calls, phaseCall{
 			stage: slot.Stage, kind: "party", callKind: CallPartyMember,
-			members: []party.Member{member}, asked: sel.Asked,
+			members: []party.Member{member}, asked: sel.Asked, mayLeave: !sel.Asked || sel.TakesTurn,
 			inTurn: sel.ResponseMode == party.ResponseSequential,
 			// Only the sticky instruction offers to leave the scene.
 			sticky:  !sel.Asked && member.TriggerMode == party.TriggerModeSticky,
@@ -700,6 +701,9 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 			silence := snap.PartyPrompts.ChatAnswer
 			if r.st.mayPass {
 				silence = snap.PartyPrompts.ChatPass
+				if call.mayLeave && call.members[0].TriggerMode == party.TriggerModeSticky {
+					silence = joinNonEmpty(" ", silence, snap.PartyPrompts.ChatLeave)
+				}
 			}
 			single = joinNonEmpty("\n\n", snap.PartyPrompts.SingleChat, silence)
 		} else if call.asked {
@@ -884,18 +888,10 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 	member := call.members[0]
 	name := memberDisplayName(snap, member)
 	sections, outside := parseTurnSections(raw)
-	containsTurn := strings.Contains(strings.ToLower(raw), "<turn")
 	var body string
 	switch {
 	case len(sections) == 0:
-		if strings.TrimSpace(raw) == "" {
-			return phasePlanOut{}
-		}
-		if containsTurn {
-			body = stripPartyWrapperTags(raw)
-		} else {
-			body = raw
-		}
+		body = stripPartyWrapperTags(raw)
 	case len(sections) >= 1:
 		matched := make([]string, 0, len(sections))
 		for _, sec := range sections {
@@ -922,7 +918,7 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 	out := r.finalTransform(body, engine, target, expand, false)
 	visible := strings.TrimSpace(out.Text)
 	if party.IsOffstageOutput(visible) {
-		if call.asked {
+		if !call.mayLeave {
 			return phasePlanOut{}
 		}
 		return phasePlanOut{offstage: []string{member.ID}}

@@ -3,8 +3,10 @@ package httpapi_test
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/party"
@@ -420,5 +422,80 @@ func TestPartyChatWorldDefaults(t *testing.T) {
 	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Well."}, "three")
 	if next := f.nextSpeaker(t, chatID, nil); next.MemberID != party.WorldID {
 		t.Fatalf("a round is over, next = %+v", next)
+	}
+}
+
+// Off stage a member waits for a trigger, comes on with its reply, and leaves
+// again with OFFSTAGE. Reply now changes none of it.
+func TestPartyChatStage(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, _ := f.newPartyChat(t, "Stage", "", "Alice")
+	bob := e2ePartyMember("Bob", "", false, []string{"keyword:storm"})
+	bob["trigger_mode"] = "sticky"
+	quiet := e2ePartyMember("Quiet", "", false, []string{})
+	ids := map[string]string{}
+	for _, m := range f.putParty(t, chatID, "parallel", "off", []map[string]any{e2ePartyMember("Alice", "", false, []string{"turn:any:1"}), bob, quiet}).Members {
+		ids[m.Name] = m.ID
+	}
+	inLine := func(who string) bool {
+		return slices.ContainsFunc(f.nextSpeaker(t, chatID, nil).Line, func(c httpapi.PartyCandidateResponse) bool { return c.MemberID == ids[who] })
+	}
+	present := func() bool {
+		roster, err := f.sp.Party.Get(f.ctx, chatID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(roster.Members, func(m party.Member) bool { return m.ID == ids["Bob"] })
+		return roster.Members[i].Present
+	}
+	reply := func(text, key string, inTurn bool) string {
+		payload := askPayload(ids["Bob"])
+		if inTurn {
+			rows := f.dbRows(t, chatID)
+			payload["after_row_id"] = rows[len(rows)-1].ID
+		}
+		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
+		f.partyFlowJob(t, chatID, "party", payload, key)
+		return f.fake.LastRequest().AllMessageText()
+	}
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello"}, "hello")
+	if inLine("Bob") || inLine("Quiet") {
+		t.Error("a member off stage, or one without triggers, is in line")
+	}
+	reply("Someone called?", "asked", false)
+	if present() {
+		t.Error("Reply now brought him on stage")
+	}
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "A storm is coming."}, "storm")
+	if !inLine("Bob") {
+		t.Fatal("his keyword did not call him")
+	}
+	reply("I am here.", "enters", true)
+	if !present() || !inLine("Bob") {
+		t.Fatal("he did not come on stage with his reply")
+	}
+	if prompt := reply("OFFSTAGE", "leaves", true); !strings.Contains(prompt, "has left the scene") {
+		t.Error("nothing told him how to leave")
+	}
+	if present() || inLine("Bob") {
+		t.Error("he is still on stage")
+	}
+}
+
+// The user's message is written at once while the provider rests after errors:
+// no model has a part in it.
+func TestPartyChatMessageDoesNotWaitForTheProvider(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, _ := f.newPartyChat(t, "Resting", "", "Alice")
+	snapshot, err := f.sp.Providers.ResolveConnection(f.ctx, f.conn.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wait := f.sp.Generation.NoteThrottle(snapshot.ProviderIdentityKey, time.Minute, true); wait < 10*time.Second {
+		t.Fatalf("the provider rests for %v only", wait)
+	}
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Is anyone there?"}, "send")
+	if rows := f.dbRows(t, chatID); len(rows) != 1 {
+		t.Fatalf("%d messages, want the one of the user", len(rows))
 	}
 }
