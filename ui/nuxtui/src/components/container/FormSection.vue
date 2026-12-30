@@ -82,48 +82,50 @@ const body = computed(() => {
     <template #header>
       <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <slot name="leading" />
-        <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0" :class="[props.help ? 'flex-initial' : 'flex-1', $slots.actions && !props.help && 'basis-40']">
-          <button
-            type="button"
-            class="touch-target flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
-            :aria-expanded="open"
-            :aria-controls="contentId"
-            data-section-toggle
-            @click="section.setOpen(!open)"
-          >
-            <UIcon
-              :name="icons.chevronRight"
-              class="size-4 shrink-0 text-muted transition-transform"
-              :class="open && 'rotate-90'"
-              aria-hidden="true"
-            />
-            <span
-              class="min-w-0 text-sm wrap-anywhere text-highlighted"
-              :class="[props.row ? 'font-medium' : 'font-semibold', summary && !open && 'max-w-[60%] shrink-0']"
-            >{{ props.title }}</span>
-            <UBadge v-if="error" label="Check this" color="error" variant="subtle" size="sm" class="shrink-0" />
-            <UBadge
-              v-else-if="changed && !open"
-              :label="props.changedLabel"
-              color="primary"
-              variant="subtle"
-              size="sm"
-              class="shrink-0"
-              data-section-changed
-            />
-            <span
-              v-if="!open && summary"
-              class="min-w-0 flex-1 truncate text-meta font-normal text-muted"
-              :title="summary"
-              data-section-summary
-            >{{ summary }}</span>
-          </button>
-        </component>
-        <template v-if="props.help">
-          <FieldHelp :text="props.help" :label="props.title" />
-          <!-- The rest of the bar opens the section too, as without a help mark. -->
-          <span class="min-h-8 flex-1 cursor-pointer" aria-hidden="true" @click="section.setOpen(!open)" />
-        </template>
+        <div class="flex min-w-0 flex-1 items-center gap-1" :class="$slots.actions && 'basis-40'">
+          <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0" :class="!props.help && 'flex-1'">
+            <button
+              type="button"
+              class="touch-target flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
+              :aria-expanded="open"
+              :aria-controls="contentId"
+              data-section-toggle
+              @click="section.setOpen(!open)"
+            >
+              <UIcon
+                :name="icons.chevronRight"
+                class="size-4 shrink-0 text-muted transition-transform"
+                :class="open && 'rotate-90'"
+                aria-hidden="true"
+              />
+              <span
+                class="min-w-0 text-sm wrap-anywhere text-highlighted"
+                :class="[props.row ? 'font-medium' : 'font-semibold', summary && !open && 'max-w-[60%] shrink-0']"
+              >{{ props.title }}</span>
+              <UBadge v-if="error" label="Check this" color="error" variant="subtle" size="sm" class="shrink-0" />
+              <UBadge
+                v-else-if="changed && !open"
+                :label="props.changedLabel"
+                color="primary"
+                variant="subtle"
+                size="sm"
+                class="shrink-0"
+                data-section-changed
+              />
+              <span
+                v-if="!open && summary"
+                class="min-w-0 flex-1 truncate text-meta font-normal text-muted"
+                :title="summary"
+                data-section-summary
+              >{{ summary }}</span>
+            </button>
+          </component>
+          <template v-if="props.help">
+            <FieldHelp :text="props.help" :label="props.title" />
+            <!-- The rest of the bar opens the section too, as without a help mark. -->
+            <span class="min-h-8 flex-1 cursor-pointer" aria-hidden="true" @click="section.setOpen(!open)" />
+          </template>
+        </div>
         <div v-if="$slots.actions" class="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1">
           <slot name="actions" />
         </div>
