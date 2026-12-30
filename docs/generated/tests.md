@@ -1368,6 +1368,7 @@ No test functions.
 ## internal/provider
 
 - TestAPIValidationAndClosedProtocol
+- TestATrackIsPricedByTheProvidersList
 - TestAnthropicChat
 - TestApiCRUDCASDeleteGuardsAndSecrets
 - TestAudioSeconds

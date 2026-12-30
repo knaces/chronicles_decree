@@ -83,9 +83,11 @@ type callTracker struct {
 	apiID    string
 	// embedding is priced by tokens, as the model lists state prices.
 	embedding bool
-	tokName   string
-	cacheTTL  string
-	done      bool
+	// track is the listed price of the music model called; nil is none.
+	track    *api.TrackPrice
+	tokName  string
+	cacheTTL string
+	done     bool
 }
 
 func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target upstreamTarget, apiReq *api.Request) *callTracker {

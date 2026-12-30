@@ -81,7 +81,7 @@ func (t *callTracker) finishMedia(err error, made bool, price func(modelinfo.Ent
 		if t.embedding {
 			entry, ok = t.m.models.Listed(t.apiID, r.Model).Priced(entry, ok)
 		}
-		if ok {
+		if ok || t.track != nil {
 			if cost, ok := price(entry); ok {
 				r.EstCostUSD = &cost
 			}

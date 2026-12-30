@@ -39,6 +39,9 @@ against the provider's own records.
 - Speech is priced per character, or per second plus input tokens; pictures by
   reported tokens when the model has a picture token price, else per picture. Prices by
   pixel, size or quality are not known, so those calls have no estimate.
+- A track is priced by NanoGPT's own music list: per track, per second, or per interval
+  begun, with its minimum. A model billed by computing time has no estimate. The list is
+  read again with the chat list, once a day.
 - The request body (no headers, so no credentials) is kept for the newest 100
   calls of each database that have one; speech calls keep none, as their text is the
   chat row's.

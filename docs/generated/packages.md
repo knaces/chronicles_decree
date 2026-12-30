@@ -41,7 +41,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/lorebook` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/macros` | - |
 | `internal/media` | internal/apperr, internal/bundle, internal/library, internal/safefs, internal/storage |
-| `internal/modelinfo` | internal/webfile |
+| `internal/modelinfo` | internal/api, internal/webfile |
 | `internal/music` | internal/apperr, internal/autolimit, internal/chat, internal/commands, internal/generation, internal/media, internal/provider |
 | `internal/notify` | - |
 | `internal/online` | internal/webfile |

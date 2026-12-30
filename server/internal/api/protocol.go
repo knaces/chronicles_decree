@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -292,6 +293,27 @@ type Model struct {
 	CacheWriteCostPerMillion   float64 `json:"-"`
 	CacheWrite1hCostPerMillion float64 `json:"-"`
 	MetadataSource             string  `json:"metadata_source,omitempty"`
+	// Track is what one track of a music model costs; nil is not said.
+	Track *TrackPrice `json:"-"`
+}
+
+// TrackPrice is what a provider asks for one track of music, in dollars.
+type TrackPrice struct {
+	PerTrack  float64 `json:"per_track,omitempty"`
+	PerSecond float64 `json:"per_second,omitempty"`
+	// PerInterval is asked for every Interval seconds begun.
+	PerInterval float64 `json:"per_interval,omitempty"`
+	Interval    float64 `json:"interval,omitempty"`
+	Minimum     float64 `json:"minimum,omitempty"`
+}
+
+// Cost is the price of a track of that many seconds.
+func (p TrackPrice) Cost(seconds float64) float64 {
+	cost := p.PerTrack + p.PerSecond*seconds
+	if p.Interval > 0 {
+		cost += p.PerInterval * math.Ceil(seconds/p.Interval)
+	}
+	return max(cost, p.Minimum)
 }
 
 // ProviderInfo is one selectable upstream provider of an aggregate router.

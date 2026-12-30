@@ -85,11 +85,11 @@ Pictures already have every limit but one. The rule is `internal/autolimit`; pic
 
 A type of its own, as `tts` is: the model lists, the test and the default role differ from speech, and a voice makes no sense for it. Fields: model, length in seconds (60), requests at once, daily maximum, other options (JSON).
 
-Read on 2026-12-30; no paid call was made.
+Read on 2026-12-30. NanoGPT was then tried through the app: ACE-Step v1.5 Turbo made 30 seconds of MP3 in 5 to 10 seconds ($0.003), Stable Audio 3 small 20 seconds in 5 ($0.024). `duration` sets the length; ACE-Step Turbo makes 30 seconds when asked for 10. In a chat the model wrote the tag itself, the track played 5 seconds after the reply, and the next reply did not wait.
 
 | Service | Request | Length | Price of 2 minutes | State |
 |---|---|---|---|---|
-| NanoGPT | `POST /audio/speech` `{model, input}`, sound bytes back: the call `tts` already makes. Music models are those with `output_modalities: ["music"]` in `/audio-models?detailed=true`. | By model, most up to 5 minutes. How to ask for a length is not documented. | ACE-Step 1.5 Turbo $0.012, Stable Audio 3 Medium $0.04, Lyria 3 Pro $0.08, Lyria 4 $0.11, ElevenLabs $1.20 to $1.50 | First |
+| NanoGPT | `POST /audio/speech` `{model, input, duration}`, sound bytes back: the call `tts` already makes. Music models are those with `output_modalities: ["music"]` in `/audio-models?detailed=true`. | By model, most up to 5 minutes, set by `duration`. | ACE-Step 1.5 Turbo $0.012, Stable Audio 3 Medium $0.04, Lyria 3 Pro $0.08, Lyria 4 $0.11, ElevenLabs $1.20 to $1.50 | First |
 | KoboldCpp 1.109+ | `POST /api/extra/music/prepare` with `caption, lyrics, instrumental, duration`, then its answer to `/generate` with `use_mp3`. `/api/extra/version` says `music`. | 10 seconds to 7 minutes | Own computer | First |
 | ComfyUI | Built-in steps for ACE-Step 1.5 (`EmptyAceStep1.5LatentAudio` has the seconds) or the user's own workflow, through the code of [picture programs](../../server/docs/picture-programs.md). Reading sound from its results is new. | as above | Own computer | Later |
 | OpenRouter | Lyria only, through streamed chat completions with `modalities: ["text", "audio"]`. The documentation names PCM16 for streams, other programs report MP3 for Lyria. Needs one real call first; raw PCM would need an encoder. | 30 seconds, or 45 seconds to 5 minutes | $0.08 to $0.10 | Later |
@@ -143,7 +143,7 @@ Thirteen tracks of 60 seconds, one per mood and some variants. KoboldCpp's speec
 0. **One gate.** The shared limits, and pictures per place. Built.
 1. **Own tracks, by hand.** Sounds in galleries, the user's music, archives, the player, `/music`, modes `off` and `me`. Built.
 2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its promptbook entry, mode `choose`. Built.
-3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp as equals (online is the way most people without a strong card will take), `Make a track`, `Guided add`, the style texts. Built; NanoGPT not yet tried with a real account.
+3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp as equals (online is the way most people without a strong card will take), `Make a track`, `Guided add`, the style texts. Built, and tried with both.
 4. **Made during a chat.** Mode `create` and its limits, `Add to my music`. Built.
 5. **More services.** ComfyUI, then OpenRouter after a real call.
 

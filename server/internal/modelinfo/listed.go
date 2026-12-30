@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"chronicles-decree/server/internal/api"
 )
 
 // Listed is what a provider's own model list said about one model. It goes
@@ -27,6 +29,8 @@ type Listed struct {
 	CacheRead    float64 `json:"cache_read,omitempty"`
 	CacheWrite   float64 `json:"cache_write,omitempty"`
 	CacheWrite1h float64 `json:"cache_write_1h,omitempty"`
+	// Track is the price of one track of a music model; nil is not said.
+	Track *api.TrackPrice `json:"track,omitempty"`
 }
 
 // listedAPI is what is kept of one API's lists.

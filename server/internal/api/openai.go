@@ -894,6 +894,12 @@ type providerModel struct {
 		CacheWrite1h      flexFloat `json:"input_cache_write_1h"`
 		CacheWritePer1k   flexFloat `json:"cacheWriteInputPer1kTokens"`
 		CacheWrite1hPer1k flexFloat `json:"cacheWriteInputPer1kTokens1h"`
+		// NanoGPT's prices of music.
+		PerGeneration flexFloat `json:"per_generation"`
+		PerSecond     flexFloat `json:"per_second"`
+		PerInterval   flexFloat `json:"per_billing_interval"`
+		Interval      flexFloat `json:"billing_interval_seconds"`
+		Minimum       flexFloat `json:"minimum"`
 	} `json:"pricing"`
 	// Chutes: dollars per million tokens; its pricing object names no unit.
 	Price struct {
@@ -1174,6 +1180,13 @@ func modelsFromProvider(rows []providerModel) []Model {
 		}
 		if model.Mode != ModeSpeech && model.Mode != ModeMusic { // sound is not priced by tokens
 			row.setCosts(&model)
+		}
+		if price := row.Pricing; model.Mode == ModeMusic {
+			track := TrackPrice{PerTrack: float64(price.PerGeneration), PerSecond: float64(price.PerSecond),
+				PerInterval: float64(price.PerInterval), Interval: float64(price.Interval), Minimum: float64(price.Minimum)}
+			if track.Cost(1) > 0 {
+				model.Track = &track
+			}
 		}
 		model.SubscriptionIncluded = row.Subscription.Included
 		if row.Subscription.Included != nil && *row.Subscription.Included {

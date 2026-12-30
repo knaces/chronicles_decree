@@ -71,6 +71,7 @@ func (m *Manager) GenerateMusic(ctx context.Context, req MusicRequest) ([]byte, 
 	if req.Seconds == 0 && opts.Seconds != nil {
 		req.Seconds = *opts.Seconds
 	}
+	m.refreshListed(target.apiRow.ID, target.apiRow.Protocol)
 	errs := m.errorReporter(target.auth, target.headers)
 	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, &api.Request{Kind: "speech", Model: conn.Model})
 	made, err := m.client.GenerateMusic(ctx, target.protocol, target.endpoint, target.auth, target.headers, api.MusicRequest{
@@ -93,8 +94,8 @@ func (m *Manager) GenerateMusic(ctx context.Context, req MusicRequest) ([]byte, 
 	return data, nil
 }
 
-// finishMusic reports one track. Its price is only known where the provider
-// lists one for a second of sound.
+// finishMusic reports one track, priced by what the provider's own list asks
+// for one, else by the catalog's price of a second of sound.
 func (t *callTracker) finishMusic(track []byte, responseID string, err error) {
 	if t == nil {
 		return
@@ -102,7 +103,13 @@ func (t *callTracker) finishMusic(track []byte, responseID string, err error) {
 	t.report.Request = nil
 	t.report.AudioSeconds = audioSeconds(track)
 	t.report.ResponseID = responseID
+	if t.m.models != nil {
+		t.track = t.m.models.Listed(t.apiID, t.report.Model).Track
+	}
 	t.finishMedia(err, len(track) > 0, func(entry modelinfo.Entry) (float64, bool) {
+		if t.track != nil {
+			return t.track.Cost(t.report.AudioSeconds), true
+		}
 		return entry.SpeechCost(0, 0, t.report.AudioSeconds)
 	})
 }

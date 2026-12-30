@@ -12,6 +12,12 @@
       "link": "https://github.com/ace-step/ACE-Step-1.5"
     },
     {
+      "name": "ACE-Step v1.5 Turbo on NanoGPT",
+      "where": "provider",
+      "for": ["music"],
+      "note": "Tried in December 2026. 30 seconds of music took 5 to 10 seconds and cost about $0.003. It makes at least 30 seconds."
+    },
+    {
       "name": "Gemma 4 E4B",
       "where": "local",
       "for": ["reword", "summary"],
