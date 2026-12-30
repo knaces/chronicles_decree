@@ -1,6 +1,6 @@
-# Design decisions: connection and setup
+# Design decisions: connection, setup and interfaces
 
-**Purpose.** Product decisions about networks, devices, providers and installation, each with its reason. The principles and the other decisions are in [DESIGN.md](DESIGN.md); the linked page owns how it works.
+**Purpose.** Product decisions about networks, devices, providers, installation, interfaces and the guide, each with its reason. The principles and the other decisions are in [DESIGN.md](DESIGN.md); the linked page owns how it works.
 
 ## Decisions
 
@@ -16,3 +16,5 @@
 - Setup on Windows never starts from a PowerShell script (blocked by default) or needs Python. The companion is optional, runs on Node.js, and can be switched off, so nothing starts it, looks for it or mentions it; the first setup asks, because a line in the console is easily missed. Node.js is not bundled; the installer points to the official download. It is installed once per user, outside the app folder, because the user replaces the app folder with every build; a feature that lacks it says that it is not installed, never "try again later".
 - A problem report is made by hand and shown first; the app has no telemetry and never sends anything by itself. Keys, addresses and names always stay out, chat texts unless the user includes them ([problem-report](../server/docs/problem-report.md)). Requests and error texts of model calls are kept for a limited time, since old ones become useless; counts and costs stay ([usage](../server/docs/usage.md)).
 - An API on the user's own computer starts with one request at once; hosted ones start without a limit ([reason](../server/docs/picture-programs.md)).
+- An account chooses its interface; an administrator decides which there are and what a new account starts with. Most servers have one user, who sees one choice in one place and no administration. Every interface keeps an address of its own, so a broken one never locks anyone out ([static-host](../server/docs/static-host.md)).
+- The app explains itself with a built-in guide of short answers, closed depth and links to the exact place, because nobody looks at a readme and a wiki makes the eyes glaze over. It is reached from the profile menu on every page, in a chat or not, and loads only when opened ([guide](../ui/nuxtui/docs/guide.md)).

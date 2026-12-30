@@ -3,7 +3,7 @@
 # Play music that fits the mood
 
 1. Add your own tracks under [Library > Music](app:/library/music) and give each the moods it fits, such as calm or battle.
-2. In a chat, open the **⋯** menu of the message box and choose **Music**.
+2. In a chat, open the menu of the message box (three dots) and choose **Music**.
 3. Press a mood. Tracks of that mood take turns until you choose another one.
 
 While music is on, a note beside the message box opens the player again. To switch it off, choose **No music** under **Who chooses the music**.

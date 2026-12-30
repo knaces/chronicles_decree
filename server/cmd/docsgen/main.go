@@ -1,7 +1,8 @@
 // Command docsgen generates reference documentation under <root>/docs/generated
 // from live server registrations, fresh tier schemas, shipped defaults, the
 // Go package graph, and test sources. Generated files are never hand-edited;
-// -check fails on drift naming the differing files.
+// -check fails on drift naming the differing files. Both check the rules for
+// written pages (lint_docs.go).
 package main
 
 import (
@@ -69,7 +70,11 @@ func run(args []string) error {
 	if err := checkStoredShape(filepath.Join(genDir, "defaults.json"), files["defaults.json"]); err != nil {
 		return err
 	}
-	return writeFiles(genDir, names, files)
+	if err := writeFiles(genDir, names, files); err != nil {
+		return err
+	}
+	// The written pages too, so what -check refuses shows before a push.
+	return lintDocs(absRoot)
 }
 
 func generateAll(root string) (map[string][]byte, error) {
