@@ -1391,6 +1391,7 @@ No test functions.
 - TestSettingsBudgetReachesOnlyAConnectionWithoutItsOwn
 - TestSettingsTheModelDoesNotTakeAreNotSent
 - TestSnapshotExcludesSecretPlaintext
+- TestSpeechFormatPerVoice
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
 - TestStreamOptionsLeftOutForMistralOnly
@@ -1399,6 +1400,7 @@ No test functions.
 - TestTestAPIHealthAndConfigErrors
 - TestUpstreamBaseAllowsLocalResult
 - TestUpstreamErrorSanitizationInProvider
+- TestWAVFromPCM
 
 ## internal/publiclink
 
