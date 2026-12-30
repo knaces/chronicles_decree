@@ -25,6 +25,8 @@ const connections = useConnectionsStore();
 
 const FILTER_ALL = '__all__';
 const FILTER_NONE = '__none__';
+// The account is only a label the user may give a key; without one the key works the same.
+const UNLABELED = 'Unlabeled account';
 
 const search = computed(() => connections.filters.secret.search);
 const filter = computed(() => connections.filters.secret.filter);
@@ -74,7 +76,7 @@ const filterItems = computed(() => {
     items.push({ label, value: label });
   }
   if (hasEmpty || filter.value === FILTER_NONE) {
-    items.push({ label: 'No account', value: FILTER_NONE });
+    items.push({ label: UNLABELED, value: FILTER_NONE });
   }
   const current = filter.value;
   if (current && current !== FILTER_NONE && !items.some((item) => item.value === current)) {
@@ -106,7 +108,7 @@ function rowLabel(item: unknown): string {
 function rowMeta(item: unknown): string {
   const secret = asSecret(item);
   const account = secret.account.trim();
-  const parts: string[] = [account.length > 0 ? `Account: ${account}` : 'No account'];
+  const parts: string[] = [account.length > 0 ? `Account: ${account}` : UNLABELED];
   const updated = formatTimestamp(secret.updated_at);
   if (updated.length > 0) parts.push(`Updated ${updated}`);
   return parts.join(' - ');

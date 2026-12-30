@@ -145,7 +145,7 @@ describe('ConnectionsTab panes and selection', () => {
     ]);
     expect(secretRows[1]!.text()).toContain('OpenAI Key');
     expect(secretRows[1]!.text()).toContain('Account: Work');
-    expect(secretRows[0]!.text()).toContain('No account');
+    expect(secretRows[0]!.text()).toContain('Unlabeled account');
     expect(secretRows[1]!.attributes('aria-label')).toContain('Secret: OpenAI Key');
     expect(secretRows[1]!.attributes('data-connections-selected')).toBe('false');
 
