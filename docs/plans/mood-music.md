@@ -120,7 +120,7 @@ Thirteen tracks of 60 seconds, one per mood and some variants. KoboldCpp's speec
 
 - **Prompt that works:** mood words, two or three instruments, tempo, then "background music, instrumental", with `lyrics: "[Instrumental]"` and `instrumental: true`. So each mood in the list has a short sound text (`tense` = "low strings, slow drums, pulsing bass"), editable with the list.
 - **They are pieces with an ending, not loops.** All fade out: some in the last 10 seconds, some from the middle on, and the last seconds are silent. Three planned ones held their level at least as long as the same prompt without planning, so planning is used.
-- **Loudness differs** by more than 10 dB between tracks.
+- **Loudness differs** by up to about 8 dB between tracks, silent ends left out.
 
 ## Playing
 
