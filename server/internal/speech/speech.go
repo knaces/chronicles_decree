@@ -207,7 +207,7 @@ func (m *Manager) generate(ctx context.Context, job *generation.JobHandle, conn 
 	err = job.ProviderCall(ctx, conn.ProviderIdentityKey, func(ctx context.Context) error {
 		var err error
 		data, err = m.deps.Generate(ctx, provider.SpeechRequest{
-			ConnectionID: conn.ID, Text: part.Text, Voice: part.Voice,
+			Connection: conn, Text: part.Text, Voice: part.Voice,
 			Tag: provider.CallTag{ChatID: job.ChatID(), JobID: job.ID(), Purpose: "speech"},
 		})
 		return err

@@ -1004,6 +1004,7 @@ No test functions.
 - TestSingleUserSetAndClearPasswordLoginSwitching
 - TestSpeechKeepsAudioOfARowBeingRegenerated
 - TestSpeechReadsARowAloudAndKeepsTheAudio
+- TestSpeechReadsOneTextWithOneConnection
 - TestSpeechRefusesWhatItCannotRead
 - TestSpeechVoiceFollowsTheSpeaker
 - TestStaleConfigKeysHTTPRejectAndClear

@@ -214,6 +214,11 @@ func (m *Manager) resolveConnectionRequestBase(ctx context.Context, connectionID
 	if err != nil {
 		return connectionRequestBase{}, err
 	}
+	return m.connectionBase(ctx, conn)
+}
+
+// connectionBase resolves the API and protocol of a connection already read.
+func (m *Manager) connectionBase(ctx context.Context, conn Connection) (connectionRequestBase, error) {
 	apiRow, err := m.GetAPI(ctx, conn.APIID)
 	if err != nil {
 		return connectionRequestBase{}, err

@@ -17,12 +17,13 @@ import (
 var SpeechFormats = []string{"mp3", "opus", "aac", "flac", "wav"}
 
 // SpeechRequest asks a tts connection to read Text. An empty Voice uses the
-// connection's own.
+// connection's own. Connection is what the caller resolved: a text is read in
+// several calls, and all of them must sound alike.
 type SpeechRequest struct {
-	ConnectionID string
-	Text         string
-	Voice        string
-	Tag          CallTag
+	Connection ConnectionSnapshot
+	Text       string
+	Voice      string
+	Tag        CallTag
 }
 
 // CheckSpeechConnection reports whether a connection can generate speech.
@@ -37,13 +38,19 @@ func CheckSpeechConnection(snap ConnectionSnapshot) error {
 	return nil
 }
 
-// GenerateSpeech reads one text aloud and returns the audio bytes.
+// GenerateSpeech reads one text aloud and returns the audio bytes. The API and
+// its key are read for each call, so a new key counts at once.
 func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte, error) {
-	base, err := m.resolveConnectionRequestBase(ctx, req.ConnectionID)
+	conn, err := m.GetConnection(ctx, req.Connection.ID)
 	if err != nil {
 		return nil, err
 	}
-	conn := base.connection
+	conn.Type, conn.APIID, conn.Model = req.Connection.Type, req.Connection.APIID, req.Connection.Model
+	conn.Options, conn.ExtraHeaders = req.Connection.Options, req.Connection.ExtraHeaders
+	base, err := m.connectionBase(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
 	if err := CheckSpeechConnection(ConnectionSnapshot{Type: conn.Type, Protocol: base.apiRow.Protocol}); err != nil {
 		return nil, err
 	}

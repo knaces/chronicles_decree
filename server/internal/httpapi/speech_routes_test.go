@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/speech"
@@ -189,4 +191,43 @@ func TestSpeechRefusesWhatItCannotRead(t *testing.T) {
 
 	f.patchSettings(t, chatID, map[string]any{"speech.connection_id": f.conn.ID}) // a chat model
 	f.submitAction(t, chatID, "speech", map[string]any{"row_id": row.ID}, "r4").expect(t, http.StatusBadRequest)
+}
+
+// A change to the connection while a text is read counts from the next reading.
+func TestSpeechReadsOneTextWithOneConnection(t *testing.T) {
+	f := newSpeechFixture(t)
+	chatID := f.newChat(t, "changed")
+	row := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "She turns. \"Yes.\""})
+	f.patchSettings(t, chatID, map[string]any{"speech.narrator_voice": "nar"}) // a second voice makes two parts
+	snap, err := f.sp.Profile.Get(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := config.GetPath(snap.Values, "speech.connection_id")
+	sound, change := f.answer, sync.OnceFunc(func() {
+		conn, err := f.sp.Providers.GetConnection(f.ctx, id.(string))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		model, options := "other", json.RawMessage(`{"voice":"new","speed":2}`)
+		if _, err := f.sp.Providers.UpdateConnection(f.ctx, conn.ID, conn.Revision, provider.ConnectionPatch{Model: &model, Options: options}); err != nil {
+			t.Error(err)
+		}
+	})
+	f.answer = func(w http.ResponseWriter) { change(); sound(w) }
+
+	for i, want := range []map[string]any{{"model": "kokoro", "speed": 1.5}, {"model": "other", "speed": 2.0}} {
+		_, asked := f.speak(t, chatID, row.ID, fmt.Sprintf("c%d", i))
+		if len(asked) != 2 {
+			t.Fatalf("reading %d asked %+v", i, asked)
+		}
+		for _, body := range asked {
+			for key, value := range want {
+				if body[key] != value {
+					t.Fatalf("reading %d: %s = %v, want %v", i, key, body[key], value)
+				}
+			}
+		}
+	}
 }
