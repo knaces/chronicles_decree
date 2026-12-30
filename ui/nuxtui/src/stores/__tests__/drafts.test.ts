@@ -766,6 +766,23 @@ describe('a draft that saves itself', () => {
     expect(store.get<Form>(key)).toMatchObject({ value: { name: 'mine, longer', note: 'theirs' }, revision: 3, saving: false });
   });
 
+  it('still has to save what goes back to the stored text while another text is being saved', async () => {
+    const store = useDraftsStore();
+    const answer = deferred<DraftEcho<Form>>();
+    const save = vi.fn<Save>(async (value, expected) => ({ value, revision: expected + 1 }));
+    save.mockImplementationOnce(() => answer.promise);
+    const key = open(store, save);
+    store.setValue<Form>(key, { name: 'undone', note: 'x' });
+    void store.save(key);
+    store.setValue<Form>(key, { name: 'a', note: 'x' });
+    expect(store.isDirty(key)).toBe(true);
+    expect(store.close(key)).toBe(false);
+    const left = store.requestLeave();
+    answer.resolve({ value: { name: 'undone', note: 'x' }, revision: 2 });
+    expect(await left).toBe(true);
+    expect(save).toHaveBeenLastCalledWith({ name: 'a', note: 'x' }, 2);
+  });
+
   it('puts itself on top of a conflicting change and gives up when that never ends', async () => {
     const store = useDraftsStore();
     const save = vi.fn<Save>();

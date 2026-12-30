@@ -2182,16 +2182,21 @@ test('one dialog over the chat holds the pages and asks before unsaved changes a
   await expect(page).toHaveURL(/\/connections/);
   await page.keyboard.press('Escape');
 
-  // Leaving it for the connection asks first and can be called off.
+  // What belongs to the chat is saved on leaving it; a connection asks first, which can be called off.
   await openChatSettings(page);
   await pane.locator('[data-chat-settings-name]').fill('Another name');
   await pane.locator('[data-connection-edit]').click();
+  await expect(page.locator('[data-chat-name]')).toHaveText('Another name');
+  const connection = pane.locator('[data-connection-name]');
+  await connection.fill('Another connection');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^(Cancel|Keep editing|Stay)/ }).last().click();
-  await expect(pane.locator('[data-chat-settings-name]')).toHaveValue('Another name');
+  await expect(connection).toHaveValue('Another connection');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Discard/ }).last().click();
+  await expect(connection).not.toHaveValue('Another connection');
+  await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
-  await expect(page.locator('[data-chat-name]')).not.toHaveText('Another name');
 
   // A phone gets the whole screen for it.
   await page.setViewportSize({ width: 390, height: 800 });

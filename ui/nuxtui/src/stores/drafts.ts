@@ -170,10 +170,14 @@ export const useDraftsStore = defineStore('drafts', () => {
   const autos = new Map<string, DraftAuto>();
   /** A change from elsewhere that came while a self-saving draft was being saved. */
   const arrived = new Map<string, Snapshot>();
+  /** What a self-saving draft is being saved as, while `saving`. */
+  const sent = new Map<string, unknown>();
 
   function isDraftDirty(draft: DraftState): boolean {
-    if (jsonEqual(draft.value, draft.baseline)) return false;
-    return !equalsFns.get(draft.key)?.(draft.value, draft.baseline);
+    const differs = (from: unknown): boolean =>
+      !jsonEqual(draft.value, from) && !equalsFns.get(draft.key)?.(draft.value, from);
+    // Back to what is stored, while something else is on its way there, still has to be saved.
+    return differs(draft.baseline) || (draft.saving && sent.has(draft.key) && differs(sent.get(draft.key)));
   }
   const latestSnapshots = new Map<string, Snapshot>();
   const session = useSessionStore();
@@ -408,6 +412,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     const auto = autos.get(key);
     const payload = cloneValue(auto?.savable ? auto.savable(draft.value, draft.baseline) : draft.value);
     if (auto && jsonEqual(payload, draft.baseline)) return { ok: true, reason: 'clean' };
+    if (auto) sent.set(key, payload);
     const seq = ++globalSaveSeq;
     const expected = expectedOverride ?? draft.expectedRevision;
     updateDraft(key, { saving: true, saveSeq: seq, error: null, conflict: null });
@@ -574,6 +579,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     equalsFns.delete(key);
     autos.delete(key);
     arrived.delete(key);
+    sent.delete(key);
     latestSnapshots.delete(key);
     return true;
   }
