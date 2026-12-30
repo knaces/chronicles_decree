@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   connections: null as any,
   push: vi.fn(async () => undefined),
   narrow: false,
+  health: null as any,
 }));
 
 vi.mock('vue-router', () => ({
@@ -72,7 +73,10 @@ vi.mock('@/stores', async () => {
   mocks.settings = reactive({ chatConnections: [] as unknown[], ensureLoaded: vi.fn() });
   mocks.collections = reactive({ universes: [] as unknown[], ensureLoaded: vi.fn() });
   mocks.connections = reactive({ selection: null as unknown, selectCreated: vi.fn() });
+  mocks.health = reactive({ connection: 'ok' });
   return {
+    useHealthStore: () => mocks.health,
+    useAvatarsStore: () => ({ urlFor: () => undefined }),
     useChatsStore: () => chats,
     useSessionStore: () => session,
     useSettingsStore: () => mocks.settings,
@@ -286,6 +290,19 @@ describe('ChatsView cards', () => {
     const skeletonUpdated = app.find('[data-chats-skeleton-updated]');
     expect(skeletonUpdated.classes()).toContain('hidden');
     expect(skeletonUpdated.classes()).toContain('md:block');
+  });
+
+  it('leaves a lost connection to the bar above the page while chats are listed', async () => {
+    mocks.chats.chats = [{ id: 'c1', title: 'Alpha', universe_name: 'World' }];
+    mocks.chats.error = { message: 'Network error', code: 'network' };
+    mocks.health.connection = 'lost';
+    const app = mountView();
+    await settle();
+    expect(app.find('[data-chats-error]').exists()).toBe(false);
+    mocks.health.connection = 'ok';
+    await settle();
+    expect(app.find('[data-chats-error]').exists()).toBe(true);
+    mocks.chats.error = null;
   });
 
   it('turns a worker/boot error into an inline error with Retry instead of an infinite loading skeleton', async () => {

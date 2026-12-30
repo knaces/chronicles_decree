@@ -333,12 +333,13 @@ describe('LibraryImportDialog import flow', () => {
     expect(q('[data-import-tally-skipped]').textContent).toContain('Skipped: 1');
     const results = document.body.querySelectorAll('[data-import-result]');
     expect(results).toHaveLength(2);
-    expect(results[0]!.getAttribute('data-import-result-action')).toBe('added');
-    expect(results[0]!.getAttribute('data-import-result-id')).toBe('u9');
-    expect(results[0]!.textContent).toContain('20260101_New World');
-    expect(results[1]!.getAttribute('data-import-result-action')).toBe('skipped');
-    expect(results[1]!.getAttribute('data-import-result-error')).toBe('invalid item payload');
-    expect(results[1]!.textContent).toContain('invalid item payload');
+    // What failed stands first.
+    expect(results[1]!.getAttribute('data-import-result-action')).toBe('added');
+    expect(results[1]!.getAttribute('data-import-result-id')).toBe('u9');
+    expect(results[1]!.textContent).toContain('20260101_New World');
+    expect(results[0]!.getAttribute('data-import-result-action')).toBe('skipped');
+    expect(results[0]!.getAttribute('data-import-result-error')).toBe('invalid item payload');
+    expect(results[0]!.textContent).toContain('invalid item payload');
     expect(q('[data-import-unresolved-item]').textContent).toContain('future extension block');
     expect(harness.library.universes.list).toHaveBeenCalledTimes(1);
     expect(harness.library.characters.list).toHaveBeenCalledTimes(1);

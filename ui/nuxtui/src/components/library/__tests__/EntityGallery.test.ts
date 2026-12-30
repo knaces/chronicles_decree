@@ -151,7 +151,7 @@ describe('EntityGallery', () => {
     expect(harness.media.list).toHaveBeenCalledWith('characters', 'ch1');
     expect(q('[data-gallery-avatar]').textContent?.trim()).toBe('MV');
     expect(q('[data-gallery-empty]').textContent).toContain('No gallery images yet');
-    expect(q('[data-gallery-count]').textContent?.trim()).toBe('0 assets');
+    expect(q('[data-gallery-count]').textContent?.trim()).toBe('0 pictures');
 
     // Upload form validation: unsupported type, oversized, tag/note limits.
     const upload = app.findComponent(UFileUpload);

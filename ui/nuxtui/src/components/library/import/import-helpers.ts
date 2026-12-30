@@ -2,6 +2,7 @@
 // flows: flow + mode options, strict JSON bundle validation, file kind/type
 // detection and size limits, export context mapping, tally labels, and the
 // read-only SillyTavern preview summary. No store/DOM access.
+import { icons } from '@/design/icons';
 import type {
   CatalogResult,
   JSONBundle,
@@ -201,17 +202,20 @@ export const TALLY_FIELDS: ReadonlyArray<{ key: keyof Tally; label: string }> = 
 ];
 
 export interface TallyEntry {
-  key: keyof Tally;
+  key: keyof Tally | 'error';
   label: string;
   count: number;
 }
 
-export function tallyEntries(tally: Tally): TallyEntry[] {
-  return TALLY_FIELDS.map(({ key, label }) => ({
+/** What happened how often, failures first. The server counts no failures; the results do. */
+export function tallyEntries(tally: Tally, results: readonly CatalogResult[] = []): TallyEntry[] {
+  const failed = results.filter((result) => result.action === 'error').length;
+  const counts = TALLY_FIELDS.map(({ key, label }) => ({
     key,
     label,
     count: Number.isFinite(Number(tally[key])) ? Number(tally[key]) : 0,
   }));
+  return [{ key: 'error' as const, label: 'Failed', count: failed }, ...counts].filter((entry) => entry.count > 0);
 }
 
 const CATALOG_ACTION_LABELS: Record<string, string> = {
@@ -221,6 +225,7 @@ const CATALOG_ACTION_LABELS: Record<string, string> = {
   renamed: 'Renamed',
   skipped: 'Skipped',
   duplicate: 'Duplicate',
+  error: 'Failed',
 };
 
 export function catalogActionLabel(action: string): string {
@@ -245,6 +250,15 @@ export function catalogActionColor(
     default:
       return 'neutral';
   }
+}
+
+/** The sign beside the word, so a result does not depend on its color. */
+export function catalogActionIcon(action: string): string | undefined {
+  const color = catalogActionColor(action);
+  if (color === 'error') return icons.circleX;
+  if (color === 'warning') return icons.circleMinus;
+  if (color === 'neutral') return undefined;
+  return color === 'success' ? icons.circleCheck : icons.refreshCw;
 }
 
 /** True when a catalog result row carries a per-item failure or id. */

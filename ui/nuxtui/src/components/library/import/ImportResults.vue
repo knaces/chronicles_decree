@@ -9,6 +9,7 @@ import NoticeList from '@/components/container/NoticeList.vue';
 import type { CatalogResult, Tally } from '@/contracts/wire.generated';
 import {
   catalogActionColor,
+  catalogActionIcon,
   catalogActionLabel,
   catalogResultHasError,
   tallyEntries,
@@ -31,7 +32,11 @@ const props = withDefaults(
   },
 );
 
-const tallyList = computed(() => tallyEntries(props.tally));
+const tallyList = computed(() => tallyEntries(props.tally, props.results));
+// What failed needs attention, so it stands first.
+const rows = computed(() =>
+  [...props.results].sort((a, b) => Number(catalogResultHasError(b)) - Number(catalogResultHasError(a))),
+);
 
 function hook(name: string): Record<string, string> {
   return { [`data-${props.prefix}-${name}`]: '' };
@@ -60,25 +65,26 @@ function resultAttrs(result: CatalogResult): Record<string, string> {
 <template>
   <section class="flex min-w-0 flex-col gap-3">
     <div v-bind="hook('tally')" class="flex flex-wrap items-center gap-2" aria-label="Import tally">
-      <span class="text-sm font-semibold text-highlighted">Tally</span>
+      <span class="text-sm font-semibold text-highlighted">Result</span>
       <UBadge
         v-for="entry in tallyList"
         :key="entry.key"
         v-bind="hookValue(`tally-${entry.key}`, entry.count)"
         :label="`${entry.label}: ${entry.count}`"
-        color="neutral"
+        :color="catalogActionColor(entry.key)"
+        :icon="catalogActionIcon(entry.key)"
         variant="subtle"
         size="sm"
-      >
-      </UBadge>
+      />
+      <span v-if="tallyList.length === 0" class="text-sm text-muted">Nothing was in it</span>
     </div>
 
     <div v-if="results.length > 0" v-bind="hook('results')" class="flex min-w-0 flex-col gap-1">
-      <h3 class="text-sm font-semibold text-highlighted">Results</h3>
+      <h3 class="text-sm font-semibold text-highlighted">Each one</h3>
       <ul class="flex min-w-0 flex-col gap-1">
         <UCard
           as="li"
-          v-for="result in results"
+          v-for="result in rows"
           :key="`${result.index}-${result.name}`"
           v-bind="resultAttrs(result)"
           class="min-w-0 text-xs"
@@ -88,6 +94,7 @@ function resultAttrs(result: CatalogResult): Record<string, string> {
           <UBadge
             :label="catalogActionLabel(result.action)"
             :color="catalogActionColor(result.action)"
+            :icon="catalogActionIcon(result.action)"
             variant="subtle"
             size="sm"
           />

@@ -599,8 +599,9 @@ function dismissError(): void {
         <p data-gallery-entity-label class="min-w-0 truncate text-sm font-medium text-highlighted">
           {{ displayLabel }}
         </p>
-        <p data-gallery-count class="text-xs text-muted">
-          {{ assets.length }} {{ assets.length === 1 ? 'asset' : 'assets' }}
+        <USkeleton v-if="state.loading && assets.length === 0" class="mt-1 h-3 w-16" />
+        <p v-else data-gallery-count class="text-xs text-muted">
+          {{ assets.length }} {{ assets.length === 1 ? 'picture' : 'pictures' }}
         </p>
       </div>
       <UButton
@@ -776,7 +777,7 @@ function dismissError(): void {
     <!-- Assets -->
     <div class="flex min-w-0 flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-sm font-semibold text-highlighted">Gallery assets</h3>
+        <h3 class="text-sm font-semibold text-highlighted">Pictures</h3>
         <span
           v-if="state.loading && assets.length > 0"
           data-gallery-refreshing
@@ -794,8 +795,13 @@ function dismissError(): void {
         aria-live="polite"
         class="flex flex-col gap-2"
       >
-        <USkeleton class="h-20 w-full" />
-        <USkeleton class="h-20 w-full" />
+        <div v-for="n in 3" :key="n" class="flex gap-3 rounded-lg border border-default p-3">
+          <USkeleton class="size-28 shrink-0" />
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <USkeleton class="h-4 w-1/3" />
+            <USkeleton class="h-8 w-2/3" />
+          </div>
+        </div>
       </div>
       <p
         v-else-if="assets.length === 0 && !stateError"

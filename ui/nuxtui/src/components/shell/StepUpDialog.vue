@@ -95,10 +95,7 @@ function onFormKeydown(event: KeyboardEvent): void {
         @submit.prevent="submit"
         @keydown="onFormKeydown"
       >
-        <p class="text-sm text-default">Verify your session to continue.</p>
-        <p class="text-sm text-muted">
-          Your session needs password verification before this action can complete.
-        </p>
+        <p class="text-sm text-default">Enter your password to go on with what you were doing.</p>
         <p
           v-if="!session.stepUpPasswordRequired"
           data-step-up-passwordless
@@ -110,6 +107,7 @@ function onFormKeydown(event: KeyboardEvent): void {
           v-model="password"
           type="password"
           name="step-up-password"
+          autofocus
           autocomplete="current-password"
           placeholder="Password"
           aria-label="Password"

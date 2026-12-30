@@ -35,6 +35,7 @@ import {
   sortChatList,
   useChatsStore,
   useCollectionsStore,
+  useHealthStore,
   useSessionStore,
   whoKey,
 } from '@/stores';
@@ -56,6 +57,7 @@ const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) });
 const chats = useChatsStore();
 const session = useSessionStore();
 const collections = useCollectionsStore();
+const health = useHealthStore();
 
 // --- Search, sort and filters, kept in the address ---------------------------
 
@@ -130,6 +132,8 @@ async function onImportFile(value: unknown): Promise<void> {
 const hasChats = computed(() => chats.chats.length > 0);
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
 const listError = computed(() => chats.error?.message ?? workerError.value?.message ?? null);
+// The bar above the page already says that the server cannot be reached.
+const listErrorShown = computed(() => listError.value !== null && (health.connection === 'ok' || !hasChats.value));
 const listErrorMeta = computed(() => {
   const failure = chats.error ?? workerError.value;
   if (!failure) return undefined;
@@ -422,10 +426,10 @@ onMounted(() => {
       />
 
       <UAlert
-        v-if="listError"
+        v-if="listErrorShown"
         color="error"
         variant="subtle"
-        :title="listError"
+        :title="listError ?? undefined"
         :description="listErrorMeta"
         role="alert"
         data-chats-error
