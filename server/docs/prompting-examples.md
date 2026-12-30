@@ -29,5 +29,5 @@ long chat, periodic    older turns shortened, turn 31 .. turn 40, [world] user 4
 - **The place follows from the chat's rows and settings**, and for `always` from the last rebuild. Nothing is stored, so a swipe, a regeneration, a preview, and the first prompt after a restart put it in the same place. A repeat is an append and never forces a rebuild; a change of the example text, mode, or turns rebuilds (`settings`).
 - **One prompt for all calls:** calls that share the story's prefix show the same examples, those of other members included, so the provider cache holds. A call with a prompt of its own (`party-short`, `universe-short`) has only those of the speakers it writes for. Image prompts have none.
 - **Marked as style:** one system block (`card-example`) opens with a line that says it is a style example, not part of the story, and whose it is, and ends with a closing line. So one that joins late is not read as an event.
-- **Budget:** counted with the instructions; a rebuild takes the room out of history. An example is never shortened or compressed.
+- **Budget:** counted with the instructions; a rebuild takes the room out of history. An example is never shortened or compressed; stored extension state gives way to it.
 - The profile text `prompting.party.example` (ships empty) is an instruction at the end of every party call and has no part in this.

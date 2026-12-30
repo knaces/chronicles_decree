@@ -1498,6 +1498,7 @@ No test functions.
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
 - TestExtensionContributorVolatileAndTrimmed
 - TestExtensionRenderingDeclaredAndUndeclaredExtras
+- TestExtensionStateMakesRoomForAnExample
 - TestFadedTransientFreesAppendRoom
 - TestFilledLoreIsMeasured
 - TestForcedLoreIgnoresAppendCap

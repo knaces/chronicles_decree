@@ -44,7 +44,7 @@ Fixed order: `INSTRUCT -> CT -> MRT -> LB`, then `AT` is split.
 
 ## When space is short
 
-Order of giving way: older history shrinks, then normal lore is trimmed (added lore is rendered again), then up to half of the recent turns (`recent_rounds`, rounded down) count as older ones. The stable prefix and the newest message are protected. `ignore_budget` lore is exempt from lore trimming, never from `MCW`.
+Order of giving way: older history shrinks, then normal lore is trimmed (added lore is rendered again), then up to half of the recent turns (`recent_rounds`, rounded down) count as older ones. Extension state is optional: it is dropped, least important first and with a warning, when what must fit would otherwise not. The stable prefix and the newest message are protected. `ignore_budget` lore is exempt from lore trimming, never from `MCW`.
 
 | State | When | Result |
 |---|---|---|

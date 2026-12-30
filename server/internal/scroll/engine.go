@@ -43,11 +43,14 @@ type entryState struct {
 	summaryRows     []headRow            // rows inside the summary head
 	loreAppends     []Block              // living lore and recalled turns, each anchored after the row it followed when it triggered
 
-	loreBakedEntries     []lore.Entry
-	loreBakedTags        map[string]bool
-	sentLore             map[string]sentLore   // by entry ref: placed entries and the text last sent
-	passedOver           map[string]lore.Entry // by entry ref: lore the last build had no room for
-	loreBakedTokens      int
+	loreBakedEntries []lore.Entry
+	loreBakedTags    map[string]bool
+	sentLore         map[string]sentLore   // by entry ref: placed entries and the text last sent
+	passedOver       map[string]lore.Entry // by entry ref: lore the last build had no room for
+	loreBakedTokens  int
+	// instructTokens is what the last rebuild set aside for instructions and
+	// examples, without the extension state.
+	instructTokens       int
 	loreBudget           int
 	loreDropped          []string
 	loreWarnings         []string
@@ -1156,7 +1159,6 @@ func (e *ScrollEngine) rebuildEntry(
 	ignoreTokens := selectionIgnoreTokens(sel, loreIncluded)
 
 	ext := buildExtensionBlocks(snap, surface, count)
-	extTrimmed := ext
 
 	resolvedCfg := resolveBudgetConfig(budgetCfg)
 	configuredRounds := resolvedCfg.RecentRounds
@@ -1175,23 +1177,6 @@ func (e *ScrollEngine) rebuildEntry(
 	}
 	effectiveCT := currentTurnBudget(planMain, mcw)
 
-	// Extension state is trimmable; drop it before the mandatory content (with
-	// that half of the recent rounds) no longer fits. Lower BudgetPriority values
-	// are higher priority; ties drop later.
-	for len(extTrimmed.Blocks) > 0 {
-		extTokens := tokensOfBlocks(extTrimmed.Blocks)
-		floorRecentTokens := recentRoundsTokens(planMain.Groups, mrtEnd, floorGroups, count)
-		if instructBase+extTokens+effectiveCT+ignoreTokens+floorRecentTokens <= mcw {
-			break
-		}
-		kept, dropped := trimExtensionForBudget(extTrimmed, instructBase, effectiveCT,
-			floorRecentTokens, ignoreTokens, mcw)
-		if len(dropped) == 0 {
-			break
-		}
-		extTrimmed = kept
-	}
-
 	var extraWarnings []string
 	loreTrimWarning := ""
 	crossed := initialRecent
@@ -1200,8 +1185,14 @@ func (e *ScrollEngine) rebuildEntry(
 	exampleRoom := 0
 	examplesGone := planMain.examples.superseded(snap.Rows)
 	examples := planMain.examples.without(examplesGone, snap.Rows)
-	extTokens := tokensOfBlocks(extTrimmed.Blocks)
+	floorRecentTokens := recentRoundsTokens(planMain.Groups, mrtEnd, floorGroups, count)
+	extTokens := 0
 	for {
+		// Extension state is trimmable; drop it before the mandatory content (with
+		// that half of the recent rounds) no longer fits. The examples count as
+		// mandatory and are only known after a division, so every round asks again.
+		ext, _ = trimExtensionForBudget(ext, instructBase, effectiveCT, floorRecentTokens, ignoreTokens, mcw)
+		extTokens = tokensOfBlocks(ext.Blocks)
 		recentTok := recentRoundsTokens(planMain.Groups, mrtEnd, crossed, count)
 		available := mcw - instructBase - extTokens - effectiveCT - recentTok
 		if available < 0 {
@@ -1266,6 +1257,7 @@ func (e *ScrollEngine) rebuildEntry(
 	report := alloc.Report
 	report.HardError = ""
 	report.Warnings = mergeWarnings(report.Warnings, extraWarnings)
+	entry.instructTokens = instructBase
 	report.Hard.Instructions = instructBase + extTokens
 	report.Hard.CurrentTurn = effectiveCT
 	report.Hard.RecentRounds = recentRoundsTokens(planMain.Groups, mrtEnd, crossed, count)
@@ -1827,7 +1819,9 @@ func (e *ScrollEngine) buildPayload(
 		hardWithoutExt += tokensOfBlocks(entry.staticBlocks) - entry.loreBakedTokens
 	}
 	ext := buildExtensionBlocks(snap, surface, count)
-	keptExt, extDropped := trimExtensionForBudget(ext, hardWithoutExt,
+	// The same instruction room as in the division of the last rebuild, so a
+	// rebuild sends exactly the state it made room for.
+	keptExt, extDropped := trimExtensionForBudget(ext, entry.instructTokens,
 		entry.report.Hard.CurrentTurn, entry.report.Hard.RecentRounds,
 		entry.report.Hard.Lore, entry.maxWindow)
 	extensionWarning := ""

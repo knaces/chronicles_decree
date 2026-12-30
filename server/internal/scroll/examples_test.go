@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"chronicles-decree/server/internal/promptscope"
 )
 
 // exampleChat has a universe and two members with an example each.
@@ -208,5 +210,53 @@ func TestPicturePromptsHaveNoExamples(t *testing.T) {
 	c.play(3)
 	if p := c.pullAs(ProfileImageTextgen, "image", Main{}); strings.Contains(layout(p), "[") {
 		t.Fatal(layout(p))
+	}
+}
+
+// State is optional and an example is not: where both fit alone but not
+// together, state gives way, the least important first.
+func TestExtensionStateMakesRoomForAnExample(t *testing.T) {
+	c := exampleChat(t, 400, ExampleSettings{})
+	user := c.row("user", "", "", "u1")
+	state := func(high, low int) {
+		c.src.snap.Extensions = &ExtensionSnapshot{
+			Definitions: []ExtensionDefinition{
+				{ExtUID: "high", Name: "High", Enabled: true, Surfaces: promptscope.All()},
+				{ExtUID: "low", Name: "Low", Enabled: true, BudgetPriority: 10, Surfaces: promptscope.All()},
+			},
+			Records: []ExtensionRecord{
+				{ExtUID: "high", Namespace: "s", Entry: "a", ValueJSON: strings.Repeat("H", high)},
+				{ExtUID: "low", Namespace: "s", Entry: "b", ValueJSON: strings.Repeat("L", low)},
+			},
+		}
+	}
+	for _, tc := range []struct {
+		high, low int
+		want      string
+	}{{20, 20, "high low"}, {20, 200, "high"}, {260, 20, ""}} {
+		state(tc.high, tc.low)
+		c.src.snap.Card.Example = "WORLD EXAMPLE"
+		// The second pull reads the prompt the first one built.
+		for pull := range 2 {
+			p := c.refs(ProfileScene, "main", nil, user)
+			wantLayout(t, p, "[WORLD] u1")
+			var kept []string
+			for _, b := range blocksBySource(p.Blocks, SourceExtensionState) {
+				kept = append(kept, b.Name)
+			}
+			if got := strings.Join(kept, " "); got != tc.want {
+				t.Fatalf("state %d+%d, pull %d: kept %q, want %q", tc.high, tc.low, pull, got, tc.want)
+			}
+			if warned := strings.Contains(strings.Join(p.Warnings, " "), "extension state trimmed"); warned != (tc.want != "high low") {
+				t.Fatalf("state %d+%d, pull %d: warnings %v", tc.high, tc.low, pull, p.Warnings)
+			}
+			if p.TotalTokens > 400 {
+				t.Fatalf("state %d+%d, pull %d: %d tokens", tc.high, tc.low, pull, p.TotalTokens)
+			}
+		}
+		c.src.snap.Card.Example = ""
+		if p := c.refs(ProfileScene, "main", nil, user); len(blocksBySource(p.Blocks, SourceExtensionState)) != 2 {
+			t.Fatalf("state %d+%d does not fit without the example", tc.high, tc.low)
+		}
 	}
 }
