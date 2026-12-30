@@ -13,24 +13,22 @@ type PartyUser struct {
 
 // PartyMember is one NPC party roster member view.
 type PartyMember struct {
-	ID           string          `json:"id"`
-	Name         string          `json:"name"`
-	CharacterID  string          `json:"character_id"`
-	Enabled      bool            `json:"enabled"`
-	Present      bool            `json:"present"`
-	TriggerMode  string          `json:"trigger_mode"`
-	Triggers     []string        `json:"triggers"`
-	Toggles      map[string]bool `json:"toggles"`
-	ToggleState  map[string]any  `json:"toggle_state"`
-	MatchTurns   int             `json:"match_turns"`
-	Fuzzy        bool            `json:"fuzzy"`
-	WordOrder    string          `json:"word_order"`
-	Cooldown     int             `json:"cooldown"`
-	ConnectionID string          `json:"connection_id"`
-	Overrides    map[string]any  `json:"overrides"`
-	CreatedAt    int64           `json:"created_at"`
-	UpdatedAt    int64           `json:"updated_at"`
-	Revision     int64           `json:"revision"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	CharacterID  string         `json:"character_id"`
+	Enabled      bool           `json:"enabled"`
+	Present      bool           `json:"present"`
+	TriggerMode  string         `json:"trigger_mode"`
+	Triggers     []string       `json:"triggers"`
+	MatchTurns   int            `json:"match_turns"`
+	Fuzzy        bool           `json:"fuzzy"`
+	WordOrder    string         `json:"word_order"`
+	Cooldown     int            `json:"cooldown"`
+	ConnectionID string         `json:"connection_id"`
+	Overrides    map[string]any `json:"overrides"`
+	CreatedAt    int64          `json:"created_at"`
+	UpdatedAt    int64          `json:"updated_at"`
+	Revision     int64          `json:"revision"`
 }
 
 // Party is the full chat party aggregate view.
@@ -54,21 +52,19 @@ type PartyUserInput struct {
 
 // PartyMemberInput configures one NPC member on PUT /chats/{id}/party.
 type PartyMemberInput struct {
-	ID           string          `json:"id"`
-	Name         string          `json:"name"`
-	CharacterID  string          `json:"character_id"`
-	Enabled      *bool           `json:"enabled,omitempty"`
-	Present      *bool           `json:"present,omitempty"`
-	TriggerMode  string          `json:"trigger_mode"`
-	Triggers     []string        `json:"triggers"`
-	Toggles      map[string]bool `json:"toggles"`
-	ToggleState  map[string]any  `json:"toggle_state"`
-	MatchTurns   *int            `json:"match_turns,omitempty"`
-	Fuzzy        *bool           `json:"fuzzy,omitempty"`
-	WordOrder    *string         `json:"word_order,omitempty"`
-	Cooldown     *int            `json:"cooldown,omitempty"`
-	ConnectionID string          `json:"connection_id"`
-	Overrides    map[string]any  `json:"overrides"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	CharacterID  string         `json:"character_id"`
+	Enabled      *bool          `json:"enabled,omitempty"`
+	Present      *bool          `json:"present,omitempty"`
+	TriggerMode  string         `json:"trigger_mode"`
+	Triggers     []string       `json:"triggers"`
+	MatchTurns   *int           `json:"match_turns,omitempty"`
+	Fuzzy        *bool          `json:"fuzzy,omitempty"`
+	WordOrder    *string        `json:"word_order,omitempty"`
+	Cooldown     *int           `json:"cooldown,omitempty"`
+	ConnectionID string         `json:"connection_id"`
+	Overrides    map[string]any `json:"overrides"`
 }
 
 // PartyPutRequest is PUT /chats/{id}/party.
@@ -108,8 +104,6 @@ func partyDTO(p party.Party) Party {
 			Present:      m.Present,
 			TriggerMode:  m.TriggerMode,
 			Triggers:     vals.CloneSliceNonNil(m.Triggers),
-			Toggles:      vals.CloneMapNonNil(m.Toggles),
-			ToggleState:  vals.CloneMapNonNil(m.ToggleState),
 			MatchTurns:   m.MatchTurns,
 			Fuzzy:        m.Fuzzy,
 			WordOrder:    m.WordOrder,
@@ -146,8 +140,6 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 			CharacterID:  m.CharacterID,
 			TriggerMode:  m.TriggerMode,
 			Triggers:     vals.CloneSlice(m.Triggers),
-			Toggles:      vals.CloneMap(m.Toggles),
-			ToggleState:  vals.CloneMap(m.ToggleState),
 			MatchTurns:   m.MatchTurns,
 			Fuzzy:        m.Fuzzy,
 			WordOrder:    m.WordOrder,

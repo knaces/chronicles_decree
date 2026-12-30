@@ -7282,12 +7282,10 @@ handlers['chats.create'] = (ctx) => {
       enabled: true,
       present: false,
       trigger_mode: 'normal',
-      triggers: [],
-      toggles: {},
-      toggle_state: {},
+      triggers: [`turn:${b.type === 'party' ? 'any' : 'universe'}:1`, 'keyword:{{self}}'],
       match_turns: 1,
       fuzzy: true,
-      word_order: 'any_order',
+      word_order: 'any_word',
       cooldown: 0,
       connection_id: '',
       overrides: {},
@@ -8181,13 +8179,12 @@ function partyConnectionOrThrow(id, label) {
   return ref;
 }
 
-function validatePartyTriggerToken(token, toggles, label) {
+function validatePartyTriggerToken(token, label) {
   if (typeof token !== 'string') throw bad('invalid party', `${label}: trigger must be a string`);
   const text = token.trim();
   if (!text) throw bad('invalid party', `${label}: trigger must not be blank`);
-  if (text === 'always') return text;
   const colon = text.indexOf(':');
-  if (colon === -1) return text; // active-label fallback tokens are allowed
+  if (colon === -1) throw bad('invalid party', `${label}: unknown trigger "${text}"`);
   const prefix = text.slice(0, colon);
   const rest = text.slice(colon + 1);
   if (prefix === 'keyword') {
@@ -8208,14 +8205,6 @@ function validatePartyTriggerToken(token, toggles, label) {
     const n = Number(rest);
     if (rest.trim() === '' || !Number.isFinite(n) || n < 0 || n > 1) {
       throw bad('invalid party', `${label}: probability trigger must be 0..1`);
-    }
-    return text;
-  }
-  if (prefix === 'toggle') {
-    const name = rest.trim();
-    if (!name) throw bad('invalid party', `${label}: toggle trigger requires a name`);
-    if (!Object.prototype.hasOwnProperty.call(toggles, name)) {
-      throw bad('invalid party', `${label}: toggle trigger "${name}" is not declared`);
     }
     return text;
   }
@@ -8282,32 +8271,9 @@ handlers['chats.party.put'] = (ctx) => {
     if (!PARTY_TRIGGER_MODES.has(triggerMode)) {
       throw bad('invalid party', `member[${index}]: trigger_mode must be normal or sticky`);
     }
-    const toggles = {};
-    const seenToggles = new Set();
-    for (const [rawKey, value] of Object.entries(m.toggles ?? {})) {
-      const key = String(rawKey).trim();
-      if (!key) throw bad('invalid party', `member[${index}]: toggle name must not be blank`);
-      if (seenToggles.has(key)) throw bad('invalid party', `member[${index}]: duplicate toggle "${key}"`);
-      if (typeof value !== 'boolean') throw bad('invalid party', `member[${index}]: toggle values must be booleans`);
-      seenToggles.add(key);
-      toggles[key] = value;
-    }
     const triggers = (Array.isArray(m.triggers) ? m.triggers : []).map((token, j) =>
-      validatePartyTriggerToken(token, toggles, `member[${index}].triggers[${j}]`),
+      validatePartyTriggerToken(token, `member[${index}].triggers[${j}]`),
     );
-    const toggleState = {};
-    const seenState = new Set();
-    for (const [rawKey, value] of Object.entries(m.toggle_state ?? {})) {
-      const key = String(rawKey).trim();
-      if (!key) throw bad('invalid party', `member[${index}]: toggle_state key must not be blank`);
-      if (seenState.has(key)) throw bad('invalid party', `member[${index}]: duplicate toggle_state key "${key}"`);
-      if (!Object.prototype.hasOwnProperty.call(toggles, key)) {
-        throw bad('invalid party', `member[${index}]: toggle_state key "${key}" is not declared`);
-      }
-      if (typeof value !== 'boolean') throw bad('invalid party', `member[${index}]: toggle_state values must be booleans`);
-      seenState.add(key);
-      toggleState[key] = value;
-    }
     const overrides = {};
     for (const [rawKey, value] of Object.entries(m.overrides ?? {})) {
       const key = String(rawKey).trim();
@@ -8327,11 +8293,9 @@ handlers['chats.party.put'] = (ctx) => {
       present: m.present !== undefined && m.present !== null ? m.present : prev?.present ?? false,
       trigger_mode: triggerMode,
       triggers,
-      toggles,
-      toggle_state: toggleState,
       match_turns: m.match_turns ?? prev?.match_turns ?? 1,
       fuzzy: m.fuzzy ?? prev?.fuzzy ?? true,
-      word_order: m.word_order ?? prev?.word_order ?? 'any_order',
+      word_order: m.word_order ?? prev?.word_order ?? 'any_word',
       cooldown: m.cooldown ?? prev?.cooldown ?? 0,
       connection_id: connectionId,
       overrides,

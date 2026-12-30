@@ -22,7 +22,7 @@ func TestApplyPresencePersistsEnteringSticky(t *testing.T) {
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Sticky", TriggerMode: TriggerModeSticky, Triggers: []string{"keyword:enter"}},
-			{Name: "Normal", Triggers: []string{"always"}},
+			{Name: "Normal", Triggers: []string{"probability:1"}},
 		},
 	})
 	ctx := context.Background()
@@ -177,8 +177,8 @@ func TestApplyPresenceExcludesDisabledAndUnresolvable(t *testing.T) {
 	p := Party{
 		Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff,
 		Members: []Member{
-			{ID: "1", Enabled: false, TriggerMode: TriggerModeSticky, Triggers: []string{"always"}},
-			{ID: "2", Enabled: true, TriggerMode: TriggerModeSticky, Triggers: []string{"always"}},
+			{ID: "1", Enabled: false, TriggerMode: TriggerModeSticky, Triggers: []string{"probability:1"}},
+			{ID: "2", Enabled: true, TriggerMode: TriggerModeSticky, Triggers: []string{"probability:1"}},
 		},
 	}
 	sel := SelectParty(p, TriggerContext{Unresolvable: map[string]bool{"2": true}})

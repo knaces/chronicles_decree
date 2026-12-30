@@ -45,7 +45,7 @@ func (f *e2eFixture) newMarkedParty(t *testing.T, name, universeReaction string,
 	}
 	members := make([]map[string]any, 0, len(names))
 	for _, n := range names {
-		m := e2ePartyMember(n, "", true, []string{"always"})
+		m := e2ePartyMember(n, "", true, []string{"probability:1"})
 		m["overrides"] = map[string]any{"instruction_append": "MARK-" + n}
 		members = append(members, m)
 	}

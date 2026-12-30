@@ -63,21 +63,22 @@ export interface LoreKeywordValue {
   [extra: string]: unknown;
 }
 
-export type LoreWordOrder = 'phrase' | 'in_order' | 'any_order';
+export type LoreWordOrder = 'phrase' | 'in_order' | 'any_order' | 'any_word';
 
 /** How a keyword of several words matches, for lore entries and party members. */
 export const WORD_ORDER_OPTIONS: { label: string; value: LoreWordOrder }[] = [
   { label: 'All words, any order', value: 'any_order' },
   { label: 'In this order', value: 'in_order' },
   { label: 'Exact phrase', value: 'phrase' },
+  { label: 'Split: any one word', value: 'any_word' },
 ];
 export const WORD_ORDER_LABEL = 'Multi-word match';
 export const WORD_ORDER_HELP =
-  'How a keyword such as "iron sword" is found. All words, any order: both words are somewhere in one message. In this order: iron comes before sword, and other words may stand between. Exact phrase: only "iron sword". Small words such as "the" and "of" count only in an exact phrase. One keyword of the list is always enough.';
+  'How a keyword such as "iron sword" is found. All words, any order: both words are somewhere in one message. In this order: iron comes before sword, and other words may stand between. Exact phrase: only "iron sword". Split: iron alone or sword alone is enough, which suits names. Small words such as "the" and "of" count only in an exact phrase and in Split. One keyword of the list is always enough.';
 
 /** The word order as the server reads it: any order when nothing valid is set. */
 export function readWordOrder(value: unknown): LoreWordOrder {
-  return value === 'phrase' || value === 'in_order' ? value : 'any_order';
+  return value === 'phrase' || value === 'in_order' || value === 'any_word' ? value : 'any_order';
 }
 
 export interface LoreMatchValue {
@@ -572,7 +573,7 @@ function validateSpecObject(
     errors['match.keyword.fuzzy'] = 'Fuzzy matching must be true or false';
   }
   if (keyword.word_order && !WORD_ORDER_OPTIONS.some((option) => option.value === keyword.word_order)) {
-    errors['match.keyword.word_order'] = 'Multi-word match must be phrase, in_order or any_order';
+    errors['match.keyword.word_order'] = 'Multi-word match must be phrase, in_order, any_order or any_word';
   }
 
   // recursion_only cross-field constraints (server lore.Normalize rules)

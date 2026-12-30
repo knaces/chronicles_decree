@@ -84,7 +84,7 @@ func (m *Manager) ReplaceConnectionTx(ctx context.Context, tx storage.Tx, from, 
 		if !touched {
 			continue
 		}
-		_, _, _, overrides, err := encodeMemberJSON(mem)
+		_, overrides, err := encodeMemberJSON(mem)
 		if err != nil {
 			return false, err
 		}

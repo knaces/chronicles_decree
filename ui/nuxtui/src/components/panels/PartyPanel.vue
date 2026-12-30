@@ -433,7 +433,7 @@ function setAddCharacter(value: unknown): void {
 function addMemberFromSelection(): void {
   const character = selectedAddCharacter.value;
   if (!character) return;
-  draftParty.value.members.push(createMemberFromCharacter(character, prefixedId('new-member')));
+  draftParty.value.members.push(createMemberFromCharacter(character, prefixedId('new-member'), partyChat.value));
   addCharacterId.value = '';
 }
 
@@ -442,7 +442,7 @@ function addUniverseMembers(characters: { id: string; display_name: string }[]):
   const members = draftParty.value.members;
   for (const character of characters) {
     if (members.some((member) => member.characterId === character.id)) continue;
-    members.push(createMemberFromCharacter(character, prefixedId('new-member')));
+    members.push(createMemberFromCharacter(character, prefixedId('new-member'), partyChat.value));
   }
 }
 

@@ -98,16 +98,6 @@ export interface PartyDraftUser {
   characterId: string;
 }
 
-export interface PartyDraftToggle {
-  /** Stable client-local key for v-for (never submitted). */
-  key: string;
-  name: string;
-  /** Server `toggles[name]` default boolean preserved across renames. */
-  defaultActive: boolean;
-  /** Server `toggle_state[name]` boolean for this declared toggle. */
-  state: boolean;
-}
-
 export interface PartyMemberOverridesDraft {
   responseConnectionId: string;
   generationConnectionId: string;
@@ -126,7 +116,6 @@ export interface PartyDraftMember {
   present: boolean;
   triggerMode: PartyTriggerMode;
   triggers: string[];
-  toggles: PartyDraftToggle[];
   /** Newest messages of you and the story that keywords search; 1 is the newest story reply. */
   matchTurns: number;
   /** Close spellings of a keyword count. */
@@ -209,17 +198,7 @@ function normalizeTriggerMode(value: unknown): PartyTriggerMode {
 function buildDraftMember(raw: unknown, index: number): PartyDraftMember {
   const record = isRecord(raw) ? raw : {};
   const id = stringValue(record.id).trim();
-  const togglesRaw = isRecord(record.toggles) ? record.toggles : {};
-  const toggleStateRaw = isRecord(record.toggle_state) ? record.toggle_state : {};
   const overridesRaw = isRecord(record.overrides) ? record.overrides : {};
-  const toggles: PartyDraftToggle[] = Object.keys(togglesRaw)
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => {
-      const defaultActive = togglesRaw[name] === true;
-      const stateRaw = toggleStateRaw[name] ?? toggleStateRaw[name.trim()];
-      const state = typeof stateRaw === 'boolean' ? stateRaw : defaultActive;
-      return { key: `toggle:${name}`, name, defaultActive, state };
-    });
   const triggersRaw = Array.isArray(record.triggers) ? record.triggers : [];
   return {
     key: id.length > 0 ? `existing:${id}` : `member:${index}`,
@@ -231,7 +210,6 @@ function buildDraftMember(raw: unknown, index: number): PartyDraftMember {
     present: record.present === true,
     triggerMode: normalizeTriggerMode(record.trigger_mode),
     triggers: triggersRaw.map((token) => stringValue(token)),
-    toggles,
     matchTurns: typeof record.match_turns === 'number' ? record.match_turns : 1,
     fuzzy: record.fuzzy !== false,
     wordOrder: readWordOrder(record.word_order),
@@ -269,10 +247,19 @@ export function partyRevision(party: Party | null | undefined): number {
   return Math.max(0, Math.trunc(revision));
 }
 
+/** Stands for the member's name in this chat, as the server reads it. */
+export const OWN_NAME_KEYWORD = '{{self}}';
+
+/** The triggers of a new member, as the server gives them: every turn, and its own name. */
+export function newMemberTriggers(partyChat: boolean): string[] {
+  return [partyChat ? 'turn:any:1' : 'turn:universe:1', `keyword:${OWN_NAME_KEYWORD}`];
+}
+
 /** New member draft defaults: blank server id, name from character display_name or ''. */
 export function createMemberFromCharacter(
   character: { id: string; display_name?: string | null; name?: string | null },
   key: string,
+  partyChat = false,
 ): PartyDraftMember {
   const display = typeof character.display_name === 'string' ? character.display_name.trim() : '';
   return {
@@ -284,37 +271,16 @@ export function createMemberFromCharacter(
     enabled: true,
     present: false,
     triggerMode: 'normal',
-    triggers: [],
-    toggles: [],
+    triggers: newMemberTriggers(partyChat),
     matchTurns: 1,
     fuzzy: true,
-    wordOrder: 'any_order',
+    wordOrder: 'any_word',
     cooldown: 0,
     overrides: { responseConnectionId: '', generationConnectionId: '', instructionAppend: '' },
   };
 }
 
 // --- Strict PUT body --------------------------------------------------------
-
-function buildTogglesMap(toggles: readonly PartyDraftToggle[]): Record<string, boolean> {
-  const out: Record<string, boolean> = {};
-  for (const toggle of toggles) {
-    const name = toggle.name.trim();
-    if (!name) continue;
-    out[name] = toggle.defaultActive;
-  }
-  return out;
-}
-
-function buildToggleStateMap(toggles: readonly PartyDraftToggle[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const toggle of toggles) {
-    const name = toggle.name.trim();
-    if (!name) continue;
-    out[name] = toggle.state;
-  }
-  return out;
-}
 
 function buildOverrides(overrides: PartyMemberOverridesDraft): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -337,8 +303,6 @@ function toMemberInput(member: PartyDraftMember): PartyMemberInputStrict {
     present: member.present,
     trigger_mode: member.triggerMode,
     triggers: member.triggers.map((token) => token.trim()),
-    toggles: buildTogglesMap(member.toggles),
-    toggle_state: buildToggleStateMap(member.toggles),
     match_turns: member.matchTurns,
     fuzzy: member.fuzzy,
     word_order: member.wordOrder,
@@ -436,9 +400,6 @@ export function worldTriggerErrors(on: boolean, triggers: readonly string[]): Re
     const error = validateTriggerToken(token);
     if (error) errors[`members.${WORLD_ID}.triggers.${index}`] = error;
   });
-  if (triggers.length === 0) {
-    errors[`members.${WORLD_ID}.triggers`] = 'Switch on at least one, or the world never takes a turn.';
-  }
   return errors;
 }
 
@@ -526,29 +487,24 @@ export function buildPartySettingsPatch(
 // --- Trigger grammar --------------------------------------------------------
 
 export type ParsedPartyTrigger =
-  | { kind: 'always'; token: string }
   | { kind: 'keyword'; token: string; keywords: string[] }
   | { kind: 'turn'; token: string; basis: PartyTriggerTurnBasis; every: number }
-  | { kind: 'probability'; token: string; chance: number }
-  | { kind: 'toggle'; token: string; toggle: string }
-  | { kind: 'label'; token: string; label: string };
+  | { kind: 'probability'; token: string; chance: number };
 
-const TRIGGER_PREFIXES = new Set(['keyword', 'turn', 'probability', 'toggle']);
+const TRIGGER_PREFIXES = new Set(['keyword', 'turn', 'probability']);
 const PROBABILITY_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 const INTEGER_RE = /^[+-]?\d+$/;
 
 /**
  * Parse one trigger token per the server grammar:
- * `always`, `keyword:<non-empty csv>`, `turn:(universe|round|any|party):<N>=1>`,
- * `probability:<finite 0..1>`, `toggle:<toggle name>`, or an unprefixed
- * active label. Returns null for malformed/unknown-prefix tokens.
+ * `keyword:<non-empty csv>`, `turn:(universe|round|any|party):<N>=1>` or
+ * `probability:<finite 0..1>`. Returns null for everything else.
  */
 export function parseTriggerToken(raw: string): ParsedPartyTrigger | null {
   const token = typeof raw === 'string' ? raw.trim() : '';
   if (token.length === 0) return null;
-  if (token === 'always') return { kind: 'always', token };
   const colon = token.indexOf(':');
-  if (colon < 0) return { kind: 'label', token, label: token };
+  if (colon < 0) return null;
   const prefix = token.slice(0, colon);
   const payload = token.slice(colon + 1);
   switch (prefix) {
@@ -580,34 +536,15 @@ export function parseTriggerToken(raw: string): ParsedPartyTrigger | null {
       if (!Number.isFinite(chance) || chance < 0 || chance > 1) return null;
       return { kind: 'probability', token, chance };
     }
-    case 'toggle': {
-      const name = payload.trim();
-      if (name.length === 0) return null;
-      return { kind: 'toggle', token, toggle: name };
-    }
     default:
       return null;
   }
 }
 
-/** Declared toggle names (trimmed, non-empty, first-seen unique order). */
-export function declaredToggleNames(toggles: readonly PartyDraftToggle[]): string[] {
-  const seen = new Set<string>();
-  const names: string[] = [];
-  for (const toggle of toggles) {
-    const name = toggle.name.trim();
-    if (name.length === 0 || seen.has(name)) continue;
-    seen.add(name);
-    names.push(name);
-  }
-  return names;
-}
-
 /**
- * Validate one trigger token (grammar + declared toggle reference). Returns an
- * inline UX message or null when valid; the server remains authoritative.
+ * Validate one trigger token. Returns an inline UX message or null when valid; the server remains authoritative.
  */
-export function validateTriggerToken(raw: string, declaredToggles: readonly string[] = []): string | null {
+export function validateTriggerToken(raw: string): string | null {
   const token = typeof raw === 'string' ? raw.trim() : '';
   if (token.length === 0) return 'Trigger cannot be blank.';
   const parsed = parseTriggerToken(token);
@@ -619,30 +556,27 @@ export function validateTriggerToken(raw: string, declaredToggles: readonly stri
       if (prefix === 'keyword') return 'Add at least one keyword.';
       if (prefix === 'turn') return 'Turn trigger must be turn:<universe|round|any>:<N> with N >= 1.';
       if (prefix === 'probability') return 'Probability must be a number from 0 to 1.';
-      if (prefix === 'toggle') return 'Toggle trigger requires a toggle name.';
     }
     return 'Invalid trigger token.';
   }
-  if (parsed.kind === 'toggle' && !declaredToggles.includes(parsed.toggle)) {
-    return `There is no switch called "${parsed.toggle}".`;
-  }
   return null;
+}
+
+/** A keyword as people read it: the one for the own name in words. */
+export function keywordText(keyword: string): string {
+  return keyword.trim().toLowerCase() === OWN_NAME_KEYWORD ? 'their name' : keyword;
 }
 
 /** One trigger in words, such as "every 3 turns"; what the app cannot read shows as it is. */
 export function triggerText(token: string): string {
   const parsed = parseTriggerToken(token);
   switch (parsed?.kind) {
-    case 'always':
-      return 'every turn';
     case 'keyword':
-      return `keywords: ${parsed.keywords.join(', ')}`;
+      return `keywords: ${parsed.keywords.map(keywordText).join(', ')}`;
     case 'turn':
       return parsed.every === 1 ? 'every turn' : `every ${parsed.every} turns`;
     case 'probability':
       return `${Math.round(parsed.chance * 1000) / 10}% chance`;
-    case 'toggle':
-      return `while "${parsed.toggle}" is on`;
     default:
       return token.trim();
   }
@@ -650,21 +584,17 @@ export function triggerText(token: string): string {
 
 /** When a member replies by themself, in plain words, such as "Keywords: storm, ship or 30% chance". */
 export function memberRepliesWhen(
-  member: Pick<PartyDraftMember, 'present' | 'triggerMode' | 'triggers' | 'toggles' | 'cooldown'>,
+  member: Pick<PartyDraftMember, 'present' | 'triggerMode' | 'triggers' | 'cooldown'>,
 ): string {
   const parts: string[] = [];
   const add = (part: string): void => {
     if (part && !parts.includes(part)) parts.push(part);
   };
-  const switches = member.toggles.filter((toggle) => toggle.name.trim());
-  const on = switches.find((toggle) => toggle.state);
   const staying = member.triggerMode === 'sticky' && member.present;
   if (staying) add('on stage');
-  else if (on) add(`every turn while "${on.name.trim()}" is on`);
-  else if (member.triggers.length === 0 && switches.length === 0) add('every turn');
+  else if (member.triggers.length === 0) return 'Only with Reply now';
   else {
     member.triggers.forEach((token) => add(triggerText(token)));
-    for (const toggle of switches) add(`while "${toggle.name.trim()}" is on`);
     if (parts.includes('every turn')) parts.splice(0, parts.length, 'every turn');
   }
   let text = parts.join(' or ');
@@ -693,7 +623,6 @@ function connectionErrorMessage(id: string): string {
  * Validate a party draft. Error keys are stable field paths:
  * - `members.<memberKey>.connectionId`
  * - `members.<memberKey>.triggers.<index>` / `members.<memberKey>.triggers`
- * - `members.<memberKey>.toggles.<toggleKey>`
  * - `members.<memberKey>.overrides.responseConnectionId`
  * - `members.<memberKey>.overrides.generationConnectionId`
  * Blank user/member names are allowed (the server resolves from the character).
@@ -720,29 +649,13 @@ export function validatePartyDraft(
       );
     }
 
-    const seenToggleNames = new Set<string>();
-    for (const toggle of member.toggles) {
-      const key = `${prefix}.toggles.${toggle.key}`;
-      const name = toggle.name.trim();
-      if (name.length === 0) {
-        errors[key] = 'Give the switch a name.';
-        continue;
-      }
-      if (seenToggleNames.has(name)) {
-        errors[key] = `Two switches are called "${name}".`;
-        continue;
-      }
-      seenToggleNames.add(name);
-    }
-
     if (member.triggers.length > MAX_PARTY_TRIGGERS) {
       errors[`${prefix}.triggers`] = `At most ${MAX_PARTY_TRIGGERS} triggers are allowed.`;
     }
-    const declared = declaredToggleNames(member.toggles);
     const seenTokens = new Set<string>();
     member.triggers.forEach((raw, index) => {
       const key = `${prefix}.triggers.${index}`;
-      const grammarError = validateTriggerToken(raw, declared);
+      const grammarError = validateTriggerToken(raw);
       if (grammarError) {
         errors[key] = grammarError;
         return;
@@ -759,8 +672,8 @@ export function validatePartyDraft(
 }
 
 /**
- * The party as it can be saved: a member with a trigger or switch that is not
- * complete yet keeps the ones it had, and one just added goes without it.
+ * The party as it can be saved: a member with a trigger that is not complete
+ * yet keeps the ones it had, and one just added goes without that one.
  */
 export function savableParty(draft: PartyDraft, baseline: PartyDraft): PartyDraft {
   const errors = Object.keys(validatePartyDraft(draft));
@@ -770,8 +683,8 @@ export function savableParty(draft: PartyDraft, baseline: PartyDraft): PartyDraf
     ...draft,
     members: draft.members.map((member) => {
       if (!errors.some((path) => path.startsWith(`members.${member.key}.`))) return member;
-      const { triggers, toggles } = before.get(member.key) ?? { triggers: [], toggles: [] };
-      return { ...member, triggers, toggles };
+      const triggers = before.get(member.key)?.triggers ?? member.triggers.filter((token) => !validateTriggerToken(token));
+      return { ...member, triggers };
     }),
   };
 }

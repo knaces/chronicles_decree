@@ -43,7 +43,7 @@ func TestGenerationE2ESilentPartySkipsReaction(t *testing.T) {
 	t.Run("grouped reply", func(t *testing.T) {
 		chatID, _ := f.newMarkedParty(t, "Silent group", "grouped", names...)
 		f.putParty(t, chatID, "grouped", "grouped", []map[string]any{
-			e2ePartyMember("Alice", "", true, []string{"always"}), e2ePartyMember("Bob", "", true, []string{"always"})})
+			e2ePartyMember("Alice", "", true, []string{"probability:1"}), e2ePartyMember("Bob", "", true, []string{"probability:1"})})
 		base := f.fake.RequestCount()
 		f.fake.Queue(say("", `<turn character="Alice">OFFSTAGE</turn><turn character="Bob"></turn>`))
 		resp, _ := f.openActionSSE(t, chatID, "party", map[string]any{}, "silent-group")

@@ -413,8 +413,8 @@ func TestStickyPresenceFollowsCommittedPartyRows(t *testing.T) {
 		ResponseMode:     party.ResponseGrouped,
 		UniverseReaction: party.UniverseReactionOff,
 		Members: []party.MemberInput{
-			{Name: "A", TriggerMode: party.TriggerModeSticky, Triggers: []string{"always"}},
-			{Name: "B", TriggerMode: party.TriggerModeSticky, Triggers: []string{"always"}},
+			{Name: "A", TriggerMode: party.TriggerModeSticky, Triggers: []string{"probability:1"}},
+			{Name: "B", TriggerMode: party.TriggerModeSticky, Triggers: []string{"probability:1"}},
 		},
 	}); err != nil {
 		t.Fatalf("put party: %v", err)

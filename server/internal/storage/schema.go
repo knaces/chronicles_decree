@@ -454,6 +454,27 @@ const createPartyMember = `CREATE TABLE party_member (
     revision INTEGER NOT NULL DEFAULT 1
 )`
 
+const createPartyMemberV22 = `CREATE TABLE party_member (
+    member_id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL DEFAULT 0,
+    is_user INTEGER NOT NULL DEFAULT 0 CHECK (is_user IN (0, 1)),
+    name TEXT NOT NULL DEFAULT '',
+    character_id TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    present INTEGER NOT NULL DEFAULT 0 CHECK (present IN (0, 1)),
+    trigger_mode TEXT NOT NULL DEFAULT 'normal' CHECK (trigger_mode IN ('normal', 'sticky')),
+    triggers_json TEXT NOT NULL DEFAULT '[]',
+    match_turns INTEGER NOT NULL DEFAULT 1 CHECK (match_turns >= 1),
+    fuzzy INTEGER NOT NULL DEFAULT 1 CHECK (fuzzy IN (0, 1)),
+    word_order TEXT NOT NULL DEFAULT 'any_order' CHECK (word_order IN ('phrase', 'in_order', 'any_order', 'any_word')),
+    cooldown INTEGER NOT NULL DEFAULT 0 CHECK (cooldown >= 0),
+    connection_id TEXT NOT NULL DEFAULT '',
+    overrides_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
 const createPartyMemberPositionIndex = `CREATE INDEX idx_party_member_position ON party_member(position, member_id)`
 
 const createExtensionStore = `CREATE TABLE extension_store (
@@ -1241,6 +1262,13 @@ SELECT id, entry_id, CASE book_scope WHEN 'chat' THEN '' ELSE book_id END, book_
 				everyTurnWithoutTrigger("chat_lorebook_entry"),
 			},
 		},
+		{
+			// v22: a member has no named switches, and a member without a trigger
+			// never replies by itself. Older data is refused, see oldestReadable,
+			// so this table is always empty.
+			version:    22,
+			statements: []string{`DROP TABLE party_member`, createPartyMemberV22, createPartyMemberPositionIndex},
+		},
 	},
 }
 
@@ -1269,7 +1297,7 @@ func castNotesAsEntries(expr string) string {
 // entries are not converted. A tier without one takes every older version. A
 // profile stores all shipped settings, so removing or narrowing one of them
 // raises the profile's; docsgen fails until it is.
-var oldestReadable = map[Tier]int64{Profile: 20, Chat: 14}
+var oldestReadable = map[Tier]int64{Profile: 20, Chat: 22}
 
 // OldestReadable is the oldest version of a tier's data this binary reads; 0 is
 // every version.

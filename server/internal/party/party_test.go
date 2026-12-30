@@ -50,26 +50,25 @@ func TestInitDefaultsAndPersona(t *testing.T) {
 				nextSeq, order, response, universe, createdAt, updatedAt, revision)
 		}
 		var position, isUser, enabled, present, mCreated, mUpdated, mRev int64
-		var id, name, charID, triggerMode, triggersJSON, togglesJSON, toggleStateJSON, connID, overridesJSON string
+		var id, name, charID, triggerMode, triggersJSON, connID, overridesJSON string
 		if err := tx.QueryRow(ctx,
 			`SELECT member_id, position, is_user, name, character_id, enabled, present,
-			        trigger_mode, triggers_json, toggles_json, toggle_state_json,
+			        trigger_mode, triggers_json,
 			        connection_id, overrides_json, created_at, updated_at, revision
 			 FROM party_member WHERE member_id = 'user'`).
 			Scan(&id, &position, &isUser, &name, &charID, &enabled, &present,
-				&triggerMode, &triggersJSON, &togglesJSON, &toggleStateJSON,
+				&triggerMode, &triggersJSON,
 				&connID, &overridesJSON, &mCreated, &mUpdated, &mRev); err != nil {
 			t.Fatalf("read user row: %v", err)
 		}
 		if id != UserMemberID || position != 0 || isUser != 1 || name != "Mira" ||
 			charID != "char-persona" || enabled != 1 || present != 1 ||
 			triggerMode != TriggerModeNormal || triggersJSON != "[]" ||
-			togglesJSON != "{}" || toggleStateJSON != "{}" ||
 			connID != "" || overridesJSON != "{}" || mCreated != env.nowMs() ||
 			mUpdated != env.nowMs() || mRev != 1 {
-			t.Fatalf("user row = %q %d %d %q %q %d %d %q %q %q %q %q %q %d %d %d",
+			t.Fatalf("user row = %q %d %d %q %q %d %d %q %q %q %q %d %d %d",
 				id, position, isUser, name, charID, enabled, present, triggerMode,
-				triggersJSON, togglesJSON, toggleStateJSON, connID,
+				triggersJSON, connID,
 				overridesJSON, mCreated, mUpdated, mRev)
 		}
 		return nil
@@ -172,16 +171,14 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 				Enabled:      boolPtr(false),
 				Present:      boolPtr(true),
 				TriggerMode:  TriggerModeSticky,
-				Triggers:     []string{"keyword:hi", "always"},
-				Toggles:      map[string]bool{"alert": false, "mood": true},
-				ToggleState:  map[string]any{"alert": true, "mood": false},
+				Triggers:     []string{"keyword:hi", "probability:1"},
 				ConnectionID: "conn1",
 				Overrides: map[string]any{
 					"response_connection_id":   "conn2",
 					"generation_connection_id": " conn1 ",
 				},
 			},
-			{Name: "", CharacterID: "char2", ToggleState: map[string]any{}},
+			{Name: "", CharacterID: "char2"},
 		},
 	})
 	if p1.Revision != 2 || p1.CreatedAt != env.nowMs()-1000 || p1.UpdatedAt != firstNow {
@@ -200,9 +197,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 	m1 := p1.Members[0]
 	if m1.ID != "1" || m1.Name != "Alice" || m1.CharacterID != "char1" ||
 		m1.Enabled || !m1.Present || m1.TriggerMode != TriggerModeSticky ||
-		!reflect.DeepEqual(m1.Triggers, []string{"keyword:hi", "always"}) ||
-		!reflect.DeepEqual(m1.Toggles, map[string]bool{"alert": false, "mood": true}) ||
-		!reflect.DeepEqual(m1.ToggleState, map[string]any{"alert": true, "mood": false}) ||
+		!reflect.DeepEqual(m1.Triggers, []string{"keyword:hi", "probability:1"}) ||
 		m1.ConnectionID != "conn1" ||
 		!reflect.DeepEqual(m1.Overrides, map[string]any{
 			"response_connection_id":   "conn2",
@@ -214,8 +209,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 	m2 := p1.Members[1]
 	if m2.ID != "2" || m2.Name != "Bob Sheet" || m2.CharacterID != "char2" ||
 		!m2.Enabled || m2.Present || m2.TriggerMode != TriggerModeNormal ||
-		m2.Triggers == nil || len(m2.Triggers) != 0 || m2.Toggles == nil ||
-		m2.ToggleState == nil || len(m2.ToggleState) != 0 || m2.Overrides == nil ||
+		!reflect.DeepEqual(m2.Triggers, []string{"turn:universe:1", "keyword:{{self}}"}) || m2.WordOrder != "any_word" || m2.Overrides == nil ||
 		m2.CreatedAt != firstNow || m2.Revision != 1 {
 		t.Fatalf("p1 member[1] = %+v", m2)
 	}
@@ -268,9 +262,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 	u1 := p2.Members[0]
 	if u1.ID != "1" || u1.CharacterID != "" || u1.Enabled || !u1.Present ||
 		u1.TriggerMode != TriggerModeSticky ||
-		!reflect.DeepEqual(u1.Triggers, []string{"keyword:hi", "always"}) ||
-		!reflect.DeepEqual(u1.Toggles, map[string]bool{"alert": false, "mood": true}) ||
-		!reflect.DeepEqual(u1.ToggleState, map[string]any{"alert": true, "mood": false}) ||
+		!reflect.DeepEqual(u1.Triggers, []string{"keyword:hi", "probability:1"}) ||
 		u1.ConnectionID != "" ||
 		!reflect.DeepEqual(u1.Overrides, map[string]any{
 			"response_connection_id":   "conn2",
@@ -287,7 +279,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		t.Fatalf("new member = %+v", newMember)
 	}
 	for _, m := range []Member{u1, newMember} {
-		if m.Triggers == nil || m.Toggles == nil || m.ToggleState == nil || m.Overrides == nil {
+		if m.Triggers == nil || m.Overrides == nil {
 			t.Fatalf("nil collection on member %+v", m)
 		}
 	}
@@ -373,7 +365,7 @@ func TestPutValidation(t *testing.T) {
 		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
-			{Name: "Alice", CharacterID: "c1", Triggers: []string{"always"}},
+			{Name: "Alice", CharacterID: "c1", Triggers: []string{"probability:1"}},
 		},
 	})
 	ctx := context.Background()
@@ -398,7 +390,7 @@ func TestPutValidation(t *testing.T) {
 	expectInvalid("empty universe", func(in *PutInput) { in.UniverseReaction = "" })
 	expectInvalid("bad universe", func(in *PutInput) { in.UniverseReaction = "bogus" })
 	expectInvalid("bad trigger mode", func(in *PutInput) { in.Members[0].TriggerMode = "bogus" })
-	expectInvalid("blank trigger", func(in *PutInput) { in.Members[0].Triggers = []string{"always", "  "} })
+	expectInvalid("blank trigger", func(in *PutInput) { in.Members[0].Triggers = []string{"probability:1", "  "} })
 	expectInvalid("duplicate trigger", func(in *PutInput) {
 		in.Members[0].Triggers = []string{"keyword:a", " keyword:a "}
 	})
@@ -408,20 +400,6 @@ func TestPutValidation(t *testing.T) {
 			list[i] = "t" + strings.Repeat("x", i+1)
 		}
 		in.Members[0].Triggers = list
-	})
-	expectInvalid("state unknown toggle", func(in *PutInput) {
-		in.Members[0].Toggles = map[string]bool{"alert": true}
-		in.Members[0].ToggleState = map[string]any{"ghost": true}
-	})
-	expectInvalid("state wrong value", func(in *PutInput) {
-		in.Members[0].Toggles = map[string]bool{"alert": true}
-		in.Members[0].ToggleState = map[string]any{"alert": "true"}
-	})
-	expectInvalid("blank toggle key", func(in *PutInput) {
-		in.Members[0].Toggles = map[string]bool{" ": true}
-	})
-	expectInvalid("duplicate trimmed toggle key", func(in *PutInput) {
-		in.Members[0].Toggles = map[string]bool{"a": true, " a ": false}
 	})
 	expectInvalid("override unknown key", func(in *PutInput) {
 		in.Members[0].Overrides = map[string]any{"other": "x"}
@@ -474,7 +452,7 @@ func TestPutConflictReturnsCurrentParty(t *testing.T) {
 		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
-			{Name: "Alice", Triggers: []string{"always"}},
+			{Name: "Alice", Triggers: []string{"probability:1"}},
 		},
 	}
 	p2 := env.put("chat1", in)
@@ -496,7 +474,7 @@ func TestPutConflictReturnsCurrentParty(t *testing.T) {
 		"universe_reaction", "created_at", "updated_at", "revision")
 	mustJSONContainsAll(t, cur.User, "name", "character_id")
 	mustJSONContainsAll(t, cur.Members[0], "id", "name", "character_id", "enabled",
-		"present", "trigger_mode", "triggers", "toggles", "toggle_state",
+		"present", "trigger_mode", "triggers",
 		"connection_id", "overrides", "created_at", "updated_at", "revision")
 	if got := env.get("chat1"); !reflect.DeepEqual(got, p2) {
 		t.Fatalf("conflict mutated party: %+v", got)

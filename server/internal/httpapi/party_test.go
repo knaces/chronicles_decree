@@ -124,9 +124,8 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "roster", "response_mode": "bogus", "universe_reaction": "off"},
 		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "roster", "response_mode": "parallel", "universe_reaction": "bogus"},
 		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "triggers": []string{"turn:universe:0"}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "toggles": map[string]bool{"a": false}, "triggers": []string{"toggle:ghost"}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "triggers": []string{"toggle:ghost"}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
 		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "overrides": map[string]any{"instruction_append": 4}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "toggles": map[string]bool{"a": false}, "toggle_state": map[string]any{" a ": true, "a": false}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
 	} {
 		resp = h.jsonReq(t, client, http.MethodPut, basePath, body)
 		resp.expect(t, http.StatusBadRequest)
@@ -143,14 +142,13 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 			map[string]any{
 				"id": "", "name": "Mira", "character_id": "",
 				"trigger_mode": "sticky", "triggers": []string{"keyword:mira"},
-				"toggles": map[string]bool{"focus": true}, "toggle_state": map[string]any{},
 				"overrides": map[string]any{},
 			},
 			map[string]any{
 				"id": "", "name": "Jax", "character_id": "",
 				"enabled": true, "present": true,
-				"triggers": []string{"always"}, "toggles": map[string]bool{},
-				"toggle_state": map[string]any{}, "overrides": map[string]any{},
+				"triggers":  []string{"probability:1"},
+				"overrides": map[string]any{},
 			},
 		},
 		"order":             "roster",
@@ -168,7 +166,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		put.Party.Members[0].TriggerMode != "sticky" || !put.Party.Members[0].Enabled {
 		t.Fatalf("put members = %+v", put.Party.Members)
 	}
-	if put.Party.Members[0].Triggers[0] != "keyword:mira" || !put.Party.Members[0].Toggles["focus"] {
+	if put.Party.Members[0].Triggers[0] != "keyword:mira" {
 		t.Fatalf("put member config = %+v", put.Party.Members[0])
 	}
 
@@ -221,7 +219,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		put.Party.Members[0].Revision != 2 {
 		t.Fatalf("updated member = %+v", put.Party.Members[0])
 	}
-	if put.Party.Members[0].Triggers[0] != "keyword:mira" || !put.Party.Members[0].Toggles["focus"] {
+	if put.Party.Members[0].Triggers[0] != "keyword:mira" {
 		t.Fatalf("omitted config not preserved: %+v", put.Party.Members[0])
 	}
 	if put.Party.Members[1].ID != "3" || put.Party.Members[1].Name != "Newcomer" {

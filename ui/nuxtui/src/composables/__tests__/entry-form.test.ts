@@ -342,7 +342,7 @@ describe('validateEntryForm', () => {
       'Tokens to scan must be a whole number (0 or more)',
     );
     expect(errors['match.keyword.fuzzy']).toBe('Fuzzy matching must be true or false');
-    expect(errors['match.keyword.word_order']).toContain('phrase, in_order or any_order');
+    expect(errors['match.keyword.word_order']).toContain('phrase, in_order, any_order or any_word');
   });
 
   it('enforces recursion bounds and recursion_only cross-field constraints', () => {

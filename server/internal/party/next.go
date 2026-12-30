@@ -236,7 +236,7 @@ func worldWish(rows []chat.Row, members int, passed map[string]string, triggers 
 			}
 			return since >= parsed.every
 		case triggerKeyword:
-			entry := []lore.Entry{Member{ID: WorldID, Fuzzy: true}.loreEntry(parsed.keywords)}
+			entry := []lore.Entry{Member{ID: WorldID, Fuzzy: true}.loreEntry("", parsed.keywords)}
 			return slices.ContainsFunc(heard, func(row chat.Row) bool {
 				story := lore.Context{Chat: []lore.Turn{{Role: row.Role, Text: row.Text}}}
 				return len(lore.Evaluate(entry, story, nil)) > 0

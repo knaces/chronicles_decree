@@ -10,8 +10,8 @@ import (
 func TestGenerationE2EPartyMembersKeepTheirCOT(t *testing.T) {
 	f := newE2EFixture(t)
 	members := []map[string]any{
-		e2ePartyMember("Alice", "", true, []string{"always"}), e2ePartyMember("Bob", "", true, []string{"always"}),
-		e2ePartyMember("Cara", "", true, []string{"always"}),
+		e2ePartyMember("Alice", "", true, []string{"probability:1"}), e2ePartyMember("Bob", "", true, []string{"probability:1"}),
+		e2ePartyMember("Cara", "", true, []string{"probability:1"}),
 	}
 	for mode, replies := range map[string][]string{
 		"sequential": {

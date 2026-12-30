@@ -151,8 +151,8 @@ func TestGenerationE2EExpressions(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.feelings(t, "character", sheet.ID, "fear", "fear")
-		member := e2ePartyMember("Mira", sheet.ID, true, []string{"always"})
-		roster := f.putParty(t, chatID, "grouped", "off", []map[string]any{member, e2ePartyMember("Bob", "", true, []string{"always"})})
+		member := e2ePartyMember("Mira", sheet.ID, true, []string{"probability:1"})
+		roster := f.putParty(t, chatID, "grouped", "off", []map[string]any{member, e2ePartyMember("Bob", "", true, []string{"probability:1"})})
 		row, prompt, _ := send(t, "party", `<turn character="Mira">Run! <expression>fear</expression></turn>`)
 		want(t, row, "Run!", "fear")
 		if !strings.Contains(prompt, "Mira: fear\n") {

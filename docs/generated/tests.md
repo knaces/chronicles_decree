@@ -1273,7 +1273,6 @@ No test functions.
 - TestPutOmissionMatrixTable
 - TestPutRequiredFieldValidationTable
 - TestPutRoundtripAndRosterLifecycle
-- TestPutToggleStateTrimsKeysAndSanitizesPreservedCorruption
 - TestPutTriggerValidationTable
 - TestPutValidation
 - TestReserveStageSlotsGroupedUniverseSharedAllocator
@@ -1289,10 +1288,10 @@ No test functions.
 - TestSelectPartyUniverseAndSkipped
 - TestSelectToleratesStoredMalformedTriggers
 - TestSetPresent
-- TestSetToggleState
 - TestSettingKeys
 - TestSlotMathVectors
 - TestTriggerTokens
+- TestWithoutTriggersNobodyRepliesByThemselves
 - TestWorldTakesTurns
 
 ## internal/pictures
@@ -1759,6 +1758,7 @@ No test functions.
 - TestLoreEntryChanges
 - TestLoreFromEverySourceIsSentOnce
 - TestLorebookSwitch
+- TestMembersOfANewChatReplyEveryTurn
 - TestNarratorIsToldWhoRepliesThemselves
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNoteOrderPastNine
@@ -1852,7 +1852,6 @@ No test functions.
 - TestBusyMapping
 - TestCancelDuringBeginKeepsHandle
 - TestCancelDuringCommitReportsTheCommit
-- TestChatLorebooksBecomeOne
 - TestCheckpointAndClose
 - TestCheckpointReportsBusy
 - TestCloseWaitsForInFlightAndRejectsNewOps
@@ -1863,7 +1862,6 @@ No test functions.
 - TestErrSchemaTooOld
 - TestExecCAS
 - TestMigrationRollbackOnFailure
-- TestNotesBecomeEntriesAndAlwaysIsACadence
 - TestOpenBaselineAndReopen
 - TestOpenUnknownTier
 - TestPragmas

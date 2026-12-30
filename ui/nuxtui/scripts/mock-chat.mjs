@@ -158,8 +158,6 @@ export function partyMemberDto(m) {
     present: m.present ?? true,
     trigger_mode: m.trigger_mode ?? 'normal',
     triggers: Array.isArray(m.triggers) ? [...m.triggers] : [],
-    toggles: cloneJson(m.toggles ?? {}),
-    toggle_state: cloneJson(m.toggle_state ?? {}),
     match_turns: m.match_turns ?? 1,
     fuzzy: m.fuzzy ?? true,
     word_order: m.word_order ?? 'any_order',

@@ -835,7 +835,7 @@ func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []S
 		if newest := rows[len(rows)-1].ID; afterRowID != "" && afterRowID != newest {
 			return apperr.Conflict("another message was added first", map[string]any{"newest_row_id": newest})
 		}
-		partyChat, err := isPartyChatTx(ctx, tx)
+		partyChat, err := IsPartyChatTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -932,7 +932,7 @@ func (m *Manager) RewritePartyReply(ctx context.Context, chatID, rowID string, s
 		if i := slices.IndexFunc(turn, IsPrimaryReplyRow); i > 0 {
 			turn = turn[i:]
 		}
-		partyChat, err := isPartyChatTx(ctx, tx)
+		partyChat, err := IsPartyChatTx(ctx, tx)
 		if err != nil {
 			return err
 		}

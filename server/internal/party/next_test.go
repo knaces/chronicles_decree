@@ -179,7 +179,7 @@ func TestWorldTakesTurns(t *testing.T) {
 			t.Errorf("%d members: the world comes after %d messages, want %d", members, got, want)
 		}
 	}
-	if err := validateMemberTriggers([]string{"turn:party:1"}, nil); err == nil {
+	if err := validateMemberTriggers([]string{"turn:party:1"}); err == nil {
 		t.Error("a member took the trigger that counts in rounds of the party")
 	}
 	duo := []speaker{{"a", "Alice"}, {"b", "Bob"}}

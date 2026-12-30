@@ -61,7 +61,6 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Alice", TriggerMode: TriggerModeSticky,
-			Toggles: map[string]bool{"alert": false},
 		}},
 	})
 	runPublishCallback(t, env, "chat1", func() error {
@@ -77,9 +76,6 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 	})
 	runPublishCallback(t, env, "chat1", func() error {
 		return env.mgr.SetPresent(ctx, "chat1", "1", true)
-	})
-	runPublishCallback(t, env, "chat1", func() error {
-		return env.mgr.SetToggleState(ctx, "chat1", "1", "alert", true)
 	})
 	env.put("chat1", PutInput{
 		ExpectedRevision: env.get("chat1").Revision,

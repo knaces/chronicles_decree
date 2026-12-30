@@ -186,7 +186,7 @@ const sentenceEnds = ".!?\"'*_~`)]}>\u2026\u201d\u2019\u3002\uff01\uff1f\u300d\u
 // from a branch, and deleting the turns after it makes it the last one again.
 // In a party chat every message is a turn, so only the newest one can change.
 func (m *Manager) requireLastTurnTx(ctx context.Context, tx storage.Tx, row Row) error {
-	partyChat, err := isPartyChatTx(ctx, tx)
+	partyChat, err := IsPartyChatTx(ctx, tx)
 	if err != nil {
 		return err
 	}

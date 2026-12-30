@@ -69,66 +69,6 @@ func (m *Manager) SetPresent(ctx context.Context, chatID, memberID string, prese
 	return nil
 }
 
-// SetToggleState updates one declared toggle's active state for a member.
-// Setting the stored bool to the same value is a no-op (no revision/updated_at,
-// no publish).
-func (m *Manager) SetToggleState(ctx context.Context, chatID, memberID, name string, active bool) error {
-	memberID = strings.TrimSpace(memberID)
-	name = strings.TrimSpace(name)
-	if memberID == "" {
-		return apperr.Validation("invalid party member update", "member_id is required")
-	}
-	if memberID == UserMemberID {
-		return apperr.Validation("invalid party member update", "user toggles are fixed")
-	}
-	if name == "" {
-		return apperr.Validation("invalid party member update", "toggle name is required")
-	}
-	sess, err := m.acquireExisting(ctx, chatID)
-	if err != nil {
-		return err
-	}
-	now := m.nowMs()
-	changed := false
-	werr := sess.DB.Write(ctx, func(tx storage.Tx) error {
-		st, gerr := m.getMemberRowTx(ctx, tx, memberID)
-		if gerr != nil {
-			return gerr
-		}
-		if st.IsUser {
-			return apperr.Validation("invalid party member update", "user toggles are fixed")
-		}
-		if _, ok := st.Member.Toggles[name]; !ok {
-			return apperr.Validation("invalid party member update", "toggle is not declared: "+name)
-		}
-		if current, ok := st.Member.ToggleState[name].(bool); ok && current == active {
-			return nil
-		}
-		state := vals.CloneMapNonNil(st.Member.ToggleState)
-		state[name] = active
-		encoded, eerr := encodeJSONField(state, "toggle_state_json")
-		if eerr != nil {
-			return eerr
-		}
-		if _, uerr := tx.Exec(ctx,
-			`UPDATE party_member SET toggle_state_json = ?, updated_at = ?, revision = revision + 1
-			 WHERE member_id = ? AND is_user = 0`,
-			encoded, now, memberID); uerr != nil {
-			return uerr
-		}
-		changed = true
-		return nil
-	})
-	sess.Release()
-	if werr != nil {
-		return werr
-	}
-	if changed {
-		m.publishFlow(chatID)
-	}
-	return nil
-}
-
 // ApplyPresence persists the sticky presence entries of one Selection in a
 // single write transaction: every id mapped to true in sel.PresenceChanges is
 // set present (revision + 1, updated_at clock) when it is not already present.
@@ -214,8 +154,6 @@ func clonePartyDeep(p Party) Party {
 		for i, m := range p.Members {
 			mc := m
 			mc.Triggers = vals.CloneSlice(m.Triggers)
-			mc.Toggles = vals.CloneMap(m.Toggles)
-			mc.ToggleState = vals.CloneMap(m.ToggleState)
 			mc.Overrides = vals.CloneMap(m.Overrides)
 			cp.Members[i] = mc
 		}

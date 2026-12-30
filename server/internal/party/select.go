@@ -52,44 +52,32 @@ func normalizeUniverseReaction(mode string) string {
 	}
 }
 
-func toggleActive(m Member, name string, tc TriggerContext) bool {
-	if tc.ActiveToggles[name] {
-		return true
-	}
-	if v, ok := m.ToggleState[name]; ok {
-		if b, ok := v.(bool); ok {
-			return b
-		}
-		return false
-	}
-	if b, ok := m.Toggles[name]; ok {
-		return b
-	}
-	return false
+// byItself reports whether the member can reply without being asked: a trigger
+// may bring it in, or it is on stage to stay. Muting is a matter of its own.
+func (m Member) byItself() bool {
+	return len(m.Triggers) > 0 || (m.TriggerMode == TriggerModeSticky && m.Present)
 }
 
 // loreEntry is the member as a transient lore entry: whether it speaks is
 // decided anew every turn, by the search and the cooldown of the lorebook.
-func (m Member) loreEntry(keywords []string) lore.Entry {
+func (m Member) loreEntry(name string, keywords []string) lore.Entry {
 	return lore.Entry{
-		Ref: m.ID, Enabled: true, Keywords: keywords, Fuzzy: m.Fuzzy, WordOrder: m.WordOrder,
+		Ref: m.ID, Character: m.ID, Self: name, Enabled: true, Keywords: keywords, Fuzzy: m.Fuzzy, WordOrder: m.WordOrder,
 		Scope: lore.Scope{Chat: true}, TurnType: lore.TurnAny, MatchTurns: max(m.MatchTurns, DefaultMatchTurns),
 		Cooldown: m.Cooldown, Once: true,
 	}
 }
 
-// triggerMatches evaluates one stored trigger token. Malformed or undeclared
-// tokens (in stored data) are tolerated and never fire.
+// triggerMatches evaluates one stored trigger token. A malformed one in
+// stored data never fires.
 func triggerMatches(m Member, tc TriggerContext, token string, rng func() float64) bool {
 	parsed, err := parseTriggerToken(token)
 	if err != nil {
 		return false
 	}
 	switch parsed.kind {
-	case triggerAlways:
-		return true
 	case triggerKeyword:
-		return len(lore.Evaluate([]lore.Entry{m.loreEntry(parsed.keywords)}, tc.Story, nil)) > 0
+		return len(lore.Evaluate([]lore.Entry{m.loreEntry(tc.Names[m.ID], parsed.keywords)}, tc.Story, nil)) > 0
 	case triggerTurn:
 		var count int
 		switch parsed.basis {
@@ -105,40 +93,17 @@ func triggerMatches(m Member, tc TriggerContext, token string, rng func() float6
 		return count > 0 && count%parsed.every == 0
 	case triggerProbability:
 		return rng() < parsed.chance
-	case triggerToggle:
-		return toggleActive(m, parsed.toggle, tc)
-	case triggerLabel:
-		return tc.Active[parsed.label]
 	default:
 		return false
 	}
 }
 
-// memberFires evaluates normal/sticky-entry firing: direct explicit/member-id
-// active selection wins, a member in its cooldown stays out, then any active declared toggle, then trigger tokens;
-// a member with no triggers and no toggles fires every turn.
+// memberFires reports whether any trigger of the member fires. One in its
+// cooldown stays out, and one without triggers never replies by itself.
 func memberFires(m Member, tc TriggerContext, rng func() float64) bool {
-	if tc.Explicit[m.ID] || tc.Active[m.ID] {
-		return true
-	}
-	if m.loreEntry(nil).CoolingDown(tc.Story) {
-		return false
-	}
-	if len(m.Triggers) == 0 && len(m.Toggles) == 0 {
-		return true
-	}
-	for name := range m.Toggles {
-		if toggleActive(m, name, tc) {
-			return true
-		}
-	}
-	for _, raw := range m.Triggers {
-		token := strings.TrimSpace(raw)
-		if triggerMatches(m, tc, token, rng) {
-			return true
-		}
-	}
-	return false
+	return !m.loreEntry("", nil).CoolingDown(tc.Story) && slices.ContainsFunc(m.Triggers, func(token string) bool {
+		return triggerMatches(m, tc, token, rng)
+	})
 }
 
 func shuffleMembers(list []Member, rng func() float64) {
@@ -190,7 +155,7 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 	selected := make([]Member, 0, len(p.Members))
 	waiting := make([]Member, 0, len(p.Members)) // everyone who could reply
 	for _, m := range p.Members {
-		if !m.Enabled {
+		if !m.Enabled || !m.byItself() {
 			continue
 		}
 		if tc.Unresolvable != nil && tc.Unresolvable[m.ID] {
@@ -199,7 +164,7 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 		waiting = append(waiting, m)
 		sticky := m.TriggerMode == TriggerModeSticky
 		// Sticky members already present speak every turn regardless of
-		// triggers/toggles until OFFSTAGE, removal, or config change.
+		// triggers until OFFSTAGE, removal, or config change.
 		if !(sticky && m.Present) {
 			if !memberFires(m, tc, rng) {
 				continue
@@ -323,6 +288,12 @@ func (m *Manager) Select(ctx context.Context, chatID string, tc TriggerContext) 
 		return Selection{}, err
 	}
 
+	tc.Names = make(map[string]string, len(p.Members))
+	for _, mem := range p.Members {
+		if tc.Names[mem.ID], err = m.resolvePromptName(ctx, mem.Name, mem.CharacterID); err != nil {
+			return Selection{}, err
+		}
+	}
 	if m.hooks.ResolveCharacter != nil {
 		unres := make(map[string]bool, len(tc.Unresolvable)+len(p.Members))
 		for id, v := range tc.Unresolvable {

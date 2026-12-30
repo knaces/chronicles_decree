@@ -902,7 +902,7 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 			Meta: chat.RowMeta{Phase: "reply"},
 		})
 		party := f.putParty(t, chatID, "parallel", "grouped",
-			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
+			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"})})
 		aliceID := party.Members[0].ID
 		openGate := f.fake.NewGate()
 		f.fake.Queue(
@@ -983,7 +983,7 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 			Role: "assistant", Text: "Main stays", Meta: chat.RowMeta{Phase: "reply"},
 		})
 		party := f.putParty(t, chatID, "parallel", "off",
-			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
+			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"})})
 		aliceID := party.Members[0].ID
 		openGate := f.fake.NewGate()
 		f.fake.Queue(e2eReply{
@@ -1025,8 +1025,8 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 			Role: "assistant", Text: "Main grouped", Meta: chat.RowMeta{Phase: "reply"},
 		})
 		party := f.putParty(t, chatID, "grouped", "off", []map[string]any{
-			e2ePartyMember("Alice", alice.ID, true, []string{"always"}),
-			e2ePartyMember("Bob", bob.ID, true, []string{"always"}),
+			e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"}),
+			e2ePartyMember("Bob", bob.ID, true, []string{"probability:1"}),
 		})
 		aliceID, bobID := party.Members[0].ID, party.Members[1].ID
 		openGate := f.fake.NewGate()
@@ -1072,8 +1072,8 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 			Role: "assistant", Text: "Main sequential", Meta: chat.RowMeta{Phase: "reply"},
 		})
 		f.putParty(t, chatID, "parallel", "off", []map[string]any{
-			e2ePartyMember("Alice", alice.ID, true, []string{"always"}),
-			e2ePartyMember("Bob", bob.ID, true, []string{"always"}),
+			e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"}),
+			e2ePartyMember("Bob", bob.ID, true, []string{"probability:1"}),
 		})
 		openGate := f.fake.NewGate()
 		f.fake.Queue(
@@ -1105,7 +1105,7 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 			Role: "assistant", Text: "Main kept on failure", Meta: chat.RowMeta{Phase: "reply"},
 		})
 		party := f.putParty(t, chatID, "parallel", "grouped",
-			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
+			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"})})
 		aliceID := party.Members[0].ID
 		openGate := f.fake.NewGate()
 		steps := []e2eReply{{
@@ -1166,7 +1166,7 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 			Role: "assistant", Text: "Main survives", Meta: chat.RowMeta{Phase: "reply"},
 		})
 		party := f.putParty(t, chatID, "parallel", "off",
-			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
+			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"})})
 		aliceID := party.Members[0].ID
 		openGate := f.fake.NewGate()
 		steps := make([]e2eReply, 0, 5)
@@ -1520,7 +1520,7 @@ func TestGenerationE2EResponseIDCacheHints(t *testing.T) {
 		t.Fatalf("create Alice: %v", err)
 	}
 	party := f.putParty(t, partyChat, "parallel", "grouped",
-		[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
+		[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"})})
 	aliceID := party.Members[0].ID
 	gate3 := f.fake.NewGate()
 	partyBefore := f.fake.RequestCount()

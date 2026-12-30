@@ -49,8 +49,6 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 				Present:      boolPtr(true),
 				TriggerMode:  TriggerModeSticky,
 				Triggers:     []string{"keyword:hi"},
-				Toggles:      map[string]bool{"alert": true},
-				ToggleState:  map[string]any{"alert": true},
 				ConnectionID: "conn1",
 				Overrides:    map[string]any{"response_connection_id": "conn1"},
 			},
@@ -87,13 +85,12 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 
 	// Raw rows: ids, positions, revisions, timestamps, and next_member_seq are preserved.
 	type rawRow struct {
-		id                string
-		position, isUser  int64
-		enabled, present  int64
-		createdAt, updAt  int64
-		revision          int64
-		triggers, toggles string
-		toggleState, ovr  string
+		id               string
+		position, isUser int64
+		enabled, present int64
+		createdAt, updAt int64
+		revision         int64
+		triggers, ovr    string
 	}
 	readRows := func(chatID string) (int64, []rawRow) {
 		t.Helper()
@@ -105,8 +102,7 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 			}
 			qrows, err := tx.Query(ctx,
 				`SELECT member_id, position, is_user, enabled, present,
-				        created_at, updated_at, revision, triggers_json, toggles_json,
-				        toggle_state_json, overrides_json
+				        created_at, updated_at, revision, triggers_json, overrides_json
 				 FROM party_member ORDER BY position ASC, member_id ASC`)
 			if err != nil {
 				t.Fatalf("query members: %v", err)
@@ -116,7 +112,7 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 				var r rawRow
 				if err := qrows.Scan(&r.id, &r.position, &r.isUser, &r.enabled,
 					&r.present, &r.createdAt, &r.updAt, &r.revision,
-					&r.triggers, &r.toggles, &r.toggleState, &r.ovr); err != nil {
+					&r.triggers, &r.ovr); err != nil {
 					t.Fatalf("scan member: %v", err)
 				}
 				rows = append(rows, r)

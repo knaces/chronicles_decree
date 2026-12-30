@@ -688,9 +688,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 21
+Schema version: 22
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
 
 ### Tables
 
@@ -998,17 +998,15 @@ No foreign keys.
 | present | INTEGER | yes | 0 | - |
 | trigger_mode | TEXT | yes | 'normal' | - |
 | triggers_json | TEXT | yes | '[]' | - |
-| toggles_json | TEXT | yes | '{}' | - |
-| toggle_state_json | TEXT | yes | '{}' | - |
+| match_turns | INTEGER | yes | 1 | - |
+| fuzzy | INTEGER | yes | 1 | - |
+| word_order | TEXT | yes | 'any_order' | - |
+| cooldown | INTEGER | yes | 0 | - |
 | connection_id | TEXT | yes | '' | - |
 | overrides_json | TEXT | yes | '{}' | - |
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
-| match_turns | INTEGER | yes | 1 | - |
-| fuzzy | INTEGER | yes | 1 | - |
-| word_order | TEXT | yes | 'any_order' | - |
-| cooldown | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

@@ -31,7 +31,7 @@ func TestPartySpeaksBeforeImageInItsPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	members := []map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"}), e2ePartyMember("Bob", bob.ID, true, []string{"always"})}
+	members := []map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"probability:1"}), e2ePartyMember("Bob", bob.ID, true, []string{"probability:1"})}
 	say := func(texts ...string) {
 		for _, text := range texts {
 			f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})

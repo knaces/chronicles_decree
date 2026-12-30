@@ -10328,20 +10328,6 @@
           "nested": []
         },
         {
-          "json": "toggle_state",
-          "go": "ToggleState",
-          "type": "map[string]any",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "toggles",
-          "go": "Toggles",
-          "type": "map[string]bool",
-          "required": true,
-          "nested": []
-        },
-        {
           "json": "trigger_mode",
           "go": "TriggerMode",
           "type": "string",
@@ -10443,20 +10429,6 @@
           "go": "Present",
           "type": "*bool",
           "required": false,
-          "nested": []
-        },
-        {
-          "json": "toggle_state",
-          "go": "ToggleState",
-          "type": "map[string]any",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "toggles",
-          "go": "Toggles",
-          "type": "map[string]bool",
-          "required": true,
           "nested": []
         },
         {

@@ -20,7 +20,7 @@ func (f *e2eFixture) askedParty(t *testing.T, name string, rows ...chat.RowInput
 	chatID := f.newChat(t, name)
 	var members []map[string]any
 	for _, n := range []string{"Alice", "Bob"} {
-		m := e2ePartyMember(n, "", false, []string{"always"})
+		m := e2ePartyMember(n, "", false, []string{"probability:1"})
 		m["enabled"] = n == "Alice"
 		members = append(members, m)
 	}
@@ -240,7 +240,7 @@ func TestRegenerateOrderAfterGroupedReply(t *testing.T) {
 	members := func(cara bool) []map[string]any {
 		var out []map[string]any
 		for _, n := range []string{"Alice", "Bob", "Cara"} {
-			m := e2ePartyMember(n, "", false, []string{"always"})
+			m := e2ePartyMember(n, "", false, []string{"probability:1"})
 			m["enabled"] = n != "Cara" || cara
 			out = append(out, m)
 		}
@@ -357,7 +357,7 @@ func TestRegenerateKeepsValuesOfEachSpeaker(t *testing.T) {
 	f.card = card
 	chatID := f.newChat(t, "speakers")
 	f.putParty(t, chatID, "grouped", "user", []map[string]any{
-		e2ePartyMember("Alice", "", false, []string{"always"}), e2ePartyMember("Bob", "", false, []string{"always"})})
+		e2ePartyMember("Alice", "", false, []string{"probability:1"}), e2ePartyMember("Bob", "", false, []string{"probability:1"})})
 	turn := func(n, s string) string { return fmt.Sprintf(`<turn character="%s">%s</turn>`, n, s) }
 	f.queueTexts("Yes.", turn("Alice", "Yes.")+turn("Bob", "Yes."))
 	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Scene"}, "v1")

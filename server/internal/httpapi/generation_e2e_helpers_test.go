@@ -738,8 +738,6 @@ func e2ePartyMember(name, characterID string, present bool, triggers []string) m
 		"present":      present,
 		"trigger_mode": "normal",
 		"triggers":     triggers,
-		"toggles":      map[string]bool{},
-		"toggle_state": map[string]any{},
 		"overrides":    map[string]any{},
 	}
 }

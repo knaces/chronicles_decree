@@ -64,7 +64,7 @@ She says "twice is once, and once is never.">>> // [model]
                 "keyword": {
                   "list": ["map", "tunnel"], // default: empty
                   "fuzzy": true,             // also accept one wrong letter from 5 letters, two from 10
-                  "word_order": "any_order"  // several words: phrase, in_order, any_order
+                  "word_order": "any_order"  // several words: phrase, in_order, any_order, any_word
                 }
               },
               "probability": 100,       // percent chance; default: not set

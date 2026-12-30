@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/scroll"
@@ -225,4 +226,32 @@ func TestRenameFollowsWhatHappensToTheMessages(t *testing.T) {
 			t.Fatalf("the line went with the hidden message: %+v", snap.Rows)
 		}
 	})
+}
+
+// Nobody joins without a trigger, since a member without one never replies by
+// itself: a cadence of 1, counted as the chat's type counts, and its own name.
+func TestMembersOfANewChatReplyEveryTurn(t *testing.T) {
+	ctx := context.Background()
+	sp := newRenameEnv(t).sp
+	ann, err := sp.Characters.Create(ctx, character.SheetInput{Name: "Ann Lee"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for typ, cadence := range map[string]string{chat.TypeStory: "turn:universe:1", chat.TypeParty: "turn:any:1"} {
+		created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: typ, Type: typ, PartyCharacterIDs: []string{ann.ID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		roster, err := sp.Party.Get(ctx, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := roster.Members[0]; !slices.Equal(m.Triggers, []string{cadence, "keyword:{{self}}"}) || m.WordOrder != "any_word" {
+			t.Errorf("%s: member = %+v", typ, m)
+		}
+		sel, err := sp.Party.Select(ctx, created.ID, party.TriggerContext{Counts: party.TurnCounts{Universe: 1, Any: 1}})
+		if err != nil || len(sel.Members) != 1 {
+			t.Errorf("%s: selected %+v, %v", typ, sel.Members, err)
+		}
+	}
 }

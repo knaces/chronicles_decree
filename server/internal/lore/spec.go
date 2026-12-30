@@ -35,6 +35,7 @@ const (
 	WordsPhrase   = "phrase"    // exactly as written
 	WordsInOrder  = "in_order"  // in this order, others may stand between
 	WordsAnyOrder = "any_order" // anywhere in the text; the default
+	WordsAnyWord  = "any_word"  // any single one of the words, small ones too
 )
 
 // ParseWordOrder returns the word order, any_order for an empty one.
@@ -42,10 +43,10 @@ func ParseWordOrder(value string) (string, error) {
 	switch value = strings.TrimSpace(value); value {
 	case "":
 		return WordsAnyOrder, nil
-	case WordsPhrase, WordsInOrder, WordsAnyOrder:
+	case WordsPhrase, WordsInOrder, WordsAnyOrder, WordsAnyWord:
 		return value, nil
 	}
-	return "", apperr.Validation(fmt.Sprintf("word_order must be phrase, in_order or any_order, not %q", value), "word_order")
+	return "", apperr.Validation(fmt.Sprintf("word_order must be phrase, in_order, any_order or any_word, not %q", value), "word_order")
 }
 
 // Placement is where a triggered reference belongs in the payload.

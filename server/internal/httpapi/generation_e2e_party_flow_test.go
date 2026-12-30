@@ -68,7 +68,7 @@ func TestGenerationE2EStageProgressInStream(t *testing.T) {
 	}
 
 	f.putParty(t, chatID, "grouped", "off", []map[string]any{
-		e2ePartyMember("Alice", "", true, []string{"always"}), e2ePartyMember("Bob", "", true, []string{"always"})})
+		e2ePartyMember("Alice", "", true, []string{"probability:1"}), e2ePartyMember("Bob", "", true, []string{"probability:1"})})
 	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: "again"}}})
 	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: `<turn character="Alice">One.</turn><turn character="Bob">Two.</turn>`}}})
 	got, names = progress("send", map[string]any{"text": "once more"})

@@ -36,10 +36,10 @@ func TestSelectPartyNormalAndSticky(t *testing.T) {
 		Members: []Member{
 			{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"keyword:hello"}},
 			{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Present: true, Triggers: []string{"keyword:bye"}},
-			{ID: "3", Name: "C", Enabled: false, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
+			{ID: "3", Name: "C", Enabled: false, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
 			{ID: "4", Name: "D", Enabled: true, TriggerMode: TriggerModeSticky, Triggers: []string{"keyword:hello"}},
 			{ID: "5", Name: "E", Enabled: true, TriggerMode: TriggerModeSticky, Present: true, Triggers: []string{"keyword:bye"}},
-			{ID: "6", Name: "F", Enabled: true, TriggerMode: TriggerModeSticky, Present: true, Triggers: []string{"always"}},
+			{ID: "6", Name: "F", Enabled: true, TriggerMode: TriggerModeSticky, Present: true, Triggers: []string{"probability:1"}},
 		},
 	}
 	before := clonePartyDeep(p)
@@ -66,11 +66,11 @@ func TestSelectPartyStickyPresenceSemantics(t *testing.T) {
 			{ID: "1", Enabled: true, TriggerMode: TriggerModeSticky, Present: true, Triggers: []string{"keyword:never"}},
 			{ID: "2", Enabled: true, TriggerMode: TriggerModeSticky, Present: false, Triggers: []string{"keyword:enter"}},
 			{ID: "3", Enabled: true, TriggerMode: TriggerModeNormal, Present: true, Triggers: []string{"keyword:never"}},
-			{ID: "4", Enabled: false, TriggerMode: TriggerModeSticky, Present: false, Triggers: []string{"always"}},
-			{ID: "5", Enabled: true, TriggerMode: TriggerModeSticky, Present: false, Triggers: []string{"always"}},
+			{ID: "4", Enabled: false, TriggerMode: TriggerModeSticky, Present: false, Triggers: []string{"probability:1"}},
+			{ID: "5", Enabled: true, TriggerMode: TriggerModeSticky, Present: false, Triggers: []string{"probability:1"}},
 		},
 	}
-	sel := SelectParty(p, TriggerContext{Active: map[string]bool{"5": true}, Unresolvable: map[string]bool{"5": true}})
+	sel := SelectParty(p, TriggerContext{Unresolvable: map[string]bool{"5": true}})
 	// Member 1 (present sticky) selected without trigger; member 2 not
 	// triggered; member 3 normal ignores Present; member 4 disabled skipped;
 	// member 5 unresolvable skipped without presence change.
@@ -103,7 +103,7 @@ func TestTriggerTokens(t *testing.T) {
 	}
 	selected := func(sel Selection) bool { return len(sel.Members) == 1 }
 
-	t.Run("always and keyword", func(t *testing.T) {
+	t.Run("keyword", func(t *testing.T) {
 		m := Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"keyword:sword, magic"}}
 		if !selected(one(t, m, TriggerContext{Story: heard("A MAGIC bolt appears")})) {
 			t.Fatal("keyword comma list case-insensitive should match")
@@ -114,10 +114,6 @@ func TestTriggerTokens(t *testing.T) {
 		m.Triggers = []string{"keyword:  "}
 		if selected(one(t, m, TriggerContext{Story: heard("anything")})) {
 			t.Fatal("blank keyword payload should not match")
-		}
-		m.Triggers = []string{"always"}
-		if !selected(one(t, m, TriggerContext{})) {
-			t.Fatal("always should match")
 		}
 	})
 
@@ -167,85 +163,51 @@ func TestTriggerTokens(t *testing.T) {
 		}
 	})
 
-	t.Run("undeclared toggle without state and unknown prefix never fire", func(t *testing.T) {
-		m := Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"toggle:ghost"}}
-		if selected(one(t, m, TriggerContext{})) {
-			t.Fatal("undeclared toggle token without state should not fire")
-		}
-		m.Triggers = []string{"bogus:x"}
-		if selected(one(t, m, TriggerContext{Active: map[string]bool{"bogus:x": true}})) {
-			t.Fatal("unknown prefix token should not fire")
+	t.Run("unknown tokens never fire", func(t *testing.T) {
+		for _, tok := range []string{"always", "toggle:awake", "bogus:x"} {
+			m := Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{tok}}
+			if selected(one(t, m, TriggerContext{Counts: TurnCounts{Universe: 1}})) {
+				t.Fatalf("%q fired", tok)
+			}
 		}
 	})
 
-	t.Run("toggles", func(t *testing.T) {
-		m := Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"keyword:never"}}
-		m.Toggles = map[string]bool{"alert": false}
-		if selected(one(t, m, TriggerContext{})) {
-			t.Fatal("inactive toggle should not fire")
+	t.Run("own name, any word of it", func(t *testing.T) {
+		m := Member{ID: "1", Name: "Mira Voss", Enabled: true, WordOrder: "any_word", Triggers: []string{"keyword:{{self}}"}}
+		names := map[string]string{"1": "Mira Voss"}
+		if !selected(one(t, m, TriggerContext{Names: names, Story: heard("Voss looks up.")})) {
+			t.Fatal("one word of the name should be enough")
 		}
-		if !selected(one(t, m, TriggerContext{ActiveToggles: map[string]bool{"alert": true}})) {
-			t.Fatal("external active toggle should fire")
+		if selected(one(t, m, TriggerContext{Names: names, Story: heard("Nobody looks up.")})) {
+			t.Fatal("fired without the name")
 		}
-		m.Toggles = map[string]bool{"alert": true}
-		if !selected(one(t, m, TriggerContext{})) {
-			t.Fatal("default true toggle should fire")
-		}
-		m.ToggleState = map[string]any{"alert": false}
-		if selected(one(t, m, TriggerContext{})) {
-			t.Fatal("false toggle state should suppress default true")
-		}
-		if !selected(one(t, m, TriggerContext{ActiveToggles: map[string]bool{"alert": true}})) {
-			t.Fatal("external active toggle overrides false state")
-		}
-		m.ToggleState = map[string]any{"alert": true}
-		m.Toggles = map[string]bool{"alert": false}
-		m.Triggers = []string{"toggle:alert"}
-		if !selected(one(t, m, TriggerContext{})) {
-			t.Fatal("toggle trigger token should see state true")
-		}
-		if !selected(one(t, Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"toggle:alert"}}, TriggerContext{ActiveToggles: map[string]bool{"alert": true}})) {
-			t.Fatal("toggle trigger token should see external active toggle")
-		}
-	})
-
-	t.Run("active labels explicit and defaults", func(t *testing.T) {
-		m := Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"angry"}}
-		if !selected(one(t, m, TriggerContext{Active: map[string]bool{"angry": true}})) {
-			t.Fatal("unknown token should match Active label")
-		}
-		if selected(one(t, m, TriggerContext{})) {
-			t.Fatal("unknown token without Active should not fire")
-		}
-		if !selected(one(t, m, TriggerContext{Explicit: map[string]bool{"1": true}})) {
-			t.Fatal("explicit member id should fire")
-		}
-		if !selected(one(t, m, TriggerContext{Active: map[string]bool{"1": true}})) {
-			t.Fatal("Active member id should fire")
-		}
-		m.Triggers = nil
-		m.Toggles = nil
-		if !selected(one(t, m, TriggerContext{})) {
-			t.Fatal("empty triggers and toggles should fire every turn")
-		}
-		m.Triggers = []string{}
-		m.Toggles = map[string]bool{}
-		if !selected(one(t, m, TriggerContext{})) {
-			t.Fatal("empty non-nil triggers and toggles should fire every turn")
-		}
-		m = Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Toggles: map[string]bool{"x": false}}
-		if selected(one(t, m, TriggerContext{})) {
-			t.Fatal("declared inactive toggle with no triggers should not fire")
+		m.WordOrder = "any_order"
+		if selected(one(t, m, TriggerContext{Names: names, Story: heard("Voss looks up.")})) {
+			t.Fatal("all words are needed without any_word")
 		}
 	})
 }
 
+// A member with every trigger off speaks only when asked, and the backup does
+// not pick it either. One that is on stage to stay goes on.
+func TestWithoutTriggersNobodyRepliesByThemselves(t *testing.T) {
+	silent := Member{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal}
+	p := Party{Fallback: FallbackLongestWaiting, Members: []Member{silent}}
+	if got := SelectParty(p, TriggerContext{Counts: TurnCounts{Universe: 1, Round: 1, Any: 1}}).Members; len(got) != 0 {
+		t.Fatalf("replied without a trigger: %+v", got)
+	}
+	p.Members[0].TriggerMode, p.Members[0].Present = TriggerModeSticky, true
+	if got := SelectParty(p, TriggerContext{}).Members; len(got) != 1 {
+		t.Fatal("a member on stage stopped replying")
+	}
+}
+
 func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	members := []Member{
-		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
-		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
-		{ID: "3", Name: "C", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
-		{ID: "4", Name: "D", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
+		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
+		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
+		{ID: "3", Name: "C", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
+		{ID: "4", Name: "D", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
 	}
 	p := Party{Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff, Members: members}
 	sel := SelectParty(p, TriggerContext{})
@@ -274,10 +236,11 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	// Random ordering is deterministic for a seed, and Seed 0 equals Seed 1.
 	many := make([]Member, 5)
 	for i := range many {
-		many[i] = Member{ID: string(rune('a' + i)), Name: string(rune('A' + i)), Enabled: true, Triggers: []string{"always"}}
+		many[i] = Member{ID: string(rune('a' + i)), Name: string(rune('A' + i)), Enabled: true, Triggers: []string{"turn:any:1"}}
 	}
+	each := TurnCounts{Any: 1}
 	pRand := Party{Order: OrderRandom, ResponseMode: ResponseParallel, Members: many}
-	tc := TriggerContext{Seed: 42}
+	tc := TriggerContext{Counts: each, Seed: 42}
 	first := SelectParty(pRand, tc)
 	second := SelectParty(pRand, tc)
 	if !reflect.DeepEqual(first, second) {
@@ -289,8 +252,8 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	if !reflect.DeepEqual(sortedStrings(selectionIDs(first.Members)), []string{"a", "b", "c", "d", "e"}) {
 		t.Fatalf("random selection is not a permutation: %v", selectionIDs(first.Members))
 	}
-	seedZero := SelectParty(pRand, TriggerContext{Seed: 0})
-	seedOne := SelectParty(pRand, TriggerContext{Seed: 1})
+	seedZero := SelectParty(pRand, TriggerContext{Counts: each, Seed: 0})
+	seedOne := SelectParty(pRand, TriggerContext{Counts: each, Seed: 1})
 	if !reflect.DeepEqual(seedZero, seedOne) {
 		t.Fatalf("Seed 0 should equal Seed 1: %+v vs %+v", seedZero, seedOne)
 	}
@@ -299,7 +262,7 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	values := []float64{0, 0}
 	idx := 0
 	pThree := Party{Order: OrderRandom, ResponseMode: ResponseParallel, Members: many[:3]}
-	selRng := SelectParty(pThree, TriggerContext{Rand: func() float64 {
+	selRng := SelectParty(pThree, TriggerContext{Counts: each, Rand: func() float64 {
 		v := values[idx]
 		idx++
 		return v
@@ -311,8 +274,8 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 
 func TestSelectPartyUniverseAndSkipped(t *testing.T) {
 	members := []Member{
-		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
-		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
+		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
+		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"probability:1"}},
 	}
 	base := Party{Order: OrderRoster, ResponseMode: ResponseParallel, Members: append([]Member{}, members...)}
 
@@ -354,14 +317,13 @@ func TestSelectPartyUniverseAndSkipped(t *testing.T) {
 	pSkip := Party{
 		Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff,
 		Members: []Member{
-			{ID: "1", Enabled: true, Triggers: []string{"always"}},
-			{ID: "2", Enabled: false, Triggers: []string{"always"}},
-			{ID: "3", Enabled: true, Triggers: []string{"always"}},
+			{ID: "1", Enabled: true, Triggers: []string{"probability:1"}},
+			{ID: "2", Enabled: false, Triggers: []string{"probability:1"}},
+			{ID: "3", Enabled: true, Triggers: []string{"probability:1"}},
 		},
 	}
 	sel = SelectParty(pSkip, TriggerContext{
 		Unresolvable: map[string]bool{"1": true},
-		Explicit:     map[string]bool{"1": true},
 	})
 	if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"3"}) {
 		t.Fatalf("skipped selection members = %v, want [3]", got)
@@ -384,7 +346,7 @@ func TestManagerSelectSkipsMissingCharacterAndIsReadOnly(t *testing.T) {
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Alice", CharacterID: "c1"},
-			{Name: "Ghost", CharacterID: "gone", Triggers: []string{"always"}},
+			{Name: "Ghost", CharacterID: "gone", Triggers: []string{"probability:1"}},
 			{Name: "Plain"},
 		},
 	})
@@ -393,7 +355,7 @@ func TestManagerSelectSkipsMissingCharacterAndIsReadOnly(t *testing.T) {
 	before := env.get("chat1")
 	callerUnres := map[string]bool{}
 	sel, err := env.mgr.Select(context.Background(), "chat1", TriggerContext{
-		Explicit:     map[string]bool{"2": true},
+		Counts:       TurnCounts{Universe: 1},
 		Unresolvable: callerUnres,
 	})
 	if err != nil {
@@ -430,7 +392,7 @@ func TestSelectToleratesStoredMalformedTriggers(t *testing.T) {
 		Order:            OrderRoster,
 		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
-		Members:          []MemberInput{{Name: "Stored", Triggers: []string{"always"}}},
+		Members:          []MemberInput{{Name: "Stored", Triggers: []string{"probability:1"}}},
 	})
 	// Write malformed tokens directly (bypassing PUT validation).
 	env.withWrite("chat1", func(ctx context.Context, tx storage.Tx) error {
@@ -459,7 +421,7 @@ func TestSelectDoesNotMutateChatRowsOrNotify(t *testing.T) {
 		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionUser,
 		Members: []MemberInput{
-			{Name: "Alice", Triggers: []string{"always"}},
+			{Name: "Alice", Triggers: []string{"probability:1"}},
 			{Name: "Bob", TriggerMode: TriggerModeSticky, Present: boolPtr(true)},
 		},
 	})
@@ -613,7 +575,7 @@ func TestMemberCooldown(t *testing.T) {
 	m.Cooldown = 1
 	rolls := 0
 	roll := func() float64 { rolls++; return 0 }
-	for _, triggers := range [][]string{nil, {"always"}, {"turn:any:1"}, {"probability:1"}} {
+	for _, triggers := range [][]string{{"turn:any:1"}, {"probability:1"}} {
 		m.Triggers = triggers
 		tc := storyOf(last, "go", "calm", "go", "calm")
 		tc.Counts = TurnCounts{Any: 1}
@@ -658,7 +620,7 @@ func TestPutMemberSearchSettings(t *testing.T) {
 		}
 	}
 	p, err := put(MemberInput{Name: "Ann"})
-	check(p, err, 1, true, "any_order", 0)
+	check(p, err, 1, true, "any_word", 0)
 	turns, fuzzy, order, cooldown := 3, false, "in_order", 2
 	p, err = put(MemberInput{ID: "1", Name: "Ann", MatchTurns: &turns, Fuzzy: &fuzzy, WordOrder: &order, Cooldown: &cooldown})
 	check(p, err, 3, false, "in_order", 2)

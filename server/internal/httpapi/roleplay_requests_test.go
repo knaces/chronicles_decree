@@ -96,7 +96,7 @@ func newWalkOn(t *testing.T, f *e2eFixture, mode, reaction string) *walk {
 		if err != nil {
 			t.Fatal(err)
 		}
-		members = append(members, e2ePartyMember(name, sheet.ID, true, []string{"always"}))
+		members = append(members, e2ePartyMember(name, sheet.ID, true, []string{"probability:1"}))
 	}
 	resp := f.h.jsonReq(t, f.client, http.MethodPost, "/chats", map[string]any{
 		"name": "walk", "universe_id": f.card.ID, "scenario": "start", "connection_id": f.conn.ID, "promptbook_refs": []string{},

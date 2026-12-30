@@ -97,15 +97,13 @@ type User struct {
 
 // Member is one NPC party roster row with its persisted flow state.
 type Member struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	CharacterID string          `json:"character_id"`
-	Enabled     bool            `json:"enabled"`
-	Present     bool            `json:"present"`
-	TriggerMode string          `json:"trigger_mode"`
-	Triggers    []string        `json:"triggers"`
-	Toggles     map[string]bool `json:"toggles"`
-	ToggleState map[string]any  `json:"toggle_state"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	CharacterID string   `json:"character_id"`
+	Enabled     bool     `json:"enabled"`
+	Present     bool     `json:"present"`
+	TriggerMode string   `json:"trigger_mode"`
+	Triggers    []string `json:"triggers"`
 	// MatchTurns, Fuzzy, WordOrder, and Cooldown mean what they mean on a lore entry.
 	MatchTurns   int            `json:"match_turns"`
 	Fuzzy        bool           `json:"fuzzy"`
@@ -141,21 +139,19 @@ type UserInput struct {
 // allocates a new member id; pointer fields preserve existing flow state when
 // nil.
 type MemberInput struct {
-	ID           string          `json:"id"`
-	Name         string          `json:"name"`
-	CharacterID  string          `json:"character_id"`
-	Enabled      *bool           `json:"enabled,omitempty"`
-	Present      *bool           `json:"present,omitempty"`
-	TriggerMode  string          `json:"trigger_mode"`
-	Triggers     []string        `json:"triggers"`
-	Toggles      map[string]bool `json:"toggles"`
-	ToggleState  map[string]any  `json:"toggle_state"`
-	MatchTurns   *int            `json:"match_turns,omitempty"`
-	Fuzzy        *bool           `json:"fuzzy,omitempty"`
-	WordOrder    *string         `json:"word_order,omitempty"`
-	Cooldown     *int            `json:"cooldown,omitempty"`
-	ConnectionID string          `json:"connection_id"`
-	Overrides    map[string]any  `json:"overrides"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	CharacterID  string         `json:"character_id"`
+	Enabled      *bool          `json:"enabled,omitempty"`
+	Present      *bool          `json:"present,omitempty"`
+	TriggerMode  string         `json:"trigger_mode"`
+	Triggers     []string       `json:"triggers"`
+	MatchTurns   *int           `json:"match_turns,omitempty"`
+	Fuzzy        *bool          `json:"fuzzy,omitempty"`
+	WordOrder    *string        `json:"word_order,omitempty"`
+	Cooldown     *int           `json:"cooldown,omitempty"`
+	ConnectionID string         `json:"connection_id"`
+	Overrides    map[string]any `json:"overrides"`
 }
 
 // PutInput is a roster replacement with revision CAS.
@@ -177,19 +173,16 @@ type TurnCounts struct {
 }
 
 // TriggerContext carries per-turn trigger inputs for pure selection.
-// Active is the active-label set: a trigger token with no known prefix matches
-// Active[token]; Active[m.ID] or Explicit[m.ID] selects that member directly.
 type TriggerContext struct {
 	Counts TurnCounts
 	// Story is what keywords read and cooldowns count on: the user's messages
 	// and the story's replies up to the newest one, without any party message
 	// or world reaction, so no member sets off another. LastPlaced maps a member
 	// id to the last reply it gave by itself before this turn.
-	Story         lore.Context
-	Active        map[string]bool
-	ActiveToggles map[string]bool
-	Explicit      map[string]bool
-	Unresolvable  map[string]bool
+	Story lore.Context
+	// Names maps a member id to its name in this chat, for {{self}}.
+	Names        map[string]string
+	Unresolvable map[string]bool
 	// LastSpoke ranks members by when they last spoke before this turn's party
 	// replies; a member that never spoke is absent.
 	LastSpoke map[string]int

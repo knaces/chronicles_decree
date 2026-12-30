@@ -97,6 +97,7 @@ func (e *partyEnv) nowMs() int64 { return e.now.UnixMilli() }
 
 func (e *partyEnv) createChat(chatID string) {
 	e.t.Helper()
+	e.createEmptyChatData(chatID)
 	ctx := context.Background()
 	sess, err := e.store.Acquire(ctx, chatID)
 	if err != nil {
@@ -117,7 +118,13 @@ func (e *partyEnv) createEmptyChatData(chatID string) {
 	if err != nil {
 		e.t.Fatalf("acquire chat %q: %v", chatID, err)
 	}
-	sess.Release()
+	defer sess.Release()
+	if err := sess.DB.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO chat_settings (id, created_at, updated_at) VALUES (1, 0, 0)`)
+		return err
+	}); err != nil {
+		e.t.Fatalf("settings of %q: %v", chatID, err)
+	}
 }
 
 func (e *partyEnv) withWrite(chatID string, fn func(ctx context.Context, tx storage.Tx) error) {
@@ -200,8 +207,6 @@ func inputFromParty(p Party) PutInput {
 			Present:      boolPtr(m.Present),
 			TriggerMode:  m.TriggerMode,
 			Triggers:     vals.CloneSliceNonNil(m.Triggers),
-			Toggles:      vals.CloneMapNonNil(m.Toggles),
-			ToggleState:  vals.CloneMapNonNil(m.ToggleState),
 			ConnectionID: m.ConnectionID,
 			Overrides:    vals.CloneMapNonNil(m.Overrides),
 		})

@@ -3993,8 +3993,6 @@ async function main() {
       present: m.present,
       trigger_mode: m.trigger_mode,
       triggers: m.triggers,
-      toggles: m.toggles,
-      toggle_state: m.toggle_state,
       connection_id: m.connection_id,
       overrides: m.overrides,
     })),
@@ -4036,21 +4034,19 @@ async function main() {
     },
   });
   expectError('PUT chat party image connection ref -> 400', partyBadConn, 400, 'validation');
-  const partyToggle = await request('PUT', '/chats/c1/party', {
+  const partyKeyword = await request('PUT', '/chats/c1/party', {
     body: {
       ...partyInput,
       expected_revision: 2,
       members: partyInput.members.map((m, i) =>
-        i === 0 ? { ...m, toggles: { alert: false }, toggle_state: { alert: true }, triggers: ['keyword:cellar'] } : m,
+        i === 0 ? { ...m, triggers: ['keyword:cellar'] } : m,
       ),
     },
   });
   check(
-    'PUT chat party accepts declared toggles + keyword trigger',
-    partyToggle.status === 200 &&
-      partyToggle.body.party.members[0].toggles.alert === false &&
-      partyToggle.body.party.members[0].toggle_state.alert === true &&
-      partyToggle.body.party.members[0].triggers[0] === 'keyword:cellar',
+    'PUT chat party accepts a keyword trigger',
+    partyKeyword.status === 200 &&
+      partyKeyword.body.party.members[0].triggers[0] === 'keyword:cellar',
   );
   check(
     'PUT chat party stale conflict carries current roster',
@@ -4071,9 +4067,7 @@ async function main() {
           enabled: true,
           present: true,
           trigger_mode: 'sticky',
-          triggers: ['always', 'keyword:lantern,key', 'turn:round:2', 'probability:0.5', 'toggle:alert'],
-          toggles: { alert: true },
-          toggle_state: { alert: false },
+          triggers: ['keyword:lantern,key', 'turn:round:2', 'probability:0.5'],
           connection_id: 'conn1',
           overrides: {
             response_connection_id: 'conn2',
@@ -4089,8 +4083,6 @@ async function main() {
           present: false,
           trigger_mode: 'normal',
           triggers: ['probability:1'],
-          toggles: {},
-          toggle_state: {},
           match_turns: 1,
           fuzzy: true,
           word_order: 'any_order',
@@ -4106,7 +4098,7 @@ async function main() {
     },
   });
   check(
-    'PUT chat party full roster persists triggers/toggles/overrides/modes',
+    'PUT chat party full roster persists triggers/overrides/modes',
     partyFull.status === 200 &&
       partyFull.body.party.revision === 4 &&
       partyFull.body.party.fallback === 'longest_waiting' &&
@@ -4117,9 +4109,7 @@ async function main() {
       partyFull.body.party.members[0].id === 'pm1' &&
       partyFull.body.party.members[0].trigger_mode === 'sticky' &&
       partyFull.body.party.members[0].triggers.join('|') ===
-        'always|keyword:lantern,key|turn:round:2|probability:0.5|toggle:alert' &&
-      partyFull.body.party.members[0].toggles.alert === true &&
-      partyFull.body.party.members[0].toggle_state.alert === false &&
+        'keyword:lantern,key|turn:round:2|probability:0.5' &&
       partyFull.body.party.members[0].overrides.response_connection_id === 'conn2' &&
       partyFull.body.party.members[0].overrides.generation_connection_id === 'conn1' &&
       partyFull.body.party.members[0].overrides.instruction_append === 'Speak with a river accent.' &&
@@ -4153,8 +4143,6 @@ async function main() {
       present: m.present,
       trigger_mode: m.trigger_mode,
       triggers: m.triggers,
-      toggles: m.toggles,
-      toggle_state: m.toggle_state,
       connection_id: m.connection_id,
       overrides: m.overrides,
     })),
@@ -4168,22 +4156,14 @@ async function main() {
     base.members = base.members.map((m, i) => (i === index ? { ...m, ...changes } : m));
     return base;
   };
-  const partyBadToggleTrigger = await request('PUT', '/chats/c1/party', {
-    body: partyWithMember(4, 0, { triggers: ['toggle:ghost'] }),
+  const partyUnknownTrigger = await request('PUT', '/chats/c1/party', {
+    body: partyWithMember(4, 0, { triggers: ['always'] }),
   });
-  expectError('PUT chat party undeclared toggle trigger -> 400', partyBadToggleTrigger, 400, 'validation');
+  expectError('PUT chat party unknown trigger -> 400', partyUnknownTrigger, 400, 'validation');
   const partyBadProbability = await request('PUT', '/chats/c1/party', {
     body: partyWithMember(4, 0, { triggers: ['probability:1.5'] }),
   });
   expectError('PUT chat party probability trigger out of range -> 400', partyBadProbability, 400, 'validation');
-  const partyBadToggleValue = await request('PUT', '/chats/c1/party', {
-    body: partyWithMember(4, 0, { toggles: { alert: 'yes' } }),
-  });
-  expectError('PUT chat party non-boolean toggle -> 400', partyBadToggleValue, 400, 'validation');
-  const partyBadToggleState = await request('PUT', '/chats/c1/party', {
-    body: partyWithMember(4, 0, { toggle_state: { ghost: true } }),
-  });
-  expectError('PUT chat party undeclared toggle_state -> 400', partyBadToggleState, 400, 'validation');
   const partyBadOverrideConn = await request('PUT', '/chats/c1/party', {
     body: partyWithMember(4, 0, {
       overrides: { ...partyFull.body.party.members[0].overrides, response_connection_id: 'conn3' },

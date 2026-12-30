@@ -519,7 +519,7 @@ async function setParty(page: Page, chatId: string, names: string[], triggers: s
     const sheet = await apiOk<{ character: { id: string } }>(page, 'POST', '/characters', { body: { name } });
     members.push({
       id: '', name, character_id: sheet.character.id, enabled: true, present: true, trigger_mode: 'normal', triggers,
-      toggles: {}, toggle_state: {}, overrides: {},
+      overrides: {},
     });
   }
   const { party } = await apiOk<{ party: { revision: number } }>(page, 'GET', `/chats/${chatId}/party`);
@@ -567,7 +567,7 @@ test('a server stopped in the middle of a reply leaves one note, and Retry asks 
     await expect(note).toHaveCount(0);
 
     // A party reply is lost, the main reply and the first member stay.
-    await setParty(page, world.chatId, ['Ana', 'Ben'], ['always']);
+    await setParty(page, world.chatId, ['Ana', 'Ben'], ['probability:1']);
     await page.reload();
     stub.enqueue(said('Main reply.'), said('Ana speaks.'), unfinished('Ben be'));
     await sendChatMessage(page, 'Everyone?');

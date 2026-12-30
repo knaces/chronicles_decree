@@ -6696,8 +6696,6 @@ Nested struct shapes referenced by route request and response field tables.
 | `overrides` | Overrides | `map[string]any` | yes | - |
 | `present` | Present | `bool` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
-| `toggle_state` | ToggleState | `map[string]any` | yes | - |
-| `toggles` | Toggles | `map[string]bool` | yes | - |
 | `trigger_mode` | TriggerMode | `string` | yes | - |
 | `triggers` | Triggers | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -6717,8 +6715,6 @@ Nested struct shapes referenced by route request and response field tables.
 | `name` | Name | `string` | yes | - |
 | `overrides` | Overrides | `map[string]any` | yes | - |
 | `present` | Present | `*bool` | no | - |
-| `toggle_state` | ToggleState | `map[string]any` | yes | - |
-| `toggles` | Toggles | `map[string]bool` | yes | - |
 | `trigger_mode` | TriggerMode | `string` | yes | - |
 | `triggers` | Triggers | `[]string` | yes | - |
 | `word_order` | WordOrder | `*string` | no | - |

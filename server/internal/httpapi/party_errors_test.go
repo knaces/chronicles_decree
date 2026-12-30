@@ -12,7 +12,7 @@ func TestGroupedReplyWithUnknownName(t *testing.T) {
 	f := newE2EFixture(t)
 	chatID, _ := f.newMarkedParty(t, "Unknown name", "user", "Alice", "Bob")
 	f.putParty(t, chatID, "grouped", "user", []map[string]any{
-		e2ePartyMember("Alice", "", true, []string{"always"}), e2ePartyMember("Bob", "", true, []string{"always"})})
+		e2ePartyMember("Alice", "", true, []string{"probability:1"}), e2ePartyMember("Bob", "", true, []string{"probability:1"})})
 	before := len(f.dbRows(t, chatID))
 	f.queueTexts(`<turn character="Alice">Hello.</turn><turn character="Zed">Who am I?</turn>`)
 	job := f.partyFlowJob(t, chatID, "party", map[string]any{}, "unknown")
@@ -90,7 +90,7 @@ func TestMemberRemovedWhileReplying(t *testing.T) {
 	frames := readE2EFrames(t, resp, func(fr actionSSEFrame) {
 		if fr.Event == "reasoning" && !removed {
 			removed = true
-			f.putParty(t, chatID, "parallel", "user", []map[string]any{e2ePartyMember("Alice", "", false, []string{"always"})})
+			f.putParty(t, chatID, "parallel", "user", []map[string]any{e2ePartyMember("Alice", "", false, []string{"probability:1"})})
 			gate.Close()
 		}
 	})

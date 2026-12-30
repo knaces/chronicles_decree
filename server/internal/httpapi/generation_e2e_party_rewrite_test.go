@@ -32,7 +32,7 @@ func (f *e2eFixture) partyTurn(t *testing.T, name string, on ...string) (chatID 
 	chatID = f.newChat(t, name)
 	members := make([]map[string]any, 0, 2)
 	for _, n := range []string{"Alice", "Bob"} {
-		m := e2ePartyMember(n, "", false, []string{"always"})
+		m := e2ePartyMember(n, "", false, []string{"probability:1"})
 		m["enabled"] = strings.Contains(strings.Join(on, ","), n)
 		members = append(members, m)
 	}

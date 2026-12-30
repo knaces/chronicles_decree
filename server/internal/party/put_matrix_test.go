@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
-	"chronicles-decree/server/internal/storage"
 )
 
 func TestPutOmissionMatrixTable(t *testing.T) {
@@ -35,7 +34,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 		Members: []MemberInput{{
 			Name: "Alice", CharacterID: "c1", Enabled: boolPtr(false), Present: boolPtr(true),
 			TriggerMode: TriggerModeSticky, Triggers: []string{"keyword:hi"},
-			Toggles: map[string]bool{"alert": false}, ToggleState: map[string]any{"alert": true},
+
 			ConnectionID: "conn1",
 			Overrides:    map[string]any{"instruction_append": "be brief"},
 		}},
@@ -55,8 +54,6 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 				m := after.Members[0]
 				if m.TriggerMode != TriggerModeNormal || m.Enabled || !m.Present ||
 					!reflect.DeepEqual(m.Triggers, []string{"keyword:hi"}) ||
-					!reflect.DeepEqual(m.Toggles, map[string]bool{"alert": false}) ||
-					!reflect.DeepEqual(m.ToggleState, map[string]any{"alert": true}) ||
 					!reflect.DeepEqual(m.Overrides, map[string]any{"instruction_append": "be brief"}) ||
 					m.ConnectionID != "" || m.CharacterID != "" || m.Name != "Alice" ||
 					m.Revision != before.Members[0].Revision+1 {
@@ -69,16 +66,13 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 			build: func(p Party) PutInput {
 				return scaffold(p, []MemberInput{{
 					ID: "1", Name: "Alice", Enabled: boolPtr(true), Present: boolPtr(false),
-					Triggers: []string{}, Toggles: map[string]bool{},
-					ToggleState:  map[string]any{},
+					Triggers:     []string{},
 					ConnectionID: "", Overrides: map[string]any{},
 				}})
 			},
 			check: func(t *testing.T, before, after Party) {
 				m := after.Members[0]
 				if !m.Enabled || m.Present || m.Triggers == nil || len(m.Triggers) != 0 ||
-					m.Toggles == nil || len(m.Toggles) != 0 ||
-					m.ToggleState == nil || len(m.ToggleState) != 0 ||
 					m.Overrides == nil || len(m.Overrides) != 0 {
 					t.Fatalf("member after non-nil empty = %+v", m)
 				}
@@ -150,9 +144,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 				}
 				m := after.Members[1]
 				if m.Name != "New" || !m.Enabled || m.Present || m.TriggerMode != TriggerModeNormal ||
-					m.Triggers == nil || len(m.Triggers) != 0 ||
-					m.Toggles == nil || len(m.Toggles) != 0 ||
-					m.ToggleState == nil || len(m.ToggleState) != 0 ||
+					!reflect.DeepEqual(m.Triggers, []string{"turn:universe:1", "keyword:{{self}}"}) || m.WordOrder != "any_word" ||
 					m.ConnectionID != "" ||
 					m.Overrides == nil || len(m.Overrides) != 0 || m.Revision != 1 ||
 					m.CreatedAt != env.nowMs() || m.UpdatedAt != env.nowMs() {
@@ -292,75 +284,6 @@ func TestMemberOverridesInstructionAppend(t *testing.T) {
 	}
 }
 
-func TestPutToggleStateTrimsKeysAndSanitizesPreservedCorruption(t *testing.T) {
-	env := newPartyEnv(t)
-	env.createChat("chat1")
-	ctx := context.Background()
-	p := env.put("chat1", PutInput{
-		ExpectedRevision: 1,
-		User:             UserInput{Name: "User"},
-		Order:            OrderRoster,
-		ResponseMode:     ResponseParallel,
-		UniverseReaction: UniverseReactionOff,
-		Members: []MemberInput{{
-			Name: "Alice", Toggles: map[string]bool{"alert": false},
-			ToggleState: map[string]any{" alert ": true},
-		}},
-	})
-	if !reflect.DeepEqual(p.Members[0].ToggleState, map[string]any{"alert": true}) {
-		t.Fatalf("trimmed input toggle_state = %#v", p.Members[0].ToggleState)
-	}
-
-	invalidStates := []map[string]any{
-		{"alert": true, " alert ": false}, // duplicate after trim
-		{" ghost ": true},                 // undeclared after trim
-		{"  ": true},                      // blank key
-		{"alert": "true"},                 // non-bool
-	}
-	for _, state := range invalidStates {
-		in := inputFromParty(p)
-		in.Members[0].ToggleState = state
-		if _, err := env.mgr.Put(ctx, "chat1", in); !apperr.Is(err, apperr.CodeValidation) {
-			t.Fatalf("toggle_state %#v err = %v, want validation", state, err)
-		}
-	}
-
-	// Raw stored corruption: unrelated PUT preserving ToggleState sanitizes to
-	// declared boolean entries instead of failing validation.
-	env.withWrite("chat1", func(ctx context.Context, tx storage.Tx) error {
-		_, err := tx.Exec(ctx,
-			`UPDATE party_member
-			 SET toggle_state_json = '{"ghost":true,"alert":"yes"," alert ":true}'
-			 WHERE member_id = '1'`)
-		return err
-	})
-	unrelated := inputFromParty(p)
-	unrelated.Members[0].Name = "Alice Prime" // only Rename changes it
-	unrelated.Members[0].Toggles = nil
-	unrelated.Members[0].ToggleState = nil
-	p2 := env.put("chat1", unrelated)
-	if p2.Members[0].Name != "Alice" {
-		t.Fatalf("unrelated PUT name = %q", p2.Members[0].Name)
-	}
-	if !reflect.DeepEqual(p2.Members[0].ToggleState, map[string]any{"alert": true}) {
-		t.Fatalf("sanitized toggle_state = %#v, want {alert:true}", p2.Members[0].ToggleState)
-	}
-
-	// Removing the declared toggle drops stale state on preserve path.
-	env.withWrite("chat1", func(ctx context.Context, tx storage.Tx) error {
-		_, err := tx.Exec(ctx,
-			`UPDATE party_member SET toggle_state_json = '{"alert":true}' WHERE member_id = '1'`)
-		return err
-	})
-	unrelated2 := inputFromParty(p2)
-	unrelated2.Members[0].Toggles = map[string]bool{"other": false}
-	unrelated2.Members[0].ToggleState = nil
-	p3 := env.put("chat1", unrelated2)
-	if len(p3.Members[0].ToggleState) != 0 {
-		t.Fatalf("stale toggle_state = %#v, want empty after toggle removal", p3.Members[0].ToggleState)
-	}
-}
-
 func TestPutTriggerValidationTable(t *testing.T) {
 	env := newPartyEnv(t)
 	env.createChat("chat1")
@@ -372,8 +295,8 @@ func TestPutTriggerValidationTable(t *testing.T) {
 		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
-			Name: "Alice", Toggles: map[string]bool{"alert": false},
-			Triggers: []string{"always"},
+			Name:     "Alice",
+			Triggers: []string{"probability:1"},
 		}},
 	})
 	invalidTokens := []string{
@@ -382,7 +305,7 @@ func TestPutTriggerValidationTable(t *testing.T) {
 		"turn:universe:x", "turn:bad:2", "turn:universe:2:3",
 		"probability:", "probability:nope", "probability:1.1",
 		"probability:-0.1", "probability:NaN", "probability:Inf",
-		"toggle:", "toggle:ghost", "bogus:x",
+		"toggle:", "toggle:alert", "bogus:x", "always", "angry",
 	}
 	for _, token := range invalidTokens {
 		in := inputFromParty(p)
@@ -396,9 +319,8 @@ func TestPutTriggerValidationTable(t *testing.T) {
 	}
 
 	validTokens := []string{
-		"always", "keyword:sword, magic", "turn:universe:2", "turn:round:1",
-		"turn:any:3", "probability:0.5", "probability:0", "probability:1",
-		"toggle:alert", "angry",
+		"probability:1", "keyword:sword, magic", "turn:universe:2", "turn:round:1",
+		"turn:any:3", "probability:0.5", "probability:0", "keyword:{{self}}",
 	}
 	cur := p
 	for _, token := range validTokens {
@@ -414,17 +336,4 @@ func TestPutTriggerValidationTable(t *testing.T) {
 		cur = next
 	}
 
-	// Undeclared toggle rejects against the effective (same-PUT) toggles.
-	in := inputFromParty(cur)
-	in.Members[0].Toggles = map[string]bool{"other": true}
-	in.Members[0].Triggers = []string{"toggle:alert"}
-	if _, err := env.mgr.Put(ctx, "chat1", in); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("undeclared toggle with same-PUT toggles err = %v, want validation", err)
-	}
-	in = inputFromParty(cur)
-	in.Members[0].Toggles = map[string]bool{"alert": true}
-	in.Members[0].Triggers = []string{"toggle:alert"}
-	if _, err := env.mgr.Put(ctx, "chat1", in); err != nil {
-		t.Fatalf("declared toggle same-PUT err = %v", err)
-	}
 }

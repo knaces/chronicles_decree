@@ -142,6 +142,10 @@ const menu = computed<DropdownMenuItem[][]>(() => [
 
 /** On stage exists only for a member who stays once triggered. */
 const stays = computed(() => !props.partyChat && props.member.triggerMode === 'sticky');
+/** The story sends them off, and the next turn brings them back. */
+const returnsAtOnce = computed(
+  () => stays.value && props.member.triggers.some((token) => /^turn:\w+:1$/.test(token.trim())),
+);
 const stage = computed<StageState | undefined>(() => {
   if (props.partyMuted || !props.member.enabled) return 'muted';
   if (!stays.value) return undefined;
@@ -295,6 +299,9 @@ const stageText = computed(() => {
           @update:model-value="props.member.triggerMode = $event === 'sticky' ? 'sticky' : 'normal'"
         />
       </FormField>
+      <p v-if="returnsAtOnce" data-party-member-stage-hint class="m-0 text-meta text-muted">
+        With Cadence at 1 they come straight back on stage after they leave. Keywords or a chance suit this better.
+      </p>
     </FormSection>
 
     <MemberNotes v-if="props.member.characterId" :character-id="props.member.characterId" :name="props.name" />

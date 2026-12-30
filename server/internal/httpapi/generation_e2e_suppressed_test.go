@@ -76,8 +76,8 @@ func TestGenerationE2ESuppressedPhaseOutputRunsCommands(t *testing.T) {
 			f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "u"})
 			main := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "m", Meta: chat.RowMeta{Phase: "reply"}})
 			members := []map[string]any{
-				e2ePartyMember("Alice", alice.ID, false, []string{"always"}),
-				e2ePartyMember("Bob", bob.ID, false, []string{"always"}),
+				e2ePartyMember("Alice", alice.ID, false, []string{"probability:1"}),
+				e2ePartyMember("Bob", bob.ID, false, []string{"probability:1"}),
 			}[:tc.members]
 			f.putParty(t, chatID, tc.mode, tc.universe, members)
 			for _, text := range tc.replies("<tag>" + main.ID + " noted</tag>") {

@@ -2021,8 +2021,8 @@ export function validateLoreSpec(key, rawSpec) {
       if (rawSpec.match.keyword.fuzzy !== undefined && rawSpec.match.keyword.fuzzy !== null && typeof rawSpec.match.keyword.fuzzy !== 'boolean') {
         return { error: 'match.keyword.fuzzy must be a boolean' };
       }
-      if (rawSpec.match.keyword.word_order && !['phrase', 'in_order', 'any_order'].includes(rawSpec.match.keyword.word_order)) {
-        return { error: 'word_order must be phrase, in_order or any_order' };
+      if (rawSpec.match.keyword.word_order && !['phrase', 'in_order', 'any_order', 'any_word'].includes(rawSpec.match.keyword.word_order)) {
+        return { error: 'word_order must be phrase, in_order, any_order or any_word' };
       }
     }
   }

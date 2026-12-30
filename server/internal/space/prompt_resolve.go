@@ -271,7 +271,7 @@ func (r *promptProfileResolver) resolve(
 }
 
 // narratorInstruction tells the narrator whose lines are not theirs: the members
-// who reply by themselves. A muted member, one whose character is gone, and
+// who reply by themselves. A muted member, one without a trigger, one whose character is gone, and
 // everyone while the party is off stay with the narrator. A free-form party has
 // no narrator.
 func narratorInstruction(
@@ -284,7 +284,7 @@ func narratorInstruction(
 	for _, member := range roster.Members {
 		id := strings.TrimSpace(member.CharacterID)
 		_, known := characters[id]
-		if name := strings.TrimSpace(roster.Names[member.ID]); name != "" && member.Enabled && !member.IsUser && (id == "" || known) {
+		if name := strings.TrimSpace(roster.Names[member.ID]); name != "" && member.Enabled && !member.AskedOnly && !member.IsUser && (id == "" || known) {
 			names = append(names, name)
 		}
 	}

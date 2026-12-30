@@ -58,14 +58,8 @@ func parseWorldTriggers(raw json.RawMessage) (any, error) {
 // CheckWorldTriggers refuses triggers the world of a party chat cannot have.
 func CheckWorldTriggers(tokens []string) error {
 	for _, token := range tokens {
-		parsed, err := parseTriggerToken(token)
-		if err != nil {
+		if _, err := parseTriggerToken(token); err != nil {
 			return err
-		}
-		switch parsed.kind {
-		case triggerKeyword, triggerTurn, triggerProbability:
-		default:
-			return errors.New("the world takes keyword, turn and probability triggers")
 		}
 	}
 	return nil

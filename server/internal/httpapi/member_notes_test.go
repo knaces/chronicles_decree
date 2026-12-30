@@ -187,7 +187,7 @@ func TestNotesOfAMemberRestWhileItIsAway(t *testing.T) {
 	if sent := w.act("send", map[string]any{"text": "Still here."}, "Main.", "Mira.", "Tom."); !has(sent[0]) {
 		t.Fatalf("the sent text did not keep the note:\n%s", sent[0])
 	}
-	member := func(name, id string) map[string]any { return e2ePartyMember(name, id, true, []string{"always"}) }
+	member := func(name, id string) map[string]any { return e2ePartyMember(name, id, true, []string{"probability:1"}) }
 	mira, tom := party.Members[0].CharacterID, party.Members[1].CharacterID
 	w.putParty(t, w.chatID, "parallel", "user", []map[string]any{member("Tom", tom)})
 	for i, prompt := range w.act("send", map[string]any{"text": "On."}, "Main.", "Tom.") {
@@ -250,7 +250,7 @@ func TestNotesOfAMemberBelongToTheChat(t *testing.T) {
 	var created httpapi.ChatResponse
 	resp.decode(t, &created)
 	other := created.Chat.ID
-	w.putParty(t, other, "parallel", "user", []map[string]any{e2ePartyMember("Mira", mira, true, []string{"always"})})
+	w.putParty(t, other, "parallel", "user", []map[string]any{e2ePartyMember("Mira", mira, true, []string{"probability:1"})})
 	if book := read("/chats/"+other+"/lorebook") + read("/chats/"+other+"/starred"); strings.Contains(book, "NOTE-") {
 		t.Errorf("another chat has the note:\n%s", book)
 	}

@@ -38,7 +38,8 @@ func parseChatType(raw json.RawMessage) (any, error) {
 	return value, nil
 }
 
-func isPartyChatTx(ctx context.Context, tx storage.Tx) (bool, error) {
+// IsPartyChatTx is IsPartyChat for the settings of the chat whose database tx reads.
+func IsPartyChatTx(ctx context.Context, tx storage.Tx) (bool, error) {
 	row, err := readSettingsRowTx(ctx, tx)
 	if err != nil {
 		return false, err

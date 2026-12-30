@@ -29,7 +29,6 @@ import {
   connectionSelectValue,
   connectionValueFromSelect,
   createMemberFromCharacter,
-  declaredToggleNames,
   emptyPartyDraft,
   memberRepliesWhen,
   parseTriggerToken,
@@ -45,7 +44,6 @@ import { initials } from '@/shared/initials';
 import type {
   PartyDraft,
   PartyDraftMember,
-  PartyDraftToggle,
   PartySettingsDraft,
 } from '../party-helpers';
 
@@ -60,9 +58,7 @@ function makeMember(overrides: Partial<PartyMember> = {}): PartyMember {
     overrides: {},
     present: false,
     revision: 1,
-    toggle_state: {},
     match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
-    toggles: {},
     trigger_mode: 'normal',
     triggers: [],
     updated_at: 1,
@@ -147,20 +143,21 @@ describe('party draft model', () => {
       enabled: true,
       present: false,
       triggerMode: 'normal',
-      triggers: [],
-      toggles: [],
+      triggers: ['turn:universe:1', 'keyword:{{self}}'],
       matchTurns: 1,
       fuzzy: true,
-      wordOrder: 'any_order',
+      wordOrder: 'any_word',
       cooldown: 0,
       overrides: { responseConnectionId: '', generationConnectionId: '', instructionAppend: '' },
     });
+    // A free-form party counts every message.
+    expect(createMemberFromCharacter({ id: 'c' }, 'k', true).triggers).toEqual(['turn:any:1', 'keyword:{{self}}']);
     // Only display_name seeds the name; a missing display_name leaves it blank.
     const unnamed = createMemberFromCharacter({ id: 'char-3', name: 'fallback' }, 'k');
     expect(unnamed.name).toBe('');
   });
 
-  it('maps a server party into a draft (toggles, state sanitizing, overrides, enums, last turn)', () => {
+  it('maps a server party into a draft (overrides, enums, last turn)', () => {
     const party = makeParty({
       user: { character_id: 'persona', name: 'Alex' },
       fallback: 'none', order: 'random',
@@ -175,9 +172,7 @@ describe('party draft model', () => {
           enabled: false,
           present: true,
           trigger_mode: 'sticky',
-          triggers: ['keyword:hi', 'always'],
-          toggles: { mood: false, focus: true },
-          toggle_state: { focus: false, ghost: true, mood: 'bad' },
+          triggers: ['keyword:hi', 'turn:any:2'],
           match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
           overrides: {
             response_connection_id: ' conn-1 ',
@@ -201,13 +196,7 @@ describe('party draft model', () => {
     expect(member.enabled).toBe(false);
     expect(member.present).toBe(true);
     expect(member.triggerMode).toBe('sticky');
-    expect(member.triggers).toEqual(['keyword:hi', 'always']);
-    // Sorted declared toggles only; undeclared stored state is dropped and a
-    // non-boolean state falls back to the declared default.
-    expect(member.toggles).toEqual<PartyDraftToggle[]>([
-      { key: 'toggle:focus', name: 'focus', defaultActive: true, state: false },
-      { key: 'toggle:mood', name: 'mood', defaultActive: false, state: false },
-    ]);
+    expect(member.triggers).toEqual(['keyword:hi', 'turn:any:2']);
     expect(member.overrides).toEqual({
       responseConnectionId: 'conn-1',
       generationConnectionId: 'conn-2',
@@ -245,9 +234,7 @@ describe('party draft model', () => {
           enabled: false,
           present: true,
           trigger_mode: 'sticky',
-          triggers: [' keyword:hi ', 'always'],
-          toggles: { focus: true, mood: false },
-          toggle_state: { focus: false, ghost: true },
+          triggers: [' keyword:hi ', 'turn:any:2'],
           match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
           overrides: {
             response_connection_id: ' conn-1 ',
@@ -273,9 +260,7 @@ describe('party draft model', () => {
           enabled: false,
           present: true,
           trigger_mode: 'sticky',
-          triggers: ['keyword:hi', 'always'],
-          toggles: { focus: true, mood: false },
-          toggle_state: { focus: false, mood: false },
+          triggers: ['keyword:hi', 'turn:any:2'],
           match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
           overrides: { response_connection_id: 'conn-1', instruction_append: 'Be brief' },
         },
@@ -292,8 +277,6 @@ describe('party draft model', () => {
       'name',
       'overrides',
       'present',
-      'toggle_state',
-      'toggles',
       'trigger_mode',
       'triggers',
       'word_order',
@@ -315,46 +298,13 @@ describe('party draft model', () => {
       enabled: true,
       present: false,
       trigger_mode: 'normal',
-      triggers: [],
-      toggles: {},
-      toggle_state: {},
-      match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
+      triggers: ['turn:universe:1', 'keyword:{{self}}'],
+      match_turns: 1, fuzzy: true, word_order: 'any_word', cooldown: 0,
       overrides: {},
     });
     // Blank names are allowed (server resolves from character or leaves empty).
     draft.members[0]!.name = '';
     expect(buildPartyPutBody(draft, 0).members[0]?.name).toBe('');
-  });
-
-  it('prunes toggle_state to declared toggles across removal and rename', () => {
-    const party = makeParty({
-      members: [
-        makeMember({
-          id: '5',
-          toggles: { focus: true, mood: false },
-          toggle_state: { focus: false, ghost: true, mood: 'bad' },
-          match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
-        }),
-      ],
-    });
-    const draft = buildPartyDraft(party);
-    draft.members[0]!.name = '';
-    let body = buildPartyPutBody(draft, 0);
-    expect(body.members[0]!.toggles).toEqual({ focus: true, mood: false });
-    expect(body.members[0]!.toggle_state).toEqual({ focus: false, mood: false });
-
-    const member = draft.members[0]!;
-    member.toggles = member.toggles.filter((toggle) => toggle.name !== 'mood');
-    body = buildPartyPutBody(draft, 0);
-    expect(body.members[0]!.toggles).toEqual({ focus: true });
-    expect(body.members[0]!.toggle_state).toEqual({ focus: false });
-
-    // Rename moves both declared default and state under the new name.
-    member.toggles = [{ key: 'toggle:focus', name: ' attention ', defaultActive: true, state: true }];
-    body = buildPartyPutBody(draft, 0);
-    expect(body.members[0]!.toggles).toEqual({ attention: true });
-    expect(body.members[0]!.toggle_state).toEqual({ attention: true });
-    expect(Object.keys(body.members[0]!.toggle_state)).not.toContain('focus');
   });
 
   it('diffs party drafts canonically (whitespace-only edits stay clean)', () => {
@@ -363,8 +313,7 @@ describe('party draft model', () => {
         makeMember({
           id: '1',
           name: 'Mira',
-          toggles: { focus: false },
-          triggers: ['always'],
+          triggers: ['turn:any:2'],
         }),
         makeMember({ id: '2', name: 'Nolan' }),
       ],
@@ -376,7 +325,7 @@ describe('party draft model', () => {
     // Whitespace-only edits canonicalize away.
     draft.user.name = '  Alex  ';
     draft.members[0]!.name = ' Mira ';
-    draft.members[0]!.triggers = [' always '];
+    draft.members[0]!.triggers = [' turn:any:2 '];
     expect(partyDraftDirty(draft, baseline)).toBe(false);
 
     draft.members[0]!.name = 'Mira Prime';
@@ -384,14 +333,14 @@ describe('party draft model', () => {
     draft.members[0]!.name = 'Mira';
     expect(partyDraftDirty(draft, baseline)).toBe(false);
 
-    // Reorder, toggle state, override, settings and enum edits are dirty.
+    // Reorder, trigger, override, settings and enum edits are dirty.
     const swap = buildPartyDraft(party);
     swap.members = [swap.members[1]!, swap.members[0]!];
     expect(partyDraftDirty(swap, baseline)).toBe(true);
 
-    const toggle = buildPartyDraft(party);
-    toggle.members[0]!.toggles[0]!.state = true;
-    expect(partyDraftDirty(toggle, baseline)).toBe(true);
+    const trigger = buildPartyDraft(party);
+    trigger.members[0]!.triggers = ['turn:any:3'];
+    expect(partyDraftDirty(trigger, baseline)).toBe(true);
 
     const override = buildPartyDraft(party);
     override.members[0]!.overrides.instructionAppend = 'Be brief';
@@ -412,10 +361,8 @@ describe('party draft model', () => {
 });
 
 describe('trigger grammar', () => {
-  it('parses every valid trigger token shape and validates declared toggles', () => {
+  it('parses every valid trigger token shape', () => {
     const valid: Array<[string, unknown]> = [
-      ['always', { kind: 'always', token: 'always' }],
-      ['  always  ', { kind: 'always', token: 'always' }],
       ['keyword:sword', { kind: 'keyword', token: 'keyword:sword', keywords: ['sword'] }],
       [
         'keyword:sword, magic',
@@ -428,18 +375,14 @@ describe('trigger grammar', () => {
       ['probability:0', { kind: 'probability', token: 'probability:0', chance: 0 }],
       ['probability:1', { kind: 'probability', token: 'probability:1', chance: 1 }],
       ['probability:1e-1', { kind: 'probability', token: 'probability:1e-1', chance: 0.1 }],
-      ['toggle:alert', { kind: 'toggle', token: 'toggle:alert', toggle: 'alert' }],
-      ['toggle: alert ', { kind: 'toggle', token: 'toggle: alert', toggle: 'alert' }],
-      ['angry', { kind: 'label', token: 'angry', label: 'angry' }],
-      ['  active label  ', { kind: 'label', token: 'active label', label: 'active label' }],
     ];
     for (const [raw, expected] of valid) {
       expect(parseTriggerToken(raw), raw).toEqual(expected);
-      expect(validateTriggerToken(raw, ['alert']), raw).toBeNull();
+      expect(validateTriggerToken(raw), raw).toBeNull();
     }
   });
 
-  it('rejects each malformed token case and undeclared toggles', () => {
+  it('rejects each malformed token case', () => {
     const invalid: Array<[string, string]> = [
       ['', 'blank'],
       ['   ', 'blank'],
@@ -460,38 +403,17 @@ describe('trigger grammar', () => {
       ['probability:-0.1', 'Probability must'],
       ['probability:NaN', 'Probability must'],
       ['probability:Infinity', 'Probability must'],
-      ['toggle:', 'Toggle trigger'],
-      ['toggle:   ', 'Toggle trigger'],
+      ['always', 'Invalid trigger'],
+      ['toggle:alert', 'Unknown trigger prefix'],
       ['bogus:x', 'Unknown trigger prefix'],
       [':x', 'Unknown trigger prefix'],
     ];
     for (const [raw, fragment] of invalid) {
       expect(parseTriggerToken(raw), raw).toBeNull();
-      const error = validateTriggerToken(raw, ['alert']);
+      const error = validateTriggerToken(raw);
       expect(error, raw).not.toBeNull();
       expect(error, raw).toContain(fragment);
     }
-
-    // There is no switch called tokens parse but fail validation until declared.
-    expect(parseTriggerToken('toggle:ghost')).toEqual({
-      kind: 'toggle',
-      token: 'toggle:ghost',
-      toggle: 'ghost',
-    });
-    expect(validateTriggerToken('toggle:ghost', ['alert'])).toContain('There is no switch called');
-    expect(validateTriggerToken('toggle:ghost', [])).toContain('There is no switch called');
-    expect(validateTriggerToken('toggle:ghost', ['ghost'])).toBeNull();
-  });
-
-  it('collects declared toggle names trimmed, unique, and in order', () => {
-    expect(
-      declaredToggleNames([
-        { key: 'a', name: ' focus ', defaultActive: false, state: false },
-        { key: 'b', name: '', defaultActive: false, state: false },
-        { key: 'c', name: 'focus', defaultActive: true, state: true },
-        { key: 'd', name: 'alert', defaultActive: false, state: false },
-      ]),
-    ).toEqual(['focus', 'alert']);
   });
 });
 
@@ -510,12 +432,7 @@ describe('draft validation', () => {
           generationConnectionId: 'missing',
           instructionAppend: '',
         },
-        toggles: [
-          { key: 't1', name: '  ', defaultActive: false, state: false },
-          { key: 't2', name: 'focus', defaultActive: false, state: false },
-          { key: 't3', name: ' focus ', defaultActive: false, state: false },
-        ],
-        triggers: ['probability:2', 'toggle:ghost', 'keyword:sword, magic', 'turn:universe:0'],
+        triggers: ['probability:2', 'ghost', 'keyword:sword, magic', 'turn:universe:0'],
       }),
     );
     const errors = validatePartyDraft(invalid, { connectionIds: ['conn-1'] });
@@ -523,8 +440,6 @@ describe('draft validation', () => {
       'members.m1.connectionId',
       'members.m1.overrides.generationConnectionId',
       'members.m1.overrides.responseConnectionId',
-      'members.m1.toggles.t1',
-      'members.m1.toggles.t3',
       'members.m1.triggers.0',
       'members.m1.triggers.1',
       'members.m1.triggers.3',
@@ -536,10 +451,8 @@ describe('draft validation', () => {
     expect(errors['members.m1.overrides.generationConnectionId']).toBe(
       'Connection "missing" not found.',
     );
-    expect(errors['members.m1.toggles.t1']).toBe('Give the switch a name.');
-    expect(errors['members.m1.toggles.t3']).toBe('Two switches are called "focus".');
     expect(errors['members.m1.triggers.0']).toContain('Probability');
-    expect(errors['members.m1.triggers.1']).toContain('There is no switch called');
+    expect(errors['members.m1.triggers.1']).toContain('Invalid trigger');
     expect(errors['members.m1.triggers.3']).toContain('Turn trigger');
 
     // Connection existence checks skip entirely when connection ids are unknown.
@@ -547,7 +460,6 @@ describe('draft validation', () => {
     expect(unloaded['members.m1.connectionId']).toBeUndefined();
     expect(unloaded['members.m1.overrides.responseConnectionId']).toBeUndefined();
     expect(unloaded['members.m1.overrides.generationConnectionId']).toBeUndefined();
-    expect(unloaded['members.m1.toggles.t1']).toBe('Give the switch a name.');
 
     // Valid connections clear connection errors.
     const fixed = freshMember({
@@ -563,13 +475,13 @@ describe('draft validation', () => {
   });
 
   it('flags duplicate triggers, trigger count cap, and invalid settings connection refs', () => {
-    const duplicate = draftWithMember(freshMember({ triggers: ['always', ' always '] }));
+    const duplicate = draftWithMember(freshMember({ triggers: ['probability:1', ' probability:1 '] }));
     expect(validatePartyDraft(duplicate)['members.m1.triggers.1']).toBe(
-      'Duplicate trigger "always".',
+      'Duplicate trigger "probability:1".',
     );
 
     const overflow = draftWithMember(
-      freshMember({ triggers: new Array(MAX_PARTY_TRIGGERS + 1).fill('always') }),
+      freshMember({ triggers: new Array(MAX_PARTY_TRIGGERS + 1).fill('probability:1') }),
     );
     const overflowErrors = validatePartyDraft(overflow);
     expect(overflowErrors['members.m1.triggers']).toBe(
@@ -639,7 +551,8 @@ describe('party settings draft and patch plan', () => {
     });
     expect(buildPartySettingsDraft(makeSettings({ 'party.chat.world': true, 'party.chat.world_triggers': ['keyword:storm'] }))).toEqual(on);
     expect(validatePartySettingsDraft({ ...on, worldTriggers: ['keyword:'] })).toHaveProperty(['members.world.triggers.0']);
-    expect(validatePartySettingsDraft({ ...on, worldTriggers: [] })).toHaveProperty(['members.world.triggers']);
+    // Without a trigger it never takes a turn by itself, like anyone else.
+    expect(validatePartySettingsDraft({ ...on, worldTriggers: [] })).toEqual({});
   });
 
   it('takes the turns of the world from the chat, else the profile, else once per round', () => {
@@ -751,16 +664,15 @@ describe('party settings draft and patch plan', () => {
 });
 
 describe('when a member replies, in words', () => {
-  const toggle = (name: string, state: boolean) => ({ key: name, name, defaultActive: false, state });
   it.each([
     ['Every turn', {}],
     ['Keywords: storm, ship', { triggers: ['keyword:storm,ship'] }],
     ['Keywords: storm or 30% chance', { triggers: ['keyword:storm', 'probability:0.3'] }],
     ['Every 3 turns', { triggers: ['turn:any:3'] }],
     ['Every turn', { triggers: ['turn:universe:1', 'keyword:storm'] }],
-    ['Every turn', { triggers: ['keyword:storm', 'always'] }],
-    ['While "awake" is on', { toggles: [toggle('awake', false)] }],
-    ['Every turn while "awake" is on', { triggers: ['keyword:storm'], toggles: [toggle('awake', true)] }],
+    ['Only with Reply now', { triggers: [] }],
+    ['Only with Reply now', { triggers: [], cooldown: 2 }],
+    ['Keywords: their name, storm', { triggers: ['keyword:{{self}},storm'] }],
     ['Keywords: storm', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const }],
     ['Keywords: storm; cooldown 2 turns', { triggers: ['keyword:storm'], cooldown: 2 }],
     ['Every turn; cooldown 1 turn', { cooldown: 1 }],

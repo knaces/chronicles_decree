@@ -32,7 +32,7 @@ func (f *e2eFixture) newPartyChatIn(t *testing.T, name, universeID, muted string
 	resp.decode(t, &created)
 	var members []map[string]any
 	for _, n := range names {
-		m := e2ePartyMember(n, "", false, []string{"never"})
+		m := e2ePartyMember(n, "", false, []string{"probability:0"})
 		m["enabled"] = n != muted
 		members = append(members, m)
 	}

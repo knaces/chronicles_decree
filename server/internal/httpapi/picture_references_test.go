@@ -91,7 +91,7 @@ func (f *e2eFixture) harborChat(t *testing.T) (chatID, cardID, tomID string) {
 		}
 	}
 	chatID, _ = f.newPartyChatIn(t, "harbor", card.ID, "")
-	f.putParty(t, chatID, "parallel", "grouped", []map[string]any{e2ePartyMember("Tom", tom.ID, true, []string{"never"})})
+	f.putParty(t, chatID, "parallel", "grouped", []map[string]any{e2ePartyMember("Tom", tom.ID, true, []string{"probability:0"})})
 	return chatID, card.ID, tom.ID
 }
 

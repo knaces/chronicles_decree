@@ -13,12 +13,9 @@ import (
 type triggerKind int
 
 const (
-	triggerLabel triggerKind = iota
-	triggerAlways
-	triggerKeyword
+	triggerKeyword triggerKind = iota
 	triggerTurn
 	triggerProbability
-	triggerToggle
 )
 
 // basisParty counts in rounds of the party. Only the world of a party chat
@@ -27,41 +24,26 @@ const basisParty = "party"
 
 type parsedTrigger struct {
 	kind     triggerKind
-	label    string
 	keywords []string
 	basis    string
 	every    int
 	chance   float64
-	toggle   string
 }
 
 // parseTriggerToken parses one frozen trigger grammar token:
 //
-//	always
 //	keyword:<non-empty csv>
 //	turn:(universe|round|any|party):<every>=1>
 //	probability:<finite 0..1>
-//	toggle:<declared toggle name>
-//	<unprefixed active label>
 //
-// An unprefixed token (no colon) is an active-label match against
-// TriggerContext.Active. Unknown colon prefixes and malformed payloads error at
-// write validation; stored malformed tokens are tolerated at eval time
-// by returning false.
+// Every turn is a cadence of 1. Unknown and malformed tokens error at write
+// validation; stored ones are tolerated at eval time by returning false.
 func parseTriggerToken(raw string) (parsedTrigger, error) {
 	token := strings.TrimSpace(raw)
 	if token == "" {
 		return parsedTrigger{}, errors.New("empty token")
 	}
-	if token == "always" {
-		return parsedTrigger{kind: triggerAlways}, nil
-	}
-	idx := strings.Index(token, ":")
-	if idx < 0 {
-		return parsedTrigger{kind: triggerLabel, label: token}, nil
-	}
-	prefix := token[:idx]
-	payload := token[idx+1:]
+	prefix, payload, _ := strings.Cut(token, ":")
 	switch prefix {
 	case "keyword":
 		parts := strings.Split(payload, ",")
@@ -100,18 +82,21 @@ func parseTriggerToken(raw string) (parsedTrigger, error) {
 			return parsedTrigger{}, errors.New("probability must be a finite number in 0..1")
 		}
 		return parsedTrigger{kind: triggerProbability, chance: chance}, nil
-	case "toggle":
-		name := strings.TrimSpace(payload)
-		if name == "" {
-			return parsedTrigger{}, errors.New("toggle name is required")
-		}
-		return parsedTrigger{kind: triggerToggle, toggle: name}, nil
 	default:
-		return parsedTrigger{}, fmt.Errorf("unknown trigger prefix %q", prefix)
+		return parsedTrigger{}, fmt.Errorf("unknown trigger %q", prefix)
 	}
 }
 
-func validateMemberTriggers(triggers []string, toggles map[string]bool) error {
+// newMemberTriggers are the triggers a member joins with: every turn, counted in
+// messages in a party chat and in story replies elsewhere, and its own name.
+func newMemberTriggers(partyChat bool) []string {
+	if partyChat {
+		return []string{"turn:any:1", "keyword:{{self}}"}
+	}
+	return []string{"turn:universe:1", "keyword:{{self}}"}
+}
+
+func validateMemberTriggers(triggers []string) error {
 	for _, token := range triggers {
 		parsed, err := parseTriggerToken(token)
 		if err != nil {
@@ -119,11 +104,6 @@ func validateMemberTriggers(triggers []string, toggles map[string]bool) error {
 		}
 		if parsed.basis == basisParty {
 			return apperr.Validation("invalid party member", "triggers: "+token+": only the world counts in rounds of the party")
-		}
-		if parsed.kind == triggerToggle {
-			if _, ok := toggles[parsed.toggle]; !ok {
-				return apperr.Validation("invalid party member", "triggers: undeclared toggle "+parsed.toggle)
-			}
 		}
 	}
 	return nil

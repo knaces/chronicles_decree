@@ -153,8 +153,9 @@ func hasAnySuffix(s string, suffixes ...string) bool {
 
 // Keywords reports whether any keyword occurs in one segment of the prepared
 // text, whatever its case. A keyword matches whole words: as the phrase it is,
-// or by its meaningful terms (stop words excluded) as wordOrder says; one
-// shared word never matches a phrase. Fuzzy accepts close spellings of each
+// or by its meaningful terms (stop words excluded) as wordOrder says. One
+// shared word matches a phrase only under WordsAnyWord, where every word is a
+// keyword of its own. Fuzzy accepts close spellings of each
 // word and changes no order.
 //
 // chained is a recursion pass, which reads all entries that joined at once.
@@ -191,6 +192,9 @@ func (p *preparedText) containsWords(words []string, fuzzy bool, wordOrder strin
 		return false
 	}
 	p.tokenize()
+	if wordOrder == WordsAnyWord {
+		return slices.ContainsFunc(words, func(word string) bool { return len(p.matching(word, fuzzy)) > 0 })
+	}
 	terms := meaningfulTerms(words)
 	if wordOrder == WordsPhrase {
 		terms = words
@@ -238,6 +242,9 @@ func (p *preparedText) containsText(kw, wordOrder string) bool {
 		}
 		if wordOrder == WordsPhrase {
 			return false
+		}
+		if wordOrder == WordsAnyWord {
+			return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(segment, part) })
 		}
 		rest := segment
 		for _, part := range parts {

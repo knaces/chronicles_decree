@@ -63,7 +63,7 @@ func TestChatImport(t *testing.T) {
 	// Two saves, so the kept member is not member 1.
 	for _, members := range [][]party.MemberInput{
 		{{Name: "Gone"}},
-		{{Name: "Rowan", CharacterID: sheet.Character.ID, Triggers: []string{"always"}}},
+		{{Name: "Rowan", CharacterID: sheet.Character.ID, Triggers: []string{"probability:1"}}},
 	} {
 		roster, err = sp.Party.Put(ctx, source.ID, party.PutInput{ExpectedRevision: roster.Revision,
 			User: party.UserInput{Name: "Ash"}, Members: members, Order: "roster", ResponseMode: "grouped", UniverseReaction: "off"})

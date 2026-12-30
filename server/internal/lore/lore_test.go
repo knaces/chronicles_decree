@@ -1259,6 +1259,7 @@ func TestWordOrder(t *testing.T) {
 		lore.WordsAnyOrder: {true, true, true, false, true},
 		lore.WordsInOrder:  {true, true, false, false, true},
 		lore.WordsPhrase:   {true, false, false, false, true},
+		lore.WordsAnyWord:  {true, true, true, true, true},
 	} {
 		entry := placedEntry(t, lore.HomeChat, "w", "words", lore.Spec{
 			Description: "x",

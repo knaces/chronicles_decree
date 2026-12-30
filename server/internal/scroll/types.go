@@ -291,12 +291,14 @@ func (c CharacterSheet) LoreText() string {
 
 // PartyMember is one roster row. ID 0/user row is represented with IsUser.
 type PartyMember struct {
-	ID           string         `json:"id"`
-	Name         string         `json:"name"`
-	CharacterID  string         `json:"character_id,omitempty"`
-	Enabled      bool           `json:"enabled"`
-	Present      bool           `json:"present"`
-	IsUser       bool           `json:"is_user,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	CharacterID string `json:"character_id,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	Present     bool   `json:"present"`
+	IsUser      bool   `json:"is_user,omitempty"`
+	// AskedOnly is a member no trigger can bring in: it replies when asked.
+	AskedOnly    bool           `json:"asked_only,omitempty"`
 	Persona      string         `json:"persona,omitempty"`
 	ConnectionID string         `json:"connection_id,omitempty"`
 	Overrides    map[string]any `json:"overrides,omitempty"`

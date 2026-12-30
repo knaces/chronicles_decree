@@ -35,8 +35,8 @@ func (f *e2eFixture) conditionPair(t *testing.T) []map[string]any {
 		t.Fatalf("import = %+v, %v", res, err)
 	}
 	return []map[string]any{
-		e2ePartyMember("Mira Vale", res.Results[0].ID, true, []string{"always"}),
-		e2ePartyMember("Tomas Reed", res.Results[1].ID, true, []string{"always"}),
+		e2ePartyMember("Mira Vale", res.Results[0].ID, true, []string{"probability:1"}),
+		e2ePartyMember("Tomas Reed", res.Results[1].ID, true, []string{"probability:1"}),
 	}
 }
 
@@ -151,7 +151,7 @@ func TestCharacterRuleOrder(t *testing.T) {
 	sheets := map[string]string{}
 	for _, name := range []string{"Ann", "Ben", "Cid"} {
 		sheets[name] = mark(name)
-		members = append(members, e2ePartyMember(name, sheets[name], true, []string{"never"}))
+		members = append(members, e2ePartyMember(name, sheets[name], true, []string{"probability:0"}))
 	}
 	last := func(chatID string) string {
 		rows := f.dbRows(t, chatID)

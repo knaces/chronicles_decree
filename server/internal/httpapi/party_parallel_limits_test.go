@@ -43,7 +43,7 @@ func partyOrder(t *testing.T, order []string) {
 	members := []map[string]any{}
 	gate := f.fake.NewGate()
 	for _, n := range order {
-		m := e2ePartyMember(n, "", true, []string{"always"})
+		m := e2ePartyMember(n, "", true, []string{"probability:1"})
 		if n == "Cara" {
 			m["connection_id"] = conn2.ID
 		}
