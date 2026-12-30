@@ -52,7 +52,7 @@ const connectionId = computed(() => chosen.value ?? maker.defaultConnection ?? m
 const connectionItems = computed(() => maker.connections.map((entry) => ({ label: entry.name || entry.model, value: entry.id })));
 const usual = computed(() => {
   const length = maker.connections.find((entry) => entry.id === connectionId.value)?.options?.seconds;
-  return typeof length === 'number' ? `${length}` : 'Model decides';
+  return typeof length === 'number' ? `${length}` : 'Auto';
 });
 
 const sending = ref(false);
@@ -183,9 +183,10 @@ async function throwAway(track: MadeTrack): Promise<void> {
             :data-track-prompt="at"
             class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
           >
-            <div class="flex min-w-0 items-start gap-2">
+            <!-- On a phone the moods take a line of their own. -->
+            <div class="flex min-w-0 flex-wrap items-start gap-2 sm:flex-nowrap">
               <UInput v-model="one.name" :aria-label="`Name of track ${at + 1}`" placeholder="Name" class="min-w-0 flex-1" />
-              <TagListInput v-model="one.moods" :suggestions="moodWords" :aria-label="`Moods of track ${at + 1}`" :placeholder="one.moods.length > 0 ? '' : 'Moods'" class="min-w-0 flex-1" />
+              <TagListInput v-model="one.moods" :suggestions="moodWords" :aria-label="`Moods of track ${at + 1}`" :placeholder="one.moods.length > 0 ? '' : 'Moods'" class="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0" />
               <UButton
                 :icon="icons.trash"
                 size="sm"
@@ -204,8 +205,8 @@ async function throwAway(track: MadeTrack): Promise<void> {
             <FormField v-if="own" label="Categories" help="Groups of your own, such as Fantasy. A chat can play from some of them only." class="min-w-0 flex-1 basis-52">
               <TagListInput v-model="categories" :suggestions="categoryWords" aria-label="Categories" placeholder="Such as Fantasy" data-make-categories />
             </FormField>
-            <FormField label="Length in seconds" help="Longer tracks take longer and cost more. Empty uses the length of the connection.">
-              <UInputNumber v-model="seconds" :min="1" :max="600" :step="10" :step-snapping="false" :placeholder="usual" aria-label="Length in seconds" class="w-44" data-make-seconds />
+            <FormField label="Length in seconds" help="Longer tracks take longer and cost more. Empty uses the length of the connection, or the model decides.">
+              <UInputNumber v-model="seconds" :min="1" :max="600" :step="10" :step-snapping="false" :placeholder="usual" aria-label="Length in seconds" class="w-56 max-w-full" data-make-seconds />
             </FormField>
             <FormField v-if="connectionItems.length > 1" label="Connection">
               <USelect :model-value="connectionId ?? undefined" :items="connectionItems" aria-label="Connection" class="w-52" @update:model-value="(id) => (chosen = String(id))" />

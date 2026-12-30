@@ -301,6 +301,15 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
       await page.locator('[data-public-links-open]').click();
     },
   ],
+  MakeTracksDialog: [
+    '/library/music',
+    async (page) => {
+      await page.locator('[data-track-make]').click();
+      await page.locator('[data-make-words] textarea, textarea[data-make-words]').first().fill('lute and flute');
+      await page.locator('[data-make-plain]').click();
+      await expect(page.locator('[data-track-prompt]').first()).toBeVisible();
+    },
+  ],
   ReaderDialog: [
     '/chat/c1',
     async (page) => {
