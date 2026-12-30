@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse } from './fixtures';
+import { jsonResponse, makeAction, makeChatState, makeJob, makeRow } from './fixtures';
 
 type DbModule = typeof import('../db');
 type OutboxModule = typeof import('../outbox');
@@ -697,5 +697,225 @@ describe('a save that waits for its answer', () => {
       await expect(act()).rejects.toMatchObject({ code: 'session_ended' });
     }
     expect((await dbMod.db.outbox.count()) + (await dbMod.db.uiState.count())).toBe(0);
+  });
+});
+
+describe('a send and what the server wrote of it', () => {
+  type Frame = { seq: number; event: string; data: Record<string, unknown> };
+  let port: FakePort;
+  /** The job as the server keeps it, and the streams that follow it now. */
+  let log: Frame[];
+  let ended: string;
+  let messageId: string;
+  let streams: Set<ReadableStreamDefaultController<Uint8Array>>;
+  let attached: number;
+
+  const frame = ({ seq, event, data }: Frame): Uint8Array =>
+    new TextEncoder().encode(`id: ${seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  function emit(event: string, data: Record<string, unknown> = {}): void {
+    const next = { seq: log.length + 1, event, data: { job_id: 'j1', ...data } };
+    log.push(next);
+    if (event === 'start') messageId = 'u1';
+    const last = { job_done: 'done', cancelled: 'cancelled', error: 'error' }[event];
+    if (last) ended = last;
+    for (const stream of streams) {
+      stream.enqueue(frame(next));
+      if (last) stream.close();
+    }
+    if (last) streams.clear();
+  }
+
+  /** Follows the job after the cursor; an ended one answers with its snapshot and end. */
+  function follow(init?: RequestInit): Promise<Response> {
+    const seq = Number(new Headers(init?.headers).get('Last-Event-ID') ?? 0);
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        if (ended) {
+          const end = log.at(-1)!;
+          const data = {
+            job_id: 'j1',
+            state: ended,
+            last_seq: end.seq,
+            stages: [],
+            ...(messageId ? { message_id: messageId } : {}),
+            ...(ended === 'error' ? { error: 'refused', code: 'upstream' } : {}),
+          };
+          stream.enqueue(frame({ seq: end.seq, event: 'snapshot', data }));
+          stream.enqueue(frame(end));
+          stream.close();
+          return;
+        }
+        for (const past of log) if (past.seq > seq) stream.enqueue(frame(past));
+        streams.add(stream);
+        init?.signal?.addEventListener('abort', () => {
+          if (!streams.delete(stream)) return;
+          stream.error(new DOMException('Aborted', 'AbortError'));
+        });
+      },
+    });
+    return Promise.resolve(new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+  }
+
+  const row = async () => (await dbMod.db.outbox.toArray())[0]!;
+  const draft = async () => (await dbMod.db.drafts.get('chat:c1'))?.text;
+  const waiting = () => emit('throttled', { attempt: 1, retry_after: 1, network: false });
+  const start = () =>
+    emit('start', { action_id: 'a1', chat_id: 'c1', operation: 'send', stages: [], boundary_id: 'u1' });
+  const refuse = () => emit('error', { error: 'refused', code: 'upstream' });
+
+  async function lostConnection(change: () => void): Promise<void> {
+    for (const stream of streams) stream.error(new TypeError('network error'));
+    streams.clear();
+    change();
+    await vi.waitFor(async () => expect((await row()).state).toBe('pending'));
+    await dbMod.db.outbox.update((await row()).seq!, { retryAt: undefined });
+    port.send({ kind: 'outbox-nudge' });
+  }
+
+  /** The worker dies in the middle of its work and leaves its mirror as it was. */
+  async function reload(change: () => void): Promise<void> {
+    const [jobs, live, meta] = await Promise.all([
+      dbMod.db.jobs.toArray(), dbMod.db.live.toArray(), dbMod.db.meta.toArray(),
+    ]);
+    await worker.retire();
+    change();
+    vi.resetModules();
+    dbMod = await import('../db');
+    outbox = await import('../outbox');
+    await dbMod.db.jobs.bulkPut(jobs);
+    await dbMod.db.live.bulkPut(live);
+    await dbMod.db.meta.bulkPut(meta);
+    worker = await import('../worker');
+    port = await boot();
+  }
+
+  async function openChat(): Promise<void> {
+    port.send({ kind: 'rpc', id: 'open', method: 'chats.open', params: { id: 'c1' } });
+    await vi.waitFor(() =>
+      expect(port.posted).toContainEqual(expect.objectContaining({ kind: 'rpc-result', id: 'open' })),
+    );
+  }
+
+  beforeEach(async () => {
+    log = [];
+    ended = messageId = '';
+    streams = new Set();
+    attached = 0;
+    routes['POST /chats/c1/actions'] = follow;
+    routes['GET /jobs/j1/events'] = (init) => {
+      attached += 1;
+      return follow(init);
+    };
+    routes['GET /chats/c1/state'] = () =>
+      Promise.resolve(
+        jsonResponse(
+          makeChatState({
+            rows: messageId ? [makeRow({ id: 'u1', role: 'user', text: 'hi' })] : [],
+            jobs: ended ? [] : [makeJob()],
+          }),
+        ),
+      );
+    await dbMod.db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'hi', updatedAt: 1 });
+    await outbox.enqueueIntent({
+      messageKey: 's1',
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream',
+      method: 'POST',
+      path: '/chats/c1/actions',
+      actionType: 'send',
+      payload: { text: 'hi' },
+      chatId: 'c1',
+      fromDraft: true,
+    });
+    port = await boot();
+    await vi.waitFor(() => expect(streams.size).toBe(1));
+  });
+
+  const interruptions: [string, (change: () => void) => Promise<void>][] = [
+    ['live', async (change) => change()],
+    ['after a lost connection', lostConnection],
+    ['after a reload', reload],
+  ];
+  const endings: [string, boolean, () => void, string, string | undefined][] = [
+    ['refused before the start', false, refuse, 'failed', 'hi'],
+    ['stopped before the start', false, () => emit('cancelled'), 'done', 'hi'],
+    ['refused after a wait', true, refuse, 'failed', 'hi'],
+    ['stopped after a wait', true, () => emit('cancelled'), 'done', 'hi'],
+    ['answered after a wait', true, () => { start(); emit('job_done'); }, 'done', undefined],
+    ['written, then its reply failed', false, () => { start(); refuse(); }, 'done', undefined],
+    ['written, then its reply stopped', false, () => { start(); emit('cancelled'); }, 'done', undefined],
+  ];
+  describe.each(interruptions)('%s', (_, interrupt) => {
+    it.each(endings)('%s', async (_name, waits, end, state, left) => {
+      if (waits) {
+        waiting();
+        await vi.waitFor(async () => expect((await dbMod.db.live.get('j1'))?.status).toBe('throttled'));
+        expect(await draft()).toBe('hi');
+      }
+      await interrupt(end);
+      await vi.waitFor(async () => expect((await row()).state).toBe(state));
+      expect(await draft()).toBe(left);
+      expect(await dbMod.db.live.count()).toBe(0);
+      expect(streams.size).toBe(0);
+      // A refused send is told by its row alone.
+      if (left) expect(await dbMod.db.jobs.count()).toBe(0);
+    });
+  });
+
+  it('takes the text out of the draft at the start, before the reply is there', async () => {
+    waiting();
+    start();
+    await vi.waitFor(async () => expect(await draft()).toBeUndefined());
+    expect((await row()).state).toBe('inflight');
+  });
+
+  it('is followed by one stream when its chat is opened again during the wait', async () => {
+    waiting();
+    await vi.waitFor(async () => expect(await dbMod.db.live.count()).toBe(1));
+    await openChat();
+    expect([streams.size, attached]).toEqual([1, 0]);
+    waiting();
+    start();
+    emit('job_done');
+    await vi.waitFor(async () => expect((await row()).state).toBe('done'));
+    expect([await dbMod.db.live.count(), attached]).toEqual([0, 0]);
+  });
+
+  it('takes the job over from a chat that was opened before the wait', async () => {
+    await openChat();
+    await vi.waitFor(() => expect(streams.size).toBe(2));
+    waiting();
+    await vi.waitFor(() => expect(streams.size).toBe(1));
+    expect(await draft()).toBe('hi');
+    refuse();
+    await vi.waitFor(async () => expect((await row()).state).toBe('failed'));
+    expect([await draft(), await dbMod.db.live.count(), await dbMod.db.jobs.count()]).toEqual(['hi', 0, 0]);
+  });
+
+  it('is followed by one stream after a reload during the wait', async () => {
+    waiting();
+    await vi.waitFor(async () => expect(await dbMod.db.live.count()).toBe(1));
+    await reload(() => undefined);
+    await vi.waitFor(async () => expect([(await row()).lastEventId, streams.size]).toEqual([1, 1]));
+    await openChat();
+    waiting();
+    await vi.waitFor(() => expect(streams.size).toBe(1));
+    refuse();
+    await vi.waitFor(async () => expect((await row()).state).toBe('failed'));
+    expect([await draft(), await dbMod.db.live.count()]).toEqual(['hi', 0]);
+  });
+
+  it.each([
+    ['refused', refuse, 'failed', 'hi'],
+    ['answered', () => { start(); emit('job_done'); }, 'done', undefined],
+  ])('reads the same from an answer that only names the job: %s', async (_name, end, state, left) => {
+    routes['POST /chats/c1/actions'] = () => Promise.resolve(jsonResponse(makeAction({ state: 'running' }), 202));
+    await lostConnection(() => undefined);
+    await vi.waitFor(() => expect(attached).toBe(1));
+    expect(await draft()).toBe('hi');
+    end();
+    await vi.waitFor(async () => expect((await row()).state).toBe(state));
+    expect([await draft(), await dbMod.db.live.count()]).toEqual([left, 0]);
   });
 });

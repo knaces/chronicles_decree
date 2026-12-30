@@ -1379,6 +1379,7 @@ function ensureStage(job, stage) {
 function appendRollup(job, event, payload) {
   switch (event) {
     case 'start':
+      if (payload.operation === 'send') job.message_id = payload.boundary_id;
       for (const spec of payload.stages ?? []) ensureStage(job, spec.stage);
       break;
     case 'commit':
@@ -1459,6 +1460,7 @@ function buildSnapshot(job) {
   };
   if (job.extend_row_id) out.extend_row_id = job.extend_row_id;
   if (job.rewrite_row_id) out.rewrite_row_id = job.rewrite_row_id;
+  if (job.message_id) out.message_id = job.message_id;
   const provisional = {};
   const reasoning = {};
   for (const name of job.stageOrder) {
@@ -1554,7 +1556,7 @@ function jobTerminal(job, terminalState, eventName, data, outcome, error, code) 
   job.terminal_event = eventName;
   job.terminal_data = cloneJson(data);
   job.state = terminalState;
-  job.outcome = cloneJson(outcome ?? {});
+  job.outcome = { ...cloneJson(outcome ?? {}), ...(job.message_id ? { message_id: job.message_id } : {}) };
   job.error = error || '';
   job.code = code || '';
   job.updated_at = tick();
@@ -1562,7 +1564,7 @@ function jobTerminal(job, terminalState, eventName, data, outcome, error, code) 
   const action = state.actions[job.action_id];
   if (action) {
     action.state = terminalState;
-    action.outcome = cloneJson(outcome ?? {});
+    action.outcome = cloneJson(job.outcome);
     action.updated_at = job.updated_at;
     action.terminal_at = job.updated_at;
     action.revision += 1;
@@ -2769,6 +2771,7 @@ function writeFixedActionStream(res, reqId, action) {
     stages: [],
   };
   if (action.outcome && Object.keys(action.outcome).length > 0) snapshot.outcome = cloneJson(action.outcome);
+  if (action.outcome?.message_id) snapshot.message_id = action.outcome.message_id;
   let termName = 'error';
   let termData = { job_id: action.job_id ?? '', error: 'unknown', code: 'internal' };
   if (action.state === 'done') {
@@ -2795,6 +2798,7 @@ function writeFixedActionStream(res, reqId, action) {
 function synthActionSnapshot(action) {
   const snapshot = { job_id: action.job_id ?? '', state: action.state, last_seq: 1, stages: [] };
   if (action.outcome && Object.keys(action.outcome).length > 0) snapshot.outcome = cloneJson(action.outcome);
+  if (action.outcome?.message_id) snapshot.message_id = action.outcome.message_id;
   let termName = 'error';
   let termData = { error: 'internal error', code: 'internal', job_id: action.job_id ?? '' };
   if (action.state === 'cancelled') {

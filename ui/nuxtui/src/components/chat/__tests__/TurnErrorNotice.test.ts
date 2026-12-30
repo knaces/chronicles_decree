@@ -197,6 +197,7 @@ describe('TurnErrorNotice async send failures', () => {
         seq: 7,
         messageKey: 'chat:c1:send:intent-2',
         jobId: 'job-9',
+        written: true,
         error: {
           name: 'ApiError',
           status: 500,

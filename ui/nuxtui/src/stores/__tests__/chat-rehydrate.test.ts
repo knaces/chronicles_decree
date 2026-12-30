@@ -307,7 +307,7 @@ describe('failed actions and the next action', () => {
   it('blocks Send with a reason for other failed actions and discards nothing', async () => {
     const chat = await openReady();
     chat.setDraft('hello again');
-    for (const row of [outboxRow({ actionType: 'regenerate' }), outboxRow({ jobId: 'job-9' })]) {
+    for (const row of [outboxRow({ actionType: 'regenerate' }), outboxRow({ jobId: 'job-9', written: true })]) {
       mocks.outbox$.next([row]);
       await nextTick();
       expect(chat.canSend).toBe(false);
@@ -479,6 +479,7 @@ describe('pending send rehydration from outbox', () => {
         messageKey: 'chat:c1:send:sealed',
         state: 'failed',
         jobId: 'job-9',
+        written: true,
         error: {
           name: 'ApiError',
           code: 'upstream',
@@ -505,7 +506,7 @@ describe('pending send rehydration from outbox', () => {
     const chat = useChatStore();
     await chat.openChat('c1');
     chat.setDraft('hello');
-    mocks.outbox$.next([outboxRow({ state: 'inflight', jobId: 'j1', error: undefined })]);
+    mocks.outbox$.next([outboxRow({ state: 'inflight', jobId: 'j1', written: true, error: undefined })]);
     await nextTick();
     await vi.waitFor(() => expect(chat.draftText).toBe(''));
   });
@@ -825,7 +826,7 @@ describe('composer draft echo guard', () => {
     });
     mocks.outbox$.next([row]);
     await nextTick();
-    mocks.outbox$.next([{ ...row, jobId: 'accepted' }]);
+    mocks.outbox$.next([{ ...row, jobId: 'accepted', written: true }]);
     await nextTick();
     expect(chat.draftText).toBe('Yes but wait');
     expect(mocks.setDraft).toHaveBeenLastCalledWith('c1', 'Yes but wait');
@@ -849,6 +850,7 @@ describe('composer draft echo guard', () => {
         actionType: 'send',
         state: 'inflight',
         jobId: 'job-typed',
+        written: true,
         payload: { text: 'hello' },
       }),
     ]);

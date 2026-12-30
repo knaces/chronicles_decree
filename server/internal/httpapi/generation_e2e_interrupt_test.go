@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/httpapi"
 )
 
@@ -67,6 +68,10 @@ func TestGenerationE2EInterruptedHiddenPlan(t *testing.T) {
 		rows := f.dbRows(t, chatID)
 		if len(rows) != 1 || rows[0].Role != "user" {
 			t.Fatalf("rows = %+v", rows)
+		}
+		failed := e2eFrameData[generation.ErrorPayload](t, frames[len(frames)-1])
+		if snap := e2eTerminalSnapshot(t, f, failed.JobID); snap.MessageID != rows[0].ID {
+			t.Fatalf("replay names message %q, want %q", snap.MessageID, rows[0].ID)
 		}
 	})
 }

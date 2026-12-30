@@ -481,7 +481,10 @@ type SnapshotPayload struct {
 	// that committed row.
 	ExtendRowID string `json:"extend_row_id,omitempty"`
 	// RewriteRowID repeats StartPayload.RewriteRowID.
-	RewriteRowID  string             `json:"rewrite_row_id,omitempty"`
+	RewriteRowID string `json:"rewrite_row_id,omitempty"`
+	// MessageID is the user's message a send wrote. Without it the job wrote
+	// none, whatever its state.
+	MessageID     string             `json:"message_id,omitempty"`
 	Provisional   map[string]string  `json:"provisional,omitempty"`
 	Reasoning     map[string]string  `json:"reasoning,omitempty"`
 	CommittedRows []EventRow         `json:"committed_rows,omitempty"`

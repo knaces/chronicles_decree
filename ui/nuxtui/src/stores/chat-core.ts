@@ -581,11 +581,11 @@ export function isPendingTextAction(
   return !(row.jobId != null && terminalJobIds.has(row.jobId));
 }
 
-/** Failed send that never reached the server (no job): safe to discard on a new send. */
+/** Failed send whose message is not in the chat: safe to discard on a new send. */
 export function isUnacceptedFailedSend(
-  row: Pick<OutboxRow, 'actionType' | 'state' | 'jobId'>,
+  row: Pick<OutboxRow, 'actionType' | 'state' | 'written'>,
 ): boolean {
-  return row.state === 'failed' && row.actionType === 'send' && !row.jobId;
+  return row.state === 'failed' && row.actionType === 'send' && !row.written;
 }
 
 /** Summarize active text job state + waiting outbox action into one busy value. */
@@ -727,7 +727,8 @@ export function evaluateDraftAfterSend(
 export interface OutboxLike {
   messageKey: string;
   state: string;
-  jobId?: string | null;
+  /** The server wrote the message into the chat. */
+  written?: boolean;
   actionType?: string;
   error?: unknown;
   group?: string;
@@ -753,17 +754,14 @@ export function unsettledSendText(
   return typeof text === 'string' && text.trim() !== '' ? text : null;
 }
 
-/** Classify an outbox row for a tracked send (acceptance = stream/job started). */
+/** Classify an outbox row for a tracked send (acceptance = the message is in the chat). */
 export function classifyPendingSendOutbox(row: OutboxLike | undefined): PendingSendOutcome {
   if (!row) return { kind: 'waiting' };
-  if (row.state === 'done') {
-    const stopped = isRecord(row.result) && row.result.kind === 'cancelled';
-    return { kind: stopped && !row.jobId ? 'unsent' : 'accepted' };
-  }
-  if (row.state === 'inflight' && row.jobId) return { kind: 'accepted' };
+  if (row.state === 'done') return { kind: row.written ? 'accepted' : 'unsent' };
+  if (row.state === 'inflight' && row.written) return { kind: 'accepted' };
   if (row.state === 'failed') {
     const error = toUiError(row.error);
-    if (row.jobId) return { kind: 'post-seal-failure', error };
+    if (row.written) return { kind: 'post-seal-failure', error };
     return { kind: 'pre-seal-failure', error, definitive: isDefinitiveError(row.error) };
   }
   return { kind: 'waiting' };

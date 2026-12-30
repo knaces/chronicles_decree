@@ -688,6 +688,7 @@ No test functions.
 - TestRefusedBurstSettlesOnAcceptedCalls
 - TestReplaceExecutor
 - TestReplayResolvesBeforePartyGateValidation
+- TestReplayTellsWhetherASendWroteItsMessage
 - TestReplyStubNotConfigured
 - TestRestartJobLost
 - TestRestartReconcileSkipsMissingChat

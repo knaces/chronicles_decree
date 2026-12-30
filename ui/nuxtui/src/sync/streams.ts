@@ -154,6 +154,8 @@ const SnapshotEventSchema = z.looseObject({
   extend_row_id: z.string().optional(),
   // The party reply that gets a new version; absent otherwise.
   rewrite_row_id: z.string().optional(),
+  // The user's message a send wrote; absent when it wrote none.
+  message_id: z.string().optional(),
   // Reply-stage counts; an absent field means 0.
   stages_total: z.number().int().optional(),
   stages_committed: z.number().int().optional(),
@@ -302,6 +304,7 @@ export interface SnapshotPayload {
   code?: string;
   extend_row_id?: string;
   rewrite_row_id?: string;
+  message_id?: string;
   stages_total?: number;
   stages_committed?: number;
   image_percent?: number;
@@ -346,6 +349,15 @@ export type StreamEvent =
   | ({ event: 'job_done' } & JobDonePayload)
   | ({ event: 'cancelled' } & CancelledPayload)
   | ({ event: 'error' } & ErrorPayload);
+
+/**
+ * Whether an event of a send says that its message is in the chat: the server
+ * writes it before `start`, and a snapshot names it. A job id alone does not:
+ * the job exists while the provider may still refuse the request.
+ */
+export function messageWritten(event: StreamEvent): boolean {
+  return event.event === 'start' || (event.event === 'snapshot' && !!event.message_id);
+}
 
 export const STREAM_EVENT_NAMES = [
   'start',

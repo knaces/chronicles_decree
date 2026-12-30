@@ -147,6 +147,7 @@ type job struct {
 	imagesAhead           int
 	extendRowID           string   // the committed reply a continue extends
 	rewriteRowID          string   // the committed party reply that gets a new version
+	messageID             string   // the user's message a send wrote
 	plannedStages         []string // reserved stages, some of them not announced yet
 	committedMap          map[string]EventRow
 	committedOrder        []string
@@ -426,6 +427,9 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 			return
 		}
 		j.extendRowID, j.rewriteRowID = p.ExtendRowID, p.RewriteRowID
+		if p.Operation == "send" {
+			j.messageID = p.BoundaryID
+		}
 		for _, spec := range p.Stages {
 			m.ensureStageLocked(j, spec.Stage)
 		}
@@ -915,6 +919,7 @@ func (m *Manager) buildSnapshotLocked(j *job) SnapshotPayload {
 		StageProgress: j.progressLocked(),
 		ExtendRowID:   j.extendRowID,
 		RewriteRowID:  j.rewriteRowID,
+		MessageID:     j.messageID,
 	}
 	for _, name := range j.stageOrder {
 		st := j.stageMap[name]
@@ -1111,6 +1116,14 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 		}
 		terminalData, _ = json.Marshal(JobDonePayload{JobID: j.id, Outcome: outcome})
 	}
+
+	m.mu.Lock()
+	if j.messageID != "" {
+		// Kept with the action: a later replay has no job to ask whether a
+		// failed or stopped send left its message in the chat.
+		outcome[outcomeMessageID] = j.messageID
+	}
+	m.mu.Unlock()
 
 	// Durable terminal action update before memory/event finalization.
 	outcomeJSON, _ := marshalOutcomeJSON(outcome)

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"chronicles-decree/server/internal/apperr"
 )
 
 func TestEventLogRollupStreamReplayAndTerminal(t *testing.T) {
@@ -670,5 +672,78 @@ func TestGapSnapshotAndTerminalReplay(t *testing.T) {
 	}
 	if sp1.Outcome["action_id"] != res.Action.ID {
 		t.Fatalf("terminal snapshot outcome = %+v", sp1.Outcome)
+	}
+}
+
+// A replay says whether a send wrote its message, also once the job is gone.
+func TestReplayTellsWhetherASendWroteItsMessage(t *testing.T) {
+	refused := apperr.New(apperr.CodeUpstream, "refused", nil)
+	write := func(job *JobHandle) {
+		job.Emit("start", StartPayload{JobID: job.ID(), Operation: "send", Stages: []StageSpec{}, BoundaryID: "u1"})
+	}
+	stop := func(ctx context.Context, env *testEnv, chatID string) error {
+		env.mustSubmit(SubmitRequest{Owner: chatOwner(chatID), Type: "cancel", Payload: payloadOf(t, map[string]any{}), IdempotencyKey: "stop"})
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	for _, tc := range []struct {
+		name, state, want string
+		run               func(ctx context.Context, env *testEnv, chatID string, job *JobHandle) error
+	}{
+		{"refused before the message", stateError, "", func(context.Context, *testEnv, string, *JobHandle) error { return refused }},
+		{"stopped before the message", stateCancelled, "", func(ctx context.Context, env *testEnv, chatID string, _ *JobHandle) error {
+			return stop(ctx, env, chatID)
+		}},
+		{"refused after a wait", stateError, "", func(_ context.Context, _ *testEnv, _ string, job *JobHandle) error {
+			job.EmitThrottled(1, 1, false)
+			return refused
+		}},
+		{"failed after the message", stateError, "u1", func(_ context.Context, _ *testEnv, _ string, job *JobHandle) error {
+			write(job)
+			return refused
+		}},
+		{"stopped after the message", stateCancelled, "u1", func(ctx context.Context, env *testEnv, chatID string, job *JobHandle) error {
+			write(job)
+			return stop(ctx, env, chatID)
+		}},
+		{"answered", stateDone, "u1", func(_ context.Context, _ *testEnv, _ string, job *JobHandle) error {
+			write(job)
+			return nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestEnv(t, envConfig{})
+			chatID := env.newChat("sent")
+			env.textMu.Lock()
+			env.textRun = func(ctx context.Context, job *JobHandle) (map[string]any, error) {
+				return nil, tc.run(ctx, env, chatID, job)
+			}
+			env.textMu.Unlock()
+			res := env.mustSubmit(SubmitRequest{Owner: chatOwner(chatID), Type: "send", Payload: payloadOf(t, map[string]any{"text": "Hi"}), IdempotencyKey: "send"})
+			env.waitFor("send ended", func() bool {
+				act, err := env.mgr.GetAction(context.Background(), chatOwner(chatID), res.Action.ID)
+				return err == nil && act.State == tc.state
+			})
+			check := func(from string) {
+				t.Helper()
+				s, err := env.mgr.OpenActionStream(context.Background(), chatOwner(chatID), res.Action.ID, 0)
+				if err != nil {
+					t.Fatalf("%s: OpenActionStream: %v", from, err)
+				}
+				defer s.Close()
+				_, ev, data := mustRead(t, env, s)
+				var snap SnapshotPayload
+				decodeInto(t, data, &snap)
+				if ev != "snapshot" || snap.State != tc.state || snap.MessageID != tc.want {
+					t.Fatalf("%s: %s %+v, want message id %q", from, ev, snap, tc.want)
+				}
+			}
+			check("job")
+			if err := env.mgr.Close(); err != nil {
+				t.Fatalf("close manager: %v", err)
+			}
+			env.mgr = env.buildManager()
+			check("stored action")
+		})
 	}
 }

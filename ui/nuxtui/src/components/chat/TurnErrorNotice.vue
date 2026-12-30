@@ -47,18 +47,18 @@ function isSendRow(row: { actionType?: string }): boolean {
   return row.actionType === 'send';
 }
 
-function sendStage(row: { jobId?: string }): 'pre-seal' | 'post-seal' {
-  return row.jobId ? 'post-seal' : 'pre-seal';
+function sendStage(row: { written?: boolean }): 'pre-seal' | 'post-seal' {
+  return row.written ? 'post-seal' : 'pre-seal';
 }
 
-function failedRowTitle(row: { actionType?: string; jobId?: string }): string {
+function failedRowTitle(row: { actionType?: string; written?: boolean }): string {
   if (isSendRow(row)) {
     return sendStage(row) === 'post-seal' ? 'Message sent; response failed' : 'Message not sent';
   }
   return `Pending ${row.actionType ?? 'request'} paused`;
 }
 
-function failedRowFallback(row: { actionType?: string; jobId?: string }): string {
+function failedRowFallback(row: { actionType?: string; written?: boolean }): string {
   if (isSendRow(row)) {
     return sendStage(row) === 'post-seal'
       ? 'The message was delivered, but the response failed. Repair the turn with its actions.'
@@ -68,8 +68,8 @@ function failedRowFallback(row: { actionType?: string; jobId?: string }): string
 }
 
 /** True while the pre-seal attempt text is restored in the composer or restore chip. */
-function sendDraftRestored(row: { actionType?: string; jobId?: string; payload?: unknown }): boolean {
-  if (!isSendRow(row) || row.jobId) return false;
+function sendDraftRestored(row: { actionType?: string; written?: boolean; payload?: unknown }): boolean {
+  if (!isSendRow(row) || row.written) return false;
   const payload = row.payload;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
   const text = (payload as { text?: unknown }).text;

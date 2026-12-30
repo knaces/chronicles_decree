@@ -165,6 +165,7 @@ function strandedRow(overrides: Partial<OutboxRow> = {}): OutboxRow {
     payload: { text: 'third' },
     chatId: 'c1',
     jobId: 'j-resume',
+    written: true,
     state: 'inflight',
     attempts: 1,
     createdAt: 1,

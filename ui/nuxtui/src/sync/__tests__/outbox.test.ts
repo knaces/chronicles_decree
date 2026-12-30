@@ -8,6 +8,7 @@ import {
   drainOutbox,
   enqueueIntent,
   enqueueStopIntent,
+  markSendWritten,
   nextRetryDelay,
   retryFailed,
   withdrawQueueWithin,
@@ -47,7 +48,8 @@ describe('withdrawQueueWithin', () => {
     ['takes one that was on its way', { state: 'inflight', jobId: 'j1' }, '', 'hello'],
     ['takes one the server refused', { state: 'failed' }, '', 'hello'],
     ['skips one that was delivered', { state: 'done' }, 'typed', 'typed'],
-    ['skips one whose reply failed', { state: 'failed', jobId: 'j1' }, 'typed', 'typed'],
+    ['takes one whose job was refused', { state: 'failed', jobId: 'j1' }, '', 'hello'],
+    ['skips one whose reply failed', { state: 'failed', jobId: 'j1', written: true }, 'typed', 'typed'],
   ])('%s', async (_, row, draft, expected) => {
     if (draft) await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: draft, updatedAt: 1 });
     await db.outbox.add({
@@ -72,6 +74,7 @@ describe('withdrawQueueWithin', () => {
 describe('accepted send and the saved draft', () => {
   const job = async (ctx: OutboxExecutionContext) => {
     await ctx.setJobId('j1');
+    await markSendWritten('j1');
     return { result: { kind: 'done' } };
   };
   const refused = async () => {
@@ -79,7 +82,10 @@ describe('accepted send and the saved draft', () => {
   };
   it.each<[string, (ctx: OutboxExecutionContext) => Promise<{ result?: unknown }>, string, string | undefined]>([
     ['removes the sent text', job, 'hello', undefined],
-    ['removes it when the send settles without a job', async () => ({ result: {} }), 'hello', undefined],
+    ['keeps it when only a job is known', async (ctx) => {
+      await ctx.setJobId('j1');
+      return { result: { kind: 'error' } };
+    }, 'hello', 'hello'],
     ['keeps text typed after it', job, 'hello\nmore', 'more'],
     ['keeps an appended letter', job, 'hellos', 's'],
     ['keeps punctuation', job, 'hello!', '!'],
@@ -124,15 +130,20 @@ describe('accepted send and the saved draft', () => {
       actionType: 'send',
       chatId: 'c1',
       payload: { text: 'hello' },
+      fromDraft: true,
     });
     await drainOutbox(
       successExecutor(async (_row, ctx) => {
         await ctx.setJobId('j1');
+        await markSendWritten('j1');
         expect(await db.drafts.get('chat:c1')).toBeUndefined();
         await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'hello', updatedAt: 2 });
+        await markSendWritten('j1');
         return { result: { kind: 'done' } };
       }),
     );
+    // A failed check above would only fail the row.
+    expect((await db.outbox.toArray())[0]?.state).toBe('done');
     expect((await db.drafts.get('chat:c1'))?.text).toBe('hello');
   });
 });
@@ -262,6 +273,7 @@ describe('drainOutbox state machine', () => {
     await enqueueIntent({ messageKey: 's1', group: 'A', intentKind: 'action-stream', actionType: 'send' });
     await drainOutbox(
       successExecutor(async (_row, ctx) => {
+        await ctx.setJobId('j1');
         await ctx.setLastEventId(1);
         throw new ApiError({ status: 0, code: 'upstream', message: 'no such model', retryable: false });
       }),
@@ -273,6 +285,7 @@ describe('drainOutbox state machine', () => {
     expect(retried?.state).toBe('pending');
     expect(retried?.messageKey).not.toBe('s1');
     expect(retried?.lastEventId).toBeUndefined();
+    expect(retried?.jobId).toBeUndefined();
   });
 
   it('marks permanent 4xx failures failed and pauses the group until retryFailed/discardFailed', async () => {

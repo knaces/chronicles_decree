@@ -133,6 +133,9 @@ func (m *Manager) terminalJobFixedLocked(j *job) []fixedEvent {
 	}
 }
 
+// outcomeMessageID is the outcome key behind SnapshotPayload.MessageID.
+const outcomeMessageID = "message_id"
+
 func outcomeString(outcome map[string]any, key string) string {
 	if outcome == nil {
 		return ""
@@ -152,6 +155,7 @@ func (m *Manager) synthActionFixed(act Action) []fixedEvent {
 	}
 	if len(act.Outcome) > 0 {
 		sp.Outcome = cloneMap(act.Outcome)
+		sp.MessageID = outcomeString(act.Outcome, outcomeMessageID)
 	}
 	var (
 		termName string

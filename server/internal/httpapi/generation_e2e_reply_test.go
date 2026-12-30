@@ -347,6 +347,9 @@ func TestGenerationE2EPreDeltaFailureBoundary(t *testing.T) {
 		if errPayload.Code != "upstream" || errPayload.Error == "" {
 			t.Fatalf("error payload = %+v", errPayload)
 		}
+		if snap := e2eTerminalSnapshot(t, f, errPayload.JobID); snap.MessageID != "" {
+			t.Fatalf("replay names message %q of a refused send", snap.MessageID)
+		}
 		if rows := f.dbRows(t, chatID); len(rows) != 0 {
 			t.Fatalf("rows after pre-delta failure = %+v, want none", rows)
 		}

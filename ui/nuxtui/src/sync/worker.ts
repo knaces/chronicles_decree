@@ -58,7 +58,7 @@ import {
   startActionStreamByPath,
   subscribeUiStateFeed,
 } from './transport';
-import { LeaseLostError, drainOutbox, isSaveRow, reclaimAllInflight } from './outbox';
+import { LeaseLostError, drainOutbox, isSaveRow, markSendWritten, reclaimAllInflight } from './outbox';
 import type {
   OutboxExecutionContext,
   OutboxExecutor,
@@ -67,6 +67,7 @@ import type {
 import {
   StreamProtocolError,
   StreamSession,
+  messageWritten,
   parseStreamFrame,
 } from './streams';
 import type { ApplyStreamResult, FollowUpAction, StreamEvent, StreamTerminal } from './streams';
@@ -498,6 +499,8 @@ async function attachStreamOnce(
       if (signal.aborted) throw networkLossError('Job stream detached');
       const parsed = parseStreamFrame(frame);
       if (!parsed) continue;
+      // Before the resume cursor moves past the event.
+      if (messageWritten(parsed.event)) await markSendWritten(jobId);
       const result = await session.apply(parsed.event, parsed.seq);
       followActions(result, chatId);
       if (result.terminal) {
@@ -692,7 +695,7 @@ async function attachedResult(
   jobId: string,
   chatId: string | null,
   signal: AbortSignal,
-): Promise<Record<string, unknown>> {
+): Promise<TerminalResult> {
   try {
     return terminalResult(await attachOnceForOutbox(jobId, chatId, signal));
   } catch (err) {
@@ -831,7 +834,9 @@ function extractEventJobId(event: StreamEvent): string | null {
   }
 }
 
-function terminalResult(terminal: StreamTerminal): Record<string, unknown> {
+type TerminalResult = ReturnType<typeof terminalResult>;
+
+function terminalResult(terminal: StreamTerminal) {
   return {
     jobId: terminal.jobId,
     kind: terminal.kind,
@@ -858,6 +863,30 @@ function terminalFromEvent(event: StreamEvent, fallbackJobId: string): StreamTer
     default:
       return null;
   }
+}
+
+/** Settle a send that ended without writing its message: a stop is a result, a refusal an error. */
+async function endUnsent(
+  terminal: Pick<TerminalResult, 'kind' | 'jobId'> & Partial<TerminalResult>,
+  seq: number | null,
+  outboxCtx: OutboxExecutionContext,
+): Promise<{ result: unknown }> {
+  // The recorded seq marks the key as used up.
+  await outboxCtx.setLastEventId(seq ?? 1);
+  if (terminal.kind === 'cancelled') return { result: terminalResult({ kind: 'cancelled', jobId: terminal.jobId }) };
+  throw new ApiError({
+    status: 0,
+    code: terminal.code ?? 'internal',
+    message: terminal.error ?? 'The message was not sent.',
+    retryable: false,
+    network: false,
+  });
+}
+
+/** Drop the mirror of a job that wrote no message: the row alone tells about it. */
+async function forgetUnsentJob(jobId: string): Promise<void> {
+  await cleanupLiveForJob(jobId);
+  await db.jobs.delete(jobId);
 }
 
 async function executeStreamAction(
@@ -887,7 +916,10 @@ async function executeStreamAction(
     streamEntry.chatId = resolved;
   };
   try {
-    if (row.jobId) {
+    const isSend = actionType === 'send';
+    // The action is asked again until its message is written: only its replay
+    // still says so after the job is gone.
+    if (row.jobId && (!isSend || row.written)) {
       if (chatId === null) adoptChatId(await resolveJobChatId(row.jobId));
       maybeReconcileDestructiveJob(row.messageKey, chatId, {
         actionType,
@@ -915,12 +947,12 @@ async function executeStreamAction(
         maybeReconcileDestructiveJob(row.messageKey, chatId, {
           actionType,
         });
-        return {
-          result: {
-            ...(await attachedResult(action.job_id, chatId, controller.signal)),
-            actionId: action.id,
-          },
-        };
+        const result = await attachedResult(action.job_id, chatId, controller.signal);
+        if (isSend && result.kind !== 'done' && !(await db.outbox.get({ messageKey: row.messageKey }))?.written) {
+          await forgetUnsentJob(action.job_id);
+          return await endUnsent(result, null, outboxCtx);
+        }
+        return { result: { ...result, actionId: action.id } };
       }
       return { result: action };
     }
@@ -928,11 +960,27 @@ async function executeStreamAction(
     const { owner } = route;
     let session: StreamSession | null = null;
     let task: JobTask | null = null;
-    let jobId: string | null = row.jobId ?? null;
-    // A job seen only through back-off notices: mirrored, not yet adopted.
-    let waitingJobId: string | null = null;
+    let jobId: string | null = null;
+    let written = false;
     const deferred = createDeferred<JobTaskResult>();
+    /**
+     * From the first event that names the job, a wait notice included, this is
+     * its only stream. One attached in the background (a chat opened meanwhile, a
+     * reload) lets go; what it stored is applied again from here.
+     */
+    const follow = async (id: string): Promise<void> => {
+      if (jobId === id) return;
+      jobId = id;
+      if (chatId === null) adoptChatId(await resolveJobChatId(id));
+      const other = jobTasks.get(id);
+      task = { promise: deferred.promise, controller, chatId, loop: false };
+      jobTasks.set(id, task);
+      other?.controller.abort();
+      await other?.promise;
+    };
     try {
+      // Asked again during a wait, the server may stay silent for long.
+      if (row.jobId) await follow(row.jobId);
       for await (const frame of conn.frames) {
         if (outboxCtx.signal.aborted) throw actionLeaseLostError();
         if (controller.signal.aborted) throw networkLossError('Action stream detached');
@@ -946,72 +994,45 @@ async function executeStreamAction(
             actionType,
           });
         }
-        if (
-          jobId === null &&
-          actionType === 'send' &&
-          (event.event === 'error' || event.event === 'cancelled')
-        ) {
-          // Ended before `start` (the provider refused the request, or Stop came
-          // before the first token): the server wrote no message, so the row
-          // settles without a job id and the store treats the message as unsent.
-          // The recorded seq marks the key as used up.
-          if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
-          if (event.event === 'cancelled') {
-            return { result: terminalResult({ kind: 'cancelled', jobId: event.job_id }) };
-          }
-          throw new ApiError({
-            status: 0,
-            code: event.code,
-            message: event.error,
-            retryable: false,
-            network: false,
-          });
+        const knownJobId = jobId;
+        const eventJobId =
+          event.event === 'throttled' ? (chatId ? event.job_id : null) : extractEventJobId(event);
+        if (eventJobId) await follow(eventJobId);
+        let wrote = isSend && !written && messageWritten(event);
+        if (isSend && !written && (event.event === 'error' || event.event === 'cancelled')) {
+          // The provider refused the request, or Stop came before the first
+          // token: the server wrote no message, so the text stays the user's.
+          return await endUnsent(
+            event.event === 'error'
+              ? { kind: 'error', jobId: jobId ?? '', error: event.error, code: event.code }
+              : { kind: 'cancelled', jobId: event.job_id },
+            parsed.seq,
+            outboxCtx,
+          );
         }
-        if (jobId === null && actionType === 'send' && chatId && event.event === 'snapshot' && event.code === 'job_lost') {
-          // The server stopped before this window heard of the reply; the chat
-          // tells whether the message got into it.
+        if (isSend && !written && chatId && event.event === 'snapshot' && event.code === 'job_lost') {
+          // The server stopped before it could record how the send ended; the
+          // chat tells whether the message got into it.
           await resyncChat(chatId);
           if (!sendWasWritten(await chatRows(chatId), row.payload?.text)) {
-            await outboxCtx.setLastEventId(parsed.seq ?? 1);
-            throw new ApiError({
-              status: 0,
-              code: 'job_lost',
-              message: 'The server stopped before it took the message.',
-              retryable: false,
-              network: false,
-            });
+            return await endUnsent(
+              { kind: 'error', jobId: jobId ?? '', error: 'The server stopped before it took the message.', code: 'job_lost' },
+              parsed.seq,
+              outboxCtx,
+            );
           }
+          wrote = true;
         }
-        const eventJobId = extractEventJobId(event);
-        const nextJobId =
-          eventJobId && eventJobId.length > 0 ? eventJobId : jobId;
-        if (!nextJobId) {
-          const terminal = terminalFromEvent(event, row.jobId ?? '');
+        if (!jobId) {
+          const terminal = terminalFromEvent(event, '');
           if (terminal) {
             if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
             deferred.resolve({ kind: 'terminal', terminal });
             return { result: terminalResult(terminal) };
           }
-          if (event.event === 'throttled') {
-            // Pre-start retry notice: mirror the wait, but leave the row without
-            // a job id so a refusal still reads as an unsent message.
-            if (event.job_id && chatId) {
-              waitingJobId = event.job_id;
-              session ??= await StreamSession.open({
-                jobId: waitingJobId,
-                chatId,
-                operation: null,
-                kind: jobKind,
-                owner,
-                about: row.about,
-              });
-              await session.apply(event, parsed.seq);
-            }
-            if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
-            continue;
-          }
-          if (event.event === 'snapshot') {
-            // Terminal replay for a job-less action (e.g. cancel): nothing to mirror.
+          if (event.event === 'throttled' || event.event === 'snapshot') {
+            // A wait that names no chat's job, or the terminal replay of a
+            // job-less action (e.g. cancel): nothing to mirror.
             if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
             continue;
           }
@@ -1019,29 +1040,19 @@ async function executeStreamAction(
             `Action stream event "${event.event}" arrived without a job id`,
           );
         }
-        if (jobId !== nextJobId) {
-          jobId = nextJobId;
-          await outboxCtx.setJobId(nextJobId);
+        if (jobId !== knownJobId) await outboxCtx.setJobId(jobId);
+        if (wrote) {
+          written = true;
+          await markSendWritten(jobId);
         }
-        if (chatId === null) adoptChatId(await resolveJobChatId(nextJobId));
-        if (!session) {
-          session = await StreamSession.open({
-            jobId: nextJobId,
-            chatId,
-            operation: event.event === 'start' ? event.operation : null,
-            kind: jobKind,
-            owner,
-            about: row.about,
-          });
-          const registeredTask: JobTask = {
-            promise: deferred.promise,
-            controller,
-            chatId,
-            loop: false,
-          };
-          task = registeredTask;
-          if (!jobTasks.has(nextJobId)) jobTasks.set(nextJobId, registeredTask);
-        }
+        session ??= await StreamSession.open({
+          jobId,
+          chatId,
+          operation: event.event === 'start' ? event.operation : null,
+          kind: jobKind,
+          owner,
+          about: row.about,
+        });
         if (outboxCtx.signal.aborted) throw actionLeaseLostError();
         const applied = await session.apply(event, parsed.seq);
         followActions(applied, chatId);
@@ -1051,12 +1062,12 @@ async function executeStreamAction(
         if (applied.terminal) {
           if (applied.terminal.code === 'job_lost') {
             await handleJobLost(
-              nextJobId,
+              jobId,
               chatId,
               new ApiError({ status: 410, code: 'job_lost', message: applied.terminal.error ?? 'job lost' }),
             );
           }
-          await reconcileEndedJob(nextJobId, chatId);
+          await reconcileEndedJob(jobId, chatId);
           deferred.resolve({ kind: 'terminal', terminal: applied.terminal });
           return { result: terminalResult(applied.terminal) };
         }
@@ -1075,11 +1086,10 @@ async function executeStreamAction(
     } finally {
       conn.abort();
       session?.dispose();
-      if (waitingJobId && jobId === null) {
-        await cleanupLiveForJob(waitingJobId);
-        await db.jobs.delete(waitingJobId);
-      }
+      if (jobId && isSend && !written) await forgetUnsentJob(jobId);
       if (task && jobId && jobTasks.get(jobId) === task) jobTasks.delete(jobId);
+      // Whatever waits for this stream goes on, however it ended.
+      deferred.resolve({ kind: 'aborted' });
     }
   } catch (err) {
     if (outboxCtx.signal.aborted) {

@@ -88,11 +88,16 @@ export interface OutboxRow {
   /** The server answered the action request, so it knows the action. */
   reached?: boolean;
   /**
+   * A send whose message the server wrote into the chat. Only this takes the
+   * text out of the draft; a job id is known before anything is written.
+   */
+  written?: boolean;
+  /**
    * Hold this row until the referenced action is known to the server (or has
    * settled), so a cancel cannot overtake the send it cancels.
    */
   afterMessageKey?: string;
-  /** A send whose text is the chat's draft: once accepted it leaves the draft. */
+  /** A send whose text is the chat's draft: once written it leaves the draft. */
   fromDraft?: boolean;
   /** What the action is for, kept on its job; the server never sees it. */
   about?: JsonObject;
@@ -492,7 +497,7 @@ export interface OutboxExecutionContext {
   signal: AbortSignal;
   /** Renew this row's lease; false (and signal abort) when ownership is lost. */
   renewLease(): Promise<boolean>;
-  /** Record the job id discovered from the stream so retries can reattach. */
+  /** Record the job id discovered from the stream so retries can reattach. Not yet a written message. */
   setJobId(jobId: string): Promise<void>;
   /** Record that the server answered the request (releases ordered cancels). */
   markReached?(): Promise<void>;
@@ -615,17 +620,27 @@ function revisionOfResult(result: unknown): number | null {
   return null;
 }
 
-/** The server took the message: its job started, or the send settled uncancelled. */
-function sendAccepted(row: OutboxRow): boolean {
-  if (row.actionType !== 'send') return false;
-  if (row.jobId) return true;
-  return row.state === 'done' && (row.result as { kind?: unknown } | null)?.kind !== 'cancelled';
+/**
+ * Record that the send behind a job wrote its message. By job, not by lease:
+ * whichever stream of the job hears of it first records it, and it stays true
+ * whoever owns the row.
+ */
+export async function markSendWritten(jobId: string): Promise<void> {
+  await db.transaction('rw', db.outbox, db.drafts, async () => {
+    const row = await db.outbox
+      .filter((entry) => entry.jobId === jobId && entry.actionType === 'send')
+      .first();
+    if (!row || row.written) return;
+    await db.outbox.put({ ...row, written: true, updatedAt: Date.now() });
+    await dropSentTextWithin(row);
+  });
 }
 
 /**
- * Take an accepted message out of its chat's saved draft, keeping text typed
- * after it. Part of the transaction that records the acceptance, so it happens
- * once and needs no window that watched the send (a reload may be under way).
+ * Take a written message out of its chat's saved draft, keeping text typed
+ * after it. Part of the transaction that records the message as written, so it
+ * happens once and needs no window that watched the send (a reload may be under
+ * way).
  */
 async function dropSentTextWithin(row: OutboxRow): Promise<void> {
   const text = row.payload?.text;
@@ -644,14 +659,13 @@ async function updateClaimedRow(
   leaseToken: string,
   update: (current: OutboxRow) => OutboxRow,
 ): Promise<OutboxRow | null> {
-  return db.transaction('rw', db.outbox, db.drafts, async () => {
+  return db.transaction('rw', db.outbox, async () => {
     const current = await db.outbox.get(seq);
     if (!current || current.state !== 'inflight' || current.leaseToken !== leaseToken) {
       return null;
     }
     const next = update(current);
     await db.outbox.put(next);
-    if (!sendAccepted(current) && sendAccepted(next)) await dropSentTextWithin(next);
     return next;
   });
 }
@@ -1173,11 +1187,17 @@ export async function retryFailed(seq: number): Promise<boolean> {
   return db.transaction('rw', db.outbox, async () => {
     const row = await db.outbox.get(seq);
     if (!row || row.state !== 'failed') return false;
-    const usedUp = row.actionType === 'send' && !row.jobId && row.lastEventId !== undefined;
+    const usedUp = row.actionType === 'send' && !row.written && row.lastEventId !== undefined;
     await db.outbox.put({
       ...row,
       ...(usedUp
-        ? { messageKey: prefixedId('action:send'), lastEventId: undefined, reached: undefined }
+        ? {
+            messageKey: prefixedId('action:send'),
+            jobId: undefined,
+            actionId: undefined,
+            lastEventId: undefined,
+            reached: undefined,
+          }
         : {}),
       state: 'pending',
       attempts: 0,
@@ -1232,8 +1252,8 @@ export async function withdrawQueueWithin(): Promise<void> {
   const rows = await db.outbox.orderBy('seq').toArray();
   for (const row of rows) {
     const text = row.payload?.text;
-    // A failed row with a job is a failed reply: its message was delivered.
-    const delivered = row.state === 'done' || (row.state === 'failed' && row.jobId);
+    // A failed row with a written message is a failed reply.
+    const delivered = row.state === 'done' || (row.state === 'failed' && row.written);
     if (row.actionType !== 'send' || delivered || !row.chatId) continue;
     if (typeof text !== 'string' || text.trim() === '') continue;
     const key = `chat:${row.chatId}`;
