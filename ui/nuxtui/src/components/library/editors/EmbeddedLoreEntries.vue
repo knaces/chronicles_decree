@@ -7,6 +7,7 @@ import EntryEditor from '@/components/panels/EntryEditor.vue';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryVariant } from '@/composables/entry-form';
 import { duplicateArrayItem, firstLine, moveArrayItem, uniqueName } from './editor-helpers';
+import LoreTrigger from './LoreTrigger.vue';
 import NestedList from './NestedList.vue';
 
 export interface EmbeddedLoreEntry {
@@ -96,6 +97,9 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
     @duplicate="duplicate"
     @remove="(index) => update(entries.filter((_, at) => at !== index))"
   >
+    <template #status="{ item: entry }">
+      <LoreTrigger :spec="entry.spec" :variant="variant" />
+    </template>
     <template #default="{ item: entry, index }">
       <EntryEditor
         :value="{ key: entry.key, spec: entry.spec }"

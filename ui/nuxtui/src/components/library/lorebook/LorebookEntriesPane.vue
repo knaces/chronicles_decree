@@ -16,6 +16,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import LoreTrigger from '@/components/library/editors/LoreTrigger.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import LorebookSize from '@/components/panels/LorebookSize.vue';
@@ -955,6 +956,7 @@ watch(
             class="touch-target shrink-0 px-0.5"
             @update:model-value="setChecked(asEntry(item).id, $event)"
           />
+          <LoreTrigger :spec="asEntry(item).spec" />
           <UButton
             :data-lorebook-entry-select="asEntry(item).id"
             :aria-selected="isSelected(asEntry(item)) ? 'true' : 'false'"

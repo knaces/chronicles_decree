@@ -8,6 +8,7 @@ import {
   entryFormOutput,
   entryIsTransient,
   entryJoinSentence,
+  entryTriggerKind,
   entryRecordsDirty,
   normalizeLoreSpec,
   parseSpecJson,
@@ -615,6 +616,21 @@ describe('entryIsTransient', () => {
     [{ probability: 50, probability_gate: true }, true],
   ])('%j -> %s', (spec, expected) => {
     expect(entryIsTransient(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(expected);
+  });
+});
+
+describe('entryTriggerKind', () => {
+  it.each([
+    [{ on_turn_count: 1 }, 'always'],
+    [{ on_turn_count: 1, match: { keyword: { list: ['rain'] } } }, 'always'],
+    [{ on_turn_count: 1, probability: 50, probability_gate: true }, 'timed'],
+    [{ on_turn_count: 3 }, 'timed'],
+    [{ on_turn_count: 0, match: { keyword: { list: ['rain'] }, relevance: true } }, 'keywords'],
+    [{ on_turn_count: 0, match: { relevance: true } }, 'relevance'],
+    [{ on_turn_count: 0 }, 'never'],
+    [{ on_turn_count: 1, enabled: false }, 'off'],
+  ])('%j is %s', (spec, kind) => {
+    expect(entryTriggerKind(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(kind);
   });
 });
 

@@ -754,6 +754,19 @@ export function entryJoinSentence(spec: LoreSpecValue): string {
   return probability !== undefined ? 'Never joins: a 0% chance is its only trigger.' : 'No trigger is on, so it never joins.';
 }
 
+export type EntryTriggerKind = 'always' | 'keywords' | 'relevance' | 'timed' | 'off' | 'never';
+
+/** The main way an entry joins, for its icon; the join sentence has the rest. */
+export function entryTriggerKind(spec: LoreSpecValue): EntryTriggerKind {
+  if (!spec.enabled) return 'off';
+  if (/never joins/i.test(entryJoinSentence(spec))) return 'never';
+  if (entryIsAlwaysActive(spec) && spec.scope.recursion_only === 0) return 'always';
+  // Joining by turn leaves nothing for the keywords after it.
+  if (spec.on_turn_count !== 1 && spec.match.keyword.list.length > 0) return 'keywords';
+  if (spec.on_turn_count === 0 && spec.match.relevance === true) return 'relevance';
+  return spec.scope.recursion_only > 0 ? 'keywords' : 'timed';
+}
+
 /** Serialize a spec for the JSON editor segment. */
 export function specToJson(spec: unknown): string {
   const value = spec === undefined ? {} : spec;

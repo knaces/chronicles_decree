@@ -6,6 +6,8 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useDebounceFn } from '@vueuse/core';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
+import { PROMPT_PARTS } from '@/components/context/context-parts';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { aboutTokens } from '@/components/panels/lore-helpers';
 import { CHAT_CONNECTION_ROLE, useSettingsStore, useTokenCountsStore } from '@/stores';
@@ -114,6 +116,32 @@ const share = computed(() => {
   return `${shown}% of the context of ${connection.value!.name}`;
 });
 
+/**
+ * The colors of the context bar of a chat: lore is lore, and all else here is
+ * its one part "Instructions and cards", told apart by shade.
+ */
+const shade = (percent: number): string =>
+  `color-mix(in oklab, ${PROMPT_PARTS.instructions.color}, var(--ui-text-highlighted) ${percent}%)`;
+const COLORS: Record<string, string> = {
+  'lore-always': PROMPT_PARTS.lore.color,
+  'entries-always': PROMPT_PARTS.lore.color,
+  post: shade(30),
+  scenario: shade(60),
+  description: shade(60),
+};
+const colorOf = (key: string): string => COLORS[key] ?? PROMPT_PARTS.instructions.color;
+
+/** One part alone would be a bar of one color, which says nothing. */
+const bar = computed(() => {
+  if (pending.value || failed.value) return [];
+  const sized = shown.value.always.map((part) => ({ key: part.key, value: tokensOf(part.texts) }));
+  if (largest.value) sized.push({ key: 'scenario', value: largest.value.tokens });
+  const items = sized
+    .filter((item) => item.value > 0)
+    .map((item) => ({ ...item, color: colorOf(item.key), ui: { segment: 'min-w-1.5' } }));
+  return items.length > 1 ? items : [];
+});
+
 function label(part: SizePart): string {
   if (part.texts.length === 0 || pending.value || failed.value) return part.label;
   return `${part.label}: ${aboutTokens(tokensOf(part.texts))}`;
@@ -133,6 +161,16 @@ function label(part: SizePart): string {
       <span v-if="share" data-content-size-share class="text-meta text-muted">{{ share }}</span>
       <FieldHelp label="Size" :text="help" />
     </div>
+    <!-- The buttons below say the same in words and numbers. -->
+    <UProgressGroup
+      v-if="bar.length > 0"
+      data-content-size-bar
+      aria-hidden="true"
+      :items="bar"
+      :max="total"
+      size="md"
+      :ui="{ base: 'gap-px', list: 'hidden' }"
+    />
     <div class="flex min-w-0 flex-wrap items-center gap-1.5">
       <span class="text-meta text-muted">Always sent</span>
       <template v-if="props.reading">
@@ -145,7 +183,11 @@ function label(part: SizePart): string {
           variant="subtle"
           class="max-w-full"
           :ui="{ label: 'whitespace-normal wrap-anywhere' }"
-        />
+        >
+          <template v-if="bar.length > 0" #leading>
+            <span class="size-2.5 shrink-0 rounded-sm" :style="{ backgroundColor: colorOf(part.key) }" />
+          </template>
+        </UBadge>
       </template>
       <template v-else>
         <UButton
@@ -159,7 +201,11 @@ function label(part: SizePart): string {
           class="touch-target max-w-full text-left"
           :ui="{ label: 'whitespace-normal wrap-anywhere' }"
           @click="emit('open', part.tab)"
-        />
+        >
+          <template v-if="bar.length > 0" #leading>
+            <span class="size-2.5 shrink-0 rounded-sm" :style="{ backgroundColor: colorOf(part.key) }" />
+          </template>
+        </UButton>
       </template>
       <UButton
         v-if="largest"
@@ -171,7 +217,11 @@ function label(part: SizePart): string {
         variant="outline"
         class="touch-target"
         @click="emit('open', 'scenarios')"
-      />
+      >
+        <template v-if="bar.length > 0" #leading>
+          <span class="size-2.5 shrink-0 rounded-sm" :style="{ backgroundColor: colorOf('scenario') }" />
+        </template>
+      </UButton>
       <span v-if="shown.always.length === 0 && !largest" class="text-meta text-muted">Nothing yet</span>
     </div>
     <div v-if="shown.chosen.length > 0" class="flex min-w-0 flex-wrap items-center gap-1.5">
