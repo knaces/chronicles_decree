@@ -2,7 +2,8 @@
 // Tags in use as one menu with search: a list keeps what carries every picked one.
 // A group of tags is one entry under its name.
 // The user chooses in TagMenuDialog which tags it offers.
-import { computed, ref, watch } from 'vue';
+// Who holds the selection takes retired groups out of it: `useRetiredTagGroups`.
+import { computed, ref } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -23,16 +24,6 @@ const picked = computed({
   get: () => [...new Set(model.value.map((tag) => menuTag(menu.value, tag)))],
   set: (tags) => (model.value = tags),
 });
-// A group that is undone or renamed is picked no longer: nothing would carry its old name.
-watch(
-  () => menu.value.groups,
-  (now, before) => {
-    const gone = before.filter(({ name }) => !now.some((group) => group.name === name) && !counts.value.has(name));
-    if (gone.some(({ name }) => model.value.includes(name))) {
-      model.value = model.value.filter((tag) => !gone.some(({ name }) => name === tag));
-    }
-  },
-);
 const choosing = ref(false);
 
 const open = ref(false);

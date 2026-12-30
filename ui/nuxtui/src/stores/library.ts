@@ -8,10 +8,12 @@ import type { ActionSubmitResult, EntityMediaKind, JobDoc, RecordDoc } from '@/s
 import {
   COLLECTION_KINDS,
   LIBRARY_VIEW_KINDS,
+  collectionKindForViewKind,
   mediaKindForImageKind,
 } from '@/shared/entity-kinds';
 import type { EntityImageKind, LibraryViewKind } from '@/shared/entity-kinds';
 import { useCollectionsStore } from './collections';
+import { useRetiredTagGroups } from './tag-selection';
 import type {
   Book,
   BookInputStrict,
@@ -1145,6 +1147,14 @@ export const useLibraryStore = defineStore('library', () => {
   function setTags(kind: LibraryViewKind, tags: string[]): void {
     patchView(kind, { tags });
   }
+
+  useRetiredTagGroups(
+    LIBRARY_VIEW_KINDS.map((kind) => ({
+      kind: collectionKindForViewKind(kind),
+      tags: () => views.value[kind].tags,
+      set: (tags: string[]) => setTags(kind, tags),
+    })),
+  );
 
   function setFavoritesOnly(kind: LibraryViewKind, favoritesOnly: boolean): void {
     patchView(kind, { favoritesOnly });

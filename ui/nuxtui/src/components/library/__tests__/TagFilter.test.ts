@@ -99,7 +99,7 @@ describe('TagFilter', () => {
   });
 
   it('groups tags under one name and brings them back', async () => {
-    const { picked, open } = setup(['elf'], ['elf', 'city']);
+    const { open } = setup(['elf'], ['elf', 'city']);
     await open();
     document.querySelector<HTMLElement>('[data-tag-filter-choose]')!.click();
     await flushPromises();
@@ -123,12 +123,9 @@ describe('TagFilter', () => {
     save().click();
     await flushPromises();
     expect(rows()).toEqual([expect.stringMatching(/^Places2.*elf, city.*Ungroup$/)]);
-    picked.value = ['Places'];
-    await flushPromises();
     dialog.querySelector<HTMLElement>('[data-tag-group-undo]')!.click();
     await flushPromises();
     expect(rows()).toEqual(['city1', 'elf2']);
-    expect(picked.value).toEqual([]);
   });
 
   it('is not there without tags', () => {

@@ -14,6 +14,7 @@ import type {
 const mocks = vi.hoisted(() => ({
   entries$: null as null | BehaviorSubject<unknown[]>,
   jobs$: null as null | BehaviorSubject<unknown[]>,
+  uiState$: null as null | BehaviorSubject<unknown[]>,
   library: {
     universes: { list: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     characters: { list: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
@@ -83,6 +84,9 @@ vi.mock('@/sync', async () => {
       observeRecords: (kind: string) =>
         kind === 'lorebook_entry' ? mocks.entries$!.asObservable() : mirror.observeRecords(kind),
       observeJobs: () => mocks.jobs$!.asObservable(),
+      observeUiState: () => mocks.uiState$!.asObservable(),
+      observeOutbox: () => of([]),
+      observeUiStateHydrated: () => of(true),
       characterImage: (...args: unknown[]) => mocks.characterImage(...args),
       universeImage: (...args: unknown[]) => mocks.universeImage(...args),
       library: mirror.library(mocks.library),
@@ -214,6 +218,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.entries$ = new BehaviorSubject<unknown[]>([]);
   mocks.jobs$ = new BehaviorSubject<unknown[]>([]);
+  mocks.uiState$ = new BehaviorSubject<unknown[]>([]);
   mocks.media.assetBytesUrl.mockImplementation(
     (kind: 'characters' | 'universes', id: string, assetId: string) =>
       `/${kind}/${encodeURIComponent(id)}/media/${encodeURIComponent(assetId)}/bytes`,
@@ -547,6 +552,61 @@ describe('library store lorebook entry mirror and view state', () => {
       selectedEntryId: null,
     });
     expect(store.viewFor('lorebooks').selectedId).toBe('b2');
+  });
+
+  describe('names of tag groups picked as a filter', () => {
+    /** The preference as this or another window saved it. */
+    const groupsAre = async (...names: string[]) => {
+      const value = { groups: names.map((name) => ({ name, tags: ['pine'] })) };
+      mocks.uiState$!.next([{ ui: 'nuxtui', namespace: 'ui.prefs', key: 'tagMenu', scope: 'ui', value }]);
+      await nextTick();
+    };
+    const load = async (kind: 'universes' | 'characters', tags: string[]) => {
+      const row = kind === 'universes' ? { ...card(), tags } : { ...sheet(), tags };
+      mocks.library[kind].list.mockResolvedValue([row]);
+      await useCollectionsStore().ensureLoaded(kind);
+      await nextTick();
+    };
+
+    it('leaves every kind when its group is undone or renamed', async () => {
+      const store = useLibraryStore();
+      await load('universes', ['pine']);
+      await load('characters', ['pine']);
+      await groupsAre('Forest', 'Sea');
+      store.setTags('universes', ['Forest', 'Sea', 'other']);
+      store.setTags('characters', ['Forest']);
+      await groupsAre('Woods', 'Sea');
+      expect(store.viewFor('universes').tags).toEqual(['Sea', 'other']);
+      expect(store.viewFor('characters').tags).toEqual([]);
+    });
+
+    it('stays where records carry it as a tag', async () => {
+      const store = useLibraryStore();
+      await load('universes', ['forest']);
+      await load('characters', ['pine']);
+      await groupsAre('Forest');
+      store.setTags('universes', ['Forest']);
+      store.setTags('characters', ['Forest']);
+      await groupsAre();
+      expect(store.viewFor('universes').tags).toEqual(['Forest']);
+      expect(store.viewFor('characters').tags).toEqual([]);
+    });
+
+    it('waits for preferences and records that are not loaded', async () => {
+      const store = useLibraryStore();
+      await groupsAre('Forest');
+      store.setTags('universes', ['Forest']);
+      mocks.uiState$!.next([]);
+      await load('universes', ['pine']);
+      expect(store.viewFor('universes').tags).toEqual(['Forest']);
+
+      store.setTags('characters', ['Forest']);
+      await groupsAre();
+      expect(store.viewFor('universes').tags).toEqual([]);
+      expect(store.viewFor('characters').tags).toEqual(['Forest']);
+      await load('characters', ['pine']);
+      expect(store.viewFor('characters').tags).toEqual([]);
+    });
   });
 
   it('surfaces lorebook_entry mirror errors inline', async () => {

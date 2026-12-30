@@ -93,6 +93,7 @@ vi.mock('@/stores', async () => {
     useChatsStore: () => mocks.chats,
     useUiStateStore: () => mocks.uiState,
     useLibraryStore: () => mocks.library,
+    useRetiredTagGroups: () => {},
   };
 });
 

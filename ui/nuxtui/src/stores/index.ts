@@ -256,6 +256,7 @@ export type {
 } from './drafts';
 export { useAvatarsStore } from './avatars';
 export { useStarterStore } from './starter';
+export { useRetiredTagGroups } from './tag-selection';
 export { LIBRARY_VIEW_KINDS, sortEntryRecords, useLibraryStore } from './library';
 export type {
   LibraryConflict,
