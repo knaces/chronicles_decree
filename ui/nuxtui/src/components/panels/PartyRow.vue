@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One person of the party as a small row: who they are, one line about them,
 // and what must be at hand. The rest opens below it, and opens by itself when
-// something in it is wrong. The picture opens a look at the character.
+// something in it is wrong. The picture shows whether they take part, and opens
+// a look at the character, which says it in words.
 import { computed, useId } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -17,7 +18,16 @@ import { icons } from '@/design/icons';
 import { useAvatarsStore } from '@/stores';
 import { characterLabel } from './party-helpers';
 
-const props = defineProps<{ name: string; character?: Sheet | undefined }>();
+export type StageState = 'on_stage' | 'off_stage' | 'muted';
+
+const props = defineProps<{
+  name: string;
+  character?: Sheet | undefined;
+  /** How the picture looks; none is the plain picture of someone who takes part. */
+  stage?: StageState | undefined;
+  /** What that means, in words. */
+  stageText?: string;
+}>();
 defineSlots<{ leading?: () => unknown; line?: () => unknown; actions?: () => unknown; default?: () => unknown }>();
 
 const contentId = useId();
@@ -25,6 +35,19 @@ const { open, setOpen, error } = useSection({ key: 'party-row', defaultOpen: fal
 defineExpose({ show: () => setOpen(true) });
 
 const avatars = useAvatarsStore();
+const look = computed(() => {
+  switch (props.stage) {
+    case 'on_stage':
+      return 'ring-2 ring-primary ring-offset-2 ring-offset-(--ui-bg)';
+    case 'off_stage':
+      return 'opacity-50';
+    case 'muted':
+      return 'opacity-60 grayscale';
+    default:
+      return '';
+  }
+});
+const about = computed(() => [`About ${props.name}`, props.stageText].filter(Boolean).join('. '));
 const picture = computed(() => (props.character ? avatars.urlFor('character', props.character.id) : ''));
 </script>
 
@@ -37,16 +60,21 @@ const picture = computed(() => (props.character ? avatars.urlFor('character', pr
           data-party-avatar
           color="neutral"
           variant="link"
-          :aria-label="`About ${props.name}`"
-          :title="`About ${props.name}`"
-          class="hit-target shrink-0 rounded-full p-0 hover:ring-2 hover:ring-primary/50"
+          :data-stage="props.stage"
+          :aria-label="about"
+          :title="about"
+          class="hit-target relative shrink-0 rounded-full p-0"
         >
-          <EntityAvatar :src="picture" :name="props.name" class="size-10" />
+          <EntityAvatar :src="picture" :name="props.name" class="size-10 transition" :class="look" />
+          <span v-if="props.stage === 'muted'" class="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-default bg-default">
+            <UIcon :name="icons.stopReading" class="size-3.5 text-toned" aria-hidden="true" />
+          </span>
         </UButton>
         <template #content>
           <div data-party-peek class="flex max-w-[min(20rem,calc(100vw-2rem))] flex-col gap-2 p-3">
             <EntityAvatar v-if="picture" :src="picture" :name="props.name" openable class="size-28" />
             <span class="text-sm font-medium text-highlighted">{{ characterLabel(props.character) }}</span>
+            <p v-if="props.stageText" data-party-stage-text class="m-0 text-sm text-highlighted">{{ props.stageText }}</p>
             <p class="m-0 line-clamp-6 whitespace-pre-line break-words text-sm text-toned">
               {{ props.character.data?.description?.description || 'No description yet.' }}
             </p>
@@ -56,7 +84,7 @@ const picture = computed(() => (props.character ? avatars.urlFor('character', pr
           </div>
         </template>
       </UPopover>
-      <EntityAvatar v-else data-party-avatar src="" :name="props.name" class="size-10" />
+      <EntityAvatar v-else data-party-avatar :data-stage="props.stage" :title="props.stageText" src="" :name="props.name" class="size-10" :class="look" />
 
       <div class="flex min-w-0 flex-1 flex-col">
         <button

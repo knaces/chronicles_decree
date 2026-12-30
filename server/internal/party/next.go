@@ -296,7 +296,8 @@ func namedByUser(text string, names []string) []bool {
 }
 
 // Next picks who writes next in a party chat. A muted member and one without a
-// character are never picked; values are the chat's settings. It writes nothing.
+// character are never picked, and nobody is while the party is off, which mutes
+// everyone; values are the chat's settings. It writes nothing.
 func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any, rows []chat.Row, passed map[string]string) (NextSpeaker, error) {
 	if len(rows) == 0 {
 		return NextSpeaker{}, apperr.New(apperr.CodeGenerateRequired, "there is nothing to reply to yet", nil)
@@ -306,8 +307,9 @@ func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any
 		return NextSpeaker{}, err
 	}
 	var roster []speaker
+	on := PartyEnabled(values)
 	for _, mem := range p.Members {
-		if !mem.Enabled {
+		if !on || !mem.Enabled {
 			continue
 		}
 		ok, err := m.resolvable(ctx, mem)
@@ -346,6 +348,9 @@ func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any
 // members and members whose character is not in characters. Who passed is only
 // known to the client and has no part.
 func TurnOrder(values map[string]any, rows []chat.Row, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) []string {
+	if !PartyEnabled(values) {
+		return nil
+	}
 	var speakers []speaker
 	owner := map[string]string{}
 	for _, mem := range roster.Members {

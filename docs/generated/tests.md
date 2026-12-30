@@ -365,6 +365,7 @@ No test functions.
 - TestReentrantChatSessionBlocksUntilContextEnd
 - TestRefreshGreetingFollowsRosterUntilTheStoryStarts
 - TestRegenerateCarriesVariantsByWhoSpeaks
+- TestRegenerateKeepsRenames
 - TestRegeneratePrimitives
 - TestRegenerateStoppedAtDeleteKeepsRows
 - TestRegenerateSurvivesProcessExit
@@ -1259,6 +1260,7 @@ No test functions.
 - TestMapGroupSections
 - TestMemberCooldown
 - TestMemberOverridesInstructionAppend
+- TestNobodyIsNextWhileThePartyIsMuted
 - TestOffstageClearPersistsAndClearsNextSelection
 - TestPartyAndUniverseStageSlots
 - TestPartyEnabledDefault
@@ -1784,6 +1786,9 @@ No test functions.
 - TestRPStatsExample
 - TestReleaseIdempotent
 - TestRemovedLoreEntryStaysRemoved
+- TestRenameFollowsWhatHappensToTheMessages
+- TestRenameWithALineKeepsTheEarlierReplies
+- TestRenameWithoutALineCorrectsEveryMessage
 - TestReplaceConnectionMovesDefaultsChatsAndMembers
 - TestReplyStoredValuesFollowRows
 - TestRestatedValueSurvivesOlderDelete

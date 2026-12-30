@@ -38,6 +38,8 @@ type ChatRowMeta struct {
 	// Asked marks a party reply the user asked for by name; regenerating its turn
 	// keeps it.
 	Asked bool `json:"asked,omitempty"`
+	// Renames are the lines about new names of party members after this message.
+	Renames []chat.Rename `json:"renames,omitempty"`
 }
 
 // ChatRow is the public committed chat row view. Summary/compression columns

@@ -56,6 +56,8 @@ func partyHooks(
 		},
 		ConnectionExists: connectionExistsHook(providers),
 		RefreshGreeting:  chatManager.RefreshGreetingTx,
+		MemberRenamed:    chatManager.MemberRenamedTx,
+		RenameDone:       chatManager.MemberRenamed,
 		CharactersJoined: charactersJoined,
 	}
 }

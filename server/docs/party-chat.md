@@ -29,7 +29,7 @@ The server names the next speaker (`party.Manager.Next`, `POST /chats/{id}/party
 - Somebody answers the user: until a member has replied to the user's newest message, or to the greeting, the prompt offers no silence (`prompting.party.chat_answer`; afterwards `chat_pass`). **Reply now** never offers it. A provider answer without any text is an error, not silence.
 - Nobody there or everyone muted is said as such, with a button to the Party panel; **World reacts** needs a member.
 - A member may have nothing to add. It then writes no row, the message counts as its turn (`passed`, sent by the client), and the next in line is asked. When everyone passed, the chat pauses. A failed reply pauses with its error. A reply cut off by a server stop pauses too: the chat shows a note, and Go on clears it and asks anew.
-- Muted members and members without a character are left out. A member's own triggers have no part in this chat type.
+- Muted members and members without a character are left out, and `party.enabled` off leaves out everyone, the universe too. A member's own triggers have no part in this chat type.
 
 ## Pace and pause
 

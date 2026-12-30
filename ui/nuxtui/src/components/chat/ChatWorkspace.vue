@@ -172,6 +172,14 @@ useResizeObserver(() => [bodyTargets.left, bodyTargets.right], () => {
     if (top === undefined || !body || body.clientHeight === 0) continue;
     delete movedScroll[side];
     body.scrollTop = top;
+    // The move plays the folding of every part again, so the height is right only
+    // after that. Animations that never end, such as a scroll bar's, do not count.
+    const folding = (body.getAnimations?.({ subtree: true }) ?? []).filter(
+      (animation) => animation.timeline === document.timeline && animation.effect?.getComputedTiming().endTime !== Infinity,
+    );
+    if (folding.length > 0) {
+      void Promise.allSettled(folding.map((animation) => animation.finished)).then(() => (body.scrollTop = top));
+    }
   }
 });
 

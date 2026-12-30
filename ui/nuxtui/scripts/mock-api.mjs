@@ -8095,7 +8095,7 @@ handlers['chats.party.next'] = (ctx) => {
   const newest = rows.at(-1);
   if (!newest) throw bad('nothing to answer yet', 'chat');
   const passed = ctx.body.passed ?? {};
-  const members = chat.party.members.filter((member) => member.enabled);
+  const members = values['party.enabled'] === false ? [] : chat.party.members.filter((member) => member.enabled);
   const waited = (index) => rows.length - 1 - index;
   const last = (member) => rows.findLastIndex((row) => row.member_id === member.id);
   const line = members
@@ -8118,6 +8118,51 @@ handlers['chats.party.next'] = (ctx) => {
   const next = line[0]?.member_id ?? '';
   const name = members.find((member) => member.id === next)?.name ?? '';
   return ok({ after_row_id: newest.id, member_id: next, name, line });
+};
+
+handlers['chats.party.rename'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  if (ctx.body.expected_revision !== chat.party.revision) throw conflict('party revision conflict', partyDto(chat));
+  const member = chat.party.members.find((m) => m.id === ctx.params.memberID);
+  if (!member) throw notFound('party member not found');
+  const to = String(ctx.body.name ?? '').trim();
+  if (!to) throw bad('invalid party member update', 'name is required');
+  const from = member.name;
+  member.name = to;
+  chat.party.revision += 1;
+  const rows = deriveChatRows(chat);
+  if (ctx.body.tell && rows.length > 0) {
+    const last = rows.at(-1);
+    const lines = (last.meta?.renames ?? []).filter((line) => line.member_id !== member.id);
+    last.meta = { ...last.meta, renames: [...lines, { member_id: member.id, from, to }] };
+    last.revision += 1;
+  } else {
+    for (const row of rows) {
+      if (row.member_id !== member.id || row.author !== from) continue;
+      row.author = to;
+      row.revision += 1;
+    }
+  }
+  touchChat(chat);
+  return ok({ party: partyDto(chat) });
+};
+
+handlers['chats.rows.renames.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const rows = deriveChatRows(chat);
+  const at = rows.findIndex((row) => row.id === chatParamsRow(ctx));
+  const line = rows[at]?.meta?.renames?.find((one) => one.member_id === ctx.params.memberID);
+  if (!line) throw notFound('the line about the new name is no longer there');
+  rows[at].meta = { ...rows[at].meta, renames: rows[at].meta.renames.filter((one) => one !== line) };
+  rows[at].revision += 1;
+  for (const row of rows.slice(at + 1)) {
+    if (row.member_id === line.member_id && row.author === line.to) row.author = line.from;
+  }
+  const member = chat.party.members.find((m) => m.id === line.member_id);
+  if (member) member.name = line.from;
+  chat.party.revision += 1;
+  touchChat(chat);
+  return ok({ row: chatRowDto(rows[at]) });
 };
 
 const PARTY_ORDERS = new Set(['roster', 'random']);
@@ -8229,6 +8274,8 @@ handlers['chats.party.put'] = (ctx) => {
       if (!sheet) throw bad('invalid party', `member[${index}]: character not found`);
       if (!name) name = sheet.display_name;
     }
+    // Only a rename gives the same member another name.
+    if (prev?.name && prev.character_id === characterId) name = prev.name;
     const connectionId = partyConnectionOrThrow(m.connection_id, `member[${index}].connection_id`);
     const triggerModeRaw = String(m.trigger_mode ?? '').trim();
     const triggerMode = triggerModeRaw === '' ? 'normal' : triggerModeRaw;

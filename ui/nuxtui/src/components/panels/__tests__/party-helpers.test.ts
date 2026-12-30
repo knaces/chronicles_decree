@@ -764,8 +764,8 @@ describe('when a member replies, in words', () => {
     ['Keywords: storm', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const }],
     ['Keywords: storm; cooldown 2 turns', { triggers: ['keyword:storm'], cooldown: 2 }],
     ['Every turn; cooldown 1 turn', { cooldown: 1 }],
-    ['Every turn while in the scene', { cooldown: 2, triggerMode: 'sticky' as const, present: true }],
-    ['Every turn while in the scene', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const, present: true }],
+    ['On stage', { cooldown: 2, triggerMode: 'sticky' as const, present: true }],
+    ['On stage', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const, present: true }],
   ])('%s', (text, member) => {
     expect(memberRepliesWhen(freshMember(member))).toBe(text);
   });

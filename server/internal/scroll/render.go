@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -320,7 +321,7 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 			continue
 		}
 		if member := strings.TrimSpace(b.Member); member != "" && member != "0" && len(rules.Names) > 1 {
-			if name := strings.TrimSpace(rules.Names[member]); name != "" {
+			if name := cmp.Or(b.Speaker, strings.TrimSpace(rules.Names[member])); name != "" {
 				text = WrapMemberPost(text, name, rules.PartyPrefix, rules.PartySuffix)
 			}
 		}

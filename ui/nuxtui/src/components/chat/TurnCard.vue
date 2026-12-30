@@ -15,6 +15,7 @@ import LiveTurn from './LiveTurn.vue';
 import TurnActions from './TurnActions.vue';
 import TurnChoices from './TurnChoices.vue';
 import TurnImages from './TurnImages.vue';
+import RenameLines from './RenameLines.vue';
 import TurnMessage from './TurnMessage.vue';
 import type { MessagePages } from './helpers';
 
@@ -212,6 +213,7 @@ function onToggleSelect(rowId: string): void {
         <TurnImages :images="props.images" :side="pictureSide" />
       </template>
     </TurnMessage>
+    <RenameLines v-if="props.turn.boundary" :row="props.turn.boundary" />
 
     <template v-for="item in tailParts" :key="item?.row.id ?? 'live'">
       <TurnMessage
@@ -228,6 +230,7 @@ function onToggleSelect(rowId: string): void {
           <TurnImages :images="props.images" :side="pictureSide" />
         </template>
       </TurnMessage>
+      <RenameLines v-if="item" :row="item.row" />
       <template v-else>
         <TurnImages v-if="props.images.length > 0 && !pictureRowId" :images="props.images" />
 

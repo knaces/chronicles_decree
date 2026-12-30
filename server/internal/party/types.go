@@ -79,6 +79,11 @@ type Hooks struct {
 	// RefreshGreeting runs apply inside the roster transaction and updates the
 	// names in an untouched opening greeting. Nil only runs apply.
 	RefreshGreeting func(ctx context.Context, tx storage.Tx, apply func() error) error
+	// MemberRenamed writes a new name into the chat's messages inside the roster
+	// transaction and returns the first one it changed; RenameDone announces
+	// them afterwards. Nil does nothing.
+	MemberRenamed func(ctx context.Context, tx storage.Tx, memberID, from, to string, tell bool) (string, error)
+	RenameDone    func(chatID, oldestRowID string)
 	// CharactersJoined runs inside the roster transaction after a Put that
 	// brought characters the roster did not have. Nil does nothing.
 	CharactersJoined func(ctx context.Context, tx storage.Tx, ids []string) error

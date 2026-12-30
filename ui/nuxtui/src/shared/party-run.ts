@@ -60,6 +60,9 @@ export interface PartyRun {
   picks?: number;
 }
 
+/** The line of the story about a new name, as the server words it for prompts. */
+export const renameText = ({ from, to }: { from: string; to: string }): string => `${from} is called ${to} from now on.`;
+
 export interface PartyBrakes {
   /** Words a minute the user reads; 0 is no gap. */
   readingSpeed: number;
@@ -130,10 +133,10 @@ export function readingWords(text: string): number {
 export const readingMs = (words: number, speed: number): number =>
   speed > 0 ? Math.round((words / speed) * 60_000) : 0;
 
-/** Why nobody can write by themselves, from the switches of the members. */
-export function whyNobody(members: readonly { enabled: boolean }[]): 'empty' | 'muted' | null {
+/** Why nobody can write by themselves, from the switches of the party (`on`) and its members. */
+export function whyNobody(members: readonly { enabled: boolean }[], on = true): 'empty' | 'muted' | null {
   if (members.length === 0) return 'empty';
-  return members.some((member) => member.enabled) ? null : 'muted';
+  return on && members.some((member) => member.enabled) ? null : 'muted';
 }
 
 export function idleRun(paused: PartyPause): PartyRun {

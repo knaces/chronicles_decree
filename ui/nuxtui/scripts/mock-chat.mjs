@@ -40,6 +40,7 @@ export function rowMetaOut(meta) {
   if (Array.isArray(meta?.choices) && meta.choices.length > 0) out.choices = [...meta.choices];
   if (meta?.hidden === true) out.hidden = true;
   if (meta?.asked === true) out.asked = true;
+  if (meta?.renames?.length > 0) out.renames = meta.renames.map((line) => ({ ...line }));
   return out;
 }
 

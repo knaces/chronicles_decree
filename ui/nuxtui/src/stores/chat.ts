@@ -2084,6 +2084,23 @@ export const useChatStore = defineStore('chat', () => {
     return result.ok ? result.value : null;
   }
 
+  /** Another name for a member in this chat; with `tell` a line about it joins the story. */
+  async function renameMember(memberId: string, name: string, tell: boolean): Promise<UiError | null> {
+    const id = activeChatId.value;
+    const expected_revision = party.value?.revision;
+    if (!id || expected_revision === undefined) return { message: 'The party is not loaded yet.', code: 'error' };
+    const result = await runStoreMutation(() => sync.chats.partyRename(id, memberId, { expected_revision, name, tell }), {
+      isCurrent: () => activeChatId.value === id,
+      onConflict: () => void loadParty(id),
+    });
+    return result.ok ? null : (result.error ?? { message: 'The name could not be changed.', code: 'error' });
+  }
+
+  /** Delete the line about a new name; the member goes by the earlier one again. */
+  function undoRename(rowId: string, memberId: string): Promise<boolean> {
+    return changeRow(rowId, (id) => sync.chats.undoRename(id, rowId, memberId));
+  }
+
   async function loadParty(chatIdArg?: string): Promise<Party | null> {
     const id = chatIdArg ?? activeChatId.value;
     if (!id) return null;
@@ -2427,6 +2444,8 @@ export const useChatStore = defineStore('chat', () => {
     loadExpressions,
     expressionUrl,
     updateParty,
+    renameMember,
+    undoRename,
     clearPartyError,
     contextPreview,
     contextLoading: contextRequest.loading,

@@ -128,6 +128,7 @@ import type {
   ImageChoicesResponse,
   Party,
   PartyPutRequestStrict,
+  PartyRenameRequestStrict,
   PendingBackupResponse,
   ProfileConfigPatchRequestStrict,
   ProfileConfigResponse,
@@ -1009,6 +1010,12 @@ const chatsApi = {
   partyGet: (chatId: string): Promise<Party> => rpc('chats.party.get', { chatId }),
   partyUpdate: (chatId: string, body: PartyPutRequestStrict): Promise<Party> =>
     queued('chats.party.update', { chatId, body }, inChat(chatId)),
+  /** Another name for a member in this chat; `tell` puts a line about it into the story. */
+  partyRename: (chatId: string, memberId: string, body: PartyRenameRequestStrict): Promise<Party> =>
+    rpc('chats.party.rename', { chatId, memberId, body }),
+  /** Take the line about a new name out of the story, and the name with it. */
+  undoRename: (chatId: string, rowId: string, memberId: string): Promise<ChatRow> =>
+    rpc('rows.renames.delete', { chatId, rowId, memberId }),
   extensionsList: (chatId: string): Promise<ChatExtensionsResponse> =>
     rpc('chats.extensions.list', { chatId }),
   updateSettings: (

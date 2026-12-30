@@ -82,7 +82,17 @@ type PartyPutRequest struct {
 	UniverseReaction string             `json:"universe_reaction"`
 }
 
-// PartyResponse is GET/PUT /chats/{id}/party.
+// PartyRenameRequest is POST /chats/{id}/party/members/{memberID}/rename. Tell
+// leaves a line about the new name after the newest message, for the reader and
+// the AI, and earlier replies keep the old name; without it every message says
+// the new one.
+type PartyRenameRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	Name             string `json:"name"`
+	Tell             bool   `json:"tell"`
+}
+
+// PartyResponse is GET/PUT /chats/{id}/party and the rename of a member.
 type PartyResponse struct {
 	Party Party `json:"party"`
 }

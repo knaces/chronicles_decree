@@ -67,7 +67,7 @@ export const PARTY_UNIVERSE_REACTION_OPTIONS: PartySelectOption<PartyUniverseRea
 
 export const PARTY_TRIGGER_MODE_OPTIONS: PartySelectOption<PartyTriggerMode>[] = [
   { label: 'Reply once', value: 'normal' },
-  { label: 'Join and stay in the scene', value: 'sticky' },
+  { label: 'Come on stage and stay', value: 'sticky' },
 ];
 
 export const PARTY_TRIGGER_TURN_BASIS_OPTIONS: PartySelectOption<PartyTriggerTurnBasis>[] = [
@@ -659,7 +659,7 @@ export function memberRepliesWhen(
   const switches = member.toggles.filter((toggle) => toggle.name.trim());
   const on = switches.find((toggle) => toggle.state);
   const staying = member.triggerMode === 'sticky' && member.present;
-  if (staying) add('every turn while in the scene');
+  if (staying) add('on stage');
   else if (on) add(`every turn while "${on.name.trim()}" is on`);
   else if (member.triggers.length === 0 && switches.length === 0) add('every turn');
   else {

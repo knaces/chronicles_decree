@@ -2714,6 +2714,31 @@ Type: `PartyResponse`
 |---|---|---|---|---|
 | `party` | Party | `Party` | yes | nested shape: Party |
 
+## POST /chats/{id}/party/members/{memberID}/rename
+
+- Access: `session`
+- Summary: Rename a member in this chat, with a line about it in the story or everywhere
+- Request type: `PartyRenameRequest`
+- Response type: `PartyResponse`
+
+### Request
+
+Type: `PartyRenameRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `tell` | Tell | `bool` | yes | - |
+
+### Response
+
+Type: `PartyResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `party` | Party | `Party` | yes | nested shape: Party |
+
 ## POST /chats/{id}/party/next
 
 - Access: `session`
@@ -2954,6 +2979,25 @@ Type: `ChatRowMoveRequest`
 |---|---|---|---|---|
 | `after_row_id` | AfterRowID | `string` | yes | - |
 | `before_row_id` | BeforeRowID | `string` | yes | - |
+
+### Response
+
+Type: `ChatRowResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `row` | Row | `ChatRow` | yes | nested shape: ChatRow |
+
+## DELETE /chats/{id}/rows/{rowID}/renames/{memberID}
+
+- Access: `session`
+- Summary: Take a line about a member's new name out of the story, which undoes the rename
+- Request type: `NoRequest`
+- Response type: `ChatRowResponse`
+
+### Request
+
+No request body (`NoRequest`).
 
 ### Response
 
@@ -6339,6 +6383,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `job_id` | JobID | `string` | no | - |
 | `phase` | Phase | `string` | no | - |
 | `pictures` | Pictures | `[]string` | no | - |
+| `renames` | Renames | `[]chat.Rename` | no | nested shape: chat.Rename |
 
 ### ChatSearchHit
 
@@ -7062,6 +7107,14 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `turns` | Turns | `int` | no | - |
 | `universe_id` | UniverseID | `string` | no | - |
 
+### chat.Rename
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `from` | From | `string` | yes | - |
+| `member_id` | MemberID | `string` | yes | - |
+| `to` | To | `string` | yes | - |
+
 ### companion.Status
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7419,6 +7472,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `scope` | Scope | `[]promptscope.Surface` | no | - |
 | `section` | Section | `scroll.Section` | yes | - |
 | `source` | Source | `scroll.Source` | yes | - |
+| `speaker` | Speaker | `string` | no | - |
 | `text` | Text | `string` | yes | - |
 | `tokens` | Tokens | `int` | yes | - |
 | `turn_id` | TurnID | `string` | no | - |

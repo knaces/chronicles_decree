@@ -341,6 +341,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		marks       map[string]map[string]TextMarks
 		primaryPos  int64
 		laterIDs    []string
+		kept        Row
 	)
 	// Resolve and validate the target under the chat session. The session
 	// serializes all chat writes, so this read-only pass and the delete write
@@ -439,6 +440,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			}
 			turn = slices.DeleteFunc(slices.Clone(turn), func(r Row) bool { return r.Meta.Asked })
 			deletedRows = slices.Concat(turn, later)
+			kept = rows[idx]
 			for _, r := range deletedRows {
 				deletedIDs = append(deletedIDs, r.ID)
 			}
@@ -495,6 +497,21 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			}
 			if occupied {
 				return stagePositionConflict(primaryPos, source, "")
+			}
+		}
+		// A new name outlives the replies it came after. It moves before the
+		// journal, so it stands once whether or not they return.
+		if len(deletedRows) > 0 {
+			if err := m.carryRenamesTx(ctx, tx, kept, deletedRows); err != nil {
+				return err
+			}
+			for _, row := range deletedRows {
+				if len(row.Meta.Renames) > 0 {
+					row.Meta.Renames = nil
+					if err := m.writeRowMetaTx(ctx, tx, row); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		for _, id := range deletedIDs {

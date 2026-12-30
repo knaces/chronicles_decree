@@ -335,11 +335,11 @@ func TestPutToggleStateTrimsKeysAndSanitizesPreservedCorruption(t *testing.T) {
 		return err
 	})
 	unrelated := inputFromParty(p)
-	unrelated.Members[0].Name = "Alice Prime"
+	unrelated.Members[0].Name = "Alice Prime" // only Rename changes it
 	unrelated.Members[0].Toggles = nil
 	unrelated.Members[0].ToggleState = nil
 	p2 := env.put("chat1", unrelated)
-	if p2.Members[0].Name != "Alice Prime" {
+	if p2.Members[0].Name != "Alice" {
 		t.Fatalf("unrelated PUT name = %q", p2.Members[0].Name)
 	}
 	if !reflect.DeepEqual(p2.Members[0].ToggleState, map[string]any{"alert": true}) {

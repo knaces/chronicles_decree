@@ -423,6 +423,7 @@ export const BlockSchema = z.looseObject({
   scope: z.array(z.string()).optional(),
   section: z.string(),
   source: z.string(),
+  speaker: z.string().optional(),
   text: z.string(),
   tokens: z.number().int(),
   turn_id: z.string().optional(),
@@ -1492,6 +1493,13 @@ export const ChatResponseSchema = z.looseObject({
 });
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 
+export const RenameSchema = z.looseObject({
+  from: z.string(),
+  member_id: z.string(),
+  to: z.string(),
+});
+export type Rename = z.infer<typeof RenameSchema>;
+
 export const ChatRowMetaSchema = z.looseObject({
   asked: z.boolean().optional(),
   background: BackgroundSchema.nullable().optional(),
@@ -1502,6 +1510,7 @@ export const ChatRowMetaSchema = z.looseObject({
   job_id: z.string().optional(),
   phase: z.string().optional(),
   pictures: z.array(z.string()).optional(),
+  renames: z.array(RenameSchema).optional(),
 });
 export type ChatRowMeta = z.infer<typeof ChatRowMetaSchema>;
 
@@ -2881,6 +2890,20 @@ export const PartyPutRequestStrictSchema = z.strictObject({
   user: PartyUserInputStrictSchema,
 });
 export type PartyPutRequestStrict = z.infer<typeof PartyPutRequestStrictSchema>;
+
+export const PartyRenameRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  name: z.string(),
+  tell: z.boolean(),
+});
+export type PartyRenameRequest = z.infer<typeof PartyRenameRequestSchema>;
+
+export const PartyRenameRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  name: z.string(),
+  tell: z.boolean(),
+});
+export type PartyRenameRequestStrict = z.infer<typeof PartyRenameRequestStrictSchema>;
 
 export const PartyResponseSchema = z.looseObject({
   party: PartySchema,

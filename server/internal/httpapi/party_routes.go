@@ -10,6 +10,8 @@ func RegisterPartyRoutes(reg *Registry, deps Deps) {
 		"Get the chat party roster and settings", AccessSession, h.getParty)
 	Register[PartyPutRequest, PartyResponse](reg, http.MethodPut, "/chats/{id}/party",
 		"Replace the chat party roster and settings with revision CAS", AccessSession, h.putParty)
+	Register[PartyRenameRequest, PartyResponse](reg, http.MethodPost, "/chats/{id}/party/members/{memberID}/rename",
+		"Rename a member in this chat, with a line about it in the story or everywhere", AccessSession, h.renameMember)
 	Register[PartyNextRequest, PartyNextResponse](reg, http.MethodPost, "/chats/{id}/party/next",
 		"Pick who writes next in a party chat, without asking them", AccessSession, h.nextSpeaker)
 }

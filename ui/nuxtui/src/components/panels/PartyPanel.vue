@@ -47,7 +47,15 @@ import { prefixedId } from '@/shared/ids';
 import { mergeEdits } from '@/shared/merge-edits';
 import { WORLD_ID, lineText } from '@/shared/party-run';
 import type { SurfaceContext } from '@/surfaces/types';
-import { useChatLoreStore, useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
+import {
+  UI_NAMESPACE_NAMES,
+  useChatLoreStore,
+  useChatStore,
+  useCollectionsStore,
+  usePartyRunStore,
+  useSettingsStore,
+  useUiStateStore,
+} from '@/stores';
 import type { UiError } from '@/stores';
 import { cloneValue, getByPath, isRecord } from '@/stores/helpers';
 import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
@@ -95,6 +103,7 @@ const props = defineProps<{ context?: SurfaceContext }>();
 const chat = useChatStore();
 const lore = useChatLoreStore();
 const run = usePartyRunStore();
+const uiState = useUiStateStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 const uid = useId();
@@ -442,6 +451,27 @@ function removeMember(index: number): void {
   draftParty.value.members.splice(index, 1);
 }
 
+/** Someone else in the same place: triggers and settings stay, the name is theirs. */
+function setCharacter(member: PartyDraftMember, id: string): void {
+  const character = characterFor(id);
+  if (!character) return;
+  member.characterId = id;
+  member.name = characterLabel(character);
+}
+
+/** Changes made just before go first: a rename counts on the newest party. */
+async function renameMember(id: string, name: string, tell: boolean): Promise<string> {
+  await auto.flush();
+  return (await chat.renameMember(id, name, tell))?.message ?? '';
+}
+
+const ORDER_UNLOCKED = 'party-order-unlocked';
+/** The grips of the roster, hidden at first; the choice is the profile's, for every chat. */
+const orderUnlocked = computed(() => uiState.getValue(UI_NAMESPACE_NAMES.layout, ORDER_UNLOCKED) === true);
+function toggleOrderLock(): void {
+  void uiState.setValue(UI_NAMESPACE_NAMES.layout, ORDER_UNLOCKED, 'ui', !orderUnlocked.value);
+}
+
 const memberOrder = useDragOrder(
   () => draftParty.value.members.map((member) => member.key),
   (id, beforeId) => {
@@ -523,7 +553,34 @@ onMounted(() => {
       <div class="flex min-w-0 flex-col gap-4 p-3">
         <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
           <div class="col-span-full flex min-w-0 items-center justify-between gap-2">
-            <h3 :id="`${uid}-roster`" class="text-sm font-semibold text-highlighted">Roster</h3>
+            <div class="flex min-w-0 items-center gap-2">
+              <h3 :id="`${uid}-roster`" class="text-sm font-semibold text-highlighted">Roster</h3>
+              <USwitch
+                v-if="draftParty.members.length > 0"
+                data-party-settings-enabled
+                size="sm"
+                aria-label="The party replies automatically"
+                :title="draftSettings.enabled ? 'Mute everyone. They stay in the story with their lore, and Reply now still works.' : 'Everyone is muted. They stay in the story with their lore, and Reply now still works. Turn on to let triggers decide again.'"
+                :checked-icon="icons.readAloud"
+                :unchecked-icon="icons.stopReading"
+                :model-value="draftSettings.enabled"
+                @update:model-value="setSettingsEnabled($event)"
+              />
+              <UButton
+                v-if="draftParty.members.length > 1"
+                data-party-order-lock
+                :icon="orderUnlocked ? icons.lockOpen : icons.lock"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                class="touch-target touch-square text-muted"
+                aria-label="Lock the order"
+                :aria-pressed="!orderUnlocked"
+                :title="orderUnlocked ? 'Lock the order and hide the handles that move members' : 'The order is locked. Unlock it to show the handles that move members.'"
+                @click="toggleOrderLock"
+              />
+            </div>
             <!-- Several members at once; one member has the button on its row -->
             <UPopover v-if="askItems.length > 1 && !partyChat" v-model:open="askOpen" :content="{ side: 'bottom', align: 'end' }">
               <UButton
@@ -615,11 +672,15 @@ onMounted(() => {
             :can-ask="canAsk"
             :ask-blocked-reason="askBlockedReason"
             :order="memberOrder"
+            :movable="orderUnlocked"
             :party-chat="partyChat"
             :in-line="inLine(member.id)"
             @ask="askForReply([member.id])"
             @stop="chat.stop()"
             @now="Object.assign(member, $event)"
+            :party-muted="!draftSettings.enabled"
+            :rename="(name, tell) => renameMember(member.id, name, tell)"
+            @character="setCharacter(member, $event)"
             @remove="removeMember(memberIndex)"
           />
 
@@ -711,17 +772,6 @@ onMounted(() => {
           >
             <p v-if="inLine(WORLD_ID)" data-party-world-line class="m-0 text-meta text-muted">{{ inLine(WORLD_ID) }}</p>
           </WorldTurns>
-          <div v-else class="flex flex-col gap-1">
-            <USwitch
-              data-party-settings-enabled
-              label="Party takes part"
-              :model-value="draftSettings.enabled"
-              @update:model-value="setSettingsEnabled($event)"
-            />
-            <p class="text-meta text-muted">
-              Off keeps the members but nobody of the party speaks by itself. Reply now still works.
-            </p>
-          </div>
 
           <FormSection
             title="Party settings"

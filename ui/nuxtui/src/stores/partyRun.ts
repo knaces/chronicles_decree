@@ -53,7 +53,7 @@ export const usePartyRunStore = defineStore('partyRun', () => {
       const memberId = (at?.asked ? at.next?.memberId : worldAsked.value ? WORLD_ID : writing?.id) ?? '';
       return { state: 'writing', memberId, name, pausing: at?.paused != null };
     }
-    const why = chat.party ? whyNobody(chat.party.members) : null;
+    const why = chat.party ? whyNobody(chat.party.members, chat.settings?.values['party.enabled'] !== false) : null;
     if (why) return { state: 'nobody', why };
     if (!at) return { state: 'idle' };
     const name = speakerName(at.next);

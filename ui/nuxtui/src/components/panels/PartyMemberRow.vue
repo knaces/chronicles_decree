@@ -1,40 +1,35 @@
 <script setup lang="ts">
 // One LLM member of the party. The row says when they reply or what they are
-// doing now, and holds Reply now and the mute switch, which work at once; its
-// sections hold the settings, which wait for Save. Edits the draft in place.
+// doing now, and holds Reply now and the switches; its sections hold the
+// settings. Edits the draft in place, which saves itself.
 import { computed, nextTick, ref } from 'vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import type { DragOrder } from '@/composables/use-drag-order';
-import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
-import { PICKER_FIELDS } from '@/shared/entities';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
-import WithHelp from '@/components/container/WithHelp.vue';
 import type { Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useAfterMenu } from '@/composables/use-after-menu';
-import { useCollectionsStore, useSettingsStore } from '@/stores';
+import { useSettingsStore } from '@/stores';
 import type { PartyMemberActivity } from '@/stores/chat-core';
 import CardPictureDialog from '@/components/library/CardPictureDialog.vue';
 import { characterDraftValueFromSheet, characterPictureCard } from '@/components/library/editors/editor-helpers';
+import MemberChangeDialog from './MemberChangeDialog.vue';
 import MemberNotes from './MemberNotes.vue';
 import PartyRow from './PartyRow.vue';
+import type { StageState } from './PartyRow.vue';
 import PartyTriggers from './PartyTriggers.vue';
 import {
   PARTY_TRIGGER_MODE_OPTIONS,
-  characterSelectItems,
-  characterSelectValue,
-  characterValueFromSelect,
   connectionSelectItems,
   connectionSelectValue,
   connectionValueFromSelect,
@@ -50,9 +45,14 @@ const props = defineProps<{
   activity?: PartyMemberActivity | undefined;
   canAsk: boolean;
   askBlockedReason: string;
+  /** Off while the order is locked: the row then has no grip. */
+  movable: boolean;
   order: DragOrder;
   /** Everyone speaks when it is their turn: no triggers, only the mute switch. */
   partyChat?: boolean;
+  /** The switch of the whole party is off. */
+  partyMuted?: boolean;
+  rename: (name: string, tell: boolean) => Promise<string>;
   /** Party chat: the place in the turn order and why. */
   inLine?: string;
 }>();
@@ -61,11 +61,11 @@ const emit = defineEmits<{
   stop: [];
   /** A change that is saved at once. */
   now: [change: Partial<Pick<PartyDraftMember, 'enabled' | 'present'>>];
+  character: [id: string];
   remove: [];
 }>();
 
 const settings = useSettingsStore();
-const collections = useCollectionsStore();
 
 const when = computed(() => (props.partyChat ? props.inLine || 'Takes part' : memberRepliesWhen(props.member)));
 const busy = computed(() => props.activity?.state === 'writing' || props.activity?.state === 'waiting');
@@ -86,9 +86,6 @@ const status = computed(() => {
 
 const row = ref<InstanceType<typeof PartyRow> | null>(null);
 const whenSection = ref<InstanceType<typeof FormSection> | null>(null);
-const connectionSection = ref<InstanceType<typeof FormSection> | null>(null);
-const memberNotes = ref<InstanceType<typeof MemberNotes> | null>(null);
-const instructionSection = ref<InstanceType<typeof FormSection> | null>(null);
 
 async function openSection(section: InstanceType<typeof FormSection> | null): Promise<void> {
   row.value?.show();
@@ -98,10 +95,6 @@ async function openSection(section: InstanceType<typeof FormSection> | null): Pr
 }
 
 const { afterMenu, onCloseAutoFocus } = useAfterMenu();
-function addNote(): void {
-  row.value?.show();
-  memberNotes.value?.add();
-}
 
 const connectionItems = (blank: string, id: string) =>
   connectionSelectItems(settings.chatConnections, blank, id);
@@ -126,18 +119,47 @@ function onPictureSent(): void {
   toast.add({ title: `Making a picture of ${props.name}`, description: 'It goes to the gallery of the character.' });
 }
 
+const change = ref<InstanceType<typeof MemberChangeDialog> | null>(null);
+/** What the fields below do not offer; the dialogs open once the menu let go of the focus. */
 const menu = computed<DropdownMenuItem[][]>(() => [
   [
-    ...(props.member.characterId ? [{ label: 'Add note', icon: icons.star, onSelect: afterMenu(addNote) }] : []),
-    ...(props.partyChat
-      ? []
-      : [{ label: 'When they reply', icon: icons.clock, onSelect: () => void openSection(whenSection.value) }]),
-    { label: 'Connection', icon: icons.plug, onSelect: () => void openSection(connectionSection.value) },
-    { label: 'Extra instructions', icon: icons.pencil, onSelect: () => void openSection(instructionSection.value) },
-    ...(props.character ? [{ label: 'Generate picture', icon: icons.image, onSelect: () => void openPicture() }] : []),
+    {
+      label: 'Change character',
+      icon: icons.users,
+      disabled: !props.member.id,
+      onSelect: afterMenu(() => change.value?.open('character')),
+    },
+    {
+      label: 'Rename in this chat',
+      icon: icons.pencil,
+      disabled: !props.member.id,
+      onSelect: afterMenu(() => change.value?.open('name')),
+    },
+    ...(props.character ? [{ label: 'Generate picture', icon: icons.image, onSelect: afterMenu(() => void openPicture()) }] : []),
   ],
   [{ label: 'Remove', icon: icons.trash, color: 'error', onSelect: () => emit('remove') }],
 ]);
+
+/** On stage exists only for a member who stays once triggered. */
+const stays = computed(() => !props.partyChat && props.member.triggerMode === 'sticky');
+const stage = computed<StageState | undefined>(() => {
+  if (props.partyMuted || !props.member.enabled) return 'muted';
+  if (!stays.value) return undefined;
+  return props.member.present ? 'on_stage' : 'off_stage';
+});
+const stageText = computed(() => {
+  if (props.partyMuted) return 'The whole party is muted: replies only with Reply now';
+  switch (stage.value) {
+    case 'muted':
+      return 'Muted: replies only with Reply now';
+    case 'on_stage':
+      return 'On stage: replies every turn';
+    case 'off_stage':
+      return 'Off stage: comes on when a trigger fires';
+    default:
+      return props.partyChat ? 'Takes part' : 'Replies when a trigger fires';
+  }
+});
 </script>
 
 <template>
@@ -149,8 +171,10 @@ const menu = computed<DropdownMenuItem[][]>(() => [
     :data-member-key="props.member.key"
     :name="props.name"
     :character="props.character"
+    :stage="stage"
+    :stage-text="stageText"
   >
-    <template #leading>
+    <template v-if="props.movable" #leading>
       <DragGrip :id="props.member.key" :order="props.order" :label="props.name" />
     </template>
     <template #line>
@@ -172,36 +196,23 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         />
         <span class="line-clamp-2 wrap-anywhere">{{ status }}</span>
       </span>
-      <UButton
-        v-else-if="!props.partyChat && props.member.enabled && props.member.triggerMode === 'sticky' && props.member.present"
-        data-party-member-leave
-        label="In the scene"
-        :trailing-icon="icons.close"
-        size="xs"
-        color="neutral"
-        variant="link"
-        class="hit-target self-start p-0"
-        :aria-label="`Send ${props.name} out of the scene`"
-        :title="`Replies every turn while in the scene. Send ${props.name} out`"
-        @click="emit('now', { present: false })"
-      />
       <span
         v-else-if="props.partyChat"
         data-party-member-when
         class="text-meta"
-        :class="props.member.enabled && props.inLine?.startsWith('Next') ? 'text-primary' : 'text-muted'"
+        :class="stage !== 'muted' && props.inLine?.startsWith('Next') ? 'text-primary' : 'text-muted'"
       >
-        {{ props.member.enabled ? when : 'Muted' }}
+        {{ stage === 'muted' ? 'Muted' : when }}
       </span>
       <button
         v-else
         type="button"
         data-party-member-when
         class="min-w-0 cursor-pointer line-clamp-2 wrap-anywhere rounded-sm text-left text-meta text-muted hover:text-default hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-        :title="`${props.member.enabled ? when : `Muted. Would reply: ${when}`}. Change when they reply`"
+        :title="`${stage === 'muted' ? `Muted. Would reply: ${when}` : when}. Change when they reply`"
         @click="openSection(whenSection)"
       >
-        {{ props.member.enabled ? when : 'Muted' }}
+        {{ stage === 'muted' ? 'Muted' : when }}
       </button>
     </template>
 
@@ -210,11 +221,22 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         data-party-member-enabled
         size="sm"
         :aria-label="`${props.name} replies automatically`"
-        :title="props.member.enabled ? 'Replies automatically. Turn off to mute' : 'Muted: replies only when you ask'"
+        :title="props.member.enabled ? 'Triggers decide when they reply. Turn off to mute' : 'Muted: replies only with Reply now. Turn on to let triggers decide'"
         :checked-icon="icons.readAloud"
         :unchecked-icon="icons.stopReading"
         :model-value="props.member.enabled"
         @update:model-value="emit('now', { enabled: $event === true })"
+      />
+      <USwitch
+        v-if="stays"
+        data-party-member-present
+        size="sm"
+        :aria-label="`${props.name} is on stage`"
+        :title="props.member.present ? 'On stage: replies every turn. Turn off to send them off' : 'Off stage: comes on when a trigger fires. Turn on to bring them on now'"
+        :checked-icon="icons.onStage"
+        :unchecked-icon="icons.offStage"
+        :model-value="props.member.present"
+        @update:model-value="emit('now', { present: $event === true })"
       />
       <UButton
         v-if="busy && props.activity?.alone"
@@ -240,7 +262,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         class="touch-target touch-square justify-center"
         :disabled="!props.canAsk || !props.member.id"
         :aria-label="`Reply now: ${props.name}`"
-        :title="!props.member.id ? 'Save the party first' : props.askBlockedReason || 'Reply now, muted or not'"
+        :title="!props.member.id ? 'Just added; ready in a moment' : props.askBlockedReason || 'Reply now, muted or not'"
         @click="emit('ask')"
       />
       <UDropdownMenu :items="menu" :content="{ align: 'end', onCloseAutoFocus }">
@@ -253,7 +275,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           size="sm"
           class="touch-target touch-square justify-center"
           :aria-label="`More for ${props.name}`"
-          title="Notes, connection, instructions, move or remove"
+          title="Character, name, picture or remove"
         />
       </UDropdownMenu>
     </template>
@@ -262,7 +284,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       <PartyTriggers :member="props.member" :name="props.name" :errors="props.errors" />
       <FormField
         label="When triggered"
-        help="Reply once: they answer that turn. Join and stay: from then on they answer every turn, until the story or you send them out of the scene."
+        help="Reply once: they answer that turn. Come on stage and stay: from then on they answer every turn, until the story or you send them off."
         :name="`party-member-${props.member.key}-trigger-mode`"
       >
         <USelect
@@ -273,45 +295,11 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           @update:model-value="props.member.triggerMode = $event === 'sticky' ? 'sticky' : 'normal'"
         />
       </FormField>
-      <WithHelp v-if="props.member.triggerMode === 'sticky'" label="In the scene" text="They reply every turn until they leave the scene.">
-        <USwitch
-          data-party-member-present
-          label="In the scene"
-          :model-value="props.member.present"
-          @update:model-value="emit('now', { present: $event === true })"
-        />
-      </WithHelp>
     </FormSection>
 
-    <MemberNotes v-if="props.member.characterId" ref="memberNotes" :character-id="props.member.characterId" :name="props.name" />
+    <MemberNotes v-if="props.member.characterId" :character-id="props.member.characterId" :name="props.name" />
 
-    <FormSection title="Character" row closed :summary="props.character?.display_name || 'None'" body-class="flex min-w-0 flex-col gap-3">
-      <FormField label="Character" help="The character sheet this member plays. The AI gets its description." :name="`party-member-${props.member.key}-character`">
-        <USelectMenu
-          :filter-fields="PICKER_FIELDS"
-          data-party-member-character
-          value-key="value"
-          :items="characterSelectItems(collections.characters, 'No character', props.member.characterId)"
-          :model-value="characterSelectValue(props.member.characterId)"
-          :loading="collections.loading.characters && !collections.loaded.characters"
-          class="w-full"
-          @update:model-value="props.member.characterId = characterValueFromSelect($event)"
-        >
-          <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
-        </USelectMenu>
-      </FormField>
-      <FormField label="Name" help="What the story calls them. Empty takes the character's name." :name="`party-member-${props.member.key}-name`">
-        <UInput
-          data-party-member-name
-          :model-value="props.member.name"
-          placeholder="Member name"
-          class="w-full"
-          @update:model-value="props.member.name = String($event ?? '')"
-        />
-      </FormField>
-    </FormSection>
-
-    <FormSection ref="connectionSection" title="Connection" row closed :summary="connectionSummary" body-class="flex min-w-0 flex-col gap-3">
+    <FormSection title="Connection" row closed :summary="connectionSummary" body-class="flex min-w-0 flex-col gap-3">
       <FormField
         label="Model"
         help="Writes what they say, and the world's reaction to them alone unless you pick another below."
@@ -364,7 +352,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </FormField>
     </FormSection>
 
-    <FormSection ref="instructionSection" title="Extra instructions" row closed :summary="props.member.overrides.instructionAppend.trim() || 'None'">
+    <FormSection title="Extra instructions" row closed :summary="props.member.overrides.instructionAppend.trim() || 'None'">
       <UTextarea
         data-party-override-instruction
         :model-value="props.member.overrides.instructionAppend"
@@ -375,6 +363,13 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         @update:model-value="props.member.overrides.instructionAppend = String($event ?? '')"
       />
     </FormSection>
+    <MemberChangeDialog
+      ref="change"
+      :name="props.name"
+      :character-id="props.member.characterId"
+      :rename="props.rename"
+      @character="emit('character', $event)"
+    />
     <CardPictureDialog
       v-if="props.character && pictureWanted"
       ref="pictureDialog"

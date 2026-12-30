@@ -20,7 +20,6 @@ function add(): void {
   // The new note takes the cursor, which a section that is still closed refuses.
   requestAnimationFrame(() => notes.add());
 }
-defineExpose({ add });
 </script>
 
 <template>

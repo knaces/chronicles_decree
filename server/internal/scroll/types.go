@@ -126,6 +126,7 @@ type Block struct {
 	Role       string          `json:"role,omitempty"`
 	TurnID     string          `json:"turn_id,omitempty"`
 	Member     string          `json:"member,omitempty"`
+	Speaker    string          `json:"speaker,omitempty"` // the member's name in this message; empty = the current one
 	Tokens     int             `json:"tokens"`
 	Compressed bool            `json:"compressed,omitempty"`
 	Scope      promptscope.Set `json:"scope,omitempty"`
@@ -146,7 +147,8 @@ type Row struct {
 	Role            string `json:"role"` // system | user | assistant
 	Text            string `json:"text"`
 	Member          string `json:"member,omitempty"`
-	Origin          string `json:"origin,omitempty"` // normal | party | universe | greeting
+	Speaker         string `json:"speaker,omitempty"` // the member's name in this message; empty = the current one
+	Origin          string `json:"origin,omitempty"`  // normal | party | universe | greeting
 	Summary         string `json:"summary,omitempty"`
 	CompressedText  string `json:"compressed_text,omitempty"`
 	CompressedAt    int64  `json:"compressed_at,omitempty"`

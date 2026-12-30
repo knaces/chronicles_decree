@@ -1680,7 +1680,7 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile P
 		tok := countText(count, row.Text)
 		out = append(out, Block{
 			Section: SectionVolatile, Source: SourceChatTurn,
-			Role: row.Role, TurnID: row.ID, Member: row.Member,
+			Role: row.Role, TurnID: row.ID, Member: row.Member, Speaker: row.Speaker,
 			Text: row.Text, Tokens: tok,
 		})
 		place(row.ID)

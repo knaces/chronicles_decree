@@ -385,6 +385,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.CloneChat = append(chatOpts.CloneChat, extMgr.Clone)
 	imgBranchHook, imgRollbackHook, imgDeleteHook := imageChatHooks(func() *images.Manager { return imagesMgr })
 	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
+	chatOpts.NamesBack = func(ctx context.Context, tx storage.Tx, names map[string]string) error {
+		return partyMgr.NamesBackTx(ctx, tx, names)
+	}
+	chatOpts.NamesCameBack = func(chatID string) { partyMgr.NamesCameBack(chatID) }
 	chatOpts.TurnsDeleted = func(ctx context.Context, tx storage.Tx, boundaryIDs []string) error {
 		if imagesMgr == nil {
 			return nil

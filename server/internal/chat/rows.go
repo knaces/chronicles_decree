@@ -34,6 +34,8 @@ type RowMeta struct {
 	// Asked marks a party reply the user asked for by name. A regenerate of its
 	// turn keeps it.
 	Asked bool `json:"asked,omitempty"`
+	// Renames are the lines about new names after this message.
+	Renames []Rename `json:"renames,omitempty"`
 }
 
 // Row is one committed chat log row plus derived parent/turn fields. Author is
@@ -74,6 +76,8 @@ type rowMetaRecord struct {
 	// Hidden is also read by the compression scan (compress.Scan).
 	Hidden bool `json:"hidden,omitempty"`
 	Asked  bool `json:"asked,omitempty"`
+
+	Renames []Rename `json:"renames,omitempty"`
 
 	Marks map[string]TextMarks `json:"marks,omitempty"`
 }
@@ -118,7 +122,7 @@ func validateRowFields(role, origin string, meta RowMeta) error {
 }
 
 func encodeRowMeta(r Row) (string, error) {
-	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Hidden: r.Meta.Hidden, Asked: r.Meta.Asked, Marks: r.Marks})
+	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Hidden: r.Meta.Hidden, Asked: r.Meta.Asked, Renames: r.Meta.Renames, Marks: r.Marks})
 	if err != nil {
 		return "", apperr.Internal(err)
 	}
@@ -144,7 +148,7 @@ func scanRow(sc storage.Row) (Row, error) {
 		if err := json.Unmarshal([]byte(metaJSON), &meta); err != nil {
 			return Row{}, apperr.Internal(fmt.Errorf("chat row meta: %w", err))
 		}
-		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden, Asked: meta.Asked}
+		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden, Asked: meta.Asked, Renames: meta.Renames}
 		if r.Marks = meta.Marks; len(r.Marks) > 0 {
 			marks := r.Marks[textKey(r.Text)]
 			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff, r.Meta.Pictures, r.Meta.Background = marks.Expression, marks.Choices, marks.CutOff, marks.Pictures, marks.Background
@@ -724,6 +728,7 @@ func (m *Manager) deleteRows(ctx context.Context, chatID string, pick func(rows 
 	var (
 		deletedIDs []string
 		cut        *scroll.TailCut
+		renamed    bool
 	)
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		rows, err := m.listAllRowsTx(ctx, tx)
@@ -734,6 +739,17 @@ func (m *Manager) deleteRows(ctx context.Context, chatID string, pick func(rows 
 		from, to, err := pick(rows)
 		if err != nil {
 			return err
+		}
+		// Taking the chat back undoes its renames; one message that goes leaves
+		// them to the message before it.
+		if to == len(rows) && (to-from > 1 || isBoundaryRow(rows[from])) {
+			if renamed, err = m.undoRenamesTx(ctx, tx, rows[from:to]); err != nil {
+				return err
+			}
+		} else if from > 0 {
+			if err := m.carryRenamesTx(ctx, tx, rows[from-1], rows[from:to]); err != nil {
+				return err
+			}
 		}
 		var boundaryIDs []string
 		for _, r := range rows[from:to] {
@@ -763,6 +779,9 @@ func (m *Manager) deleteRows(ctx context.Context, chatID string, pick func(rows 
 	}
 	sess.Release()
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0], Tail: cut})
+	if renamed {
+		m.namesCameBack(chatID)
+	}
 	return nil
 }
 

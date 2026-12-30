@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -305,7 +306,7 @@ func recallLabels(rows []Row, rules RenderRules) (turns []int, speakers []string
 			name = rules.User
 		}
 		if member := strings.TrimSpace(row.Member); member != "" && rules.Names[member] != "" {
-			name = rules.Names[member]
+			name = cmp.Or(row.Speaker, rules.Names[member])
 		}
 		if name = strings.TrimSpace(name); name == "" {
 			name = row.Role

@@ -280,6 +280,13 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
   ],
   LibraryCreateDialog: ['/library/characters', (page) => page.getByRole('button', { name: /^New / }).first().click()],
   LorebookBookDialog: ['/library/lorebooks/lb1', (page) => page.locator('[data-lorebook-book-edit]').click()],
+  MemberChangeDialog: [
+    '/chat/c1',
+    async (page) => {
+      await page.locator('[data-party-member-menu]').first().click();
+      await page.getByRole('menuitem', { name: 'Rename in this chat' }).click();
+    },
+  ],
   ProfileExportDialog: ['/settings/account', (page) => page.locator('[data-profile-export-open]').click()],
   ProfileImportDialog: ['/settings/account', (page) => page.locator('[data-profile-import-open]').click()],
   ProblemReportDialog: ['/chat/c1', (page) => store(page, 'useProblemReportStore', 'open', { chat_id: 'c1', problem: 'It failed' })],

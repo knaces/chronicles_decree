@@ -121,6 +121,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}/lorebook/export` | session | Export a chat lorebook as a lorebook JSON bundle |
 | GET | `/chats/{id}/party` | session | Get the chat party roster and settings |
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
+| POST | `/chats/{id}/party/members/{memberID}/rename` | session | Rename a member in this chat, with a line about it in the story or everywhere |
 | POST | `/chats/{id}/party/next` | session | Pick who writes next in a party chat, without asking them |
 | POST | `/chats/{id}/payload` | session | Preview one payload pull for a chat without storing state |
 | GET | `/chats/{id}/rows` | session | List one ascending page of chat rows (?before_position, ?limit) |
@@ -131,6 +132,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/chats/{id}/rows/{rowID}/compressed` | session | Set the compressed text of a row; empty clears it |
 | PUT | `/chats/{id}/rows/{rowID}/hidden` | session | Hide a row from every prompt, or show it again, with revision CAS |
 | POST | `/chats/{id}/rows/{rowID}/move` | session | Move a row relative to a neighbor row |
+| DELETE | `/chats/{id}/rows/{rowID}/renames/{memberID}` | session | Take a line about a member's new name out of the story, which undoes the rename |
 | POST | `/chats/{id}/rows/{rowID}/variants/remove` | session | Remove one variant of a reply row with revision CAS |
 | POST | `/chats/{id}/rows/{rowID}/variants/select` | session | Select one variant of a reply row with revision CAS |
 | GET | `/chats/{id}/search` | session | Search one chat by relevance; empty q browses newest first (?q, ?limit, ?cursor) |

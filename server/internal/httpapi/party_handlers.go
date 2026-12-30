@@ -47,6 +47,26 @@ func (h *handlers) putParty(c *Call, req PartyPutRequest) (PartyResponse, error)
 	return PartyResponse{Party: partyDTO(p)}, nil
 }
 
+func (h *handlers) renameMember(c *Call, req PartyRenameRequest) (PartyResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return PartyResponse{}, err
+	}
+	memberID, err := chatParam(c, "memberID", "member id")
+	if err != nil {
+		return PartyResponse{}, err
+	}
+	m, err := partyManagerOf(c)
+	if err != nil {
+		return PartyResponse{}, err
+	}
+	p, err := m.Rename(c.Context, chatID, memberID, party.RenameInput{ExpectedRevision: req.ExpectedRevision, Name: req.Name, Tell: req.Tell})
+	if err != nil {
+		return PartyResponse{}, err
+	}
+	return PartyResponse{Party: partyDTO(p)}, nil
+}
+
 func (h *handlers) nextSpeaker(c *Call, req PartyNextRequest) (PartyNextResponse, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {

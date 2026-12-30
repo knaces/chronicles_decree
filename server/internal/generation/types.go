@@ -342,6 +342,7 @@ type RowMeta struct {
 	Background *chat.Background `json:"background,omitempty"`
 	Hidden     bool             `json:"hidden,omitempty"`
 	Asked      bool             `json:"asked,omitempty"`
+	Renames    []chat.Rename    `json:"renames,omitempty"`
 }
 
 // RowToEventRow converts a committed chat row to its event projection.

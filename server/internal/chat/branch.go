@@ -235,7 +235,14 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 					return err
 				}
 			}
-			// Values stored by replies left behind go back in the copy.
+			// Values and names from after the cut go back in the copy.
+			all, err := m.listAllRowsTx(ctx, srcTx)
+			if err != nil {
+				return err
+			}
+			if _, err := m.undoRenamesTx(ctx, dstTx, all[len(ids):]); err != nil {
+				return err
+			}
 			if err := m.rowsGoneTx(ctx, dstTx, dropped); err != nil {
 				return err
 			}

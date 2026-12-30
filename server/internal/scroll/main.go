@@ -90,7 +90,7 @@ func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) in
 					continue
 				}
 				block.TurnID = row.ID
-				block.Member = row.Member
+				block.Member, block.Speaker = row.Member, row.Speaker
 				text := strings.TrimSpace(row.Text)
 				block.Text = text
 				block.Tokens = countText(count, text)

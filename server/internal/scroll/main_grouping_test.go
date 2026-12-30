@@ -241,6 +241,12 @@ func TestRenderMessagesContract(t *testing.T) {
 	if len(tagged) != 1 || tagged[0].Content != "Mira: old line" {
 		t.Fatalf("speaker tag = %+v", tagged)
 	}
+	// The name it was written under goes before the member's name of today.
+	tagBlocks[0].Speaker = "Guard"
+	named := RenderMessages(tagBlocks, RenderRules{Names: map[string]string{"1": "Knace", "2": "Mira"}})
+	if named[0].Content != "Guard: old line" {
+		t.Fatalf("speaker of the row = %+v", named)
+	}
 	untagged := RenderMessages(tagBlocks, RenderRules{Names: map[string]string{"2": "Mira"}})
 	if untagged[0].Content != "old line" {
 		t.Fatalf("single-member tag = %+v", untagged)

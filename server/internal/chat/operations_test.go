@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -876,6 +877,27 @@ func (e *chatEnv) replacedRowCount(chatID string) int {
 		e.t.Fatalf("count replaced rows: %v", err)
 	}
 	return n
+}
+
+// The line about a new name does not go with the reply it stands after.
+func TestRegenerateKeepsRenames(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	id := env.createChat(CreateInput{Name: "Names"}).ID
+	line := []Rename{{MemberID: "1", From: "Guard", To: "Tomas"}}
+	user := env.appendRow(id, RowInput{Role: "user", Text: "Who are you?"})
+	env.appendRow(id, RowInput{Role: "assistant", Text: "Tomas.", Meta: RowMeta{Phase: "reply", Renames: line}})
+	env.mgr.SetStageRunner(&recordingRunner{fn: func(ctx context.Context, req StageRunRequest) error {
+		_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{Text: "Again.", Meta: RowMeta{Phase: "reply"}})
+		return err
+	}})
+	if err := env.mgr.RegeneratePrimary(ctx, id, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows := env.rows(id)
+	if len(rows) != 2 || !slices.Equal(rows[0].Meta.Renames, line) || len(rows[1].Meta.Renames) != 0 {
+		t.Fatalf("rows = %+v", rows)
+	}
 }
 
 func TestRegenerateSurvivesProcessExit(t *testing.T) {

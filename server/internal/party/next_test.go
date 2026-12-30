@@ -190,3 +190,21 @@ func TestWorldTakesTurns(t *testing.T) {
 		t.Errorf("next = %q, want the member the user named", got)
 	}
 }
+
+func TestNobodyIsNextWhileThePartyIsMuted(t *testing.T) {
+	env := newPartyEnv(t)
+	env.createChat("chat1")
+	in := inputFromParty(env.get("chat1"))
+	in.Members = []MemberInput{{Name: "Ann", TriggerMode: "normal"}, {Name: "Bob", TriggerMode: "normal"}}
+	env.put("chat1", in)
+	for muted, want := range map[bool]string{false: WorldID, true: ""} {
+		values := map[string]any{SettingEnabled: !muted, SettingChatVariety: 0.0, SettingChatWorld: true}
+		next, err := env.mgr.Next(t.Context(), "chat1", values, withIDs(says("", "Hello?"), says("2", "Hi.")), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if next.MemberID != want {
+			t.Fatalf("muted %v: next = %+v, want %q", muted, next, want)
+		}
+	}
+}

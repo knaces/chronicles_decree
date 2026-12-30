@@ -1580,6 +1580,16 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
   const log = page.locator('[data-chat-timeline-scroller]');
   await page.locator('[data-chat-center] textarea').first().fill('Unsent draft');
   const panel = page.locator('[data-panel-body="left"]');
+  // Folded rows are too short to scroll in the drawer.
+  for (const row of [0, 1]) {
+    const toggle = panel.locator('[data-party-member] [data-party-row-toggle]').nth(row);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+  // While they still open, the browser moves the scroll place along.
+  await expect.poll(() => panel.evaluate((element) =>
+    element.getAnimations({ subtree: true }).filter((animation) => animation.timeline === document.timeline).length,
+  )).toBe(0);
   await expect.poll(() => panel.evaluate((element) => {
     element.scrollTop = 150;
     return element.scrollTop;
@@ -1595,6 +1605,28 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
   await expect.poll(() => scrollTop(panel)).toBeGreaterThan(100);
   await expectPinnedToBottom(log);
   await expect(page.locator('[data-chat-center] textarea').first()).toHaveValue('Unsent draft');
+});
+
+// Another name in one chat: a line of the story says so, and goes with the name.
+test('a member gets another name in the chat, and deleting the line takes it back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+  const member = page.locator('[data-panel-side="left"] [data-party-member]').last();
+  const label = member.locator('[data-party-member-label]');
+  const before = (await label.innerText()).trim();
+  await member.locator('[data-party-member-menu]').click();
+  await page.getByRole('menuitem', { name: 'Rename in this chat' }).click();
+  await expect(page.locator('[data-member-new-name]')).toBeFocused();
+  await page.locator('[data-member-new-name]').fill('Tomas');
+  await page.keyboard.press('Enter');
+  const line = page.locator('[data-rename-line]');
+  await expect(line).toHaveText(`${before} is called Tomas from now on.`);
+  await expect(label).toHaveText('Tomas');
+  await expect(page.locator('article').filter({ hasText: before }).last()).toBeVisible();
+  await line.locator('[data-rename-line-delete]').click();
+  await expect(line).toHaveCount(0);
+  await expect(label).toHaveText(before);
 });
 
 // Reply now: members of the party speak on top of the latest turn, one from the

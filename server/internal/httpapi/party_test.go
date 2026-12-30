@@ -19,6 +19,7 @@ func TestPartyRouteRegistrationMetadata(t *testing.T) {
 	wants := []want{
 		{http.MethodGet, "/chats/{id}/party", noReq, reflect.TypeOf(httpapi.PartyResponse{})},
 		{http.MethodPut, "/chats/{id}/party", reflect.TypeOf(httpapi.PartyPutRequest{}), reflect.TypeOf(httpapi.PartyResponse{})},
+		{http.MethodPost, "/chats/{id}/party/members/{memberID}/rename", reflect.TypeOf(httpapi.PartyRenameRequest{}), reflect.TypeOf(httpapi.PartyResponse{})},
 		{http.MethodPost, "/chats/{id}/party/next", reflect.TypeOf(httpapi.PartyNextRequest{}), reflect.TypeOf(httpapi.PartyNextResponse{})},
 	}
 
@@ -216,7 +217,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	if put.Party.Revision != 3 || len(put.Party.Members) != 2 {
 		t.Fatalf("update party = %+v", put.Party)
 	}
-	if put.Party.Members[0].ID != "1" || put.Party.Members[0].Name != "Mira Prime" ||
+	if put.Party.Members[0].ID != "1" || put.Party.Members[0].Name != "Mira" || // only a rename changes it
 		put.Party.Members[0].Revision != 2 {
 		t.Fatalf("updated member = %+v", put.Party.Members[0])
 	}
@@ -227,9 +228,23 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		t.Fatalf("new member = %+v", put.Party.Members[1])
 	}
 
+	// A rename needs the current revision and gives a new one.
+	rename := func(revision int64) *apiResponse {
+		return h.jsonReq(t, client, http.MethodPost, basePath+"/members/1/rename", map[string]any{
+			"expected_revision": revision, "name": "Mira Prime", "tell": true,
+		})
+	}
+	rename(2).expect(t, http.StatusConflict)
+	resp = rename(3)
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &put)
+	if put.Party.Revision != 4 || put.Party.Members[0].Name != "Mira Prime" {
+		t.Fatalf("renamed = %+v", put.Party)
+	}
+
 	// Member id "9" was never given out.
 	resp = h.jsonReq(t, client, http.MethodPut, basePath, map[string]any{
-		"expected_revision": 3,
+		"expected_revision": 4,
 		"user":              map[string]any{"name": "Knace"},
 		"members": []any{
 			map[string]any{"id": "9", "name": "Ghost", "trigger_mode": "normal"},
@@ -247,7 +262,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	resp = h.jsonReq(t, client, http.MethodGet, basePath, nil)
 	resp.expect(t, http.StatusOK)
 	resp.decode(t, &got)
-	if got.Party.Revision != 3 || got.Party.Order != "random" || got.Party.Fallback != "longest_waiting" ||
+	if got.Party.Revision != 4 || got.Party.Order != "random" || got.Party.Fallback != "longest_waiting" ||
 		got.Party.ResponseMode != "sequential" || got.Party.UniverseReaction != "individual" ||
 		len(got.Party.Members) != 2 || got.Party.Members[1].ID != "3" {
 		t.Fatalf("get roundtrip = %+v", got.Party)

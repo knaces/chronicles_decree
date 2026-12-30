@@ -1959,6 +1959,23 @@
     },
     {
       "method": "POST",
+      "path": "/chats/{id}/party/members/{memberID}/rename",
+      "access": "session",
+      "summary": "Rename a member in this chat, with a line about it in the story or everywhere",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "PartyRenameRequest",
+        "shape": "PartyRenameRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "PartyResponse",
+        "shape": "PartyResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/chats/{id}/party/next",
       "access": "session",
       "summary": "Pick who writes next in a party chat, without asking them",
@@ -2120,6 +2137,23 @@
         "kind": "json",
         "type": "ChatRowMoveRequest",
         "shape": "ChatRowMoveRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatRowResponse",
+        "shape": "ChatRowResponse"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/chats/{id}/rows/{rowID}/renames/{memberID}",
+      "access": "session",
+      "summary": "Take a line about a member's new name out of the story, which undoes the rename",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
       },
       "response": {
         "kind": "json",
@@ -7035,6 +7069,15 @@
           "type": "[]string",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "renames",
+          "go": "Renames",
+          "type": "[]chat.Rename",
+          "required": false,
+          "nested": [
+            "chat.Rename"
+          ]
         }
       ]
     },
@@ -10544,6 +10587,33 @@
           "nested": [
             "PartyUserInput"
           ]
+        }
+      ]
+    },
+    "PartyRenameRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "tell",
+          "go": "Tell",
+          "type": "bool",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -14586,6 +14656,33 @@
         }
       ]
     },
+    "chat.Rename": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "from",
+          "go": "From",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "member_id",
+          "go": "MemberID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "to",
+          "go": "To",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "commands.Result": {
       "custom": false,
       "empty": false,
@@ -16643,6 +16740,13 @@
           "go": "Source",
           "type": "scroll.Source",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "speaker",
+          "go": "Speaker",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {

@@ -28,6 +28,8 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 		"Edit a row's text with revision CAS, clearing compression state", AccessSession, h.editChatRow)
 	Register[ChatRowHiddenRequest, ChatRowResponse](reg, http.MethodPut, "/chats/{id}/rows/{rowID}/hidden",
 		"Hide a row from every prompt, or show it again, with revision CAS", AccessSession, h.hideChatRow)
+	Register[NoRequest, ChatRowResponse](reg, http.MethodDelete, "/chats/{id}/rows/{rowID}/renames/{memberID}",
+		"Take a line about a member's new name out of the story, which undoes the rename", AccessSession, h.deleteChatRowRename)
 	Register[ChatRowDeleteRequest, Empty](reg, http.MethodDelete, "/chats/{id}/rows/{rowID}",
 		"Delete a row with revision CAS (boundary deletes its turn)", AccessSession, h.deleteChatRow)
 	Register[ChatRowDeleteRangeRequest, Empty](reg, http.MethodPost, "/chats/{id}/rows/delete-range",

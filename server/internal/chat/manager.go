@@ -113,6 +113,11 @@ type Hooks struct {
 	// ReplyValues keeps what a reply stored beside the chat in step with the
 	// text its row shows. Nil stores nothing.
 	ReplyValues ReplyValues
+	// NamesBack gives party members the names they had before renames that left
+	// the story, by member id, inside the chat's transaction; NamesCameBack
+	// announces it afterwards. Nil does nothing.
+	NamesBack     func(ctx context.Context, tx storage.Tx, names map[string]string) error
+	NamesCameBack func(chatID string)
 	// TurnsDeleted removes what hangs on deleted turns, named by their boundary
 	// rows, inside the transaction that deletes them. An error keeps the rows.
 	// Nil does nothing.

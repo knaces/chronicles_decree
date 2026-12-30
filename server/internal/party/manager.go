@@ -796,6 +796,12 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 			}
 		}
 
+		if exists && charID == cur.Member.CharacterID && cur.Member.Name != "" {
+			// The same member goes by another name only through Rename, which
+			// also sees to the messages.
+			name = cur.Member.Name
+		}
+
 		triggerMode, err := normalizeTriggerModeInput(mi.TriggerMode)
 		if err != nil {
 			return putPlan{}, err

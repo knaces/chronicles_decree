@@ -46,6 +46,7 @@ import type {
   ImageChoicesResponse,
   Party,
   PartyPutRequestStrict,
+  PartyRenameRequestStrict,
   PartyResponse,
   ProfileConfigPatchRequestStrict,
   ProfileConfigResponse,
@@ -777,6 +778,17 @@ const rpcMethodHandlers = {
         await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
         return res;
       },
+      'rows.renames.delete': async (p, ctx) => {
+        const chatId = reqString(p, 'chatId');
+        const res = await requestRoute<ChatRowResponse>('chats.rows.renames.delete', {
+          params: { id: chatId, rowID: reqString(p, 'rowId'), memberID: reqString(p, 'memberId') },
+        });
+        const { party } = await requestRoute<PartyResponse>('chats.party.get', { params: { id: chatId } });
+        await putRecord('party', chatId, party);
+        await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
+        await repickPartyNext(chatId);
+        return res.row;
+      },
       'rows.move': async (p, ctx) => {
         const row = await saveRow('chats.rows.move', p);
         await rereadMirror(ctx, () => ctx.openChat(reqString(p, 'chatId'), { olderRows: true }));
@@ -979,6 +991,18 @@ const rpcMethodHandlers = {
         }
         return res.party;
       },
+      'chats.party.rename': async (p, ctx) => {
+        const chatId = reqString(p, 'chatId');
+        const res = await requestRoute<PartyResponse>('chats.party.rename', {
+          params: { id: chatId, memberID: reqString(p, 'memberId') },
+          body: reqBody(p) as PartyRenameRequestStrict,
+        });
+        await putRecord('party', chatId, res.party);
+        // The line about it, or every message corrected.
+        await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
+        await repickPartyNext(chatId);
+        return res.party;
+      },
       'chats.extensions.list': async (p) => loadExtensions(reqString(p, 'chatId')),
       'chats.settings.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
@@ -996,7 +1020,7 @@ const rpcMethodHandlers = {
         if (keys.some((key) => GREETING_SETTING_KEYS.has(key))) {
           await rereadMirror(ctx, () => ctx.openChat(chatId));
         }
-        if (keys.some((key) => key.startsWith('party.chat.'))) await repickPartyNext(chatId);
+        if (keys.some((key) => key.startsWith('party.chat.') || key === 'party.enabled')) await repickPartyNext(chatId);
         return res.settings;
       },
       'chats.context.get': async (p, ctx) => {

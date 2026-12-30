@@ -180,12 +180,17 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			}
 			if r.Meta.Hidden {
 				// The user left this message out of every prompt.
+				scrollRows = append(scrollRows, renameRows(r)...)
 				continue
 			}
 			member := r.MemberID
 			if r.Origin == "universe" {
 				// Whom the reaction answers. The words are the universe's.
 				member = ""
+			}
+			speaker := ""
+			if member != "" && r.Role != "user" {
+				speaker = r.Author
 			}
 			scrollRows = append(scrollRows, scroll.Row{
 				ID:              r.ID,
@@ -194,6 +199,7 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 				Role:            r.Role,
 				Text:            r.Text,
 				Member:          member,
+				Speaker:         speaker,
 				Origin:          r.Origin,
 				Summary:         r.Summary,
 				CompressedText:  r.CompressedText,
@@ -201,6 +207,7 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 				CompressedModel: r.CompressedModel,
 				Choices:         r.Meta.Choices,
 			})
+			scrollRows = append(scrollRows, renameRows(r)...)
 			lastCommittedRowID = r.ID
 		}
 

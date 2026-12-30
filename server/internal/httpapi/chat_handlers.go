@@ -248,6 +248,16 @@ func (h *handlers) hideChatRow(c *Call, req ChatRowHiddenRequest) (ChatRowRespon
 	})
 }
 
+func (h *handlers) deleteChatRowRename(c *Call, _ NoRequest) (ChatRowResponse, error) {
+	memberID, err := chatParam(c, "memberID", "member id")
+	if err != nil {
+		return ChatRowResponse{}, err
+	}
+	return changeChatRow(c, func(m *chat.Manager, chatID, rowID string) (chat.Row, error) {
+		return m.DeleteRename(c.Context, chatID, rowID, memberID)
+	})
+}
+
 func (h *handlers) getChatRowCompressed(c *Call, _ NoRequest) (ChatRowCompressedResponse, error) {
 	return chatRowCompressed(c, nil)
 }

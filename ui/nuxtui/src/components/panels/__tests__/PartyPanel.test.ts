@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   collections: null as any,
   run: null as any,
   lore: null as any,
+  uiState: null as any,
   library: { error: null as any, addUniverseCharacters: vi.fn() },
 }));
 
@@ -66,11 +67,21 @@ vi.mock('@/stores', async () => {
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
   });
+  const stored = makeReactive<Record<string, unknown>>({});
+  mocks.uiState = {
+    getValue: (_namespace: string, key: string) => stored[key],
+    setValue: vi.fn(async (_namespace: string, key: string, _scope: string, value: unknown) => {
+      stored[key] = value;
+      return true;
+    }),
+  };
   const { draftKey, useDraftsStore } = await import('@/stores/drafts');
   return {
     draftKey,
     useDraftsStore,
     usePartyRunStore: () => mocks.run,
+    UI_NAMESPACE_NAMES: { layout: 'ui.layout' },
+    useUiStateStore: () => mocks.uiState,
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
@@ -371,6 +382,14 @@ async function pickMenu(wrapper: VueWrapper, index: number, label: string): Prom
   await flush();
 }
 
+/** An item that opens a dialog waits until the menu gives the focus back. */
+async function openedFromMenu(wrapper: VueWrapper): Promise<void> {
+  for (const menu of wrapper.findAllComponents(UDropdownMenu)) {
+    (menu.props() as any).content?.onCloseAutoFocus?.(new Event('focus', { cancelable: true }));
+  }
+  await flush();
+}
+
 /** The pause after which changes are saved by themselves. */
 async function pause(ms = TYPING_PAUSE_MS): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -415,12 +434,9 @@ describe('PartyPanel', () => {
       'More for Mira',
     ]);
     expect(menuLabels(wrapper, 0)).toEqual([
-      'Add note', 'When they reply', 'Connection', 'Extra instructions', 'Generate picture', 'Remove',
+      'Change character', 'Rename in this chat', 'Generate picture', 'Remove',
     ]);
     expect(cards[0]!.findAll('[data-party-trigger][data-on="true"]')).toHaveLength(1);
-    expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
-      'Mira',
-    );
     expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 0)).toBe(
       'normal',
@@ -521,7 +537,7 @@ describe('PartyPanel', () => {
     expect(memberCards(wrapper)).toHaveLength(3);
     const added = memberCards(wrapper)[2]!;
     expect(added.attributes('data-member-id')).toBe('');
-    expect((added.find('[data-party-member-name]').element as HTMLInputElement).value).toBe('Zel');
+    expect(added.find('[data-party-member-label]').text()).toBe('Zel');
     expect(switchState(wrapper, 'data-party-member-enabled', 2)).toBe(true);
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 2)).toBe(
       'normal',
@@ -549,6 +565,10 @@ describe('PartyPanel', () => {
 
     expect(memberIds(wrapper)).toEqual(['1', '2']);
     expect(wrapper.find('[data-auto-save-undo]').exists()).toBe(false);
+    // Locked at first: no handles until the lock beside Roster is opened.
+    expect(wrapper.find('[data-drag-grip]').exists()).toBe(false);
+    await wrapper.find('[data-party-order-lock]').trigger('click');
+    expect(mocks.uiState.setValue).toHaveBeenCalledWith('ui.layout', 'party-order-unlocked', 'ui', true);
     const press = async (at: number, key: string): Promise<void> => {
       await wrapper.findAll('[data-party-member] [data-drag-grip]')[at]!.trigger('keydown', { key });
       await flush();
@@ -589,8 +609,7 @@ describe('PartyPanel', () => {
 
     await setInput(wrapper, '[data-party-user-name]', 'Alexis');
     await chooseSelect(wrapper, 'data-party-user-character', 'char-3');
-    await setInput(wrapper, '[data-party-member-name]', 'Mira Prime', 0);
-    // Only a member who stays has a place in the scene to leave.
+    // Only a member who stays can be on stage or off.
     expect(wrapper.find('[data-party-member-present]').exists()).toBe(false);
     await chooseSelect(wrapper, 'data-party-member-trigger-mode', 'sticky', 0);
     expect(wrapper.find('[data-party-member-present]').exists()).toBe(true);
@@ -625,7 +644,7 @@ describe('PartyPanel', () => {
       members: [
         {
           id: '1',
-          name: 'Mira Prime',
+          name: 'Mira',
           character_id: 'char-1',
           connection_id: 'conn-2',
           enabled: true,
@@ -659,7 +678,7 @@ describe('PartyPanel', () => {
 
     // Server echo adopted: clean state, Cancel gone, next save uses the new revision.
 
-    await setInput(wrapper, '[data-party-member-name]', 'Mira Prime II', 0);
+    await setInput(wrapper, '[data-party-override-instruction]', 'Be brief', 0);
     await pause();
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateParty).toHaveBeenLastCalledWith(
@@ -974,15 +993,67 @@ describe('PartyPanel', () => {
     expect(autoState(wrapper)).toBe('saved');
   });
 
-  it('sends a member out of the scene from the row', async () => {
+  it('sends a member off stage and brings them back from the row', async () => {
     resetMocks({ party: makeParty({ members: [makeMember({ trigger_mode: 'sticky', present: true })] }) });
     mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
     const wrapper = mountPanel();
     await flush();
-    await click(wrapper, '[data-party-member-leave]');
+    const stage = (): string | undefined => wrapper.find('[data-party-member] [data-party-avatar]').attributes('data-stage');
+    expect(stage()).toBe('on_stage');
+    await click(wrapper, '[data-party-member-present]');
     await pause(CHOICE_PAUSE_MS);
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[0]).toMatchObject({ present: false, trigger_mode: 'sticky' });
-    expect(wrapper.find('[data-party-member-leave]').exists()).toBe(false);
+    expect(stage()).toBe('off_stage');
+    expect(wrapper.find('[data-party-member] [data-party-avatar]').attributes('title')).toContain('Off stage');
+    await click(wrapper, '[data-party-member-present]');
+    expect(stage()).toBe('on_stage');
+  });
+
+  it('mutes the whole party beside the roster and leaves the switches of the members', async () => {
+    resetMocks();
+    mocks.chat.updateSettings.mockImplementation(async (patch: any) => makeSettings(patch, 12));
+    const wrapper = mountPanel();
+    await flush();
+    await click(wrapper, '[data-party-settings-enabled]');
+    await pause(CHOICE_PAUSE_MS);
+    expect(mocks.chat.updateSettings.mock.lastCall![0]).toEqual({ 'party.enabled': false });
+    expect(mocks.chat.updateParty).not.toHaveBeenCalled();
+    expect(wrapper.findAll('[data-party-member] [data-party-avatar]').map((one) => one.attributes('data-stage'))).toEqual(['muted', 'muted']);
+    expect(wrapper.findAll('[data-party-member-when]').map((line) => line.text())).toEqual(['Muted', 'Muted']);
+    expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
+  });
+
+  it('renames in this chat, telling the AI unless that is switched off, and says what went wrong', async () => {
+    resetMocks();
+    mocks.chat.renameMember = vi.fn(async () => null as any);
+    const wrapper = mountPanel();
+    await flush();
+    const dialog = (part: string): HTMLElement => document.body.querySelector<HTMLElement>(part)!;
+    const rename = async (name: string): Promise<void> => {
+      const input = dialog('[data-member-new-name]') as HTMLInputElement;
+      input.value = name;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+    };
+    await pickMenu(wrapper, 0, 'Rename in this chat');
+    await openedFromMenu(wrapper);
+    await rename('Tomas');
+    expect(dialog('[data-member-change-effect]').textContent).toContain('Mira is called Tomas from now on.');
+    dialog('[data-confirm-dialog-confirm]').click();
+    await flush();
+    expect(mocks.chat.renameMember).toHaveBeenLastCalledWith('1', 'Tomas', true);
+
+    mocks.chat.renameMember.mockResolvedValue({ message: 'No connection', code: 'error' });
+    await pickMenu(wrapper, 0, 'Rename in this chat');
+    await openedFromMenu(wrapper);
+    await rename('Tom');
+    dialog('[data-member-rename-tell]').click();
+    await flush();
+    expect(dialog('[data-member-change-effect]').textContent).toContain('corrected everywhere');
+    dialog('[data-confirm-dialog-confirm]').click();
+    await flush();
+    expect(mocks.chat.renameMember).toHaveBeenLastCalledWith('1', 'Tom', false);
+    expect(document.body.textContent).toContain('No connection');
   });
 
   it('shows on the row what a member is doing and stops one who writes alone', async () => {
@@ -1075,7 +1146,7 @@ describe('PartyPanel', () => {
     const wrapper = mountPanel();
     await flush();
 
-    await setInput(wrapper, '[data-party-member-name]', 'Saved Name', 0);
+    await setInput(wrapper, '[data-party-override-instruction]', 'Saved text', 0);
     await click(wrapper, '[data-party-settings-enabled]');
     await pause();
 
@@ -1204,7 +1275,7 @@ describe('PartyPanel', () => {
     mocks.chat.party = makeParty({
       revision: 3,
       user: { name: 'Casey', character_id: '' },
-      members: [],
+      members: [makeMember()],
     });
     mocks.chat.settings = makeSettings({ 'party.enabled': false }, 2);
     await flush();

@@ -64,7 +64,7 @@ func reverseRowGroups(groups [][]Row) {
 func turnRowBlock(row Row, text string, tok int, section Section, compressed bool) Block {
 	return Block{
 		Section: section, Source: SourceChatTurn,
-		Role: row.Role, TurnID: row.ID, Member: row.Member,
+		Role: row.Role, TurnID: row.ID, Member: row.Member, Speaker: row.Speaker,
 		Text: text, Tokens: tok, Compressed: compressed,
 	}
 }
