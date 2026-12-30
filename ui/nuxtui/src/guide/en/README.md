@@ -27,3 +27,4 @@ What the app can do and where to find it. In the app: profile menu > **Help / Gu
 ## Your data
 
 - [Back up and move](backup.md): keep it safe, take it to another computer.
+- [Free space and the media limit](free-space.md): what your pictures and audio take, and what to delete.

@@ -6,6 +6,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
+import GuideButton from '@/components/container/GuideButton.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import { formatBytes } from '@/components/settings/admin/admin-core';
 import { useAccountStore, useChatsStore, useCollectionsStore } from '@/stores';
@@ -110,7 +111,9 @@ function linkOf({ type, id }: MediaHolder) {
         variant="subtle"
         title="The media limit is reached"
         description="No new pictures or spoken audio are saved until there is room. Chats go on as before, and nothing is deleted by itself."
-      />
+      >
+        <template #actions><GuideButton guide="free-space" label="How do I free space?" /></template>
+      </UAlert>
       <ul v-if="kinds.length > 0" data-account-media-kinds class="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0">
         <li v-for="kind in kinds" :key="kind.key" :data-media-kind="kind.key" class="flex items-center gap-1.5 text-sm">
           <span class="size-2.5 shrink-0 rounded-sm" :style="{ backgroundColor: kind.color }" />
