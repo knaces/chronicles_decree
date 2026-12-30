@@ -43,6 +43,9 @@ func TrackOf(asset media.Asset) Track {
 		EntityKind: asset.EntityKind, EntityID: asset.EntityID, ID: asset.ID, ShortID: asset.ShortID,
 		Name: asset.Note, Sound: asset.Sound, Moods: []string{}, Categories: []string{},
 	}
+	if track.Name == "" {
+		track.Name = asset.ShortID // as the track lists show it
+	}
 	for _, tag := range asset.Tags {
 		if mood, ok := cut(tag, media.MoodPrefix); ok {
 			track.Moods = append(track.Moods, mood)
