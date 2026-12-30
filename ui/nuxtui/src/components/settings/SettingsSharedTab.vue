@@ -6,6 +6,7 @@
 // folder needs an administrator. The store owns loads, writes, error state and
 // URL construction.
 import { computed, onMounted, ref } from 'vue';
+import UEmpty from '@nuxt/ui/components/Empty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
@@ -347,9 +348,14 @@ const linksText = computed(() => {
           <USkeleton class="h-12 w-full" />
           <USkeleton class="h-12 w-full" />
         </div>
-        <p v-else-if="!error && files.length === 0" data-shared-empty class="m-0 p-2 text-sm text-muted">
-          No shared files in the {{ scope }} folder yet.
-        </p>
+        <UEmpty
+          v-else-if="!error && files.length === 0"
+          data-shared-empty
+          :icon="icons.files"
+          :description="`No shared files in the ${scope} folder yet.`"
+          variant="naked"
+          size="sm"
+        />
         <div v-else-if="files.length > 0" data-shared-no-matches class="flex flex-col items-start gap-2 p-2">
           <p class="m-0 text-sm text-muted">No files match the current search or type.</p>
           <UButton

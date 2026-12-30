@@ -9,10 +9,18 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
+import { useAvatarsStore } from '@/stores';
 import type { ChatListItem } from '@/stores';
 
 const props = defineProps<{ item: ChatListItem; menu: DropdownMenuItem[]; now: Date; resume?: boolean }>();
 const emit = defineEmits<{ open: []; pin: [] }>();
+
+const avatars = useAvatarsStore();
+const picture = computed(() => {
+  const id = props.item.chat.preview?.universe_id;
+  return id ? avatars.urlFor('universe', id) : '';
+});
 
 const about = computed(() => {
   const { universe, scenario, cast } = props.item;
@@ -40,6 +48,14 @@ const about = computed(() => {
       @click="emit('open')"
     />
     <div class="flex w-full min-w-0 items-start gap-2">
+      <EntityAvatar
+        v-if="item.universe"
+        :src="picture"
+        :name="item.universe"
+        :title="item.universe"
+        data-chat-card-picture
+        class="size-8 sm:size-10"
+      />
       <div class="min-w-0 flex-1">
         <h3 class="m-0 flex min-w-0 items-center gap-1.5 font-semibold text-highlighted">
           <!-- The whole card opens the chat; the menu stays above it. -->

@@ -9,6 +9,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import StatusBadge from '@/components/container/StatusBadge.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { formatUiErrorText } from '@/shared/errors';
@@ -59,6 +60,8 @@ const modelText = computed(() => {
 const backoffText = computed(
   () => formatTimestamp(status.value?.backoff_until) || 'none',
 );
+
+const tone = (yes: boolean | null | undefined) => (yes ? 'good' : 'off');
 
 function refreshStatus(): Promise<void> {
   return admin.loadStatus(true);
@@ -187,15 +190,15 @@ onMounted(() => {
           </dd>
           <dt class="text-muted">Running</dt>
           <dd data-companion-field="running" class="m-0 break-words">
-            {{ formatYesNo(status.running) }}
+            <StatusBadge :tone="tone(status.running)" :label="formatYesNo(status.running)" />
           </dd>
           <dt class="text-muted">Ready</dt>
           <dd data-companion-field="ready" class="m-0 break-words">
-            {{ formatYesNo(status.ready) }}
+            <StatusBadge :tone="tone(status.ready)" :label="formatYesNo(status.ready)" />
           </dd>
           <dt class="text-muted">Liveness</dt>
           <dd data-companion-field="liveness" class="m-0 break-words">
-            {{ formatYesNo(status.liveness) }}
+            <StatusBadge :tone="tone(status.liveness)" :label="formatYesNo(status.liveness)" />
           </dd>
           <dt class="text-muted">Node.js</dt>
           <dd data-companion-field="runtime" class="m-0 break-words">{{ runtimeText }}</dd>

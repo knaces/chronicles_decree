@@ -372,10 +372,10 @@ describe('ConnectionEditor', () => {
       'conn1',
       'conn2',
     ]);
-    expect(connectionRows[0]!.text()).toContain('effective concurrency 2');
-    expect(connectionRows[0]!.attributes('aria-label')).toContain('effective concurrency 2');
-    expect(connectionRows[1]!.text()).toContain('effective concurrency 4');
-    expect(connectionRows[1]!.attributes('aria-label')).toContain('effective concurrency 4');
+    expect(connectionRows[0]!.find('[data-connections-at-once]').text()).toBe('2');
+    expect(connectionRows[0]!.attributes('aria-label')).toContain('At most 2 calls at once');
+    expect(connectionRows[1]!.find('[data-connections-at-once]').text()).toBe('4');
+    expect(connectionRows[1]!.attributes('aria-label')).toContain('At most 4 calls at once');
     app.unmount();
   });
 

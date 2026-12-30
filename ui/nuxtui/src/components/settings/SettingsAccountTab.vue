@@ -15,6 +15,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import StatusBadge from '@/components/container/StatusBadge.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -462,7 +463,7 @@ onMounted(() => {
             <dt class="text-muted">Users</dt>
             <dd class="m-0 text-default">{{ session.userCount }}</dd>
             <dt class="text-muted">Status</dt>
-            <dd class="m-0 text-default">{{ row.active ? 'active' : 'inactive' }}</dd>
+            <dd class="m-0"><StatusBadge :tone="row.active ? 'good' : 'off'" :label="row.active ? 'active' : 'inactive'" /></dd>
             <dt class="text-muted">Password</dt>
             <dd class="m-0 text-default">
               {{ row.has_password ? 'set' : 'not set (auto-login local account)' }}

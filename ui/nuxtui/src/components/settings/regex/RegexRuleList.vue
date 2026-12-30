@@ -7,6 +7,7 @@
 // `fill` makes the rows the scroll region of a settings tab, and virtualizes
 // them above 50; otherwise they grow with the page around them.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import UEmpty from '@nuxt/ui/components/Empty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
@@ -398,9 +399,14 @@ onMounted(() =>
       v-bind="props.fill ? { padded: false } : {}"
       class="p-2"
     >
-      <p v-if="list.length === 0" data-regex-empty class="m-0 p-2 text-sm text-muted">
-        No {{ section }} rules yet. Use Add rule to create one.
-      </p>
+      <UEmpty
+        v-if="list.length === 0"
+        data-regex-empty
+        :icon="icons.regex"
+        :description="`No ${section} rules yet. Use Add rule to create one.`"
+        variant="naked"
+        size="sm"
+      />
       <div v-else-if="shown.length === 0" data-regex-no-matches class="flex flex-col gap-2 p-2">
         <p class="m-0 text-sm font-medium text-highlighted">No matches</p>
         <p class="m-0 text-xs text-muted">No {{ section }} rules match the search.</p>

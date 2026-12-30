@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UEmpty from '@nuxt/ui/components/Empty.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -196,13 +197,14 @@ function retry(): void {
         <USkeleton class="h-10 w-full" />
         <USkeleton class="h-10 w-full" />
       </div>
-      <p
+      <UEmpty
         v-else-if="!loadError && total === 0"
         data-connections-empty="api"
-        class="p-2 text-sm text-muted"
-      >
-        No APIs yet.
-      </p>
+        :icon="icons.server"
+        description="No APIs yet."
+        variant="naked"
+        size="sm"
+      />
       <p
         v-else-if="!loadError && total > 0 && shown === 0"
         data-connections-filter-empty="api"

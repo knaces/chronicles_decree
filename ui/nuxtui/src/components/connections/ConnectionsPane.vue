@@ -7,6 +7,8 @@ import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UEmpty from '@nuxt/ui/components/Empty.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -205,12 +207,26 @@ function rowMeta(item: unknown): string {
   const temperature = shortTemperature(connection);
   const parts = temperature ? [temperature, model, apiLabel] : [model, apiLabel];
   if (type && type !== 'chat') parts.push(connectionTypeWord(type));
-  const effective = effectiveConcurrency(
-    api?.max_concurrency ?? null,
-    connection.max_concurrency ?? null,
-  );
-  if (effective.value !== null) parts.push(`effective concurrency ${effective.value}`);
   return parts.join(' - ');
+}
+
+const TYPE_ICONS: Record<string, string> = {
+  chat: icons.messageSquare,
+  image: icons.image,
+  tts: icons.readAloud,
+  embedding: icons.meaning,
+};
+
+/** Most calls at once; null without a limit. */
+function atOnce(item: unknown): number | null {
+  const connection = connectionOf(item);
+  const api = settings.apis.find((entry) => entry.id === connection.api_id);
+  return effectiveConcurrency(api?.max_concurrency ?? null, connection.max_concurrency ?? null).value;
+}
+
+function atOnceText(item: unknown): string {
+  const most = atOnce(item);
+  return most === null ? '' : `At most ${most} ${most === 1 ? 'call' : 'calls'} at once`;
 }
 
 /** What new chats and helpers use it for (Connections > Defaults). */
@@ -230,6 +246,7 @@ function rowAccessible(item: unknown): string {
   return [
     `Connection: ${rowLabel(item)}`,
     ...(meta ? [meta] : []),
+    ...(atOnce(item) !== null ? [atOnceText(item)] : []),
     ...(roles.length > 0 ? [`default for ${roles.join(', ')}`] : []),
   ].join(', ');
 }
@@ -401,13 +418,14 @@ function retry(): void {
         <USkeleton class="h-10 w-full" />
         <USkeleton class="h-10 w-full" />
       </div>
-      <p
+      <UEmpty
         v-else-if="!loadError && total === 0"
         data-connections-empty="connection"
-        class="p-2 text-sm text-muted"
-      >
-        No connections yet.
-      </p>
+        :icon="icons.plug"
+        description="No connections yet."
+        variant="naked"
+        size="sm"
+      />
       <p
         v-else-if="!loadError && total > 0 && shown === 0"
         data-connections-filter-empty="connection"
@@ -446,11 +464,25 @@ function retry(): void {
           class="h-full touch-target min-w-0 flex-1 justify-start text-left"
           @click="emit('select', rowId(item))"
         >
+          <UIcon
+            :name="TYPE_ICONS[connectionOf(item).type] ?? icons.plug"
+            :title="connectionTypeWord(connectionOf(item).type)"
+            data-connections-type-icon
+            class="size-5 shrink-0 text-primary"
+          />
           <span class="flex min-w-0 flex-col items-start gap-0.5">
             <span class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">
               {{ rowLabel(item) }}
             </span>
             <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
+          </span>
+          <span
+            v-if="atOnce(item) !== null"
+            data-connections-at-once
+            :title="atOnceText(item)"
+            class="ms-auto flex shrink-0 items-center gap-0.5 text-xs text-muted"
+          >
+            <UIcon :name="icons.atOnce" class="size-3.5" />{{ atOnce(item) }}
           </span>
           <UBadge
             v-if="rowRoles(item).length > 0"
@@ -461,7 +493,8 @@ function retry(): void {
             color="primary"
             variant="subtle"
             size="sm"
-            class="ms-auto shrink-0"
+            class="shrink-0"
+            :class="{ 'ms-auto': atOnce(item) === null }"
           />
         </UButton>
         <UButton

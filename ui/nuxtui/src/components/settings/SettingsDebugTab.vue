@@ -11,6 +11,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import StatusBadge from '@/components/container/StatusBadge.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
@@ -202,11 +203,11 @@ async function setDetailsDays(days: number): Promise<void> {
         </dd>
         <dt class="text-muted">SharedWorker</dt>
         <dd data-debug-health-field="shared-worker" class="m-0 break-words text-default">
-          {{ session.supported ? 'Supported' : 'Not supported' }}
+          <StatusBadge :tone="session.supported ? 'good' : 'bad'" :label="session.supported ? 'Supported' : 'Not supported'" />
         </dd>
         <dt class="text-muted">Browser online</dt>
         <dd data-debug-health-field="online" class="m-0 break-words text-default">
-          {{ health.isOnline ? 'yes' : 'no' }}
+          <StatusBadge :tone="health.isOnline ? 'good' : 'bad'" :label="health.isOnline ? 'yes' : 'no'" />
         </dd>
         <dt class="text-muted">Sync state</dt>
         <dd data-debug-health-field="sync-state" class="m-0 break-words text-default">

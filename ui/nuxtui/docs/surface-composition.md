@@ -11,7 +11,7 @@
 
 ## 2. Chats home (`/`)
 
-- Header: title `Chats`, Import chat and the primary `New chat` -> `chats.new` dialog (command palette alias, one dialog owner). Body: a Resume card for the chat used last, then one virtualized grid of chat cards that fills the width: name, universe and scenario, party, last activity, pin; search over all of them, filters by universe and by scenario or character, sort. Pins (`ui.prefs` `pinnedChatIds`) come first. A card opens the chat; its menu renames, exports, and deletes (confirm names the chat). Loading skeletons; empty state = guided first-run steps (connection, universe, chat), the only body CTAs; inline error alert with Retry. Absent: grid+list duplicate views, active job controls (Activity owns).
+- Header: title `Chats`, Import chat and the primary `New chat` -> `chats.new` dialog (command palette alias, one dialog owner). Body: a Resume card for the chat used last, then one virtualized grid of chat cards that fills the width: picture of the universe, name, universe and scenario, party, last activity, pin; search over all of them, filters by universe and by scenario or character, sort. Pins (`ui.prefs` `pinnedChatIds`) come first. A card opens the chat; its menu renames, exports, and deletes (confirm names the chat). Loading skeletons; empty state = guided first-run steps (connection, universe, chat), the only body CTAs; inline error alert with Retry. Absent: grid+list duplicate views, active job controls (Activity owns).
 
 ## 3. Chat workspace (`/chat/:id`)
 

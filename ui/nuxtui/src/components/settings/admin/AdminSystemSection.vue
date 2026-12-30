@@ -11,6 +11,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import StatusBadge from '@/components/container/StatusBadge.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
@@ -212,7 +213,10 @@ onMounted(() => {
           </dd>
           <dt class="text-muted">Restart required</dt>
           <dd data-admin-status-field="restart-required" class="m-0 break-words">
-            {{ admin.status.restart_required ? 'yes' : 'no' }}
+            <StatusBadge
+              :tone="admin.status.restart_required ? 'attention' : 'off'"
+              :label="admin.status.restart_required ? 'yes' : 'no'"
+            />
             <template v-if="statusReasons.length > 0">
               (<span data-admin-status-restart-reasons>{{ statusReasons.join(', ') }}</span>)
             </template>
