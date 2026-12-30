@@ -15,7 +15,10 @@ import (
 )
 
 // memoryZone is a DNS provider with one zone.
-type memoryZone struct{ recs []libdns.RR }
+type memoryZone struct {
+	recs   []libdns.RR
+	refuse int // this many additions fail
+}
 
 func (z *memoryZone) GetRecords(context.Context, string) ([]libdns.Record, error) {
 	out := make([]libdns.Record, 0, len(z.recs))
@@ -26,6 +29,10 @@ func (z *memoryZone) GetRecords(context.Context, string) ([]libdns.Record, error
 }
 
 func (z *memoryZone) AppendRecords(_ context.Context, _ string, recs []libdns.Record) ([]libdns.Record, error) {
+	if z.refuse > 0 {
+		z.refuse--
+		return nil, errors.New("refused")
+	}
 	for _, rec := range recs {
 		z.recs = append(z.recs, rec.RR())
 	}
@@ -223,5 +230,20 @@ func TestTailscaleConsent(t *testing.T) {
 		if st.State != want || (refused != nil) != (st.Error != "") || m.TrustsProxy("127.0.0.1") != (refused == nil) {
 			t.Fatalf("after consent %v: %+v", refused, st)
 		}
+	}
+}
+
+func TestZoneProviderPutsTheOldAddressBack(t *testing.T) {
+	zone := &memoryZone{recs: []libdns.RR{{Name: "tale", Type: "A", Data: "203.0.113.2"}}, refuse: 1}
+	p := &zoneProvider{name: "tale.example.com", api: zone, zone: "example.com."}
+	if err := p.setAddress(t.Context(), netip.MustParseAddr("192.168.1.20")); err == nil {
+		t.Fatal("the refusal was not reported")
+	}
+	if len(zone.recs) != 1 || zone.recs[0].Data != "203.0.113.2" {
+		t.Fatalf("records = %+v", zone.recs)
+	}
+	zone.refuse = 2
+	if err := p.setAddress(t.Context(), netip.MustParseAddr("192.168.1.20")); err == nil || !strings.Contains(err.Error(), "could not be put back") {
+		t.Fatalf("lost address: %v", err)
 	}
 }

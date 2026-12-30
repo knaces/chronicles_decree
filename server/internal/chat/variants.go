@@ -281,6 +281,18 @@ func (m *Manager) changeVariants(ctx context.Context, chatID, rowID string, expe
 				return err
 			}
 		}
+		// A removed version takes what it carried with it.
+		kept := current
+		kept.Text, kept.Variants = text, variants
+		if kept.Marks = keepMarks(current.Marks, kept); len(kept.Marks) != len(current.Marks) {
+			raw, err := encodeRowMeta(kept)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE chat_row SET meta_json = ? WHERE id = ?`, raw, current.ID); err != nil {
+				return err
+			}
+		}
 		out, err = m.deriveRowTx(ctx, tx, current.ID)
 		return err
 	})

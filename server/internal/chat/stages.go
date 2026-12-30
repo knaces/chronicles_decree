@@ -33,7 +33,7 @@ type StageCommitInput struct {
 	Meta     RowMeta
 
 	PriorVariants map[string][]string
-	PriorMarks    map[string]TextMarks
+	PriorMarks    map[string]map[string]TextMarks
 	ExtendRowID   string
 	// RewriteRowID is StageRunRequest.RewriteRowID: Text is a new version of
 	// that row.
@@ -425,7 +425,7 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 	}
 	key := variantKey(row)
 	row.Variants, row.VariantIndex = appendVariant(in.PriorVariants[key], row.Text)
-	row.Marks = keepMarks(in.PriorMarks, row)
+	row.Marks = keepMarks(in.PriorMarks[key], row)
 	if in.CutOff {
 		markCutOff(&row)
 	}

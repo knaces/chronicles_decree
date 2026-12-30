@@ -1212,16 +1212,18 @@ func (r *replyRun) recordUnmatched(call phaseCall, out phasePlanOut) {
 
 // postPhaseCommands runs the commands of committed rows against their own row,
 // then the commands of suppressed sections with an empty reply row id.
-func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseRow, suppressed []phaseRowPlan) {
+// postPhaseCommands runs what the replies of a call ask for; unfinished says the
+// call was stopped or failed on the way.
+func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseRow, suppressed []phaseRowPlan, unfinished bool) {
 	for _, cr := range committed {
 		reply := cr.plan.reply
 		reply.RowID = cr.row.ID
-		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, reply)
+		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, unfinished, reply)
 	}
 	for _, plan := range suppressed {
 		reply := plan.reply
 		reply.AnchorRowID = r.primaryRowID
-		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, reply)
+		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, unfinished, reply)
 	}
 }
 
@@ -1254,7 +1256,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 					if res.responseID != "" {
 						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 					}
-					r.postPhaseCommands(call, rowsCommitted, out.suppressed)
+					r.postPhaseCommands(call, rowsCommitted, out.suppressed, true)
 					return context.Canceled
 				}
 				if firstErr != nil {
@@ -1290,7 +1292,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 		if res.responseID != "" {
 			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		}
-		r.postPhaseCommands(call, nil, suppressed)
+		r.postPhaseCommands(call, nil, suppressed, true)
 		return context.Canceled
 	}
 
@@ -1315,7 +1317,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 					}
 					r.j.addAttemptError(stage, code, msg)
-					r.postPhaseCommands(call, committed, out.suppressed)
+					r.postPhaseCommands(call, committed, out.suppressed, true)
 					return nil
 				}
 			}
@@ -1334,7 +1336,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 				r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 			}
 			if len(out.rows) == 0 {
-				r.postPhaseCommands(call, nil, out.suppressed)
+				r.postPhaseCommands(call, nil, out.suppressed, true)
 			}
 			return nil
 		}
@@ -1386,7 +1388,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 		if res.responseID != "" {
 			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		}
-		r.postPhaseCommands(call, nil, out.suppressed)
+		r.postPhaseCommands(call, nil, out.suppressed, false)
 		return nil
 	}
 	committed, firstErr := r.commitPhaseRows(call, out.rows)
@@ -1416,6 +1418,6 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 	if res.responseID != "" {
 		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 	}
-	r.postPhaseCommands(call, committed, out.suppressed)
+	r.postPhaseCommands(call, committed, out.suppressed, false)
 	return nil
 }

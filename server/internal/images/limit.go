@@ -137,12 +137,12 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 		}
 		return found.Err()
 	})
-	if err != nil || m.deps.QueuedImages == nil {
+	if err != nil || m.deps.QueuedImages == nil || len(rows) == 0 {
 		return s, err
 	}
 	queued, err := m.deps.QueuedImages(ctx, chatID)
 	for _, p := range queued {
-		s.add(shown[p.ID], s.turns[max(len(s.turns)-1, 0)])
+		s.add(shown[p.ID], s.now())
 	}
 	return s, err
 }

@@ -60,3 +60,15 @@ func TestSpeechAndImageCost(t *testing.T) {
 		}
 	}
 }
+
+// Embedding models have a price for input only.
+func TestCostWithoutAnOutputPrice(t *testing.T) {
+	entry := Entry{Raw: map[string]any{"input_cost_per_token": 2e-6, "output_cost_per_token": 0.0}}
+	derivePricing(&entry)
+	if got, ok := entry.Cost(1000, 0, 0, 0, false); !ok || math.Abs(got-0.002) > 1e-12 {
+		t.Errorf("cost = %v, %v", got, ok)
+	}
+	if _, ok := entry.Cost(1000, 1, 0, 0, false); ok {
+		t.Error("written text without a price must have no cost")
+	}
+}

@@ -185,3 +185,27 @@ func TestGenerationE2ETextCommandsNeedPermission(t *testing.T) {
 		t.Fatalf("cleared = %+v", got)
 	}
 }
+
+// A member whose reply broke off keeps what is there; only whole replies are
+// reworded.
+func TestGenerationE2ERewordSkipsABrokenPartyReply(t *testing.T) {
+	f := newE2EFixture(t)
+	f.useRewording(t, true)
+	chatID, _, before := f.partyTurn(t, "Reword broken", "Alice")
+	f.queueTexts("Main two")
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: "Alice br"}, {Kind: "error", Text: "boom"}}})
+	f.fake.Queue(e2eReply{Match: "<reply>\nMain two", Events: []e2eEvent{{Kind: "text", Text: "Main two reworded"}}})
+	f.runAction(t, chatID, "send", map[string]any{"text": "Go on."}, "s1")
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		rows := f.dbRows(t, chatID)[len(before)+1:]
+		if len(rows) == 2 && rows[0].Text == "Main two reworded" {
+			if rows[1].Text != "Alice br" || len(rows[1].Variants) > 1 || f.fake.RequestCount() != 3 {
+				t.Fatalf("rows = %+v after %d calls", rows, f.fake.RequestCount())
+			}
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("rows = %+v", rows)
+		}
+	}
+}

@@ -229,19 +229,19 @@ func (m *Manager) dropStale(ctx context.Context, chatID, rowID string, keep map[
 	var paths []string
 	err := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
 		paths = nil
-		rows, err := tx.Query(ctx, `SELECT id, key, storage_path FROM chat_audio
+		rows, err := tx.Query(ctx, `SELECT id, row_id, key, storage_path FROM chat_audio
 			WHERE row_id = ? OR row_id NOT IN (SELECT id FROM chat_row UNION ALL SELECT id FROM replaced_row)`, rowID)
 		if err != nil {
 			return err
 		}
 		var ids []string
 		for rows.Next() {
-			var id, key, path string
-			if err := rows.Scan(&id, &key, &path); err != nil {
+			var id, owner, key, path string
+			if err := rows.Scan(&id, &owner, &key, &path); err != nil {
 				_ = rows.Close()
 				return err
 			}
-			if !keep[key] {
+			if owner != rowID || !keep[key] {
 				ids, paths = append(ids, id), append(paths, path)
 			}
 		}

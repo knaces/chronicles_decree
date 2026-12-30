@@ -41,19 +41,19 @@ type StagePlan struct {
 // AnswersRowIDs are the rows of the turn that such a reply, or added party
 // replies (AddPartyReplies), answer, oldest first.
 type StageRunRequest struct {
-	ChatID           string               `json:"chat_id"`
-	Operation        string               `json:"operation"` // "send" | "regenerate" | "continue" | "party"
-	KeepThroughRowID string               `json:"keep_through_row_id"`
-	BoundaryID       string               `json:"boundary_id,omitempty"`
-	BoundaryPosition int64                `json:"boundary_position"`
-	PrimaryPosition  int64                `json:"primary_position"`
-	TailRowID        string               `json:"tail_row_id"`
-	Stages           []StagePlan          `json:"stages"`
-	PriorVariants    map[string][]string  `json:"prior_variants,omitempty"`
-	PriorMarks       map[string]TextMarks `json:"prior_marks,omitempty"`
-	ExtendRowID      string               `json:"extend_row_id,omitempty"`
-	RewriteRowID     string               `json:"rewrite_row_id,omitempty"`
-	AnswersRowIDs    []string             `json:"answers_row_ids,omitempty"`
+	ChatID           string                          `json:"chat_id"`
+	Operation        string                          `json:"operation"` // "send" | "regenerate" | "continue" | "party"
+	KeepThroughRowID string                          `json:"keep_through_row_id"`
+	BoundaryID       string                          `json:"boundary_id,omitempty"`
+	BoundaryPosition int64                           `json:"boundary_position"`
+	PrimaryPosition  int64                           `json:"primary_position"`
+	TailRowID        string                          `json:"tail_row_id"`
+	Stages           []StagePlan                     `json:"stages"`
+	PriorVariants    map[string][]string             `json:"prior_variants,omitempty"`
+	PriorMarks       map[string]map[string]TextMarks `json:"prior_marks,omitempty"`
+	ExtendRowID      string                          `json:"extend_row_id,omitempty"`
+	RewriteRowID     string                          `json:"rewrite_row_id,omitempty"`
+	AnswersRowIDs    []string                        `json:"answers_row_ids,omitempty"`
 	// LaterRowIDs are the rows that come after the ones this run writes, or that
 	// it writes anew. No prompt of the run shows them.
 	LaterRowIDs []string `json:"later_row_ids,omitempty"`
@@ -334,7 +334,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		deletedIDs  []string
 		deletedRows []Row
 		prior       map[string][]string
-		marks       map[string]TextMarks
+		marks       map[string]map[string]TextMarks
 		primaryPos  int64
 		laterIDs    []string
 	)

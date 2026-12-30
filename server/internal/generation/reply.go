@@ -91,7 +91,7 @@ type replyRun struct {
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
 	priorVariants map[string][]string
-	priorMarks    map[string]chat.TextMarks
+	priorMarks    map[string]map[string]chat.TextMarks
 	primaryRowID  string // the reply that later stages react to
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
@@ -281,13 +281,13 @@ func mainReplyContext(rowID string) commands.ReplyContext {
 // handlers once after commit. Failures are recorded as attempt errors and
 // never fail the reply. On cancel/failure settlement the action owner context
 // is detached from cancellation so post-commit settlement still runs once.
-func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutput, memberID string, main bool, reply commands.ReplyContext) {
+func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutput, memberID string, main, unfinished bool, reply commands.ReplyContext) {
 	execCtx := r.ctx
 	if execCtx.Err() != nil {
 		execCtx = context.WithoutCancel(r.ctx)
 	}
 	meta := commands.RequestMeta{ChatID: r.chatID, Context: commands.ContextGenerated, Reply: reply,
-		Unfinished: execCtx != r.ctx || (main && r.st.mainErr != nil)}
+		Unfinished: unfinished || execCtx != r.ctx}
 	if r.m.commands != nil {
 		for _, command := range out.Commands {
 			cmdText := strings.TrimSpace(command.Text)
@@ -1027,7 +1027,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 		res.responseID = ""
 	}
 	mainReq := func(body string, out commands.ResponseOutput, rowID string) {
-		r.postCommit(stage, body, out, "", true, mainReplyContext(rowID))
+		r.postCommit(stage, body, out, "", true, r.st.mainErr != nil, mainReplyContext(rowID))
 	}
 
 	if res.canceled || res.err != nil || res.cutOff {

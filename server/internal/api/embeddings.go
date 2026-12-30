@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 
 	"chronicles-decree/server/internal/apperr"
 )
@@ -70,17 +69,15 @@ func (c *Client) Embed(ctx context.Context, protocol Protocol, ep Endpoint, auth
 	if err := json.Unmarshal(data, &out); err != nil || len(out.Data) != len(inputs) {
 		return nil, 0, &UpstreamError{Message: "provider answered an embedding request without one vector per text", Type: "parse"}
 	}
-	slices.SortStableFunc(out.Data, func(a, b struct {
-		Index     int       `json:"index"`
-		Embedding []float32 `json:"embedding"`
-	}) int {
-		return a.Index - b.Index
-	})
+	vectors = make([][]float32, len(inputs))
 	for _, item := range out.Data {
 		if len(item.Embedding) == 0 {
 			return nil, 0, &UpstreamError{Message: "provider returned an empty vector", Type: "parse"}
 		}
-		vectors = append(vectors, item.Embedding)
+		if item.Index < 0 || item.Index >= len(vectors) || vectors[item.Index] != nil {
+			return nil, 0, &UpstreamError{Message: "provider answered an embedding request without saying which text each vector is for", Type: "parse"}
+		}
+		vectors[item.Index] = item.Embedding
 	}
 	return vectors, out.Usage.PromptTokens, nil
 }

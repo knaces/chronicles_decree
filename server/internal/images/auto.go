@@ -31,23 +31,27 @@ func (m *Manager) AutoImage(ctx context.Context, job *generation.JobHandle, repl
 	if err := m.dropStaleImages(ctx, job, s.rows); err != nil {
 		return nil, err
 	}
+	var due []json.RawMessage
+	var announced []string
 	if every := s.settings.AutoEvery; every > 0 && s.turns[i]%every == 0 {
 		payload, err := m.askPicture(ctx, chatID, s, replyRowID, chat.HeldPicture{Mode: "scene", EveryN: true})
 		if err != nil {
 			return nil, err
 		}
-		if payload != nil {
-			return []json.RawMessage{payload}, m.announce(ctx, job, replyRowID)
-		}
 		if s, err = m.autoState(ctx, chatID); err != nil {
 			return nil, err
 		}
+		if payload != nil {
+			// It is not queued yet, and counts for the pictures that wait.
+			s.add(replyRowID, s.now())
+			due, announced = append(due, payload), append(announced, replyRowID)
+		}
 	}
-	payloads, rowIDs, err := m.releaseHeld(ctx, chatID, s)
-	for _, id := range rowIDs {
+	held, rowIDs, err := m.releaseHeld(ctx, chatID, s)
+	for _, id := range append(announced, rowIDs...) {
 		err = errors.Join(err, m.announce(ctx, job, id))
 	}
-	return payloads, err
+	return append(due, held...), err
 }
 
 // announce sends a reply again whose commit event went out before it had its
@@ -111,7 +115,8 @@ func (m *Manager) pictureHidden(ctx context.Context, chatID, rowID, imageID stri
 }
 
 // rowsThroughReply ends the history with the turn of the pictured reply, so a
-// message sent while the picture waited is not in it. An empty id keeps all.
+// message sent or a scenario begun while the picture waited is not in it. An
+// empty id keeps all.
 func rowsThroughReply(rows []scroll.Row, replyRowID string) []scroll.Row {
 	if replyRowID == "" {
 		return rows
@@ -120,7 +125,7 @@ func rowsThroughReply(rows []scroll.Row, replyRowID string) []scroll.Row {
 		if row.ID != replyRowID {
 			continue
 		}
-		for i++; i < len(rows) && !strings.EqualFold(rows[i].Role, "user"); i++ {
+		for i++; i < len(rows) && !strings.EqualFold(rows[i].Role, "user") && rows[i].Origin != "greeting"; i++ {
 		}
 		return rows[:i]
 	}

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,6 +30,7 @@ func TestLoreIsFoundByMeaning(t *testing.T) {
 			}
 			data = append(data, map[string]any{"index": i, "embedding": vector})
 		}
+		slices.Reverse(data) // the index says which text a vector is for
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "usage": map[string]any{"prompt_tokens": 3}})
 	}))
 	t.Cleanup(embeddings.Close)
@@ -42,6 +44,9 @@ func TestLoreIsFoundByMeaning(t *testing.T) {
 	}
 	if health, err := f.sp.Providers.TestConnection(f.ctx, conn.ID); err != nil || !health.OK {
 		t.Fatalf("test connection = %+v %v", health, err)
+	}
+	if calls, err := f.sp.Usage.Overview(f.ctx, ""); err != nil || calls.Totals.Calls != 0 {
+		t.Fatalf("a connection test is in the usage: %+v %v", calls.Totals, err)
 	}
 
 	chatID := f.newChat(t, "meaning")

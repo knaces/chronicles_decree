@@ -175,3 +175,31 @@ func TestStayAndCooldownRollNoChance(t *testing.T) {
 		}
 	}
 }
+
+// What the party and the universe say after a main response belongs to its
+// turn, so a cooldown that covers the turn uses it up too.
+func TestCooldownUsesUpTheReactionsOfItsTurn(t *testing.T) {
+	entry, err := Normalize("Rumor", Spec{
+		Description: "text", Transient: ptr(true), TurnType: TurnAny, Cooldown: ptr(1),
+		Match: &MatchSpec{MatchTurns: ptr(20), Keyword: &Keyword{List: []string{"storm"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := map[string]int{entry.CooldownKey(): 0}
+	fires := func(party, reaction, user string) bool {
+		chat := []Turn{
+			{Role: "user", Text: "a storm"}, {Role: "assistant", Text: "calm"},
+			{Role: "user", Text: "calm"}, {Role: "assistant", Text: "calm"},
+			{Role: "assistant", Origin: "party", Member: "1", Text: party}, {Role: "assistant", Origin: "universe", Text: reaction},
+			{Role: "user", Text: user},
+		}
+		return len(Evaluate([]Entry{entry}, Context{Chat: chat, ReplyCount: 2, LastPlaced: last}, nil)) == 1
+	}
+	if fires("a storm", "a storm", "calm") {
+		t.Error("what was said on the resting turn fired it")
+	}
+	if !fires("calm", "calm", "a storm") {
+		t.Error("the new message did not fire it")
+	}
+}

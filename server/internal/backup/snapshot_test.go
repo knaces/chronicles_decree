@@ -23,6 +23,8 @@ func writeFiles(t *testing.T, paths ...string) {
 func TestCreateSkipsStrayDatabasesAndMediaTemps(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
+	kept := "shared/.media-notes.txt"
+	writeFiles(t, filepath.Join(f.dataDir, filepath.FromSlash(kept)))
 	skipped := []string{"shared/Thumbs.db", "stray.db", "users/acct1/chats/Thumbs.db", "shared/.media-123"}
 	for _, rel := range skipped {
 		writeFiles(t, filepath.Join(f.dataDir, filepath.FromSlash(rel)))
@@ -36,6 +38,9 @@ func TestCreateSkipsStrayDatabasesAndMediaTemps(t *testing.T) {
 	manifest, err := readManifest(dir)
 	if err != nil {
 		t.Fatalf("readManifest: %v", err)
+	}
+	if !containsPath(manifest, kept) {
+		t.Errorf("manifest lacks %q", kept)
 	}
 	for _, rel := range skipped {
 		if containsPath(manifest, rel) {

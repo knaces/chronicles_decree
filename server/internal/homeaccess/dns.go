@@ -135,6 +135,14 @@ func (z *zoneProvider) setAddress(ctx context.Context, address netip.Addr) error
 	_, err = z.api.AppendRecords(ctx, zone, []libdns.Record{libdns.Address{
 		Name: libdns.RelativeName(z.name+".", zone), IP: address, TTL: addressTTL,
 	}})
+	if err != nil && len(old) > 0 {
+		// The name keeps leading where it did. The time for the call may be up.
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), dnsCallTimeout)
+		defer cancel()
+		if _, backErr := z.api.AppendRecords(back, zone, old); backErr != nil {
+			return fmt.Errorf("%w; the earlier address of %s could not be put back: %w", err, z.name, backErr)
+		}
+	}
 	return err
 }
 

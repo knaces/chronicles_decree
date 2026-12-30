@@ -71,6 +71,7 @@ func (r *ActionRegistry) Register(tag ActionTag) error {
 		entry.pattern = regexp.MustCompile(`(?is)<` + name + `>(.*?)(?:</` + name + `>|\z)`)
 	}
 	if tag.Inline {
+		entry.pattern = regexp.MustCompile(`(?i)<` + name + `>([^\n]*?)</` + name + `>`)
 		entry.line = regexp.MustCompile(`(?i)<` + regexp.QuoteMeta(name) + `>[^\n]*`)
 	}
 	r.entries = append(r.entries, entry)

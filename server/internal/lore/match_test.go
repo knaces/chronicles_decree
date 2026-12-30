@@ -276,3 +276,15 @@ func TestMeaningJoinsBM25ByReciprocalRank(t *testing.T) {
 		t.Errorf("texts = %d %d %q", len(queries), len(passages), passages)
 	}
 }
+
+// A message can say exactly what an entry says; both sides need their vector.
+func TestMeaningTextsKeepsBothSidesOfTheSameText(t *testing.T) {
+	entry, err := Normalize("Salt", Spec{Description: "Sea", Match: &MatchSpec{Relevance: ptr(true)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queries, passages := MeaningTexts([]Entry{entry, entry}, said("Salt\nSea"))
+	if len(queries) != 1 || len(passages) != 1 || queries[0] != passages[0] {
+		t.Errorf("queries %q, passages %q", queries, passages)
+	}
+}

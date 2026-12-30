@@ -564,7 +564,8 @@ func (cr compiledRule) applyBoundaryResponse(text string) (string, []Command) {
 
 func (cr compiledRule) hasBoundary() bool { return cr.begin != nil && cr.end != nil }
 
-// replace applies the rule's replacement (first match only with CaptureOnce).
+// replace applies the rule's replacement. With CaptureOnce that is the first
+// match only, of each part when the rule has boundaries.
 func (cr compiledRule) replace(text string) string {
 	if cr.rule.CaptureOnce {
 		loc := cr.re.FindStringSubmatchIndex(text)

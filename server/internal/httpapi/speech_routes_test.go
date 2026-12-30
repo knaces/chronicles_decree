@@ -139,9 +139,9 @@ func TestSpeechReadsARowAloudAndKeepsTheAudio(t *testing.T) {
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 3 {
 		t.Fatalf("files = %v, %v", files, err)
 	}
-	other := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Later."})
+	other := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Later. \"Yes.\""})
 	f.speak(t, chatID, other.ID, "a3")
-	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 2 { // not the "Yes." of the deleted row
 		t.Fatalf("files after the next job = %v, %v", files, err)
 	}
 }

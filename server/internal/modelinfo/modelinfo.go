@@ -371,7 +371,8 @@ var priceTierSuffix = regexp.MustCompile(`^input_cost_per_token(_above_(\d+)k_to
 // in counts the whole prompt, cache reads and writes included; longTTL says the
 // cache was written for an hour.
 func (e Entry) Cost(in, out, read, write int, longTTL bool) (float64, bool) {
-	if e.InputCostPerToken == nil || e.OutputCostPerToken == nil {
+	// A model that writes nothing, as for embeddings, has no price for it.
+	if e.InputCostPerToken == nil || e.OutputCostPerToken == nil && out > 0 {
 		return 0, false
 	}
 	tier, above := "", 0

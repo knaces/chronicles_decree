@@ -498,8 +498,8 @@ func (r *recordingAssets) ExportAssets(context.Context, string, string) ([]bundl
 	return nil, nil
 }
 
-func (*recordingAssets) HasAssetsTx(context.Context, storage.Tx, string, string) (bool, error) {
-	return false, nil
+func (r *recordingAssets) HasAssetsTx(context.Context, storage.Tx, string, string) (bool, error) {
+	return len(r.files) > 0, nil
 }
 
 func (r *recordingAssets) ImportAssetsTx(_ context.Context, _ storage.Tx, _, _ string, files []bundle.File) error {
@@ -534,6 +534,17 @@ func TestSillyTavernPNGPortraitAttachedOnCreateOnly(t *testing.T) {
 	res, err := f.service.ImportSillyTavern(ctx, png("Changed."), sillytavern.Options{}, library.ModeOverwrite, catalog.Source{})
 	if err != nil || len(assets.files) != 1 || !hasSTWarning(res.Warnings, "gallery is kept") {
 		t.Fatalf("overwrite = %+v, %d, %v", res, len(assets.files), err)
+	}
+	// The same card without pictures takes the portrait, and both answers say so.
+	assets.files = nil
+	raw = png("Changed.")
+	preview, err := f.service.PreviewSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
+	if err != nil || len(preview.Existing) != 1 || preview.Existing[0].Action != library.ActionUpdated || hasSTWarning(preview.Warnings, "gallery is kept") {
+		t.Fatalf("preview = %+v, %v", preview, err)
+	}
+	res, err = f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip, catalog.Source{})
+	if err != nil || len(assets.files) != 1 || res.Results[0].Action != library.ActionUpdated || hasSTWarning(res.Warnings, "gallery is kept") {
+		t.Fatalf("filled = %+v, %d, %v", res, len(assets.files), err)
 	}
 }
 

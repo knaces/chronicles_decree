@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1065,4 +1066,43 @@ func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
 		t.Fatalf("reset = %+v, %v", src, err)
 	}
 	text("five")
+}
+
+// A newer card from the same file changes the text; pictures somebody added
+// stay unless they ask for an overwrite.
+func TestSkipKeepsPicturesAddedHere(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, mgr, _ := newMediaFixture(t)
+	bring := func(note string, mode library.Mode) catalog.Result {
+		t.Helper()
+		raw := archiveOf(t, bundle.KindUniverse, universe.CardInput{Name: "Mira", Data: universe.CardData{Note: note}}, bundle.File{Path: "media/portrait.png", Data: testMediaPNG})
+		res, err := f.service.ImportArchive(ctx, raw, mode, catalog.FileSource("mira.zip"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Results[0]
+	}
+	id := bring("one", library.ModeSkip).ID
+	added, err := mgr.Add(ctx, "universe", id, testMediaPNG, nil, "mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds := func() (int, bool) {
+		list, err := mgr.List(ctx, "universe", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list), slices.ContainsFunc(list, func(a media.Asset) bool { return a.ID == added.ID })
+	}
+	if got := bring("two", library.ModeSkip); got.Action != library.ActionUpdated {
+		t.Fatalf("second version = %s", got.Action)
+	}
+	if n, mine := holds(); n != 2 || !mine {
+		t.Fatalf("after skip: %d pictures, mine %v", n, mine)
+	}
+	bring("three", library.ModeOverwrite)
+	if n, mine := holds(); n != 1 || mine {
+		t.Fatalf("after overwrite: %d pictures, mine %v", n, mine)
+	}
 }

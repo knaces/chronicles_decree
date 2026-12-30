@@ -147,6 +147,50 @@ func TestVariantRemoveLastSelectedAndBeforeSelected(t *testing.T) {
 	assertVariants(t, row, 1, "b", "c")
 }
 
+func TestRemovedVariantTakesItsMarks(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	chat := env.createChat(CreateInput{Name: "Marks"})
+	row := env.commitVariants(chat.ID, 0, "a", "b", "c")
+	for i, name := range []string{"joy", "anger", "fear"} {
+		var err error
+		if row, err = env.mgr.SelectVariant(ctx, chat.ID, row.ID, row.Revision, i); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.mgr.SetRowExpression(ctx, chat.ID, row.ID, name); err != nil {
+			t.Fatal(err)
+		}
+		row = env.chatRowInDB(chat.ID, row.ID)
+	}
+	for _, step := range []struct {
+		remove, left int
+		shown        string
+	}{{2, 2, "anger"}, {0, 1, "anger"}} { // the selected one, then another
+		var err error
+		if row, err = env.mgr.RemoveVariant(ctx, chat.ID, row.ID, row.Revision, step.remove); err != nil {
+			t.Fatal(err)
+		}
+		if row.Meta.Expression != step.shown || len(row.Marks) != step.left {
+			t.Fatalf("after removing %d: %q with %d marks", step.remove, row.Meta.Expression, len(row.Marks))
+		}
+	}
+}
+
+// Two speakers can say the same words with other feelings.
+func TestPriorMarksStayWithTheirSpeaker(t *testing.T) {
+	row := func(member, feeling string) Row {
+		return Row{Role: "assistant", Origin: "party", MemberID: member, Text: "Yes.",
+			Marks: map[string]TextMarks{textKey("Yes."): {Expression: feeling}}}
+	}
+	a, b := row("1", "joy"), row("2", "anger")
+	prior := priorMarks([]Row{a, b})
+	for _, r := range []Row{a, b} {
+		if got := keepMarks(prior[variantKey(r)], r); got[textKey("Yes.")].Expression != r.Marks[textKey("Yes.")].Expression {
+			t.Errorf("member %s got %+v", r.MemberID, got)
+		}
+	}
+}
+
 func TestVariantsSurviveRestartMoveBranchAndDelete(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()

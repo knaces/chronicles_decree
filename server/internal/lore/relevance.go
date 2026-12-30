@@ -183,8 +183,9 @@ func (e Entry) meaningQueries(ctx Context) []string {
 // MeaningTexts lists what Evaluate would compare by meaning, so that the
 // vectors can be made before it runs.
 func MeaningTexts(entries []Entry, ctx Context) (queries, passages []string) {
-	seen := map[string]bool{}
-	add := func(list []string, text string) []string {
+	// A text can be in both lists: the two sides are compared with each other.
+	asked, held := map[string]bool{}, map[string]bool{}
+	add := func(list []string, seen map[string]bool, text string) []string {
 		if seen[text] {
 			return list
 		}
@@ -196,10 +197,10 @@ func MeaningTexts(entries []Entry, ctx Context) (queries, passages []string) {
 			continue
 		}
 		for _, q := range e.meaningQueries(ctx) {
-			queries = add(queries, q)
+			queries = add(queries, asked, q)
 		}
 		for _, p := range documentOf(e).passages {
-			passages = add(passages, p.text)
+			passages = add(passages, held, p.text)
 		}
 	}
 	return queries, passages

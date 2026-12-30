@@ -1079,3 +1079,20 @@ func TestNamesAreNoPattern(t *testing.T) {
 		t.Errorf("got %q, %+v", got, commands)
 	}
 }
+
+// With boundaries the first match counts in each part between them: a reply can
+// ask for two pictures, and each one is found.
+func TestCaptureOnceCountsInEachPart(t *testing.T) {
+	t.Parallel()
+	engine, errs := regex.Compile([]regex.Rule{{
+		Name: "once", Find: "pearl", Replace: "gem", Command: "/note $0", CaptureOnce: true,
+		Targets: []string{regex.TargetToUserResponse}, BoundaryBegin: "<x>", BoundaryEnd: "</x>",
+	}})
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	got, commands := engine.ApplyResponse("<x>pearl pearl</x> <x>pearl</x>", regex.TargetToUserResponse)
+	if got != "<x>gem pearl</x> <x>gem</x>" || len(commands) != 2 {
+		t.Errorf("got %q with %d commands", got, len(commands))
+	}
+}

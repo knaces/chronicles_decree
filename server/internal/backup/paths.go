@@ -106,8 +106,10 @@ func isReservedTopLevel(name string) bool {
 }
 
 func isTempName(name string) bool {
-	// ".media-*" names are the media store's in-flight upload files.
-	return strings.HasSuffix(name, ".tmp") || strings.HasPrefix(name, ".media-")
+	// ".media-*" without an ending is the media store's upload under way; a
+	// shared file can begin like that, but always has one.
+	upload, isUpload := strings.CutPrefix(name, ".media-")
+	return strings.HasSuffix(name, ".tmp") || isUpload && !strings.Contains(upload, ".")
 }
 
 func skipSnapshotTopLevel(name string) bool {

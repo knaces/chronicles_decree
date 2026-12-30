@@ -427,7 +427,7 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 	ask, note := m.askForWord, ""
 	if conn.Type == "embedding" {
 		ask = func(ctx context.Context, id string) error {
-			_, err := m.Embed(ctx, id, []string{"ready"})
+			_, err := m.embed(ctx, id, []string{"ready"}, CallTag{}) // no purpose: a test is not usage
 			return err
 		}
 	} else if protocol, ok := m.reg.Get(apiRow.Protocol); ok && conn.Type == "image" && api.MakesImagesLocally(protocol) {

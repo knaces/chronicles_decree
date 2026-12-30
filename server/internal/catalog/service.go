@@ -126,6 +126,8 @@ type Result struct {
 	Name   string         `json:"name"`
 	ID     string         `json:"id,omitempty"`
 	Error  string         `json:"error,omitempty"`
+	// filled: the text was known, and its empty gallery took the pictures.
+	filled bool
 }
 
 // ImportResult is the shared JSON bundle/archive import response.

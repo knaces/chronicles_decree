@@ -78,8 +78,8 @@ func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options, src S
 	return parsed, items, nil
 }
 
-func appendGalleryKept(warnings []string, item preparedItem, action library.Action) []string {
-	if item.assetsOnCreate && (action == library.ActionUpdated || action == library.ActionOverwritten) {
+func appendGalleryKept(warnings []string, item preparedItem, action library.Action, filled bool) []string {
+	if item.assetsOnCreate && !filled && (action == library.ActionUpdated || action == library.ActionOverwritten) {
 		return append(warnings, "PNG portrait not imported: the existing gallery is kept")
 	}
 	return warnings
@@ -121,7 +121,17 @@ func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts silly
 			if err != nil {
 				return err
 			}
-			parsed.Warnings = appendGalleryKept(parsed.Warnings, item, decision.Action)
+			filled := false
+			if decision.Action == library.ActionDuplicate && len(item.assets) > 0 {
+				held, err := s.assets.HasAssetsTx(ctx, tx, item.kind, existingID)
+				if err != nil {
+					return err
+				}
+				if filled = !held; filled {
+					decision.Action = library.ActionUpdated
+				}
+			}
+			parsed.Warnings = appendGalleryKept(parsed.Warnings, item, decision.Action, filled)
 			existing = append(existing, SillyTavernExisting{
 				Kind: item.kind, ID: existingID, Name: existingName,
 				Revision: existingRev, Action: decision.Action,
@@ -191,7 +201,7 @@ func (s *Service) importForeign(ctx context.Context, items []preparedItem, warni
 		return SillyTavernImportResult{}, err
 	}
 	for i, result := range res.Results {
-		warnings = appendGalleryKept(warnings, items[i], result.Action)
+		warnings = appendGalleryKept(warnings, items[i], result.Action, result.filled)
 	}
 	if warnings == nil {
 		warnings = []string{}

@@ -14,6 +14,7 @@ func TestInlineTagLeftOpen(t *testing.T) {
 		"a <expression>joy":                        "a",
 		"a\n<expression>joy\nb":                    "a\n\nb",
 		"<expression>x</expression>a <expression>": "a",
+		"She smiles. <expression>joy\nShe leaves. <expression>calm</expression>": "She smiles. \nShe leaves.",
 	} {
 		if got, _, _ := r.Extract(in); got != want {
 			t.Errorf("Extract(%q) = %q, want %q", in, got, want)
@@ -21,6 +22,9 @@ func TestInlineTagLeftOpen(t *testing.T) {
 	}
 	if got, _ := r.StreamGate("a\n<expression>joy\nb"); got != "a\n\nb" {
 		t.Errorf("StreamGate = %q", got)
+	}
+	if got, _ := r.StreamGate("<expression>joy\nShe leaves. <expression>calm</expression>"); got != "\nShe leaves. " {
+		t.Errorf("StreamGate over two lines = %q", got)
 	}
 	for in, want := range map[string]string{"a <expres": "a ", "a <b": "a <b", "a <": "a ", "a <i>x": "a <i>x"} {
 		if got := r.WithholdPartial(in); got != want {

@@ -31,6 +31,10 @@ func MinSimilarity(conn Connection) float64 {
 
 // Embed turns texts into one vector each on an embedding connection.
 func (m *Manager) Embed(ctx context.Context, connectionID string, texts []string) ([][]float32, error) {
+	return m.embed(ctx, connectionID, texts, CallTag{Purpose: "embedding"})
+}
+
+func (m *Manager) embed(ctx context.Context, connectionID string, texts []string, tag CallTag) ([][]float32, error) {
 	base, err := m.resolveConnectionRequestBase(ctx, connectionID)
 	if err != nil {
 		return nil, err
@@ -57,7 +61,7 @@ func (m *Manager) Embed(ctx context.Context, connectionID string, texts []string
 	}
 	errs := m.errorReporter(target.auth, target.headers)
 	apiReq := &api.Request{Kind: "embedding", Model: conn.Model}
-	call := m.trackCall(ctx, OpenChatRequest{Tag: CallTag{Purpose: "embedding"}}, target, apiReq)
+	call := m.trackCall(ctx, OpenChatRequest{Tag: tag}, target, apiReq)
 	vectors, tokens, err := m.client.Embed(ctx, target.protocol, target.endpoint, target.auth, target.headers, conn.Model, texts, vals.CloneMap(opts.ExtraParams))
 	if err != nil {
 		err = errs.appError(ctx, err)

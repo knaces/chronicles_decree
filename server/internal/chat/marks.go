@@ -117,12 +117,19 @@ func markCutOff(r *Row) {
 	r.Marks[key] = marks
 }
 
-// priorMarks collects the marks of a turn's rows. Texts name their marks, so
-// rows need no key.
-func priorMarks(turnRows []Row) map[string]TextMarks {
-	out := map[string]TextMarks{}
+// priorMarks collects the marks of a turn's rows by variantKey: two speakers can
+// say the same words.
+func priorMarks(turnRows []Row) map[string]map[string]TextMarks {
+	out := map[string]map[string]TextMarks{}
 	for _, r := range turnRows {
-		maps.Copy(out, r.Marks)
+		if len(r.Marks) == 0 {
+			continue
+		}
+		key := variantKey(r)
+		if out[key] == nil {
+			out[key] = map[string]TextMarks{}
+		}
+		maps.Copy(out[key], r.Marks)
 	}
 	return out
 }

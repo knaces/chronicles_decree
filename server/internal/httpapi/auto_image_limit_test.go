@@ -195,3 +195,25 @@ func TestAutomaticPictureLeavesRoomForOthers(t *testing.T) {
 		t.Fatalf("queued after pier: %v, want %v", got, want)
 	}
 }
+
+// A picture of one speaker that waited is made on the turn that has room again,
+// also when that turn's reply gets a picture of its own.
+func TestWaitingPictureIsMadeBesideAnotherSpeakers(t *testing.T) {
+	f := newPictureFixture(t, nil)
+	chatID, ids := f.newPartyChat(t, "beside", "", "Alice", "Bob")
+	f.patchSettings(t, chatID, map[string]any{
+		"image.auto_every": 1, "image.auto_max": 1, "image.auto_turns": 2, "image.auto_per_speaker": true})
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello."}, "send")
+	speak := func(key, name string, pictures ...string) {
+		t.Helper()
+		f.queueTexts(append([]string{name + " speaks."}, pictures...)...)
+		rows := f.dbRows(t, chatID)
+		f.partyFlowJob(t, chatID, "party", map[string]any{"member_ids": []string{ids[name]}, "after_row_id": rows[len(rows)-1].ID}, key)
+	}
+	speak("p1", "Alice", "first")
+	f.prompts(t, chatID, "first")
+	speak("p2", "Alice")
+	f.prompts(t, chatID, "first")
+	speak("p3", "Bob", "of Bob", "of Alice")
+	f.prompts(t, chatID, "first", "of Bob", "of Alice")
+}

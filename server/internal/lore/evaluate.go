@@ -274,20 +274,28 @@ func (e Entry) usedThrough(ctx Context) int {
 	return ctx.ReplyCount - since + 1 + e.Sticky + e.Cooldown
 }
 
-// turnsAfter returns the messages written after the given turn. A turn ends
-// with its universe main response, and what follows belongs to the next one.
+// turnsAfter returns the messages written after the given turn: after what
+// counts it (see turnEnds) and, where that is a main response, after the party
+// replies to it and the universe's reactions to those.
 func turnsAfter(turns []Turn, turn int) []Turn {
 	ends := turnEnds()
 	for i := 0; turn > 0; i++ {
 		if i == len(turns) {
 			return nil
 		}
-		if ends(turns[i]) {
-			turn--
+		if !ends(turns[i]) {
+			continue
 		}
-		if turn == 0 {
-			return turns[i+1:]
+		if turn--; turn > 0 {
+			continue
 		}
+		rest := turns[i+1:]
+		if turns[i].Origin != "greeting" && turns[i].Origin != "universe" {
+			for len(rest) > 0 && (rest[0].Origin == "party" || rest[0].Origin == "universe") {
+				rest = rest[1:]
+			}
+		}
+		return rest
 	}
 	return turns
 }

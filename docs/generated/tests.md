@@ -270,6 +270,7 @@ No test functions.
 - TestSillyTavernPreviewReadOnlyAndApplyModes
 - TestSillyTavernReimportOnLaterDayMatchesDisplayName
 - TestSillyTavernWorldInfoStandalone
+- TestSkipKeepsPicturesAddedHere
 - TestSourceOfALorebookSeesItsEntries
 - TestSourceOfAnImportedFile
 - TestTemplateCatalogLoadListImport
@@ -345,6 +346,7 @@ No test functions.
 - TestPatchSettingsGreetingLiveAndSelectionGuards
 - TestPathValidation
 - TestPreviewTurnsLeaveOutTheOpeningGreeting
+- TestPriorMarksStayWithTheirSpeaker
 - TestPromptSourceActionsDBDefaultAndNumericMapping
 - TestPromptSourceCarriesProfileLorePreservingOrderAndFields
 - TestPromptSourceDisplayNameDerivation
@@ -367,6 +369,7 @@ No test functions.
 - TestRegenerateTargetValidation
 - TestRegisterSettingKeysExtendsSingleRegistry
 - TestRegisteredChatWithMissingFileReturnsNotFound
+- TestRemovedVariantTakesItsMarks
 - TestRowDeleteAndTurnDerivation
 - TestRowDerivationBoundariesTurnsAndPages
 - TestRowEditCASCompressionLeaseAndFTS
@@ -757,6 +760,7 @@ No test functions.
 - TestTailscaleButton
 - TestTailscaleConsent
 - TestTurnOnRestartMoveAndTurnOff
+- TestZoneProviderPutsTheOldAddressBack
 - TestZoneProviderReplacesOnlyItsOwnName
 
 ## internal/httpapi
@@ -874,6 +878,7 @@ No test functions.
 - TestGenerationE2ERewordEveryReply
 - TestGenerationE2ERewordGivesWay
 - TestGenerationE2ERewordPartyReplies
+- TestGenerationE2ERewordSkipsABrokenPartyReply
 - TestGenerationE2ERewritePartyReply
 - TestGenerationE2ESendFlow
 - TestGenerationE2ESilentPartySkipsReaction
@@ -1023,6 +1028,7 @@ No test functions.
 - TestValidateCompressionRequests
 - TestVoiceListReadsEveryProviderShape
 - TestVoicePreview
+- TestWaitingPictureIsMadeBesideAnotherSpeakers
 - TestWriteErrorSanitizesAndBoundsLoggedCause
 - TestWriteErrorUpstreamLogKeepsStatusDiagnosticsNoBody
 
@@ -1116,6 +1122,7 @@ No test functions.
 - TestAppendCapFor
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
+- TestCooldownUsesUpTheReactionsOfItsTurn
 - TestCooldownWindow
 - TestEnabledFalseAbsolute
 - TestGateAndCooldownValidation
@@ -1125,6 +1132,7 @@ No test functions.
 - TestLoreScanReadsOnlyJoinedEntries
 - TestMalformedStoredEntrySkipped
 - TestMeaningJoinsBM25ByReciprocalRank
+- TestMeaningTextsKeepsBothSidesOfTheSameText
 - TestMethodOrderAndAlwaysOn
 - TestNamesIn
 - TestNormalizeDefaultsAndValidation
@@ -1201,6 +1209,7 @@ No test functions.
 ## internal/modelinfo
 
 - TestCacheReloadCarriesTypedFields
+- TestCostWithoutAnOutputPrice
 - TestEntryCostTiersAndLongCache
 - TestFailedRefreshPreservesCache
 - TestListedIsKeptAndForgotten
@@ -1396,6 +1405,7 @@ No test functions.
 ## internal/regex
 
 - TestApplySectionsAndOrder
+- TestCaptureOnceCountsInEachPart
 - TestCaptureOnceReplacesFirstMatchOnly
 - TestCommandsAndCaptureOnce
 - TestCompileScopedCardSelfVsProfileLiteral

@@ -93,8 +93,9 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 		}
 		// Asset import runs inside the shared transaction so a failure rolls
 		// the entity writes back before commit; the asset port uses only tx.
-		// A card the app ships never takes the place of pictures somebody chose.
-		onlyEmpty := duplicate || replaced && item.source.Origin == OriginShipped
+		// Only an asked-for overwrite takes the place of pictures: whether somebody
+		// changed the gallery is not known, and a shipped card never does.
+		onlyEmpty := decision.Action != library.ActionOverwritten || item.source.Origin == OriginShipped
 		if filled, err = s.importAssetsTx(ctx, tx, item, result.ID, onlyEmpty); err != nil {
 			return Result{}, false, err
 		}
@@ -140,7 +141,7 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 				return err
 			}
 			if filled { // the text was known, its pictures are new
-				result.Action = library.ActionUpdated
+				result.Action, result.filled = library.ActionUpdated, true
 			}
 			results = append(results, result)
 			tally.Add(result.Action)
