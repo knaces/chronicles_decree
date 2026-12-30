@@ -2,6 +2,7 @@
 # Root build: primary UI (ui/nuxtui) build + server cross-build per target, dist/<os>-<arch>/ assembly.
 # Intermediates are project-local: ui/nuxtui/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
 # Completed release bundles live in dist/ (all generated output is gitignored). No network access.
+# Only the files of a bundle are replaced there; data beside them stays (bundle.mjs).
 param(
     [Parameter(Position = 0)]
     [string]$Target = '',
@@ -112,6 +113,11 @@ if (-not $npm) {
     exit 1
 }
 
+foreach ($currentTarget in $targets) {
+    & node (Join-Path $Root 'scripts/bundle.mjs') check (Join-Path $DistRoot $currentTarget)
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+}
+
 # UI build is target-independent: one npm run build with an explicit root base.
 $oldUiBase = $env:UI_BASE
 try {
@@ -172,16 +178,13 @@ foreach ($currentTarget in $targets) {
     $goos = $parts[0]
     $goarch = $parts[1]
     $targetBuild = Join-Path $ServerBuildRoot $currentTarget
-    $targetDist = Join-Path $DistRoot $currentTarget
+    $targetDist = Join-Path $targetBuild 'bundle'
     $exeName = 'chronicles-decree'
     if ($goos -eq 'windows') {
         $exeName = 'chronicles-decree.exe'
     }
     $binary = Join-Path $targetBuild $exeName
 
-    if (Test-Path -LiteralPath $targetBuild) {
-        Remove-Item -LiteralPath $targetBuild -Recurse -Force
-    }
     if (Test-Path -LiteralPath $targetDist) {
         Remove-Item -LiteralPath $targetDist -Recurse -Force
     }
@@ -243,7 +246,7 @@ foreach ($currentTarget in $targets) {
         }
     }
 
-    Write-Host "==> assemble dist/$currentTarget"
+    Write-Host "==> assemble $currentTarget"
     Copy-Item -LiteralPath $binary -Destination (Join-Path $targetDist $exeName) -Force
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $targetDist 'VERSION'), "$Version`n", $utf8NoBom)
@@ -268,5 +271,8 @@ foreach ($currentTarget in $targets) {
     if ($goos -eq 'darwin') {
         Copy-Item -LiteralPath (Join-Path $PackagingDir 'linux/install_companion.sh') -Destination $targetDist -Force
     }
-    Write-Host "built $targetDist"
+    $finalDist = Join-Path $DistRoot $currentTarget
+    & node (Join-Path $Root 'scripts/bundle.mjs') place $targetDist $finalDist
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    Write-Host "built $finalDist"
 }

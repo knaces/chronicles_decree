@@ -44,4 +44,7 @@ for dir in "$ROOT"/ui/*/; do
   fi
 done
 
+echo "==> bundle test"
+node --test "$ROOT/scripts/bundle.test.mjs"
+
 echo "verify: ok"

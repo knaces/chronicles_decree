@@ -77,6 +77,8 @@ jobs:
       - name: Companion tests
         working-directory: companion
         run: npm ci --ignore-scripts && npm test
+      - name: Rebuilding keeps data beside the program
+        run: node --test scripts/bundle.test.mjs
       - name: Build release bundle (linux-amd64)
         run: bash scripts/build.sh --target linux-amd64
       - name: Validate bundle (paths, VERSION/-version, installer check)
@@ -164,6 +166,8 @@ jobs:
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
+      - name: Rebuilding keeps data beside the program
+        run: node --test scripts/bundle.test.mjs
       - name: Build release bundle (windows-amd64)
         run: ./scripts/build.ps1 -Target windows-amd64
       - name: Create and validate the zip

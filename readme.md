@@ -95,10 +95,13 @@ You need [Go](https://go.dev/dl/) 1.27.3 or newer and [Node.js](https://nodejs.o
    - Windows: `scripts/build.ps1 -Target windows-amd64`
    - Linux: `scripts/build.sh --target linux-amd64`
 
-3. **Start** the program in the new folder: `dist/windows-amd64/chronicles-decree.exe` or `dist/linux-amd64/chronicles-decree`.
-4. **Open** `http://127.0.0.1:8080` in the browser, create your account, and add a provider or a local model under Connections.
+3. **Copy** the new folder, `dist/windows-amd64` or `dist/linux-amd64`, to where the app should stay, for example `C:\Chronicles Decree`.
+4. **Start** `chronicles-decree.exe` (Linux: `chronicles-decree`) in your copy.
+5. **Open** `http://127.0.0.1:8080` in the browser, create your account, and add a provider or a local model under Connections.
 
 Your chats and cards are in the `data` folder beside the program. To update, build again, close the app, and copy the new files over the old ones; `data` stays.
+
+If you started the app inside `dist` instead, building again keeps your `data` there and asks you to close the app first. Before you copy such a folder over another one, leave out its `data`, or it replaces the data in the other.
 
 ### Server at home
 

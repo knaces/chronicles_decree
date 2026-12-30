@@ -2,6 +2,7 @@
 # Root build: primary UI (ui/nuxtui) build + server cross-build per target, dist/<os>-<arch>/ assembly.
 # Intermediates are project-local: ui/nuxtui/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
 # Completed release bundles live in dist/ (all generated output is gitignored). No network access.
+# Only the files of a bundle are replaced there; data beside them stays (bundle.mjs).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -113,6 +114,10 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
+for CURRENT_TARGET in "${TARGETS[@]}"; do
+  node "$ROOT/scripts/bundle.mjs" check "$DIST_ROOT/$CURRENT_TARGET"
+done
+
 # UI build is target-independent: one npm run build with an explicit root base.
 build_ui() {
   local old_set=0 old="" old_excl_set=0 old_excl=""
@@ -155,12 +160,12 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   GOOS_TARGET="${CURRENT_TARGET%%-*}"
   GOARCH_TARGET="${CURRENT_TARGET#*-}"
   TARGET_BUILD="$SERVER_BUILD_ROOT/$CURRENT_TARGET"
-  TARGET_DIST="$DIST_ROOT/$CURRENT_TARGET"
+  TARGET_DIST="$TARGET_BUILD/bundle"
   EXE="chronicles-decree"
   if [ "$GOOS_TARGET" = "windows" ]; then EXE="chronicles-decree.exe"; fi
   BIN="$TARGET_BUILD/$EXE"
 
-  rm -rf "$TARGET_BUILD" "$TARGET_DIST"
+  rm -rf "$TARGET_DIST"
   mkdir -p "$TARGET_BUILD" "$TARGET_DIST"
 
   echo "==> build chronicles-decree ($VERSION, $CURRENT_TARGET)"
@@ -198,7 +203,7 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
     fi
   fi
 
-  echo "==> assemble dist/$CURRENT_TARGET"
+  echo "==> assemble $CURRENT_TARGET"
   cp "$BIN" "$TARGET_DIST/$EXE"
   printf '%s\n' "$VERSION" > "$TARGET_DIST/VERSION"
   cp "$ROOT/LICENSE" "$TARGET_DIST/"
@@ -225,5 +230,6 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   chmod 0755 "$TARGET_DIST/$EXE"
   [ -f "$TARGET_DIST/install.sh" ] && chmod 0755 "$TARGET_DIST/install.sh"
   [ -f "$TARGET_DIST/install_companion.sh" ] && chmod 0755 "$TARGET_DIST/install_companion.sh"
-  echo "built $TARGET_DIST"
+  node "$ROOT/scripts/bundle.mjs" place "$TARGET_DIST" "$DIST_ROOT/$CURRENT_TARGET"
+  echo "built $DIST_ROOT/$CURRENT_TARGET"
 done

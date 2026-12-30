@@ -1,7 +1,8 @@
 # Wraps dist/<os>-<arch>/ release bundles into archives under dist/:
 #   linux-*   -> dist/chronicles-decree-<version>-<target>.tar.gz
 #   windows-* -> dist/chronicles-decree-<version>-<target>.zip
-# Each archive contains one top-level folder chronicles-decree-<version>-<target>/.
+# Each archive contains one top-level folder chronicles-decree-<version>-<target>/
+# with the bundle's own files; data beside them stays out (scripts/bundle.mjs).
 [CmdletBinding()]
 param(
   [string[]]$Target,
@@ -155,7 +156,10 @@ try {
 
     $folder = "chronicles-decree-$version-$t"
     $staged = Join-Path $stageDir $folder
-    Copy-Item -LiteralPath $bundle -Destination $staged -Recurse -Force
+    & node (Join-Path $PSScriptRoot '../scripts/bundle.mjs') copy $bundle $staged
+    if ($LASTEXITCODE -ne 0) {
+      Fail "could not copy the bundle: $bundle"
+    }
 
     if ($linuxTarget) {
       $out = Join-Path $distDir "$folder.tar.gz"

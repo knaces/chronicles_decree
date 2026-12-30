@@ -2,7 +2,8 @@
 # Wraps dist/<os>-<arch>/ release bundles into archives under dist/:
 #   linux-*   -> dist/chronicles-decree-<version>-<target>.tar.gz
 #   windows-* -> dist/chronicles-decree-<version>-<target>.zip
-# Each archive contains one top-level folder chronicles-decree-<version>-<target>/.
+# Each archive contains one top-level folder chronicles-decree-<version>-<target>/
+# with the bundle's own files; data beside them stays out (scripts/bundle.mjs).
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,7 +75,7 @@ for target in "${targets[@]}"; do
   folder="chronicles-decree-$version-$target"
   staged="$stage_dir/$folder"
   rm -rf "$staged"
-  cp -a "$bundle" "$staged"
+  node "$script_dir/../scripts/bundle.mjs" copy "$bundle" "$staged"
   # Normalize executable modes so archives from checkouts without git exec bits stay runnable.
   chmod 0755 "$staged/$exe"
   [ -f "$staged/install.sh" ] && chmod 0755 "$staged/install.sh"

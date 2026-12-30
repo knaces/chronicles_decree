@@ -46,4 +46,6 @@ if (Test-Path -LiteralPath $uiRoot -PathType Container) {
     }
 }
 
+Invoke-Checked 'bundle test' @('node', '--test', (Join-Path $Root 'scripts/bundle.test.mjs'))
+
 Write-Host 'verify: ok'
