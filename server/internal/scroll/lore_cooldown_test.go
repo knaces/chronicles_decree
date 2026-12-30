@@ -171,6 +171,99 @@ func (c *timedChat) send(turn int, hit bool) bool {
 	return placed
 }
 
+func (c *timedChat) reroll(turn int, hit bool) bool {
+	c.t.Helper()
+	c.drop(fmt.Sprintf("a%d", turn))
+	placed := c.pull(ProfileScene, "main", Main{Kind: MainTurnRefs, TurnIDs: []string{fmt.Sprintf("u%d", turn)}}, hit)
+	c.write(fmt.Sprintf("a%d", turn), "assistant", "")
+	return placed
+}
+
+// The reply that is kept never had the entry, so it neither stays nor rests.
+func TestMissedRerollForgetsTheEarlierTry(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		sticky, cooldown int
+		hit, want        bool // on the turn after
+	}{
+		{"stay", 1, 0, false, false},
+		{"cooldown", 0, 1, true, true},
+	} {
+		for tries := 1; tries <= 2; tries++ {
+			c := newTimedChat(t, tc.sticky, tc.cooldown)
+			if !c.send(0, true) {
+				t.Fatal("entry should fire")
+			}
+			for try := range tries {
+				if hit := try < tries-1; c.reroll(0, hit) != hit {
+					t.Fatal("the chance was not rolled again")
+				}
+			}
+			if got := c.send(1, tc.hit); got != tc.want {
+				t.Errorf("%s, %d rerolls: placed %v, want %v", tc.name, tries, got, tc.want)
+			}
+		}
+	}
+	// The other way round the reroll counts.
+	c := newTimedChat(t, 0, 1)
+	c.send(0, false)
+	if !c.reroll(0, true) || c.send(1, true) {
+		t.Error("an entry placed by the reroll does not rest")
+	}
+}
+
+// Members of a turn share the state of their surface: one that misses leaves
+// what another placed, and a second reply of the same member leaves its first.
+func TestMissInASharedTurnKeepsOtherPlacements(t *testing.T) {
+	ask := func(c *timedChat, member string, hit bool) bool {
+		t.Helper()
+		main := Main{Kind: MainTurnRefs, TurnIDs: []string{c.rows[len(c.rows)-1].ID}}
+		return c.pull(ProfilePartyPiggyback, "party:"+member, main, hit)
+	}
+	start := func() *timedChat {
+		c := newTimedChat(t, 0, 1)
+		c.send(0, false)
+		if !ask(c, "1", true) {
+			t.Fatal("entry should fire")
+		}
+		return c
+	}
+	restsNext := func(c *timedChat) bool {
+		c.send(1, false)
+		return !ask(c, "1", true)
+	}
+
+	c := start()
+	ask(c, "2", false) // at the same time, before the reply of 1 is a row
+	if !restsNext(c) {
+		t.Error("a member that missed erased what another placed")
+	}
+
+	c = start()
+	c.write("p1", "assistant", "party")
+	ask(c, "1", false)
+	if !restsNext(c) {
+		t.Error("a second reply erased what the first one had")
+	}
+
+	c = start()
+	ask(c, "2", true)
+	ask(c, "1", false)
+	if !restsNext(c) {
+		t.Error("a reroll erased what another member placed")
+	}
+	c = start()
+	c.write("p1", "assistant", "party")
+	ask(c, "2", true)
+	c.drop("p1")
+	ask(c, "1", false)
+	c.write("p1b", "assistant", "party")
+	ask(c, "2", false)
+	if restsNext(c) {
+		t.Error("the entry rests though both replies were written again without it")
+	}
+}
+
 // A placement stays with its reply when other turns are deleted or moved.
 func TestCooldownFollowsItsReply(t *testing.T) {
 	for _, tc := range []struct {

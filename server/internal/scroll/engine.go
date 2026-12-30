@@ -397,7 +397,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		return Payload{}, err
 	}
 	if profileIncludesLore(res.profile) {
-		cooldowns.record(placementOf(res, req.Window.Main), entry.loreFiredKeys)
+		cooldowns.record(placementOf(res, req.Window.Main), entry.loreFiredKeys, res.snap.Rows)
 		if len(cooldowns.placed) > 0 {
 			e.cooldowns[scope] = cooldowns
 		} else {

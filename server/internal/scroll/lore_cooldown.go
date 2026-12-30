@@ -29,6 +29,8 @@ type placement struct {
 	// endsTurn is set when the pull asked for that response itself. A party
 	// reply comes after the response it belongs to.
 	endsTurn bool
+	speaker  string // scope id of the pull
+	after    string // newest row the pull saw, "" for a message that was no row yet
 }
 
 // turn is the number of replies before the pull, as lore.Context counts them.
@@ -41,9 +43,13 @@ func (p placement) turn() int {
 
 // placementOf says for which reply a pull is.
 func placementOf(res pullContext, main Main) placement {
-	turns := loreTurns(loreRows(res.snap.Rows, main), nil)
+	rows := loreRows(res.snap.Rows, main)
+	turns := loreTurns(rows, nil)
 	replies := lore.UniverseReplyCount(turns)
-	p := placement{reply: replies - 1}
+	p := placement{reply: replies - 1, speaker: res.key.ScopeID}
+	if len(rows) > 0 {
+		p.after = rows[len(rows)-1].ID
+	}
 	next := lore.Turn{Role: "assistant"}
 	if res.surface != promptscope.User {
 		next.Origin = string(res.surface)
@@ -109,14 +115,27 @@ func (c cooldownState) lastPlaced() map[string]int {
 	return out
 }
 
-// record stores the entries a pull placed.
-func (c *cooldownState) record(at placement, entries []string) {
+// record stores the entries a pull placed. Only the last prompt made for a
+// reply counts, so what an earlier try placed for the same one goes. Others who
+// spoke in the turn keep theirs, and so does this speaker for a reply that
+// still stands before this one: the row its prompt ended with is then in the
+// chat and no longer the newest.
+func (c *cooldownState) record(at placement, entries []string, rows []Row) {
+	for key, list := range c.placed {
+		list = slices.DeleteFunc(list, func(p placement) bool {
+			return p.speaker == at.speaker && p.turn() == at.turn() &&
+				(p.after == at.after || rowIndexByID(rows, p.after) < 0)
+		})
+		if len(list) == 0 {
+			delete(c.placed, key)
+		} else {
+			c.placed[key] = list
+		}
+	}
 	if c.placed == nil {
 		c.placed = make(map[string][]placement, len(entries))
 	}
 	for _, key := range entries {
-		if !slices.Contains(c.placed[key], at) {
-			c.placed[key] = append(c.placed[key], at)
-		}
+		c.placed[key] = append(c.placed[key], at)
 	}
 }

@@ -1532,6 +1532,8 @@ No test functions.
 - TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestMemberDescriptionIsSentOnce
+- TestMissInASharedTurnKeepsOtherPlacements
+- TestMissedRerollForgetsTheEarlierTry
 - TestNarratorLeavesMembersLines
 - TestNilExtensionsContributorOmitted
 - TestOwnInstructionsLeaveTheStorysPrefixAlone
