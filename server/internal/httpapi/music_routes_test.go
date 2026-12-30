@@ -213,3 +213,30 @@ func TestMusicOfAChat(t *testing.T) {
 	}
 	playing("joy", false, 1)
 }
+
+// The shipped promptbook entry tells the AI the moods there are tracks for, and
+// the shipped rule plays the one it names. Neither does anything on its own.
+func TestTheStoryChoosesMusicWithTheShippedEntry(t *testing.T) {
+	f := newPictureFixture(t, nil)
+	chatID := f.newChat(t, "music tag")
+	f.patchSettings(t, chatID, map[string]any{"image.auto_every": 0, "promptbook.refs": []string{"music_trigger"}})
+	addTestTracks(t, f, "/music", "", "mood tense.mp3", "mood calm.mp3", "mood Calm, two.mp3")
+	last := func() string { return f.fake.LastRequest().AllMessageText() }
+
+	f.say(t, chatID, "1", "At the inn.<music>tense</music>")
+	if strings.Contains(last(), "Quiet music") {
+		t.Fatalf("told about music while it is off: %s", last())
+	}
+	f.patchSettings(t, chatID, map[string]any{music.SettingMode: music.ModeChoose})
+	f.say(t, chatID, "2", "Steps outside.<music>tense</music>")
+	if body := last(); !strings.Contains(body, "one of: calm, tense;") || strings.Contains(body, "Now:") {
+		t.Fatalf("request = %s", body)
+	}
+	if text := f.newestReply(t, chatID).Text; text != "Steps outside." {
+		t.Fatalf("reply = %q", text)
+	}
+	f.say(t, chatID, "3", "Silence.")
+	if body := last(); !strings.Contains(body, "Now: tense.") {
+		t.Fatalf("request = %s", body)
+	}
+}

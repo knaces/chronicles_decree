@@ -61,6 +61,8 @@ type PromptSourceDeps struct {
 	// Galleries reads the galleries of a chat in a transaction of its own, after
 	// the snapshot and only when a card asks for them.
 	Galleries func(ctx context.Context, chatID, character string) ([]pictures.Gallery, error)
+	// Music reads the moods of a chat's music the same way.
+	Music func(ctx context.Context, chatID string) (moods []string, now string, err error)
 	// TurnOrder lists the characters of a party chat by who should speak next.
 	// Without it their rules keep the party order.
 	TurnOrder func(ctx context.Context, tx storage.Tx, settings map[string]any, rows []Row, characters map[string]scroll.CharacterSheet) ([]string, error)
@@ -155,6 +157,9 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 				extensions.Galleries = func(character string) ([]pictures.Gallery, error) {
 					return s.deps.Galleries(ctx, chatID, character)
 				}
+			}
+			if extensions != nil && s.deps.Music != nil {
+				extensions.Music = func() ([]string, string, error) { return s.deps.Music(ctx, chatID) }
 			}
 		}
 

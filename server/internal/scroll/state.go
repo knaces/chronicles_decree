@@ -17,6 +17,8 @@ type promptState struct {
 	values   map[string]map[string]any // by character
 	reply    map[string]any
 	pictures func(character string) ([]pictures.Gallery, error)
+	music    func() (moods []string, now string, err error)
+	playing  map[string]any
 	shown    map[string][]pictures.Gallery // by character
 	warnings []string
 }
@@ -28,7 +30,7 @@ const cachedPlaceholderWarning = script.Open + " " + script.Close + " works only
 func newPromptState(ext *ExtensionSnapshot, history []Row) *promptState {
 	s := &promptState{reply: map[string]any{"choices": offeredChoices(history)}}
 	if ext != nil {
-		s.records, s.pictures = ext.Values, ext.Galleries
+		s.records, s.pictures, s.music = ext.Values, ext.Galleries, ext.Music
 	}
 	return s
 }
@@ -67,10 +69,35 @@ func (s *promptState) lookup(character, name string) (any, bool, error) {
 	if value, ok := values[name]; ok {
 		return value, true, nil
 	}
-	if name == "reply" {
+	switch name {
+	case "reply":
 		return s.reply, true, nil
+	case "music":
+		playing, err := s.moods()
+		return playing, true, err
 	}
 	return nil, false, nil
+}
+
+// moods is what {{= music }} shows: the moods the story may choose from, none
+// while it may not, and what plays now. It is read once for a prompt.
+func (s *promptState) moods() (map[string]any, error) {
+	if s.playing != nil {
+		return s.playing, nil
+	}
+	list, now := []any{}, ""
+	if s.music != nil {
+		moods, playing, err := s.music()
+		if err != nil {
+			return nil, err
+		}
+		for _, mood := range moods {
+			list = append(list, mood)
+		}
+		now = playing
+	}
+	s.playing = map[string]any{"moods": list, "now": now}
+	return s.playing, nil
 }
 
 // galleries reads the galleries once for a prompt.

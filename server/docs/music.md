@@ -18,6 +18,7 @@
   - **By hand** it is a choice for the chat (`music.pick`: what and when). It switches music on when it is off, and holds until the story names the next mood. A mood no track has is an error.
   - **By a rule** it counts only under `choose`, and is kept by the reply in `meta.music`, per version: a swipe or a deleted turn goes back to the mood before. A mood no track has changes nothing.
 - Under `choose`, a reply without a mark uses the feeling found for it ([expressions](expressions.md)) when a track has a mood of that name.
+- **The AI learns of it only when asked to**, as with pictures. The shipped rule `music_tag` turns `<music>mood</music>` into `/music mood` and hides it. What makes the AI write the tag is either a card's own instruction or the shipped promptbook entry `Music trigger`, which the user attaches. It lists the moods there are tracks for (`music.moods`, [command-expressions](command-expressions.md)), names what plays, and sends nothing while the story does not choose or no track has a mood.
 - `GET /chats/{id}/music` answers mode, categories, the tracks the chat may play, and what it plays now with the ids that fit.
 
 ## Playing
@@ -39,13 +40,13 @@ A universe exported as `.zip` leaves its tracks out unless `?music=1` asks for t
 | Concern | Owner |
 |---|---|
 | Files, tags, order, sound figures | `internal/media` (`track.go`) |
-| What fits, what plays now, `/music` | `internal/music` |
+| What fits, what plays now, the moods to choose from, `/music` | `internal/music` |
 | Parsing | `internal/commands` (`music.go`) |
 | `meta.music` and its versions | `internal/chat` (`marks.go`) |
 | Playing, fading, measuring | UI (`stores/music.ts`, `shared/music.ts`) |
 
 ## Invariants
 
-- Music never changes text, prompts, or the prompt cache, and never holds up a reply.
+- Music never changes text or the cached part of a prompt, and never holds up a reply.
 - A received card never makes a sound by itself.
 - A sound never becomes an avatar, cover, or expression.

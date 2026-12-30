@@ -16,6 +16,7 @@
 - `{{= expression }}` works in the text placed after the history: post instructions of cards and scenarios, promptbook entries with `post` placement, and transient lore. Example: `{{= stats.hero.hp < 5 ? "The hero can barely stand." : "" }}`.
 - It is computed for every call and never cached, so a changed record costs no prefix. In cached text (instructions, constant lore, examples) it is sent as written and the context preview warns.
 - `reply.choices` is the list of [choices](choices.md) offered since the user last wrote, unless the card has a namespace called `reply`.
+- `music.moods` is the list of moods the story may choose [music](music.md) from, empty while it may not, and `music.now` what plays, unless the card has a namespace called `music`.
 - `random` and `roll` are not available: the same state gives the same prompt.
 - A failing expression is left out and named in the preview's warnings; the reply is not stopped.
 

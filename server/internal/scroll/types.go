@@ -372,6 +372,9 @@ type ExtensionSnapshot struct {
 	// Galleries returns the galleries that expressions can search, read when the
 	// first one asks. In the text of a character its own come first.
 	Galleries func(character string) ([]pictures.Gallery, error) `json:"-"`
+	// Music returns the moods the story may choose from and the one that plays,
+	// read when an expression asks.
+	Music func() (moods []string, now string, err error) `json:"-"`
 }
 
 // LoreSettings is the profile-level lore budget configuration. Configured is

@@ -28,6 +28,7 @@ import (
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/music"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/promptscope"
@@ -134,11 +135,15 @@ func promptSourceDeps(
 	partyMgr *party.Manager,
 	extMgr *extensions.Manager,
 	cards chatCards,
+	musicMgr *music.Manager,
 ) chat.PromptSourceDeps {
 	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules}
 	if partyMgr != nil {
 		deps.PartyRoster = partyMgr.PromptRoster
 		deps.TurnOrder = partyMgr.TurnOrder
+	}
+	if musicMgr != nil {
+		deps.Music = musicMgr.Moods
 	}
 	if extMgr != nil {
 		deps.Galleries = extMgr.Galleries

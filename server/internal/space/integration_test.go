@@ -135,7 +135,7 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 	for _, entry := range seededEntries {
 		seededIDs[entry.ID] = true
 	}
-	for _, id := range []string{"user_agency", "image_trigger"} {
+	for _, id := range []string{"user_agency", "image_trigger", "music_trigger"} {
 		if !seededIDs[id] {
 			t.Fatalf("shipped promptbook seed %q missing from %v", id, seededEntries)
 		}
@@ -150,7 +150,7 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 			seededPromptbookPaths[item.Path] = true
 		}
 	}
-	for _, path := range []string{"promptbook.user_agency", "promptbook.image_trigger"} {
+	for _, path := range []string{"promptbook.user_agency", "promptbook.image_trigger", "promptbook.music_trigger"} {
 		if !seededPromptbookPaths[path] {
 			t.Fatalf("promptbook provenance seed %q missing: %+v", path, prov)
 		}
@@ -188,7 +188,7 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 				t.Fatalf("user promptbook survived reset: %+v", entries)
 			}
 		}
-		if len(entries) != 3 || !resetIDs["choices"] || !resetIDs["user_agency"] || !resetIDs["image_trigger"] {
+		if len(entries) != 4 || !resetIDs["music_trigger"] || !resetIDs["choices"] || !resetIDs["user_agency"] || !resetIDs["image_trigger"] {
 			t.Fatalf("promptbook after reset = %v, want shipped seeds only", entries)
 		}
 		if replies, err := sp.QuickReplies.List(ctx); err != nil || len(replies) != 8 {

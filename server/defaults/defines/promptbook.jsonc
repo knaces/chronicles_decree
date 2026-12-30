@@ -22,6 +22,17 @@
       "version": "1.0.0"
     },
     {
+      // Sends nothing while the story does not choose the music or no track has
+      // a mood (docs/music.md).
+      "id": "music_trigger",
+      "name": "7L7_Music trigger",
+      "text": "{{= len(music.moods) > 0 ? \"Quiet music plays behind the story.\" + (music.now != \"\" ? \" Now: \" + music.now + \".\" : \"\") + \" When the mood of the scene has changed, end the reply with ONE <music> tag that names the mood that fits now, one of: \" + join(music.moods) + \"; or none for silence. Without a change, write no tag. It is not part of the story. Example: <music>\" + music.moods[0] + \"</music>\" : \"\" }}",
+      "placement": "post",
+      "scope": ["user"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
       // The <choices> block becomes buttons under the reply (docs/choices.md).
       "id": "choices",
       "name": "7L7_Choices",

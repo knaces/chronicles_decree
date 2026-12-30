@@ -81,7 +81,7 @@ func TestRegexRulesAreRestoredOneByOne(t *testing.T) {
 		}
 		return out
 	}
-	want := []string{"Mine", "image_tag", "preplan_summary", "Reword every reply"}
+	want := []string{"Mine", "image_tag", "music_tag", "preplan_summary", "Reword every reply"}
 	if _, err := e.m.Reimport(e.ctx, nil, []string{reword}); err != nil {
 		t.Fatal(err)
 	}

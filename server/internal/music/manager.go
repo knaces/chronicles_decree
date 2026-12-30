@@ -127,6 +127,29 @@ func (m *Manager) State(ctx context.Context, chatID string) (MusicState, error) 
 	return out, nil
 }
 
+// Moods returns the moods the story may choose from, sorted, and what plays now.
+// Both are empty while the story does not choose.
+func (m *Manager) Moods(ctx context.Context, chatID string) (moods []string, now string, err error) {
+	state, err := m.State(ctx, chatID)
+	if err != nil || state.Mode != ModeChoose {
+		return nil, "", err
+	}
+	seen := map[string]bool{}
+	for _, track := range state.Tracks {
+		for _, mood := range track.Moods {
+			if key := norm(mood); !seen[key] {
+				seen[key] = true
+				moods = append(moods, mood)
+			}
+		}
+	}
+	slices.SortFunc(moods, func(a, b string) int { return strings.Compare(norm(a), norm(b)) })
+	if state.Now != nil {
+		now = state.Now.Play
+	}
+	return moods, now, nil
+}
+
 // storyMusic is what the story asked for last: by a mark on a reply, or by the
 // feeling of one when there is music for a mood of that name.
 func storyMusic(rows []chat.Row, groups [][]Track) *chat.Music {

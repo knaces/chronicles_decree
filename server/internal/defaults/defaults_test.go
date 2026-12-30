@@ -389,13 +389,17 @@ func TestLoadShippedDefaults(t *testing.T) {
 	}
 	catalog, _ := m.Catalog("profile")
 	responseRules := responseRegexRules(t, catalog)
-	if len(responseRules) != 3 {
-		t.Fatalf("response regex rules = %d, want 3", len(responseRules))
+	if len(responseRules) != 4 {
+		t.Fatalf("response regex rules = %d, want 4", len(responseRules))
 	}
-	if reword := responseRules[2]; reword.ID != "reword_replies" || reword.Command != "/reword" || reword.IsEnabled() {
+	if reword := responseRules[3]; reword.ID != "reword_replies" || reword.Command != "/reword" || reword.IsEnabled() {
 		t.Errorf("reword rule = %#v, want it shipped off", reword)
 	}
-	imageRule, preplanRule := responseRules[0], responseRules[1]
+	imageRule, musicRule, preplanRule := responseRules[0], responseRules[1], responseRules[2]
+	if musicRule.ID != "music_tag" || musicRule.Command != "/music $1" || !musicRule.CaptureOnce || !musicRule.IsEnabled() ||
+		musicRule.Note == "" || !slices.Equal(musicRule.Targets, []string{"to_user_response"}) {
+		t.Errorf("music_tag rule = %#v", musicRule)
+	}
 	if imageRule.ID != "image_tag" || imageRule.Name != "image_tag" || imageRule.Flags != "i" ||
 		imageRule.BoundaryBegin != "<image" || imageRule.BoundaryEnd != "/image>" ||
 		imageRule.Find != `<image(?:\s[^<>\n]*>|>|\s)([\s\S]*?)<?\s*/image>` || imageRule.Command != "/image $1" ||
@@ -414,7 +418,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if preplanRule.Note == "" {
 		t.Error("preplan_summary note is empty")
 	}
-	assertForgivingTags(t, responseRules[:2])
+	assertForgivingTags(t, responseRules[:3])
 	wantImageTargets := []string{"to_user_response"}
 	if !slices.Equal(imageRule.Targets, wantImageTargets) {
 		t.Errorf("image_tag targets = %v, want %v", imageRule.Targets, wantImageTargets)
@@ -1395,10 +1399,14 @@ func TestPromptbookSeeds(t *testing.T) {
 		t.Errorf("PromptbookVersion = %q, want 1", got)
 	}
 	seeds := m.PromptbookSeeds()
-	if len(seeds) != 3 {
-		t.Fatalf("PromptbookSeeds = %d, want 3: %#v", len(seeds), seeds)
+	if len(seeds) != 4 {
+		t.Fatalf("PromptbookSeeds = %d, want 4: %#v", len(seeds), seeds)
 	}
-	choices, image, agency := seeds[0], seeds[1], seeds[2]
+	choices, image, music, agency := seeds[0], seeds[1], seeds[2], seeds[3]
+	if music.ID != "music_trigger" || music.Name != "7L7_Music trigger" || music.Placement != "post" ||
+		!strings.Contains(music.Text, "<music>") || !slices.Equal(music.Scope, []string{"user"}) {
+		t.Errorf("seeds[2] = %#v, want music_trigger", music)
+	}
 	if choices.ID != "choices" || choices.Placement != "post" || !strings.Contains(choices.Text, "<choices>") ||
 		!slices.Equal(choices.Scope, []string{"user", "universe"}) {
 		t.Errorf("seeds[0] = %#v, want choices", choices)
@@ -1416,7 +1424,7 @@ func TestPromptbookSeeds(t *testing.T) {
 		t.Errorf("image seed text = %#v", image)
 	}
 	if agency.ID != "user_agency" || agency.Name != "7L7_User agency" {
-		t.Errorf("seeds[2] = %#v, want user_agency", agency)
+		t.Errorf("seeds[3] = %#v, want user_agency", agency)
 	}
 	if agency.Placement != "post" || agency.CreatedBy != "System" || agency.Version != "1.0.0" {
 		t.Errorf("agency seed metadata = %#v", agency)
@@ -1845,7 +1853,7 @@ func assertForgivingTags(t *testing.T, rules []regex.Rule) {
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	for tag, command := range map[string]string{"preplan": "/lastreply self ", "image": "/image "} {
+	for tag, command := range map[string]string{"preplan": "/lastreply self ", "image": "/image ", "music": "/music "} {
 		for _, block := range []string{
 			"<T>a | b</T>", "<t>a | b</T>", `<T type="x">a | b</T>`, "<T >a | b</T>", "<T\na | b</T>",
 			"<T a | b</T>", "<T>a | b/T>", "<T>a | b< /T>",

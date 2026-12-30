@@ -249,12 +249,12 @@ func TestPromptProfileRegexRoute(t *testing.T) {
 	if len(snap.Rules.Request) != 0 {
 		t.Fatalf("default profile regex request = %+v, want empty", snap.Rules.Request)
 	}
-	if len(snap.Rules.Response) != 3 ||
-		snap.Rules.Response[0].ID != "image_tag" || snap.Rules.Response[1].ID != "preplan_summary" || snap.Rules.Response[2].ID != "reword_replies" {
-		t.Fatalf("default profile regex response = %+v, want shipped image_tag+preplan_summary+reword_replies", snap.Rules.Response)
+	if len(snap.Rules.Response) != 4 ||
+		snap.Rules.Response[0].ID != "image_tag" || snap.Rules.Response[1].ID != "music_tag" || snap.Rules.Response[2].ID != "preplan_summary" || snap.Rules.Response[3].ID != "reword_replies" {
+		t.Fatalf("default profile regex response = %+v, want shipped image_tag+music_tag+preplan_summary+reword_replies", snap.Rules.Response)
 	}
-	if snap.Rules.Response[0].Command != "/image $1" || snap.Rules.Response[1].Command != "/lastreply self $1" {
-		t.Fatalf("default response rule commands = %q / %q", snap.Rules.Response[0].Command, snap.Rules.Response[1].Command)
+	if snap.Rules.Response[0].Command != "/image $1" || snap.Rules.Response[2].Command != "/lastreply self $1" {
+		t.Fatalf("default response rule commands = %q / %q", snap.Rules.Response[0].Command, snap.Rules.Response[2].Command)
 	}
 	baseRev := snap.Revision
 

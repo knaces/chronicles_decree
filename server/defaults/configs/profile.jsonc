@@ -665,6 +665,20 @@ Write only the summary. It must be shorter than the turn.>>>
             "enabled": true
           },
           {
+            "id": "music_tag",
+            "name": "music_tag",
+            "note": "Play the mood in the <music> tag, where the story chooses the music, and hide the tag from the saved reply.",
+            "targets": ["to_user_response"],
+            "boundary_begin": "<music",
+            "boundary_end": "/music>",
+            "find": "<music(?:\\s[^<>\\n]*>|>|\\s)([\\s\\S]*?)<?\\s*/music>",
+            "replace": "",
+            "flags": "i",
+            "command": "/music $1",
+            "capture_once": true,
+            "enabled": true
+          },
+          {
             "id": "preplan_summary",
             "name": "preplan_summary",
             "note": "Extract the <preplan> COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",

@@ -461,7 +461,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock, Meaning: m.meaningFunc(profile, prov)})
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr, mediaMgr)
-	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, cards()))
+	musicMgr := music.NewManager(music.Deps{
+		Chat: chatManager, Media: mediaMgr, Settings: musicSettingsFunc(profile, m.defs, chatManager), Clock: m.clock,
+	})
+	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, cards(), musicMgr))
 	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
 	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager, universes: universes}
 	imagesMgr, err = images.NewManager(images.Deps{
@@ -537,9 +540,6 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		},
 	})
 	commandRegistry.SetExpressionExecutor(expressionMgr)
-	musicMgr := music.NewManager(music.Deps{
-		Chat: chatManager, Media: mediaMgr, Settings: musicSettingsFunc(profile, m.defs, chatManager), Clock: m.clock,
-	})
 	commandRegistry.SetMusicExecutor(musicMgr)
 	commandRegistry.SetChoicesExecutor(chatManager.SetReplyChoices)
 	var sp *Space

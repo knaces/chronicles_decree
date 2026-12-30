@@ -526,7 +526,9 @@ func TestProfileFileRefusesOtherFiles(t *testing.T) {
 func TestProfileFileMusic(t *testing.T) {
 	ctx := context.Background()
 	from, _, _, _ := newInternalSpace(t)
-	sound := func(fill byte) []byte { return append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), bytes.Repeat([]byte{fill}, 64)...) }
+	sound := func(fill byte) []byte {
+		return append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), bytes.Repeat([]byte{fill}, 64)...)
+	}
 	added := ok[[]media.Asset](t)(from.Media.AddTracks(ctx, media.KindProfile, media.OwnMusicID,
 		[]media.TrackFile{{Name: "Quiet inn.mp3", Data: sound(1)}, {Name: "Storm.mp3", Data: sound(2)}}, []string{"mood:calm", "category:Fantasy"}))
 	if err := from.Media.Measured(ctx, added[0].ID, media.Sound{Seconds: 60, Loudness: -20, Ends: 50}); err != nil {
