@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -491,10 +492,29 @@ func (s dbProfileSnapshotter) SnapshotProfile(ctx context.Context, accountID, de
 	return db.SnapshotTo(ctx, destPath)
 }
 
+// databaseBytes is the file of a new, closed database.
+func databaseBytes(t *testing.T, tier storage.Tier) []byte {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "new.db")
+	db, err := storage.Open(context.Background(), file, tier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
 func TestCreateProfileSnapshotterAndChatHook(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	profiles := &recordingProfiles{content: []byte("profile-snapshot")}
+	profileBytes, chatBytes := databaseBytes(t, storage.Profile), databaseBytes(t, storage.Chat)
+	profiles := &recordingProfiles{content: profileBytes}
 	var chatAccount, chatPath, chatDest string
 	var chatCalled bool
 	chatHook := func(ctx context.Context, accountID, liveChatPath, destPath string) error {
@@ -502,7 +522,7 @@ func TestCreateProfileSnapshotterAndChatHook(t *testing.T) {
 		chatAccount = accountID
 		chatPath = liveChatPath
 		chatDest = destPath
-		return os.WriteFile(destPath, []byte("chat-snapshot"), 0o644)
+		return os.WriteFile(destPath, chatBytes, 0o644)
 	}
 	m := newTestManager(f.dataDir, f.systemDB, profiles, Options{ChatSnapshot: chatHook})
 	created, err := m.Create(ctx)
@@ -529,21 +549,21 @@ func TestCreateProfileSnapshotterAndChatHook(t *testing.T) {
 		t.Fatalf("Get: %v", err)
 	}
 	profileEntry := entryOf(t, manifest, "users/acct1/profile.db")
-	if profileEntry.SHA256 != hashBytes([]byte("profile-snapshot")) {
+	if profileEntry.SHA256 != hashBytes(profileBytes) {
 		t.Fatalf("profile manifest hash = %s", profileEntry.SHA256)
 	}
 	chatEntry := entryOf(t, manifest, "users/acct1/chats/Chat_1.db")
-	if chatEntry.SHA256 != hashBytes([]byte("chat-snapshot")) {
+	if chatEntry.SHA256 != hashBytes(chatBytes) {
 		t.Fatalf("chat manifest hash = %s", chatEntry.SHA256)
 	}
 	backupDir := filepath.Join(m.Root(), created.Name)
 	body, err := os.ReadFile(filepath.Join(backupDir, "users", "acct1", "profile.db"))
-	if err != nil || string(body) != "profile-snapshot" {
-		t.Fatalf("snapshot profile content = %q, %v", body, err)
+	if err != nil || !bytes.Equal(body, profileBytes) {
+		t.Fatalf("snapshot profile content differs: %v", err)
 	}
 	body, err = os.ReadFile(filepath.Join(backupDir, "users", "acct1", "chats", "Chat_1.db"))
-	if err != nil || string(body) != "chat-snapshot" {
-		t.Fatalf("snapshot chat content = %q, %v", body, err)
+	if err != nil || !bytes.Equal(body, chatBytes) {
+		t.Fatalf("snapshot chat content differs: %v", err)
 	}
 }
 

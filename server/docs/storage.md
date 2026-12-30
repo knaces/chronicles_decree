@@ -38,7 +38,7 @@
 | Profile config aggregate (`user.config`) | profile-config manager | single writer; domains mutate through it |
 | Profile lifecycle (seeding, materialization, backfills) | profile bootstrap manager | idempotent steps, transactional per step |
 | System config (`system_config`) | system-config manager | one owner for listen/auth/limits keys |
-| Backup/restore state machine | backup manager | snapshot (files are copied before the databases and again after them when changed, so every file a row names is present; closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback. A marker that cannot be replaced keeps its former content |
+| Backup/restore state machine | backup manager | snapshot (files are copied before the databases and again after them when changed; when a media file that a copied row names is still missing, the databases are copied once more, and one newly missing then ends the backup with 409 `busy`, while one the app itself has lost is only logged; closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback. A marker that cannot be replaced keeps its former content |
 | Chat log positions | chat manager | single allocator for chat rows and image rows |
 | Card extension data | extension manager | definitions on cards; per-chat records validated/revisioned; branch/delete hooks |
 | Commands/actions | command/action manager | registry/parser; mutate only through owning managers |

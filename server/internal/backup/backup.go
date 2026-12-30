@@ -193,6 +193,9 @@ func (m *Manager) Create(ctx context.Context) (Backup, error) {
 
 	if err := m.snapshotInto(ctx, tmpDir); err != nil {
 		cleanup()
+		if apperr.Is(err, apperr.CodeBusy) {
+			return Backup{}, err // the message says to try again
+		}
 		return Backup{}, internalErr(err)
 	}
 	manifest, err := buildManifest(tmpDir, now.UnixMilli(), m.opts.AppVersion)

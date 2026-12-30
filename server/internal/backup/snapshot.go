@@ -9,19 +9,23 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/storage"
 )
 
 // snapshotInto writes the system DB snapshot, profile/chat databases, and all
 // remaining regular data files into outDir. Files are copied before the
 // databases, so one deleted meanwhile is still there for the rows that name it,
-// and once more after them for files that came or changed meanwhile.
+// and once more after them for files that came or changed meanwhile. A media
+// file still missing is looked into once more, with new copies of the databases.
 func (m *Manager) snapshotInto(ctx context.Context, outDir string) error {
 	started := time.Now().Add(-2 * time.Second) // file times can be this coarse
 	if err := m.copyDataTree(ctx, outDir, time.Time{}); err != nil {
@@ -30,10 +34,81 @@ func (m *Manager) snapshotInto(ctx context.Context, outDir string) error {
 	if err := m.systemDB.SnapshotTo(ctx, filepath.Join(outDir, systemFile)); err != nil {
 		return fmt.Errorf("snapshot %s: %w", systemFile, err)
 	}
-	if err := m.snapshotSpaces(ctx, outDir); err != nil {
+	missing, err := m.snapshotAccounts(ctx, outDir, started)
+	if err != nil || len(missing) == 0 {
 		return err
 	}
-	return m.copyDataTree(ctx, outDir, started)
+	// A file that came after the first pass and was deleted once its row was
+	// copied is in neither pass. A new copy of the databases no longer names it.
+	if err := removeAccountDatabases(outDir); err != nil {
+		return err
+	}
+	before := missing
+	if missing, err = m.snapshotAccounts(ctx, outDir, started); err != nil {
+		return err
+	}
+	for file := range missing {
+		if !before[file] {
+			return apperr.Busy("pictures or sounds were deleted while the backup was made; try again")
+		}
+		// Named twice and not there: the app itself has lost it, and no later
+		// backup could have it either.
+		slog.Default().Warn("backup: a file that the data names does not exist", "path", file)
+	}
+	return nil
+}
+
+// snapshotAccounts copies the account databases and the files that came or
+// changed since, and returns the media files that the copied rows name but the
+// snapshot does not have.
+func (m *Manager) snapshotAccounts(ctx context.Context, outDir string, since time.Time) (map[string]bool, error) {
+	if err := m.snapshotSpaces(ctx, outDir); err != nil {
+		return nil, err
+	}
+	if err := m.copyDataTree(ctx, outDir, since); err != nil {
+		return nil, err
+	}
+	missing := map[string]bool{}
+	err := eachAccountDatabase(outDir, func(p, accountID string, tier storage.Tier) error {
+		paths, err := storage.MediaPaths(ctx, p, tier)
+		if err != nil {
+			return err
+		}
+		for _, rel := range paths {
+			file := path.Join("users", accountID, "media", rel)
+			if _, err := os.Lstat(filepath.Join(outDir, filepath.FromSlash(file))); errors.Is(err, os.ErrNotExist) {
+				missing[file] = true
+			} else if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	removeSQLiteSidecars(outDir) // reading a database can leave some
+	return missing, err
+}
+
+func removeAccountDatabases(outDir string) error {
+	return eachAccountDatabase(outDir, func(p, _ string, _ storage.Tier) error { return os.Remove(p) })
+}
+
+// eachAccountDatabase calls fn for the profile and chat databases of a snapshot.
+func eachAccountDatabase(outDir string, fn func(p, accountID string, tier storage.Tier) error) error {
+	return filepath.WalkDir(outDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(outDir, p)
+		if err != nil {
+			return err
+		}
+		relSlash := filepath.ToSlash(rel)
+		tier, ok := classifyDBTier(relSlash)
+		if !ok || tier == storage.System {
+			return nil
+		}
+		return fn(p, strings.Split(relSlash, "/")[1], tier)
+	})
 }
 
 func (m *Manager) snapshotSpaces(ctx context.Context, outDir string) error {

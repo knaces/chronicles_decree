@@ -174,6 +174,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestApplyPendingRollbackFailurePreservesUnjournaledOldEntry
 - TestApplyPendingRollbackFailureWritesFailedMarker
 - TestBackupKeepsFilesItsRowsName
+- TestBackupNamesNoPictureItLacks
 - TestBackupRestoreNameLookupFailure
 - TestBackupRestoreRoundtripPreservesWALCommittedData
 - TestCheckCompatibleBehavior

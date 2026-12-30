@@ -41,6 +41,43 @@ func (db *DB) SnapshotTo(ctx context.Context, destPath string) error {
 	return nil
 }
 
+// MediaPaths lists the media files that the rows of the closed database at path
+// name, relative to the media folder of its account. A table that an older
+// database does not have yet names none.
+func MediaPaths(ctx context.Context, path string, tier Tier) ([]string, error) {
+	sqlDB, err := openReadOnly(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer sqlDB.Close()
+	var out []string
+	for _, table := range map[Tier][]string{Profile: {"entity_media"}, Chat: {"chat_image", "chat_audio"}}[tier] {
+		var known int
+		if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&known); err != nil {
+			return nil, fmt.Errorf("storage: inspect schema: %w", classify(err))
+		}
+		if known == 0 {
+			continue
+		}
+		rows, err := sqlDB.QueryContext(ctx, `SELECT storage_path FROM `+table+` WHERE storage_path <> ''`)
+		if err != nil {
+			return nil, fmt.Errorf("storage: read media paths: %w", classify(err))
+		}
+		for rows.Next() {
+			var rel string
+			if err := rows.Scan(&rel); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			out = append(out, rel)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // SchemaVersion reads the stored schema_migration max version from path
 // without migrating or modifying the database. A missing schema_migration
 // table reports version 0.
