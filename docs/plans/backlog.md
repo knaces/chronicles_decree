@@ -8,7 +8,7 @@
 |---|---|---|
 | Browser compression residuals | Built ([compression](../../ui/nuxtui/docs/compression.md)). Open: (1) one manual real-browser reload cache-survival confirmation (headless Chromium `Cache.put` env failure only) -- if it fails, open an OPFS-backed model store issue; (2) fp16/WebGPU path blocked until an ORT >= 1.30 webgpu build is bundled (q8 always WASM per EP policy); (3) browser model cache eviction policy unspecified. | Residuals open |
 | Account switch (multi-user only) | A log out ends the worker and empties the database, but a request already under way can outlive an account switch without one. A session generation should cover sending, aborting and late writes (`ui/nuxtui/src/sync/worker.ts`, `rpc-methods.ts`, `outbox.ts`). | Unscheduled |
-| UI not yet checked by eye | Pages, dialogs, editors, settings, a live chat, guided add, imports and the lightbox were looked at at 2500, 1600, 1219 and 320px with a real server and a stub provider. Not looked at: the connection-lost screen, a step-up that is due, the import result rows of a partly failed bundle, a gallery with many pictures and its skeleton, looks other than the default beyond a glance at dark. | Open |
+| Firefox on Android | The message box could stand behind the on-screen keyboard, and text at the bottom of a new chat could flicker. The page now shrinks for the keyboard there ([design](../../ui/nuxtui/docs/design-system.md)); not yet tried on a phone, and whether it also ends the flicker is unknown. | Try on a phone |
 
 ## Backlog (unscheduled)
 

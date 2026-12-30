@@ -9,10 +9,12 @@ import App from '@/App.vue';
 import { applyAppearance } from '@/app/appearance';
 import { applyLook } from '@/app/color-mode';
 import { installFullText } from '@/app/full-text';
+import { makeRoomForKeyboard } from '@/app/keyboard-room';
 import { keepIconsLocal } from '@/app/local-icons';
 import { router } from '@/app/router';
 import { installScrollbars } from '@/app/scrollbars';
 
+makeRoomForKeyboard();
 keepIconsLocal();
 applyLook();
 applyAppearance();
