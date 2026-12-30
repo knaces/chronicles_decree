@@ -55,12 +55,14 @@
           "user_character_id": { "type": "string" },
           // How far a reaction to the party may move the scene, at most.
           "world_advance": { "type": "string", "enum": ["none", "micro_beat", "half_beat", "beat", "full_turn"] },
-          // Whether and when the world takes turns in a new free-form party
+          // The reading speed, and whether and when the world takes turns, in a new free-form party
           // (party-chat.md). turn:party:<n> is every n rounds of the party.
           "chat": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              // Words a minute the break after a reply gives to read it; 0 is no break.
+              "reading_speed": { "type": "number", "minimum": 0 },
               "world": { "type": "boolean" },
               "world_triggers": { "type": "array", "items": { "type": "string" } }
             }
@@ -384,6 +386,8 @@
               "single_sticky": { "type": "string" },
               "single_asked": { "type": "string" },
               "single_chat": { "type": "string" },
+              "chat_answer": { "type": "string" },
+              "chat_pass": { "type": "string" },
               "narrator": { "type": "string" },
               "group": { "type": "string" },
               "group_sticky": { "type": "string" },
@@ -478,6 +482,7 @@
       "user_character_id": "",
       "world_advance": "none",
       "chat": {
+        "reading_speed": 240,
         "world": false,
         "world_triggers": ["turn:party:1"]
       },
@@ -731,7 +736,12 @@ If {{party}} is onstage and silent, output an empty <turn> block: <turn characte
 *Physical actions or expressions* "Spoken dialogue."
 </turn>
 
-If {{party}} has nothing to add, output an empty <turn> block: <turn character="{{party}}"></turn>. Keep it as short as one turn in a lively conversation, so that others get their say.>>>,
+Keep it as short as one turn in a lively conversation, so that others get their say.>>>,
+        // Follows single_chat until a member has answered the user, and for
+        // "Reply now": somebody has to say something.
+        "chat_answer": "{{party}} acts or speaks in this response, even if only briefly.",
+        // Follows single_chat after that.
+        "chat_pass": <<<If {{party}} has nothing to add, output an empty <turn> block: <turn character="{{party}}"></turn>.>>>,
         "group": <<<It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:
 
 <turn character="Name">

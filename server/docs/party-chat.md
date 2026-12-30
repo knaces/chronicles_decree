@@ -26,6 +26,8 @@ The server names the next speaker (`party.Manager.Next`, `POST /chats/{id}/party
 - Only waiting has no limit, so members who keep naming each other cannot shut out the rest. `TestLineUpLongRuns` holds this for a thousand turns in several situations.
 - Chance is rolled from the id of the newest message and the member, so a reload or a second window sees the same order and nothing is stored.
 - The same weights order the members' rules for everyone's messages ([character-parts.md](character-parts.md#order)).
+- Somebody answers the user: until a member has replied to the user's newest message, or to the greeting, the prompt offers no silence (`prompting.party.chat_answer`; afterwards `chat_pass`). **Reply now** never offers it. A provider answer without any text is an error, not silence.
+- Nobody there or everyone muted is said as such, with a button to the Party panel; **World reacts** needs a member.
 - A member may have nothing to add. It then writes no row, the message counts as its turn (`passed`, sent by the client), and the next in line is asked. When everyone passed, the chat pauses. A failed reply pauses with its error. A reply cut off by a server stop pauses too: the chat shows a note, and Go on clears it and asks anew.
 - Muted members and members without a character are left out. A member's own triggers have no part in this chat type.
 
@@ -33,9 +35,9 @@ The server names the next speaker (`party.Manager.Next`, `POST /chats/{id}/party
 
 The windows that show the chat run it: the sync worker asks for the next speaker and queues the reply (rules in `ui/nuxtui/src/shared/party-run.ts`, carried out by `sync/party-conductor.ts`). Nobody writes while no visible window shows the chat, so a closed app spends nothing.
 
-- **One brake:** every reply is followed by a break of its reading time times `party.chat.pace` (1; Slow, Normal and Fast are 2, 1 and 0.5; 0 is none). The composer shows it, and **Now** skips it. While the user is typing, the next one waits.
+- **One brake:** every reply is followed by a break of its reading time at `party.chat.reading_speed` words a minute (240; 0 is no break; a new chat copies it from the profile). It counts from the first words shown (`RowDoc.shownAt`), so a slow model costs no extra time. The composer shows it, and **Now** skips it. While the user is typing, the next one waits.
 - `party.chat.wait_for_me` lets one member reply, then waits. `party.chat.reply_limit` (10) is how many replies follow the user at most.
-- **Pause** lets the reply being written finish and starts no new one; `party.chat.cut_on_pause` cuts it off instead. **Stop** always cuts it off, keeps the text, and pauses. A tag on the message box shows both states, that a pause is coming and that it is there, since the user may be typing and forget. Ctrl+Space switches: Alt+Space belongs to Windows and Cmd+Space to macOS. An input method that takes Ctrl+Space for itself, such as a Chinese one on Windows, leaves the button.
+- **Pause** lets the reply being written finish, starts no new one and stops the break (`party.chat.cut_on_pause` cuts the reply off instead); **Go on** lets what is left of the break pass first. After any other pause the next one writes at once. **Stop** always cuts it off, keeps the text, and pauses. A tag on the message box shows both states, that a pause is coming and that it is there, since the user may be typing and forget. Ctrl+Space switches: Alt+Space belongs to Windows and Cmd+Space to macOS. An input method that takes Ctrl+Space for itself, such as a Chinese one on Windows, leaves the button.
 
 ## The universe
 

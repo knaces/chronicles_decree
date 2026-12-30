@@ -25,7 +25,7 @@ func SettingKeys() []chat.SettingKey {
 		{Key: SettingEnabled, Parse: chat.ParseBoolSetting},
 		{Key: SettingResponseConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
 		{Key: SettingGenerationConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
-		{Key: SettingChatPace, Parse: parseWeight, KeepsPrompt: true},
+		{Key: SettingChatReadingSpeed, Parse: parseWeight, KeepsPrompt: true},
 		{Key: SettingChatWaitForMe, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
 		{Key: SettingChatReplyLimit, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
 		{Key: SettingChatCutOnPause, Parse: chat.ParseBoolSetting, KeepsPrompt: true},

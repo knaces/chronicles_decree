@@ -50,6 +50,7 @@ var chatSettingDefaults = map[string]string{
 	party.SettingResponseConnectionID:   "party.role.response_connection_id",
 	party.SettingGenerationConnectionID: "party.role.generation_connection_id",
 	party.SettingWorldAdvance:           party.SettingWorldAdvance,
+	party.SettingChatReadingSpeed:       party.SettingChatReadingSpeed,
 	party.SettingChatWorld:              party.SettingChatWorld,
 	party.SettingChatWorldTriggers:      party.SettingChatWorldTriggers,
 	imageSettingConnectionID:            imageSettingConnectionID,

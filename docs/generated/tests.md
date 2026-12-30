@@ -927,6 +927,7 @@ No test functions.
 - TestNotesOfAMemberBelongToTheChat
 - TestNotesOfAMemberRestWhileItIsAway
 - TestOriginCheck
+- TestPartyChatAnswersTheUser
 - TestPartyChatGreeting
 - TestPartyChatLongRun
 - TestPartyChatLongRunWithWorld

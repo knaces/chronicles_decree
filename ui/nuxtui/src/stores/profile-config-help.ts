@@ -59,6 +59,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'The last thing the AI reads before it writes a reaction.',
   'prompting.universe.party_final_name':
     'The name the AI sees above it.',
+  'party.chat.reading_speed':
+    'Words a minute. After a reply the next member waits until you had time to read it. 0 is no break. New free-form chats start with this; the settings at the message box change it for one chat.',
   'party.chat.world':
     'New free-form chats start with this. The New chat window and the Party panel change it for one chat.',
   'party.world_advance':
@@ -83,6 +85,10 @@ export const PROFILE_HELP: Record<string, string> = {
     'Keeps the narrator from speaking for party members who then answer themselves. {{party}} is their names; muted members are not among them. Empty sends nothing.',
   'prompting.party.single_chat':
     'Asks a member of a free-form party for their turn, where no narrator writes. Keep the <turn> tags.',
+  'prompting.party.chat_answer':
+    'Follows the instruction above until a member has answered your message, and for Reply now.',
+  'prompting.party.chat_pass':
+    'Follows the instruction above once somebody has answered. Without it nobody stays silent.',
   'prompting.party.group':
     'Asks for all replies in one call. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.group_sticky':

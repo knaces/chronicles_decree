@@ -212,9 +212,9 @@ func TestPartyChatRules(t *testing.T) {
 	if _, err := f.sp.Chat.PatchSettings(f.ctx, chatID, settings.Revision, map[string]any{"chat_type": "story"}, nil); err == nil {
 		t.Fatal("the chat type changed after creation")
 	}
-	f.patchSettings(t, chatID, map[string]any{"party.chat.pace": 1.5, "party.chat.reply_limit": 5, "party.chat.wait_for_me": true, "party.chat.cut_on_pause": true})
-	if _, err := f.sp.Chat.PatchSettings(f.ctx, chatID, settings.Revision+1, map[string]any{"party.chat.pace": -1}, nil); err == nil {
-		t.Fatal("a negative pace was taken")
+	f.patchSettings(t, chatID, map[string]any{"party.chat.reading_speed": 300, "party.chat.reply_limit": 5, "party.chat.wait_for_me": true, "party.chat.cut_on_pause": true})
+	if _, err := f.sp.Chat.PatchSettings(f.ctx, chatID, settings.Revision+1, map[string]any{"party.chat.reading_speed": -1}, nil); err == nil {
+		t.Fatal("a negative reading speed was taken")
 	}
 	story := f.newChat(t, "Story")
 	f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+story+"/party/next", map[string]any{}).expect(t, http.StatusBadRequest)
@@ -234,6 +234,48 @@ func (f *e2eFixture) newWorldCard(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return card.ID
+}
+
+// Somebody answers the user: silence is offered only once a member has, and
+// never to one the user picked. An answer without any text is an error.
+func TestPartyChatAnswersTheUser(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, ids := f.newPartyChat(t, "Answers", "", "Alice", "Bob")
+	const mayPass, answers = "has nothing to add", "acts or speaks in this response"
+	ask := func(name, text, key string, queued bool) string {
+		payload := askPayload(ids[name])
+		if queued {
+			rows := f.dbRows(t, chatID)
+			payload["after_row_id"] = rows[len(rows)-1].ID
+		}
+		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
+		f.partyFlowJob(t, chatID, "party", payload, key)
+		return f.fake.LastRequest().AllMessageText()
+	}
+	check := func(who, prompt, want, not string) {
+		t.Helper()
+		if !strings.Contains(prompt, want) || strings.Contains(prompt, not) {
+			t.Errorf("%s: the prompt should hold %q and not %q", who, want, not)
+		}
+	}
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Hello"}, "send")
+	prompt := ask("Alice", `<turn character="Alice"></turn>`, "silent", true)
+	check("the first asked", prompt, answers, mayPass)
+	prompt = ask("Bob", "Hi.", "answers", true)
+	check("the next after a silent one", prompt, answers, mayPass)
+	prompt = ask("Alice", "Well.", "free", true)
+	check("after an answer", prompt, mayPass, answers)
+	prompt = ask("Bob", "Yes.", "picked", false)
+	check("picked by the user", prompt, answers, mayPass)
+	rows := f.dbRows(t, chatID)
+	before, emptyAsk := len(rows), askPayload(ids["Alice"])
+	emptyAsk["after_row_id"] = rows[len(rows)-1].ID
+	ask("Alice", " ", "empty", true)
+	var action httpapi.ActionResponse
+	f.submitAction(t, chatID, "party", emptyAsk, "empty").decode(t, &action)
+	if !strings.Contains(fmt.Sprint(action.Outcome["attempt_errors"]), "empty reply") || action.Outcome["silent"] != nil || len(f.dbRows(t, chatID)) != before {
+		t.Errorf("an empty answer of the provider passes for silence: %+v", action.Outcome)
+	}
 }
 
 // The universe of a party chat is the setting: every member reads it, none is

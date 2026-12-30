@@ -11,9 +11,12 @@ import { usePartyRunStore } from '@/stores';
 const props = defineProps<{ compact?: boolean }>();
 const party = usePartyRunStore();
 
+/** Without anyone who may speak there is nothing to start; the bar says why. */
+const nobody = computed(() => !party.running && party.view.state === 'nobody');
+
 const label = computed(() => {
   if (party.running) return 'Pause';
-  if (party.view.state === 'idle') return 'Start';
+  if (party.view.state === 'idle' || nobody.value) return 'Start';
   return party.view.state === 'paused' && party.view.reason === 'your_turn' ? 'Next reply' : 'Go on';
 });
 const title = computed(() => {
@@ -29,7 +32,7 @@ useHotkeys(
   {
     'chat.partyPause': (event) => {
       // Held down it still types nothing, and switches once.
-      if (!event.repeat) void party.toggle();
+      if (!event.repeat && !nobody.value) void party.toggle();
       return true;
     },
   },
@@ -46,6 +49,7 @@ useHotkeys(
     :aria-label="label"
     :icon="party.running ? icons.pause : icons.play"
     :title="title"
+    :disabled="nobody"
     size="sm"
     :color="party.running ? 'neutral' : 'primary'"
     :variant="party.running ? 'outline' : 'soft'"

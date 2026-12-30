@@ -38,7 +38,7 @@ import {
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
-import { WORLD_SETTINGS } from '@/shared/party-run';
+import { PARTY_SETTINGS, WORLD_SETTINGS } from '@/shared/party-run';
 import { useCollectionsStore } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
 import SettingsTabPanel from './SettingsTabPanel.vue';
@@ -50,6 +50,7 @@ const promptbookDef = profileFieldDef('prompting.promptbook') as ProfileFieldDef
 const lorebookDef = profileFieldDef('prompting.lorebook') as ProfileFieldDef;
 const newTypeDef = profileFieldDef('chat.new_type') as ProfileFieldDef;
 const picturesDef = profileFieldDef('chat.internet_pictures') as ProfileFieldDef;
+const speedDef = profileFieldDef(PARTY_SETTINGS.readingSpeed) as ProfileFieldDef;
 const worldDef = profileFieldDef(WORLD_SETTINGS.on) as ProfileFieldDef;
 const partyUserDef = profileFieldDef('party.user_character_id') as ProfileFieldDef;
 
@@ -220,7 +221,7 @@ function retryCharacters(): void {
       <!-- Start of a chat -->
       <FormSection
         title="Start of a chat"
-        :fields="3"
+        :fields="4"
         heading-id="new-chats-new-chats-heading"
         aria-labelledby="new-chats-new-chats-heading"
         form
@@ -234,6 +235,16 @@ function retryCharacters(): void {
           @reset="resetField(newTypeDef.path)"
         >
           <ConfigFieldControl :form="form" :def="newTypeDef" />
+        </ConfigField>
+        <ConfigField
+          :form="form"
+          :path="speedDef.path"
+          :label="speedDef.label"
+          :help="speedDef.help"
+          :inline="isSimpleConfigControl(speedDef.control)"
+          @reset="resetField(speedDef.path)"
+        >
+          <ConfigFieldControl :form="form" :def="speedDef" />
         </ConfigField>
         <div class="order-last max-w-2xl min-w-0">
           <ConfigField

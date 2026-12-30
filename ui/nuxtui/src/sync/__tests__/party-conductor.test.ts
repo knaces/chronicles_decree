@@ -37,7 +37,7 @@ async function answer(text = 'x', result: Record<string, unknown> = { kind: 'don
 beforeEach(async () => {
   await clearAllTables();
   pick.mockClear();
-  const settings = makeSettings({ values: { chat_type: 'party', 'party.chat.pace': 0, 'party.chat.reply_limit': 3 } });
+  const settings = makeSettings({ values: { chat_type: 'party', 'party.chat.reading_speed': 0, 'party.chat.reply_limit': 3 } });
   await db.chats.put({ ...makeChat(), settings } as never);
   await addRow(0, { role: 'user', text: 'Hello' });
   await watchPartyChat('c1');

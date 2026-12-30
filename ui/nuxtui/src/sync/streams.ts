@@ -540,7 +540,7 @@ const FollowUpActionSchema = z.object({
 export type FollowUpAction = z.infer<typeof FollowUpActionSchema>;
 
 export type StreamEffect =
-  | { type: 'commit-rows'; rows: ChatRow[]; stageId?: string | null }
+  | { type: 'commit-rows'; rows: ChatRow[]; stageId?: string | null; shownAt?: number }
   | { type: 'upsert-image'; row: ChatImageResponse }
   | { type: 'delete-image'; id: string }
   | { type: 'follow-action'; action: FollowUpAction }
@@ -742,6 +742,7 @@ export function applyStreamEvent(
       next.cursors.stages[stage.id] = Math.max(next.cursors.stages[stage.id] ?? 0, event.sequence);
       if (stage.state === 'start') stage.state = 'streaming';
       stage.text += event.text;
+      if (stage.shownAt === undefined && stage.text.trim() !== '') stage.shownAt = now;
       next.throttled = undefined;
       break;
     }
@@ -815,7 +816,8 @@ export function applyStreamEvent(
     case 'commit': {
       const rows = event.rows;
       next.throttled = undefined;
-      effects.push({ type: 'commit-rows', rows, stageId: event.stage ?? null });
+      const shownAt = event.stage ? findStage(event.stage)?.shownAt : undefined;
+      effects.push({ type: 'commit-rows', rows, stageId: event.stage ?? null, shownAt });
       const committedById = new Map(next.committedRows.map((row) => [row.id, row]));
       for (const row of rows) {
         committedById.set(row.id, row);
@@ -873,12 +875,13 @@ export function applyStreamEvent(
       const snapshotTerminal =
         event.state === 'done' || event.state === 'cancelled' || event.state === 'error';
       next.stages = event.stages.map((stage) => {
+        const shownAt = findStage(stage.stage)?.shownAt;
         const reasoning = snapshotTerminal ? '' : (event.reasoning?.[stage.stage] ?? '');
-        return mapSnapshotStage(
-          stage,
-          event.provisional?.[stage.stage] ?? '',
-          isTerminalStageState(mapStageState(stage.state)) ? '' : reasoning,
-        );
+        const text = event.provisional?.[stage.stage] ?? '';
+        return {
+          ...mapSnapshotStage(stage, text, isTerminalStageState(mapStageState(stage.state)) ? '' : reasoning),
+          shownAt: shownAt ?? (text.trim() ? now : undefined),
+        };
       });
       next.cursors.stages = {};
       next.artifacts = [];
@@ -1250,7 +1253,8 @@ export class StreamSession {
             if (!chatId) {
               throw new StreamProtocolError('commit event without chat association', jobId);
             }
-            const rowDocs: RowDoc[] = effect.rows.map((row) => ({ ...row, chatId }));
+            const { shownAt } = effect;
+            const rowDocs: RowDoc[] = effect.rows.map((row) => ({ ...row, chatId, ...(shownAt ? { shownAt } : {}) }));
             await db.rows.bulkPut(rowDocs);
             // Keep the chat summary fresh (list ordering / last activity).
             const maxUpdatedAt = Math.max(...effect.rows.map((row) => row.updated_at));

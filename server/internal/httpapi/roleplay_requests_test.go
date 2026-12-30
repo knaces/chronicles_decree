@@ -288,7 +288,7 @@ func TestSettingsThatKeepTheCachedPrompt(t *testing.T) {
 		"image.connection_id": image, "image.auto_max": 3, "image.auto_turns": 3, "image.auto_rest": 3, "image.auto_per_speaker": true,
 		"image.scene_backgrounds": true, "image.width": 512, "image.height": 512, "image.steps": 9, "image.cfg": 3.5,
 		"speech.connection_id": speech, "speech.read": "dialogue", "speech.narrator_voice": "alto",
-		"party.chat.pace": 2.0, "party.chat.wait_for_me": true, "party.chat.reply_limit": 3, "party.chat.cut_on_pause": true,
+		"party.chat.reading_speed": 480, "party.chat.wait_for_me": true, "party.chat.reply_limit": 3, "party.chat.cut_on_pause": true,
 		"party.chat.mentions": 2.0, "party.chat.variety": 2.0, "party.chat.world": true, "party.chat.world_triggers": []string{"turn:any:3"},
 	})
 	if !slices.Equal(w.regenerate(turn...), sent) {

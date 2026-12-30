@@ -10,10 +10,11 @@ import UProgress from '@nuxt/ui/components/Progress.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import { injectViewAvatars } from '@/composables/view-avatars';
+import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import FormField from '@/components/container/FormField.vue';
 import { icons } from '@/design/icons';
 import { onPageVisibility, pageVisible } from '@/shared/page-visibility';
-import { PACE_PICKS, PARTY_WATCH_MS } from '@/shared/party-run';
+import { PARTY_WATCH_MS, READING_SPEED_PICKS } from '@/shared/party-run';
 import { useChatStore, usePartyRunStore } from '@/stores';
 
 const chat = useChatStore();
@@ -21,6 +22,16 @@ const party = usePartyRunStore();
 
 const view = computed(() => party.view);
 const failed = computed(() => view.value.state === 'paused' && view.value.reason === 'error');
+
+const { showPanel } = useChatPanelToggle();
+const openParty = (event: Event): void => {
+  if (party.chatId) showPanel(party.chatId, 'chat.party', event.currentTarget as HTMLElement);
+};
+const noMembers = computed(() => chat.party?.members.length === 0);
+const worldTitle = computed(() => {
+  if (noMembers.value) return 'Add someone to the party first: the world reacts to them';
+  return chat.isGenerating ? 'Wait until the running reply is done' : 'The world around you changes now, in one short reply';
+});
 
 const avatars = injectViewAvatars();
 /** Whoever writes, waits or would be next. */
@@ -33,6 +44,8 @@ const who = computed(() => {
 const status = computed(() => {
   const at = view.value;
   switch (at.state) {
+    case 'nobody':
+      return at.why === 'empty' ? 'Nobody is in the party yet' : 'Everyone in the party is muted';
     case 'idle':
       return 'Write something, or let the members start.';
     case 'writing':
@@ -46,7 +59,8 @@ const status = computed(() => {
     case 'paused':
       switch (at.reason) {
         case 'user':
-          return at.name ? `Paused. ${at.name} would be next.` : 'Paused';
+          if (!at.name) return 'Paused';
+          return at.seconds > 0 ? `Paused. ${at.name} is next, ${at.seconds} s after you go on.` : `Paused. ${at.name} would be next.`;
         case 'your_turn':
           return at.name ? `Your turn. ${at.name} would be next.` : 'Your turn';
         case 'limit':
@@ -70,7 +84,7 @@ const saveError = ref(false);
 async function set(change: Parameters<typeof party.setBrakes>[0]): Promise<void> {
   saveError.value = !(await party.setBrakes(change));
 }
-const setNumber = (key: 'pace' | 'replyLimit', value: number | null | undefined): void => {
+const setNumber = (key: 'readingSpeed' | 'replyLimit', value: number | null | undefined): void => {
   if (typeof value === 'number') void set({ [key]: value });
 };
 
@@ -112,11 +126,22 @@ onBeforeUnmount(() => {
           @click="party.skipGap()"
         />
         <UButton
+          v-if="view.state === 'nobody'"
+          data-party-run-open
+          :label="view.why === 'empty' ? 'Add someone' : 'Open the party'"
+          :icon="view.why === 'empty' ? icons.plus : icons.users"
+          size="xs"
+          color="primary"
+          variant="soft"
+          class="touch-target"
+          @click="openParty"
+        />
+        <UButton
           data-party-run-world
           label="World reacts"
           :icon="icons.globe"
-          :disabled="chat.isGenerating"
-          :title="chat.isGenerating ? 'Wait until the running reply is done' : 'The world around you changes now, in one short reply'"
+          :disabled="chat.isGenerating || noMembers"
+          :title="worldTitle"
           size="xs"
           color="neutral"
           variant="ghost"
@@ -138,34 +163,34 @@ onBeforeUnmount(() => {
           <template #content>
             <div data-party-run-brakes class="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3">
               <FormField
-                label="Break after each reply"
-                name="party-chat-pace"
-                help="Times the time it takes to read the reply, so a long one leaves you more time. 0 is no break."
+                label="Reading speed, words a minute"
+                name="party-chat-reading-speed"
+                help="Words a minute. The next reply starts when you had time to read the last one, counted from its first words."
               >
                 <div class="flex flex-wrap items-center gap-1">
                   <UButton
-                    v-for="pick in PACE_PICKS"
-                    :key="pick.label"
-                    :data-party-pace="pick.value"
+                    v-for="pick in READING_SPEED_PICKS"
+                    :key="pick.value"
+                    :data-party-speed="pick.value"
                     :label="pick.label"
-                    :aria-pressed="party.brakes.pace === pick.value"
+                    :aria-pressed="party.brakes.readingSpeed === pick.value"
                     size="xs"
-                    :color="party.brakes.pace === pick.value ? 'primary' : 'neutral'"
-                    :variant="party.brakes.pace === pick.value ? 'soft' : 'outline'"
+                    :color="party.brakes.readingSpeed === pick.value ? 'primary' : 'neutral'"
+                    :variant="party.brakes.readingSpeed === pick.value ? 'soft' : 'outline'"
                     class="touch-target"
                     :disabled="party.brakes.waitForMe"
-                    @click="set({ pace: pick.value })"
+                    @click="set({ readingSpeed: pick.value })"
                   />
                   <UInputNumber
-                    data-party-pace-number
-                    aria-label="Break, times the reading time"
-                    :model-value="party.brakes.pace"
+                    data-party-speed-number
+                    aria-label="Reading speed in words a minute, 0 is no break"
+                    :model-value="party.brakes.readingSpeed"
                     :min="0"
-                    :step="0.25"
+                    :step="10"
                     :step-snapping="false"
                     :disabled="party.brakes.waitForMe"
                     class="w-28"
-                    @update:model-value="setNumber('pace', $event)"
+                    @update:model-value="setNumber('readingSpeed', $event)"
                   />
                 </div>
               </FormField>

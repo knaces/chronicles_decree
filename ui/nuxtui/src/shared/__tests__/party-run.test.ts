@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { WORLD_ID, askPayload, idleRun, lineText, partyBrakes, partyStep, picked, readingMs, runningRun } from '../party-run';
+import { WORLD_ID, askPayload, idleRun, lineText, partyBrakes, partyStep, pausedRun, picked, readingMs, readingWords, resumedRun, runningRun, whyNobody } from '../party-run';
 import type { PartyBrakes, PartyNext, PartyPause, PartyRun, PartyScene } from '../party-run';
 
 const LONG = Array.from({ length: 120 }, () => 'word').join(' '); // half a minute to read
 
 /** A chat on a clock of its own: every step is carried out as the worker would. */
-function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000) {
+function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000, firstWordsMs = writeMs) {
   let now = 1_000_000;
   let run: PartyRun = runningRun(undefined);
   let doneAt = 0;
-  const rows: { id: string; by: string; text: string }[] = [{ id: 'r0', by: 'user', text: 'Hello' }];
+  const rows: { id: string; by: string; text: string; shownAt?: number }[] = [{ id: 'r0', by: 'user', text: 'Hello' }];
   const starts: { by: string; at: number }[] = [];
   const at = {
     typing: false,
@@ -20,7 +20,8 @@ function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000) {
     starts,
     rows,
     act: (change: Partial<PartyRun>) => (run = { ...run, ...change }),
-    resume: () => (run = runningRun(run)),
+    pause: () => (run = pausedRun(run, now)),
+    resume: () => (run = resumedRun(run, now)),
     write: (text: string) => {
       rows.push({ id: `r${rows.length}`, by: 'user', text });
       run = runningRun(run);
@@ -32,13 +33,13 @@ function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000) {
         const newest = rows.at(-1)!;
         if (run.asked && doneAt <= now && newest.id === run.asked.afterRowId) {
           const text = at.says();
-          if (text) rows.push({ id: `r${rows.length}`, by: run.asked.memberId, text });
+          if (text) rows.push({ id: `r${rows.length}`, by: run.asked.memberId, text, shownAt: doneAt - writeMs + firstWordsMs });
         }
         const last = rows.at(-1)!;
         const scene: PartyScene = {
           run,
           brakes: { ...partyBrakes({}), ...brakes },
-          newest: { rowId: last.id, text: last.by === 'user' ? null : last.text },
+          newest: { rowId: last.id, text: last.by === 'user' ? null : last.text, shownAt: last.shownAt },
           lane: 'free',
           asked: run.asked ? { state: doneAt <= now ? 'replied' : 'open' } : null,
           typing: at.typing,
@@ -63,23 +64,67 @@ function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000) {
 
 describe('a party chat', () => {
   it('reads a long reply longer, and languages without spaces by letter', () => {
-    expect(readingMs(LONG)).toBe(30_000);
-    expect(readingMs('Short.')).toBeLessThan(1_000);
-    expect(readingMs('\u3042'.repeat(400))).toBe(60_000);
+    const ms = (text: string, speed = 240) => readingMs(readingWords(text), speed);
+    expect(ms(LONG)).toBe(30_000);
+    expect(ms(LONG, 480)).toBe(15_000);
+    expect(ms(LONG, 0)).toBe(0);
+    expect(ms('Short.')).toBeLessThan(1_000);
+    expect(ms('\u3042'.repeat(400))).toBe(60_000);
   });
 
-  it('answers the user at once and then leaves time to read, times the pace', () => {
-    for (const pace of [0.5, 1, 2]) {
-      const chat = room({ pace });
+  it('answers the user at once and then leaves time to read at the set speed', () => {
+    for (const [readingSpeed, ms] of [[480, 15_000], [240, 30_000], [120, 60_000], [0, 0]] as const) {
+      const chat = room({ readingSpeed });
       chat.pass(200_000);
       expect(chat.starts[0]!.at).toBe(1_000_000);
-      expect(chat.starts[2]!.at - chat.starts[1]!.at).toBeGreaterThanOrEqual(2_000 + 30_000 * pace);
-      expect(chat.starts[2]!.at - chat.starts[1]!.at).toBeLessThan(2_500 + 30_000 * pace);
+      expect(chat.starts[2]!.at - chat.starts[1]!.at).toBeGreaterThanOrEqual(2_000 + ms);
+      expect(chat.starts[2]!.at - chat.starts[1]!.at).toBeLessThan(2_500 + ms);
     }
   });
 
+  it('counts reading from the first words, so a slow model costs no extra time', () => {
+    // Ten seconds of thinking, then twenty of writing while the user reads along.
+    const chat = room({}, 30_000, 10_000);
+    chat.pass(200_000);
+    expect(chat.starts[1]!.at - chat.starts[0]!.at).toBe(40_000);
+    // Written slower than it is read: the next one follows at once.
+    const slow = room({}, 60_000, 10_000);
+    slow.pass(200_000);
+    expect(slow.starts[1]!.at - slow.starts[0]!.at).toBe(60_000);
+  });
+
+  it('stops the clock on pause and goes on with what is left', () => {
+    const chat = room();
+    chat.pass(12_000); // ten seconds into a break of thirty
+    chat.pause();
+    chat.pass(500_000);
+    chat.resume();
+    chat.pass(19_000);
+    expect(chat.starts).toHaveLength(1);
+    chat.pass(2_000);
+    expect(chat.starts).toHaveLength(2);
+  });
+
+  it('keeps the whole break of a reply that ended during the pause', () => {
+    const chat = room();
+    chat.pass(1_000);
+    chat.pause();
+    chat.pass(500_000);
+    chat.resume();
+    chat.pass(29_000);
+    expect(chat.starts).toHaveLength(1);
+    chat.pass(2_000);
+    expect(chat.starts).toHaveLength(2);
+  });
+
+  it('knows an empty party from a muted one', () => {
+    expect(whyNobody([])).toBe('empty');
+    expect(whyNobody([{ enabled: false }])).toBe('muted');
+    expect(whyNobody([{ enabled: false }, { enabled: true }])).toBeNull();
+  });
+
   it('stops at the limit, and a message starts the count again', () => {
-    const chat = room({ pace: 0, replyLimit: 10 });
+    const chat = room({ readingSpeed: 0, replyLimit: 10 });
     expect(chat.pass(100_000)).toBe('limit');
     expect(chat.starts).toHaveLength(10);
     chat.write('Go on');
@@ -99,11 +144,11 @@ describe('a party chat', () => {
   it('lets the reply being written finish on pause and starts no other', () => {
     const chat = room({}, 5_000);
     chat.pass(1_000);
-    chat.act({ paused: 'user' });
+    chat.pause();
     expect(chat.pass(60_000)).toBe('user');
     expect(chat.rows).toHaveLength(2);
     chat.resume();
-    chat.pass(1_000);
+    chat.pass(31_000);
     expect(chat.starts).toHaveLength(2);
   });
 

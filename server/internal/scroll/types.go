@@ -420,6 +420,9 @@ type PartyPrompts struct {
 	SingleSticky string        `json:"single_sticky,omitempty"`
 	SingleAsked  string        `json:"single_asked,omitempty"`
 	SingleChat   string        `json:"single_chat,omitempty"`
+	// ChatAnswer or ChatPass follows SingleChat: whether silence is allowed.
+	ChatAnswer string `json:"chat_answer,omitempty"`
+	ChatPass   string `json:"chat_pass,omitempty"`
 	// Narrator goes to the scene call only, with the names already filled in.
 	Narrator          string `json:"narrator,omitempty"`
 	Group             string `json:"group,omitempty"`

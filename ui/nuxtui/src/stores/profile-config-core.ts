@@ -415,6 +415,15 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     options: INTERNET_PICTURE_OPTIONS,
   },
   {
+    path: 'party.chat.reading_speed',
+    tab: 'new-chats',
+    section: 'Start of a chat',
+    label: 'Reading speed in a free-form party',
+    groupLabel: 'Words a minute',
+    control: 'number',
+    min: 0,
+  },
+  {
     path: 'party.chat.world',
     tab: 'new-chats',
     section: 'Start of a chat',
@@ -697,6 +706,22 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Party prompt',
     subgroup: 'Whose turn it is',
     label: 'Instruction in a free-form party',
+    control: 'textarea',
+  },
+  {
+    path: 'prompting.party.chat_answer',
+    tab: 'prompts',
+    section: 'Party prompt',
+    subgroup: 'Whose turn it is',
+    label: 'Free-form party: somebody has to answer',
+    control: 'textarea',
+  },
+  {
+    path: 'prompting.party.chat_pass',
+    tab: 'prompts',
+    section: 'Party prompt',
+    subgroup: 'Whose turn it is',
+    label: 'Free-form party: silence is allowed',
     control: 'textarea',
   },
   {

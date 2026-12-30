@@ -268,6 +268,7 @@ import {
   partyRunKey,
   pausePartyRun,
   skipPartyGap,
+  resumePartyRun,
   startPartyRun,
   watchPartyChat,
 } from './party-conductor';
@@ -617,6 +618,7 @@ async function settleUnsentDraft(chatId: string): Promise<void> {
 const partyRunApi = {
   observe: (chatId: string): Observable<PartyRun | undefined> => observeMeta<PartyRun>(partyRunKey(chatId)),
   start: startPartyRun,
+  resume: resumePartyRun,
   pause: pausePartyRun,
   skipGap: skipPartyGap,
   watch: watchPartyChat,

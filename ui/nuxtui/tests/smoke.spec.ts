@@ -1714,7 +1714,7 @@ test('a free-form party talks on its own until it is paused', async ({ page }) =
   await expect(tag).toHaveText('Paused');
   await page.keyboard.type('a moment');
   await expect(box).toHaveValue('Wait a moment');
-  await expect(status).toHaveText('Paused. Dorn the Wanderer would be next.');
+  await expect(status).toHaveText(/^Paused\. Dorn the Wanderer (would be next|is next, \d+ s after you go on)\.$/);
   await bar.locator('[data-party-run-world]').click();
   await expect(page.getByRole('log')).toContainText('World');
   await expect(tag).toHaveText('Paused');

@@ -18,8 +18,9 @@ import (
 // Settings of a party chat (chat.TypeParty). The windows that show the chat
 // run it, so the server only keeps these.
 const (
-	// SettingChatPace weighs the reading time a reply gets before the next one.
-	SettingChatPace = "party.chat.pace"
+	// SettingChatReadingSpeed is the words a minute the break after a reply
+	// gives to read it; 0 is no break.
+	SettingChatReadingSpeed = "party.chat.reading_speed"
 	// SettingChatWaitForMe lets one member reply, then waits for the user.
 	SettingChatWaitForMe = "party.chat.wait_for_me"
 	// SettingChatReplyLimit is how many replies follow the user at most.

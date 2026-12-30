@@ -697,7 +697,11 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 		piggyback := profile == scroll.ProfilePartyPiggyback
 		single := ""
 		if chat.IsPartyChat(r.st.settings.Values) {
-			single = snap.PartyPrompts.SingleChat
+			silence := snap.PartyPrompts.ChatAnswer
+			if r.st.mayPass {
+				silence = snap.PartyPrompts.ChatPass
+			}
+			single = joinNonEmpty("\n\n", snap.PartyPrompts.SingleChat, silence)
 		} else if call.asked {
 			single = snap.PartyPrompts.SingleAsked
 		}

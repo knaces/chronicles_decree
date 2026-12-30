@@ -4,7 +4,7 @@ import { useObservable } from '@vueuse/rxjs';
 import { useIntervalFn, useTimestamp } from '@vueuse/core';
 import { BehaviorSubject, of, switchMap } from 'rxjs';
 import { sync } from '@/sync';
-import { PARTY_SETTINGS, WORLD_ID, gapEnd, partyBrakes } from '@/shared/party-run';
+import { PARTY_SETTINGS, WORLD_ID, gapEnd, partyBrakes, readingMs, stoppedMs, whyNobody } from '@/shared/party-run';
 import type { PartyBrakes, PartyRun } from '@/shared/party-run';
 import { useChatStore } from './chat';
 
@@ -15,7 +15,9 @@ export type PartyRunView =
   | { state: 'choosing' }
   | { state: 'held'; memberId: string; name: string }
   | { state: 'gap'; memberId: string; name: string; seconds: number; done: number }
-  | { state: 'paused'; reason: NonNullable<PartyRun['paused']>; memberId: string; name: string; error: string | null };
+  | { state: 'paused'; reason: NonNullable<PartyRun['paused']>; memberId: string; name: string; error: string | null; seconds: number }
+  /** Nobody can write by themselves. */
+  | { state: 'nobody'; why: 'empty' | 'muted' };
 
 export const usePartyRunStore = defineStore('partyRun', () => {
   const chat = useChatStore();
@@ -51,15 +53,18 @@ export const usePartyRunStore = defineStore('partyRun', () => {
       const memberId = (at?.asked ? at.next?.memberId : worldAsked.value ? WORLD_ID : writing?.id) ?? '';
       return { state: 'writing', memberId, name, pausing: at?.paused != null };
     }
+    const why = chat.party ? whyNobody(chat.party.members) : null;
+    if (why) return { state: 'nobody', why };
     if (!at) return { state: 'idle' };
     const name = speakerName(at.next);
     const memberId = at.next?.memberId ?? '';
-    if (at.paused !== null) return { state: 'paused', reason: at.paused, memberId, name, error: at.error };
+    const left = at.next && at.gap?.rowId === at.next.afterRowId ? Math.ceil(stoppedMs(at, brakes.value.readingSpeed) / 1000) : 0;
+    if (at.paused !== null) return { state: 'paused', reason: at.paused, memberId, name, error: at.error, seconds: left };
     if (!at.next) return { state: 'choosing' };
     if (chat.draftText.trim() !== '') return { state: 'held', memberId, name };
-    const end = gapEnd(at, brakes.value.pace, at.next.afterRowId);
+    const end = gapEnd(at, brakes.value.readingSpeed, at.next.afterRowId);
     if (end === null || !at.gap || end <= now.value) return { state: 'choosing' };
-    const length = Math.max(1, end - at.gap.from);
+    const length = Math.max(1, readingMs(at.gap.words, brakes.value.readingSpeed));
     return {
       state: 'gap',
       memberId,
@@ -69,12 +74,12 @@ export const usePartyRunStore = defineStore('partyRun', () => {
     };
   });
 
-  /** Let the members go on: the count of replies starts again. */
+  /** Let the members go on: the count of replies starts again, a break goes on where it stopped. */
   async function resume(): Promise<void> {
     if (!chatId.value) return;
     chat.dismissJobError();
     chat.clearActionError();
-    await sync.partyRun.start(chatId.value);
+    await sync.partyRun.resume(chatId.value);
   }
 
   /** The reply being written finishes unless the chat says Pause cuts it off. */

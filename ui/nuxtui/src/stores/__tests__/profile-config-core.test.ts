@@ -75,6 +75,7 @@ const NEW_CHAT_PATHS = [
   'speech.narrator_voice',
   'prompting.promptbook',
   'prompting.lorebook',
+  'party.chat.reading_speed',
   'party.chat.world',
   'party.chat.world_triggers',
   'party.user_character_id',
@@ -128,6 +129,8 @@ const PROMPT_PATHS = [
   'prompting.party.single_asked',
   'prompting.party.narrator',
   'prompting.party.single_chat',
+  'prompting.party.chat_answer',
+  'prompting.party.chat_pass',
   'prompting.party.group',
   'prompting.party.group_sticky',
   'prompting.party.cot',
@@ -242,8 +245,8 @@ describe('profile field defs', () => {
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
     expect(defaults).toHaveLength(9);
-    expect(newChats).toHaveLength(12);
-    expect(prompts).toHaveLength(52);
+    expect(newChats).toHaveLength(13);
+    expect(prompts).toHaveLength(54);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(28);
@@ -252,7 +255,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(73 + 12 + 23 + 28 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(76 + 12 + 23 + 28 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

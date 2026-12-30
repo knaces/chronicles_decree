@@ -36,7 +36,11 @@ export type ChatDoc = Chat & {
   synced_at: number;
 };
 
-export type RowDoc = ChatRow & { chatId: string };
+export type RowDoc = ChatRow & {
+  chatId: string;
+  /** When the first words appeared here (ms); unknown for a reply nobody watched. */
+  shownAt?: number;
+};
 
 export type ImageDoc = ChatImageResponse & {
   chatId: string;
@@ -61,6 +65,8 @@ export interface LiveStageDoc {
   code?: string | null;
   deltaSeq?: number;
   reasoningSeq?: number;
+  /** When its first visible text arrived (ms). */
+  shownAt?: number;
 }
 
 /** Guided artifact row payload; `sources` are the web pages behind it. */

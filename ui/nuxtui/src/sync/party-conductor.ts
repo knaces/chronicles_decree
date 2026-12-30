@@ -12,7 +12,9 @@ import {
   nextPicks,
   partyBrakes,
   partyStep,
+  pausedRun,
   picked,
+  resumedRun,
   runningRun,
 } from '../shared/party-run';
 import type { PartyPause, PartyRun, PartyScene, PartyStep } from '../shared/party-run';
@@ -41,8 +43,7 @@ function changeRun(chatId: string, change: (run: PartyRun | undefined) => PartyR
   });
 }
 
-/** The user wrote or pressed Resume. */
-export const startPartyRun = (chatId: string): Promise<void> =>
+const goOn = (chatId: string, change: (run: PartyRun | undefined) => PartyRun): Promise<void> =>
   db.transaction('rw', [db.meta, db.outbox], async () => {
     // The members are asked anew, so a refused ask no longer holds the queue.
     await db.outbox
@@ -50,11 +51,16 @@ export const startPartyRun = (chatId: string): Promise<void> =>
       .equals(`chat:${chatId}:turn`)
       .filter((row) => row.state === 'failed' && row.actionType === 'party')
       .delete();
-    await changeRun(chatId, runningRun);
+    await changeRun(chatId, change);
   });
 
-export const pausePartyRun = (chatId: string): Promise<void> =>
-  changeRun(chatId, (run) => ({ ...(run ?? idleRun('user')), paused: 'user', error: null }));
+/** The user wrote. */
+export const startPartyRun = (chatId: string): Promise<void> => goOn(chatId, runningRun);
+
+/** The user lets the members go on; a break they stopped passes first. */
+export const resumePartyRun = (chatId: string): Promise<void> => goOn(chatId, (run) => resumedRun(run, Date.now()));
+
+export const pausePartyRun = (chatId: string): Promise<void> => changeRun(chatId, (run) => pausedRun(run, Date.now()));
 
 /** Do not wait for the reading time that is left. */
 export const skipPartyGap = (chatId: string): Promise<void> =>
@@ -64,7 +70,10 @@ export const skipPartyGap = (chatId: string): Promise<void> =>
 export const repickPartyNext = (chatId: string): Promise<void> =>
   db.transaction('rw', db.meta, async () => {
     const run = await getMeta<PartyRun>(partyRunKey(chatId));
-    if (run) await setMeta(partyRunKey(chatId), { ...run, next: null, picks: nextPicks(run) });
+    if (!run) return;
+    // Somebody may have something to say now.
+    const paused = run.paused === 'quiet' ? 'user' : run.paused;
+    await setMeta(partyRunKey(chatId), { ...run, paused, next: null, picks: nextPicks(run) });
   });
 
 /** A visible window shows the chat. */
@@ -116,7 +125,7 @@ async function readScene(chatId: string, now: number): Promise<PartyScene | null
   return {
     run,
     brakes: partyBrakes(chat.settings.values),
-    newest: newest ? { rowId: newest.id, text: newest.role === 'user' ? null : newest.text } : null,
+    newest: newest ? { rowId: newest.id, text: newest.role === 'user' ? null : newest.text, shownAt: newest.shownAt } : null,
     lane: failed ? 'failed' : busy ? 'busy' : 'free',
     asked: run.asked ? askedState(turn.find((row) => row.messageKey === run.asked?.key)) : null,
     typing: ((await db.drafts.get(`chat:${chatId}`))?.text ?? '').trim() !== '',

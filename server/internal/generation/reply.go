@@ -59,6 +59,8 @@ type runState struct {
 	deferredNotice bool
 	// silent holds the ids of asked members that answered without writing anything.
 	silent []string
+	// mayPass has an asked member of a party chat hear that silence is allowed.
+	mayPass bool
 	// lastStageRowID is the newest row a party or universe stage committed.
 	lastStageRowID string
 	// direction is a regenerate's one-off guidance for the main reply.
@@ -686,9 +688,31 @@ func (r *replyRun) runAskedMembers(memberIDs []string, afterRowID string) jobRes
 	if err != nil {
 		return jobResult{Err: err}
 	}
+	if afterRowID != "" {
+		rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
+		if err != nil {
+			return jobResult{Err: err}
+		}
+		r.st.mayPass = memberSpokeSinceUser(rows)
+	}
 	plans := r.stagePlansForSelection(sel, "")
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
 	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans, afterRowID))
+}
+
+// memberSpokeSinceUser reports whether a member wrote after the user's newest
+// message. Until then a party chat owes the user an answer, so none may be
+// silent; the same holds for the start of the chat.
+func memberSpokeSinceUser(rows []chat.Row) bool {
+	for _, row := range slices.Backward(rows) {
+		if row.Role == "user" {
+			return false
+		}
+		if row.MemberID != "" && row.Origin != "universe" {
+			return true
+		}
+	}
+	return false
 }
 
 // runWorldReaction is one turn of the universe in a party chat.
