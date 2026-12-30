@@ -1779,6 +1779,22 @@
                 ]
               },
               {
+                "boundary_begin": "\u003cmusic",
+                "boundary_end": "/music\u003e",
+                "capture_once": true,
+                "command": "/music $1",
+                "enabled": true,
+                "find": "\u003cmusic(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/music\u003e",
+                "flags": "i",
+                "id": "music_tag",
+                "name": "music_tag",
+                "note": "Play the mood in the \u003cmusic\u003e tag, where the story chooses the music, and hide the tag from the saved reply.",
+                "replace": "",
+                "targets": [
+                  "to_user_response"
+                ]
+              },
+              {
                 "boundary_begin": "\u003cpreplan",
                 "boundary_end": "/preplan\u003e",
                 "capture_once": true,
@@ -4522,6 +4538,22 @@
             ]
           },
           {
+            "boundary_begin": "\u003cmusic",
+            "boundary_end": "/music\u003e",
+            "capture_once": true,
+            "command": "/music $1",
+            "enabled": true,
+            "find": "\u003cmusic(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/music\u003e",
+            "flags": "i",
+            "id": "music_tag",
+            "name": "music_tag",
+            "note": "Play the mood in the \u003cmusic\u003e tag, where the story chooses the music, and hide the tag from the saved reply.",
+            "replace": "",
+            "targets": [
+              "to_user_response"
+            ]
+          },
+          {
             "boundary_begin": "\u003cpreplan",
             "boundary_end": "/preplan\u003e",
             "capture_once": true,
@@ -5464,6 +5496,22 @@
               "id": "image_tag",
               "name": "image_tag",
               "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
+              "replace": "",
+              "targets": [
+                "to_user_response"
+              ]
+            },
+            {
+              "boundary_begin": "\u003cmusic",
+              "boundary_end": "/music\u003e",
+              "capture_once": true,
+              "command": "/music $1",
+              "enabled": true,
+              "find": "\u003cmusic(?:\\s[^\u003c\u003e\\n]*\u003e|\u003e|\\s)([\\s\\S]*?)\u003c?\\s*/music\u003e",
+              "flags": "i",
+              "id": "music_tag",
+              "name": "music_tag",
+              "note": "Play the mood in the \u003cmusic\u003e tag, where the story chooses the music, and hide the tag from the saved reply.",
               "replace": "",
               "targets": [
                 "to_user_response"
@@ -6965,6 +7013,17 @@
           },
           {
             "created_by": "System",
+            "id": "music_trigger",
+            "name": "7L7_Music trigger",
+            "placement": "post",
+            "scope": [
+              "user"
+            ],
+            "text": "{{= len(music.moods) \u003e 0 ? \"Quiet music plays behind the story.\" + (music.now != \"\" ? \" Now: \" + music.now + \".\" : \"\") + \" When the mood of the scene has changed, end the reply with ONE \u003cmusic\u003e tag that names the mood that fits now, one of: \" + join(music.moods) + \"; or none for silence. Without a change, write no tag. It is not part of the story. Example: \u003cmusic\u003e\" + music.moods[0] + \"\u003c/music\u003e\" : \"\" }}",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
             "id": "choices",
             "name": "7L7_Choices",
             "placement": "post",
@@ -7088,6 +7147,17 @@
         "id": "image_trigger",
         "name": "7L7_Image trigger",
         "text": "When a visual scene adds value, include ONE \u003cimage\u003e tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Call every character shown who has a name by that name, next to their looks. Example: \u003cimage\u003eyoung slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography\u003c/image\u003e",
+        "placement": "post",
+        "scope": [
+          "user"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "music_trigger",
+        "name": "7L7_Music trigger",
+        "text": "{{= len(music.moods) \u003e 0 ? \"Quiet music plays behind the story.\" + (music.now != \"\" ? \" Now: \" + music.now + \".\" : \"\") + \" When the mood of the scene has changed, end the reply with ONE \u003cmusic\u003e tag that names the mood that fits now, one of: \" + join(music.moods) + \"; or none for silence. Without a change, write no tag. It is not part of the story. Example: \u003cmusic\u003e\" + music.moods[0] + \"\u003c/music\u003e\" : \"\" }}",
         "placement": "post",
         "scope": [
           "user"

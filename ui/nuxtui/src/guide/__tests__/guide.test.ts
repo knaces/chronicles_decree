@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONNECTIONS_TABS, LIBRARY_KINDS, SERVER_TABS, SETTINGS_TABS } from '@/app/guards';
+import { CONNECTIONS_TABS, LIBRARY_TABS, SERVER_TABS, SETTINGS_TABS } from '@/app/guards';
 import { icons } from '@/design/icons';
 import { panelSurfaces } from '@/surfaces/registry';
 import { GLOSSARY, parseGuide, searchGuide, slug } from '../content';
@@ -24,10 +24,10 @@ const TABS: Record<string, readonly string[]> = {
   settings: SETTINGS_TABS,
   connections: CONNECTIONS_TABS,
   server: SERVER_TABS,
-  library: LIBRARY_KINDS,
+  library: LIBRARY_TABS,
 };
 const CHAT_PAGES = ['settings', 'lorebooks'];
-const CHAT_SETTINGS_TABS = ['general', 'prompts', 'history', 'images', 'speech', 'regex'];
+const CHAT_SETTINGS_TABS = ['general', 'prompts', 'history', 'images', 'sound', 'regex'];
 
 const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
   .filter((file) => /\.(vue|ts)$/.test(file) && !file.includes('__tests__'))

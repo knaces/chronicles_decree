@@ -13,6 +13,7 @@ What the app can do and where to find it. In the app: profile menu > **Help / Gu
 - [Context size and what the bar means](context.md): what the AI can still see.
 - [This chat, or every chat?](chat-or-library.md): what a change reaches.
 - [Pictures and speech](pictures-speech.md): pictures in the story, replies read aloud.
+- [Play music that fits the mood](music.md): your own tracks behind the story.
 
 ## Story and cards
 

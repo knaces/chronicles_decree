@@ -1044,6 +1044,7 @@ No test functions.
 - TestSystemConfigRejectsAuthModeSwitchAndAdminActor
 - TestSystemConfigRuntimeEffectsAndAtomicAuthMode
 - TestTemplatesImportAndBundledCharacters
+- TestTheStoryChoosesMusicWithTheShippedEntry
 - TestTracksOfAUniverse
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior

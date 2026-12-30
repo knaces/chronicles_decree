@@ -112,7 +112,7 @@ describe('chat-settings-helpers registry', () => {
       'image.steps',
       'image.cfg',
     ]);
-    expect(chatTabKeys('speech')).toEqual([
+    expect(chatTabKeys('sound')).toEqual([
       'speech.connection_id',
       'speech.read',
       'speech.narrator_voice',

@@ -20,14 +20,14 @@ import { hasOwnRuleId } from './regex-core';
 import { ownedId } from '@/composables/chat-characters';
 import type { ChatCharacter } from '@/composables/chat-characters';
 
-export type ChatSettingsTab = 'general' | 'prompts' | 'history' | 'images' | 'speech' | 'regex';
+export type ChatSettingsTab = 'general' | 'prompts' | 'history' | 'images' | 'sound' | 'regex';
 
 export const CHAT_SETTINGS_TABS: readonly ChatSettingsTab[] = [
   'general',
   'prompts',
   'history',
   'images',
-  'speech',
+  'sound',
   'regex',
 ] as const;
 
@@ -36,7 +36,7 @@ export const CHAT_SETTING_TAB_LABELS: Record<ChatSettingsTab, string> = {
   prompts: 'Prompts',
   history: 'History',
   images: 'Images',
-  speech: 'Sound',
+  sound: 'Sound',
   regex: 'Regex',
 };
 
@@ -356,7 +356,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   {
     key: 'speech.connection_id',
     copied: true,
-    section: 'speech',
+    section: 'sound',
     type: 'string',
     label: 'Speech connection',
     hint: 'The speech service that reads this chat aloud.',
@@ -365,7 +365,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   {
     key: 'speech.read',
     copied: true,
-    section: 'speech',
+    section: 'sound',
     type: 'string',
     label: 'What to read',
     hint: 'Everything, or only the text in quotes.',
@@ -374,7 +374,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   {
     key: 'speech.narrator_voice',
     copied: true,
-    section: 'speech',
+    section: 'sound',
     type: 'string',
     label: 'Narrator voice',
     hint: 'Voice for text outside quotes. Empty: the speaker reads everything.',
@@ -383,7 +383,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   {
     key: 'music.mode',
     copied: true,
-    section: 'speech',
+    section: 'sound',
     type: 'string',
     label: 'Who chooses the music',
     hint: 'The story chooses by the feeling of a reply, or by a music tag that a card or the promptbook entry Music trigger asks for. While music is on, a note beside the message field opens the player.',
@@ -392,7 +392,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   {
     key: 'music.categories',
     copied: true,
-    section: 'speech',
+    section: 'sound',
     type: 'string-array',
     label: 'From your music',
     hint: 'Which of your own tracks this chat plays. None chosen: all of them. Tracks of the universe always count.',

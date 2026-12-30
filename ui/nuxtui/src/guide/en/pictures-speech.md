@@ -30,7 +30,7 @@ They are in the [Gallery](app:panel/chat.media).
 
 Add a connection with the type for speech, and choose it under [Connections > Defaults](app:/connections/defaults). Each character and universe can have a voice of its own.
 
-Whether everything is read or only the text in quotes is set under [Settings > New chats](app:/settings/new-chats?section=Reading%20aloud), and for one chat in [its speech settings](app:chat/settings?tab=speech).
+Whether everything is read or only the text in quotes is set under [Settings > New chats](app:/settings/new-chats?section=Reading%20aloud), and for one chat in [its sound settings](app:chat/settings?tab=sound).
 
 ## Speak instead of typing
 

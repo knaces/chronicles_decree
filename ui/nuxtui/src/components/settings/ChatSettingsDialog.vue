@@ -661,7 +661,7 @@ onMounted(() => {
               @clear-value="clearDraftValue"
             />
             <ChatSettingsSpeechTab
-              v-else-if="item.value === 'speech'"
+              v-else-if="item.value === 'sound'"
               data-chat-settings-tab="speech"
               :inherited="inherited"
               :chat-id="chatId"
