@@ -47,8 +47,8 @@ func TestPerCallOverrideWinsOverTypedParamsAndRaw(t *testing.T) {
 }
 
 // TestPerCallOverrideIsProtocolTranslated proves the override travels through
-// the protocol's typed-key mapping (kobold renames max_tokens to max_length),
-// so a per-call cap is never dropped by a wire alias.
+// the protocol's typed-key mapping (kobold renames repetition_penalty to rep_pen),
+// so a per-call value is never dropped by a wire alias.
 func TestPerCallOverrideIsProtocolTranslated(t *testing.T) {
 	t.Parallel()
 	var got map[string]any
@@ -56,23 +56,23 @@ func TestPerCallOverrideIsProtocolTranslated(t *testing.T) {
 		got = nil
 		_ = json.NewDecoder(r.Body).Decode(&got)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"results":[{"text":"ok"}]}`)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
 	})
 	client := api.NewClient(api.Options{})
 	req := &api.Request{
 		Model:     "base-model",
 		Messages:  []api.Message{{Role: "user", Content: "hi"}},
-		Typed:     map[string]any{"max_tokens": 50},
-		Overrides: map[string]any{"max_tokens": 1},
+		Typed:     map[string]any{"repetition_penalty": 1.5},
+		Overrides: map[string]any{"repetition_penalty": 1.2},
 	}
 	if _, err := client.Chat(context.Background(), protocolByName(t, api.ProtocolKoboldCpp),
 		apiEndpoint(srv.URL+"/api/v1"), api.Auth{Mode: "bearer", Value: "sk"}, nil, req, nil); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if got["max_length"] != float64(1) {
-		t.Fatalf("translated override lost: %v", got["max_length"])
+	if got["rep_pen"] != 1.2 {
+		t.Fatalf("translated override lost: %v", got["rep_pen"])
 	}
-	if _, ok := got["max_tokens"]; ok {
+	if _, ok := got["repetition_penalty"]; ok {
 		t.Fatalf("override leaked an untranslated wire key: %v", got)
 	}
 }

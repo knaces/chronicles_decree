@@ -346,7 +346,7 @@ func TestKoboldGetsTheRoomThePromptLeaves(t *testing.T) {
 		body = nil
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"results":[{"text":"ok"}]}`)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
 	}))
 	t.Cleanup(srv.Close)
 	apiInput := validAPIInput()
@@ -382,8 +382,8 @@ func TestKoboldGetsTheRoomThePromptLeaves(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if body["max_length"] != tc.want {
-			t.Errorf("%s: max_length = %v, want %v", tc.name, body["max_length"], tc.want)
+		if body["max_tokens"] != tc.want {
+			t.Errorf("%s: max_tokens = %v, want %v", tc.name, body["max_tokens"], tc.want)
 		}
 	}
 }

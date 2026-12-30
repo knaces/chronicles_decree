@@ -443,17 +443,23 @@ func TestKoboldFramingAndStreaming(t *testing.T) {
 	var gotPath string
 	srv := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		if strings.HasSuffix(r.URL.Path, "/generate") {
-			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		if r.URL.Path == "/v1/chat/completions" {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["stream"] == true {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n")
+				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}\n\n")
+				_, _ = io.WriteString(w, "data: [DONE]\n\n")
+				return
+			}
+			gotBody = body
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"results":[{"text":"Hello"}]}`)
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"Hello"},"finish_reason":"stop"}]}`)
 			return
 		}
-		if strings.HasSuffix(r.URL.Path, "/generate/stream") {
-			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = io.WriteString(w, "{\"token\":\"Hel\"}\n")
-			_, _ = io.WriteString(w, "{\"token\":\"lo\",\"finish_reason\":\"stop\"}\n")
-			_, _ = io.WriteString(w, "{\"token\":\"ignored\"}\n")
+		if r.URL.Path == "/api/extra/true_max_context_length" {
+			_, _ = io.WriteString(w, `{"value":8192}`)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/model") {
@@ -477,21 +483,20 @@ func TestKoboldFramingAndStreaming(t *testing.T) {
 	if err != nil || full != "Hello" {
 		t.Fatalf("kobold chat full=%q err=%v", full, err)
 	}
-	if gotPath != "/api/v1/generate" {
+	if gotPath != "/v1/chat/completions" {
 		t.Fatalf("kobold path = %q", gotPath)
 	}
-	if gotBody["max_length"] != float64(128) || gotBody["temperature"] != 0.7 || gotBody["top_p"] != 0.9 ||
+	if gotBody["max_tokens"] != float64(128) || gotBody["temperature"] != 0.7 || gotBody["top_p"] != 0.9 ||
 		gotBody["min_p"] != 0.05 || gotBody["top_a"] != 0.25 || gotBody["rep_pen"] != 1.1 {
 		t.Fatalf("kobold body = %v", gotBody)
 	}
-	if stops, _ := gotBody["stop_sequence"].([]any); len(stops) != 1 || stops[0] != "STOP" {
-		t.Fatalf("kobold stop = %v", gotBody["stop_sequence"])
+	if stops, _ := gotBody["stop"].([]any); len(stops) != 1 || stops[0] != "STOP" {
+		t.Fatalf("kobold stop = %v", gotBody["stop"])
 	}
-	prompt, _ := gotBody["prompt"].(string)
-	if prompt != "sys\n\nUser: hi\n\nAssistant:" {
-		t.Fatalf("kobold prompt = %q", prompt)
+	// The messages go as they are, so KoboldCpp can apply the model's format.
+	if messages, _ := gotBody["messages"].([]any); len(messages) != 2 {
+		t.Fatalf("kobold messages = %v", gotBody["messages"])
 	}
-
 	streamReq := &api.Request{Stream: true, Model: "k", Messages: []api.Message{{Role: "user", Content: "hi"}}}
 	full, err = client.Chat(context.Background(), p, apiEndpoint(srv.URL), api.Auth{}, nil, streamReq, nil)
 	if err != nil || full != "Hello" {
@@ -696,14 +701,16 @@ func TestOpenChatResponseIDAndMetadata(t *testing.T) {
 	t.Run("kobold stream and result empty id", func(t *testing.T) {
 		kobold := protocolByName(t, api.ProtocolKoboldCpp)
 		srv := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/generate/stream") {
-				w.Header().Set("Content-Type", "text/event-stream")
-				_, _ = io.WriteString(w, "{\"token\":\"Hi\"}\n")
-				_, _ = io.WriteString(w, "{\"token\":\"!\"}\n")
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["stream"] != true {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"Result"}}]}`)
 				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"results":[{"text":"Result"}]}`)
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n")
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"!\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 		})
 		stream, err := client.OpenChat(context.Background(), kobold, apiEndpoint(srv.URL), api.Auth{}, nil,
 			&api.Request{Stream: true, Model: "k", Messages: []api.Message{{Role: "user", Content: "hi"}}})
