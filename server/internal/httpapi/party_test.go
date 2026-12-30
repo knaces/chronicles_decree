@@ -227,12 +227,12 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		t.Fatalf("new member = %+v", put.Party.Members[1])
 	}
 
-	// Retired member id "2" cannot be reintroduced.
+	// Member id "9" was never given out.
 	resp = h.jsonReq(t, client, http.MethodPut, basePath, map[string]any{
 		"expected_revision": 3,
 		"user":              map[string]any{"name": "Knace"},
 		"members": []any{
-			map[string]any{"id": "2", "name": "Ghost", "trigger_mode": "normal"},
+			map[string]any{"id": "9", "name": "Ghost", "trigger_mode": "normal"},
 		},
 		"order":             "roster",
 		"response_mode":     "parallel",
@@ -240,7 +240,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	})
 	resp.expect(t, http.StatusBadRequest)
 	if e := resp.errorBody(t); e.Code != "validation" {
-		t.Fatalf("retired id code = %q, want validation", e.Code)
+		t.Fatalf("unknown id code = %q, want validation", e.Code)
 	}
 
 	// GET returns the committed roundtrip state.

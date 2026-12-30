@@ -115,7 +115,7 @@ describe('StatePanel', () => {
     await nextTick();
     wrapper.findComponent({ name: 'TagListInput' }).vm.$emit('update:modelValue', ['rope']);
     await nextTick();
-    await wrapper.find('[data-state-save]').trigger('click');
+    await wrapper.find('[data-state-done]').trigger('click');
     expect(mocks.chat.setStoredValue).toHaveBeenLastCalledWith(items, ['rope']);
     await new Promise((resolve) => setTimeout(resolve));
     expect(wrapper.find('[data-state-save-error]').text()).toContain('It changed in the meantime.');

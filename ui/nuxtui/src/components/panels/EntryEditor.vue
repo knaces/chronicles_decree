@@ -81,6 +81,9 @@ const props = withDefaults(
     footerTarget?: HTMLElement | null;
     baseline?: EntryEditorValue;
     embedded?: boolean;
+    /** The embedding host saves by itself. */
+    selfSaving?: boolean;
+    saveLabel?: string;
     /** The host names the block itself, so there is no name to type. */
     unnamed?: boolean;
     /** The host has the name, the text and the switch; only the settings show. */
@@ -96,6 +99,7 @@ const props = withDefaults(
     footerTarget: null,
     baseline: undefined,
     embedded: false,
+    saveLabel: undefined,
     enabledHelp: 'Off: nothing triggers this entry, so it never joins the story. Its settings are kept.',
   },
 );
@@ -284,7 +288,7 @@ const summaries = computed(() => {
         (on.value.keywords
           ? 'No keywords yet, so this does nothing'
           : removedKeywords.value.length > 0
-            ? `Off. Saving removes: ${removedKeywords.value.join(', ')}`
+            ? `Off. ${props.selfSaving ? 'Removed' : 'Saving removes'}: ${removedKeywords.value.join(', ')}`
             : 'Off'),
     probability: !on.value.probability ? 'Off' : `${probability}%${gated.value ? ', rolled first' : ''}`,
     recursion: on.value.recursion
@@ -412,6 +416,7 @@ function setDescription(value: unknown): void {
 }
 
 const compressNote = computed(() => {
+  if (props.selfSaving) return 'This is saved at once. Undo brings the text back.';
   if (props.embedded) return 'Nothing is stored until you save.';
   return dirty.value
     ? 'This saves the entry, including your other unsaved edits.'
@@ -1234,6 +1239,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
           :dirty="dirty"
           :saving="saving"
           :save-disabled="!canSave"
+          :save-label="saveLabel"
           cancel-when-clean
           @save="requestSave"
           @cancel="requestCancel"

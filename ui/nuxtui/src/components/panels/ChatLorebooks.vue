@@ -20,6 +20,7 @@ import { useToast } from '@nuxt/ui/composables/useToast';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useOpenInApp } from '@/app/open-in-app';
 import ChatEntryEditor from './ChatEntryEditor.vue';
+import NewChatEntry from './NewChatEntry.vue';
 import LorebookSize from './LorebookSize.vue';
 import LoreLoad from './LoreLoad.vue';
 import LoreSources from './LoreSources.vue';
@@ -122,8 +123,6 @@ function choose(id: string): void {
 
 /** Entry whose form is open; `null` adds a new one. */
 const editing = shallowRef<LoreRow | null | undefined>(undefined);
-/** A saved entry opens again as it is stored now. */
-const version = ref(0);
 /** An entry to open as soon as it is read. */
 const wanted = ref('');
 
@@ -153,9 +152,10 @@ async function open(row: LoreRow | null): Promise<void> {
 async function back(): Promise<void> {
   if (await leaveEntry()) editing.value = undefined;
 }
-function saved(ref: string): void {
-  editing.value = narrow.value ? undefined : rowOf(ref);
-  version.value += 1;
+/** The new entry stays open where the list is beside it. */
+function added(ref: string): void {
+  editing.value = undefined;
+  if (!narrow.value) wanted.value = ref;
 }
 
 watch(
@@ -177,18 +177,13 @@ watch(
   },
   { immediate: true },
 );
-// Changed from elsewhere, by its row or in another window: shown as it is now,
-// unless something is typed over it.
+// Deleted or removed, here or in another window. Something typed in it stays in sight.
 watch(
   () => (editing.value ? rowOf(editing.value.ref) : undefined),
   (row, before) => {
     const { ref } = editing.value ?? {};
     if (!ref || before?.ref !== ref || drafts.dirtyKeys.some((key) => key.startsWith('entry_editor_'))) return;
     if (!row || row.removed) editing.value = undefined;
-    else if (row.own?.revision !== editing.value?.own?.revision || JSON.stringify(row.spec) !== JSON.stringify(editing.value?.spec)) {
-      editing.value = row;
-      version.value += 1;
-    }
   },
 );
 // Where the user is, for the window this moves to.
@@ -551,12 +546,8 @@ const rowKey = (item: unknown): string => asRow(item).ref;
                     @click="back"
                   />
                 </div>
-                <ChatEntryEditor
-                  :key="`${editing?.ref ?? 'new'}:${version}`"
-                  :row="editing"
-                  @saved="saved"
-                  @close="editing = undefined"
-                />
+                <ChatEntryEditor v-if="editing" :key="editing.ref" :row="editing" @close="editing = undefined" />
+                <NewChatEntry v-else @added="added" @close="editing = undefined" />
               </div>
               <DetailEmpty v-else text="Select an entry to read or change it for this chat." />
             </template>

@@ -158,10 +158,6 @@ export function filterBookEntries<Entry extends LoreEntryText>(
   });
 }
 
-/** Shown when an entry changed while its editor was open; the next save replaces it. */
-export const ENTRY_CONFLICT_MESSAGE =
-  'This entry was changed somewhere else. Save again to replace that change with your text, or cancel to keep it.';
-
 export function entryKeywords(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
   return normalizeLoreSpec(entry.spec, variant).match.keyword.list;
 }

@@ -245,6 +245,7 @@ export { COLLECTION_KINDS, useCollectionsStore } from './collections';
 export type { CollectionKind } from './collections';
 export { DEFAULT_DRAFT_CHANNEL, draftKey, useDraftsStore } from './drafts';
 export type {
+  DraftAuto,
   DraftConflict,
   DraftEcho,
   DraftOpenInput,

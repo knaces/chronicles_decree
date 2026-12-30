@@ -14,6 +14,7 @@ import type { ComputedRef } from 'vue';
 import { provideDraftKey } from '@/composables/use-unfinished-text';
 import { draftKey, useDraftsStore } from '@/stores';
 import type {
+  DraftAuto,
   DraftConflict,
   DraftEcho,
   DraftSaveResult,
@@ -42,6 +43,8 @@ export interface DraftBindingSource<T, E extends { revision: number }> {
   /** Optional conflict/server entity transform; omit to use the store default. */
   adopt?: (current: unknown) => DraftEcho<T> | null;
   load?: () => Promise<DraftEcho<T>>;
+  /** The draft saves by itself; its host runs `useAutoSave`. */
+  auto?: DraftAuto<T>;
   /** Save hook for non-create targets (library editors). */
   save?: (value: T, expectedRevision: number) => Promise<DraftEcho<T>>;
   /** Create hook for creating targets; the returned id is passed to onCreated. */
@@ -148,6 +151,7 @@ export function createDraftBindingController<T, E extends { revision: number }>(
       save: saveHandler,
       ...(source.equals ? { equals: source.equals } : {}),
       ...(source.adopt ? { adopt: (currentValue) => source.adopt!(currentValue) } : {}),
+      ...(source.auto ? { auto: source.auto } : {}),
       ...(source.load ? { load: () => source.load!() } : {}),
     });
   }

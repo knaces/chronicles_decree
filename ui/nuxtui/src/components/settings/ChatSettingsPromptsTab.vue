@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Chat settings Prompts tab, in depth: every instruction and promptbook entry of
 // this chat with its text, where it comes from and where it goes, and the choice
-// of promptbook entries. The Prompts panel switches the same things. Unlike the
-// other tabs nothing waits for Save here.
+// of promptbook entries. The Prompts panel switches the same things.
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';

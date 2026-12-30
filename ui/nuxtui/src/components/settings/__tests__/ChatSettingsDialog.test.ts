@@ -10,6 +10,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import type { SurfaceContext } from '@/surfaces/types';
 import { CHAT_SETTING_DEFS, NO_CONNECTION_VALUE } from '../chat-settings-helpers';
+import { TYPING_PAUSE_MS } from '@/composables/use-auto-save';
 import { OVERLAY_DIALOG_FOOTER_KEY } from '@/composables/overlay-dialog-footer';
 
 const mocks = vi.hoisted(() => ({
@@ -153,8 +154,12 @@ import ChatSettingsDialog from '../ChatSettingsDialog.vue';
 import { useDraftsStore } from '@/stores/drafts';
 
 enableAutoUnmount(afterEach);
-beforeEach(() => setActivePinia(createPinia()));
+beforeEach(() => {
+  setActivePinia(createPinia());
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
 afterEach(() => {
+  vi.useRealTimers();
   document.querySelectorAll('[data-chat-settings-footer-target]').forEach((node) => node.remove());
 });
 
@@ -352,13 +357,10 @@ async function clickClear(wrapper: ReturnType<typeof mountDialog>, key: string):
   await nextTick();
 }
 
-async function clickSave(wrapper: ReturnType<typeof mountDialog>): Promise<void> {
-  await footerSave(wrapper).trigger('click');
+/** The pause after which changes are saved by themselves. */
+async function pause(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
   await flushPromises();
-}
-
-function footerSave(wrapper: ReturnType<typeof mountDialog>) {
-  return wrapper.find('[data-chat-settings-footer-target] [data-footer-save]');
 }
 
 describe('ChatSettingsDialog', () => {
@@ -421,10 +423,7 @@ describe('ChatSettingsDialog', () => {
     expect(nameInput(wrapper).attributes('maxlength')).toBe('200');
     expect(wrapper.find('[data-connection-facts]').text()).toContain('model-b');
 
-    const save = footerSave(wrapper);
-    expect(save.attributes('data-dirty')).toBe('false');
-    expect(save.attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
+    expect(wrapper.find('[data-auto-save]').attributes('data-state')).toBe('idle');
     expect(mocks.settings.ensureLoaded).toHaveBeenCalled();
     expect(mocks.chats.init).toHaveBeenCalled();
   });
@@ -496,20 +495,17 @@ describe('ChatSettingsDialog', () => {
     );
   });
 
-  it('preserves dirty drafts across tabs with one footer dirty highlight', async () => {
+  it('keeps what is typed across tabs, with one footer', async () => {
     resetMocks({ settingsValues: { 'history.main_turns': 4 } });
     const wrapper = mountDialog();
     await flushPromises();
 
     await nameInput(wrapper).setValue('Renamed');
     await settingInput(wrapper, 'history.main_turns').setValue('8');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
 
     await selectTab(wrapper, 'Images');
     expect(wrapper.find('[data-chat-settings-tabs]').attributes('data-active-tab')).toBe('images');
-    expect(wrapper.findAll('[data-chat-settings-footer-target] [data-footer-save]')).toHaveLength(1);
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
-    expect(wrapper.findAll('[data-footer-dirty]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-chat-settings-footer-target] [data-auto-save]')).toHaveLength(1);
 
     await selectTab(wrapper, 'History');
     expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe(
@@ -519,74 +515,26 @@ describe('ChatSettingsDialog', () => {
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Renamed');
   });
 
-  it('highlights the footer only for real name changes and saves trimmed names with the latest revision', async () => {
+  it('saves a real name change trimmed, with the latest revision, and leaves the typed spaces alone', async () => {
     resetMocks();
-    let resolveSave!: (value: any) => void;
-    mocks.chats.update.mockReturnValue(
-      new Promise((resolve) => {
-        resolveSave = resolve;
-      }),
-    );
+    mocks.chats.update.mockResolvedValue({ id: 'c1', name: 'Renamed chat', revision: 12 });
     const wrapper = mountDialog();
     await flushPromises();
-
     const input = nameInput(wrapper);
-    expect((input.element as HTMLInputElement).value).toBe('Old name');
     await input.setValue('Old name   ');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
+    await pause();
+    expect(mocks.chats.update).not.toHaveBeenCalled();
 
     mocks.chats.docs.c1 = makeChatDoc({ name: 'Old name', revision: 11 });
     await nextTick();
-    await input.setValue('  Renamed chat  ');
-    const save = footerSave(wrapper);
-    expect(save.attributes('data-dirty')).toBe('true');
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
-
-    await save.trigger('click');
-    expect(mocks.chats.update).toHaveBeenCalledTimes(1);
-    expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'Renamed chat', 11);
-    expect(save.attributes('disabled')).toBeDefined();
-    expect(save.attributes('data-dirty')).toBe('true');
-
-    resolveSave({ id: 'c1', name: 'Renamed chat', revision: 12 });
-    await flushPromises();
-    expect((input.element as HTMLInputElement).value).toBe('Renamed chat');
-    expect(save.attributes('data-dirty')).toBe('false');
-    expect(save.attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
+    await input.setValue('Renamed chat ');
+    await pause();
+    expect(mocks.chats.update).toHaveBeenCalledExactlyOnceWith('c1', 'Renamed chat', 11);
+    expect((input.element as HTMLInputElement).value).toBe('Renamed chat ');
+    expect(wrapper.find('[data-auto-save]').attributes('data-state')).toBe('saved');
   });
 
-  it('keeps edits made during a save dirty after the server echo returns', async () => {
-    resetMocks();
-    let resolveSave!: (value: any) => void;
-    mocks.chats.update.mockReturnValue(
-      new Promise((resolve) => {
-        resolveSave = resolve;
-      }),
-    );
-    const wrapper = mountDialog();
-    await flushPromises();
-
-    const input = nameInput(wrapper);
-    await input.setValue('First rename');
-    await footerSave(wrapper).trigger('click');
-    expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'First rename', 7);
-
-    await input.setValue('Later rename');
-    resolveSave({ id: 'c1', name: 'First rename', revision: 8 });
-    await flushPromises();
-
-    expect((input.element as HTMLInputElement).value).toBe('Later rename');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
-    expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
-
-    await wrapper.find('[data-footer-cancel]').trigger('click');
-    expect((input.element as HTMLInputElement).value).toBe('First rename');
-  });
-
-  it('keeps setting edits made during a settings save dirty after the server echo', async () => {
+  it('keeps setting edits made during a settings save and sends them next', async () => {
     resetMocks({ settingsValues: { 'history.main_turns': 512 } });
     let resolveSave!: (value: any) => void;
     mocks.chat.updateSettings.mockReturnValue(
@@ -599,24 +547,21 @@ describe('ChatSettingsDialog', () => {
 
     const input = settingInput(wrapper, 'history.main_turns');
     await input.setValue('1024');
-    await footerSave(wrapper).trigger('click');
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'history.main_turns': 1024 },
       { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
 
     await input.setValue('2048');
+    mocks.chat.updateSettings.mockResolvedValueOnce(
+      makeSettings(4, { 'history.main_turns': 2048 }),
+    );
     resolveSave(makeSettings(3, { 'history.main_turns': 1024 }));
     await flushPromises();
 
     expect((input.element as HTMLInputElement).value).toBe('2048');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
-    expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
 
-    mocks.chat.updateSettings.mockResolvedValueOnce(
-      makeSettings(4, { 'history.main_turns': 2048 }),
-    );
-    await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'history.main_turns': 2048 },
       { clear: [], expectedRevision: 3, chatId: 'c1' },
@@ -630,13 +575,7 @@ describe('ChatSettingsDialog', () => {
 
     await nameInput(wrapper).setValue('   ');
     expect(wrapper.text()).toContain('Chat name is required');
-    const save = footerSave(wrapper);
-    expect(save.attributes('data-dirty')).toBe('true');
-    expect(save.attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
-
-    await wrapper.find('form').trigger('submit');
-    await flushPromises();
+    await pause();
     expect(mocks.chats.update).not.toHaveBeenCalled();
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
   });
@@ -652,8 +591,7 @@ describe('ChatSettingsDialog', () => {
     const input = settingInput(wrapper, 'history.main_turns');
     expect((input.element as HTMLInputElement).value).toBe('512');
     await input.setValue('1024');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chats.update).not.toHaveBeenCalled();
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
@@ -662,8 +600,6 @@ describe('ChatSettingsDialog', () => {
       { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
     expect((input.element as HTMLInputElement).value).toBe('1024');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
       makeSettings(4, {
@@ -672,7 +608,7 @@ describe('ChatSettingsDialog', () => {
       }),
     );
     await settingInput(wrapper, 'history.older_turns').setValue('6');
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'history.older_turns': 6 },
@@ -697,7 +633,7 @@ describe('ChatSettingsDialog', () => {
 
     await nameInput(wrapper).setValue('New name');
     await settingInput(wrapper, 'history.main_turns').setValue('6');
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'New name', 7);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
@@ -711,15 +647,14 @@ describe('ChatSettingsDialog', () => {
     const alert = wrapper.find('[data-footer-error]');
     expect(alert.text()).toContain('Settings failed');
     expect(alert.text()).toContain('Request ID: req-s');
-    expect(wrapper.find('[data-chat-settings-reload]').exists()).toBe(false);
     expect(mocks.chat.clearError).toHaveBeenCalledTimes(1);
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('New name');
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
       makeSettings(3, { 'history.main_turns': 6 }),
     );
-    await clickSave(wrapper);
+    await wrapper.find('[data-auto-save-retry]').trigger('click');
+    await flushPromises();
     expect(mocks.chats.update).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
@@ -727,67 +662,48 @@ describe('ChatSettingsDialog', () => {
       { clear: [], expectedRevision: 2, chatId: 'c1' },
     );
     expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
   });
 
-  it('resets all drafts to the baseline on Cancel', async () => {
-    resetMocks({
-      settingsValues: {
-        'history.older_turns': 512,
-        'history.main_turns': 4,
-      },
-    });
+  it('takes a change back with Undo', async () => {
+    resetMocks({ settingsValues: { 'history.older_turns': 512, 'history.main_turns': 4 } });
+    mocks.chats.update.mockImplementation(async (id: string, name: string, revision: number) => ({ id, name, revision: revision + 1 }));
+    mocks.chat.updateSettings.mockImplementation(async (patch: any, options: any) =>
+      makeSettings(options.expectedRevision + 1, { 'history.older_turns': 512, 'history.main_turns': 4, ...patch }));
     const wrapper = mountDialog();
     await flushPromises();
-    expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
-
     await nameInput(wrapper).setValue('Changed');
     await settingInput(wrapper, 'history.older_turns').setValue('2048');
-    await settingInput(wrapper, 'history.main_turns').setValue('9');
-    const cancel = wrapper.find('[data-footer-cancel]');
-    expect(cancel.exists()).toBe(true);
-    await cancel.trigger('click');
-
+    await pause();
+    await wrapper.find('[data-auto-save-undo]').trigger('click');
+    await flushPromises();
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Old name');
-    expect(
-      (settingInput(wrapper, 'history.older_turns').element as HTMLInputElement).value,
-    ).toBe('512');
-    expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe(
-      '4',
+    expect((settingInput(wrapper, 'history.older_turns').element as HTMLInputElement).value).toBe('512');
+    expect(mocks.chats.update).toHaveBeenLastCalledWith('c1', 'Old name', 8);
+    expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
+      { 'history.older_turns': 512 },
+      { clear: [], expectedRevision: 3, chatId: 'c1' },
     );
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
-    expect(mocks.chats.update).not.toHaveBeenCalled();
-    expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-auto-save-undo]').exists()).toBe(false);
   });
 
-  it('shows inline field validation errors that block Save until corrected', async () => {
-    resetMocks({
-      settingsValues: {
-        'history.main_turns': 4,
-        'image.cfg': 7,
-        'toggles.instructions': { a: true },
-      },
-    });
+  it('saves the rest while a field has an error', async () => {
+    resetMocks({ settingsValues: { 'history.main_turns': 4, 'image.cfg': 7 } });
+    mocks.chat.updateSettings.mockResolvedValue(makeSettings(3, { 'history.main_turns': 4, 'image.cfg': 7.5 }));
     const wrapper = mountDialog();
     await flushPromises();
-
     await settingInput(wrapper, 'history.main_turns').setValue('0');
     expect(setting(wrapper, 'history.main_turns').text()).toContain('must be at least 1');
-    expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
-
-    await wrapper.find('form').trigger('submit');
-    await flushPromises();
+    await pause();
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
-    expect(mocks.chats.update).not.toHaveBeenCalled();
 
-    await settingInput(wrapper, 'image.cfg').setValue('-1');
-    expect(setting(wrapper, 'image.cfg').text()).toContain('greater than 0');
-
-    await settingInput(wrapper, 'history.main_turns').setValue('8');
     await settingInput(wrapper, 'image.cfg').setValue('7.5');
-    expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
+    await pause();
+    expect(mocks.chat.updateSettings).toHaveBeenCalledExactlyOnceWith(
+      { 'image.cfg': 7.5 },
+      { clear: [], expectedRevision: 2, chatId: 'c1' },
+    );
+    expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe('0');
+    expect(setting(wrapper, 'history.main_turns').text()).toContain('must be at least 1');
   });
 
   it('edits General context limits/toggles, patches typed values, and clears overrides', async () => {
@@ -813,13 +729,12 @@ describe('ChatSettingsDialog', () => {
       'actions.toggles.db': true,
     };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, expectedValues));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(expectedValues, {
       clear: [],
       expectedRevision: 2,
       chatId: 'c1',
     });
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     await clickClear(wrapper, 'actions.toggles.db');
     expect(setting(wrapper, 'actions.toggles.db').attributes('data-setting-override')).toBe(
@@ -829,22 +744,19 @@ describe('ChatSettingsDialog', () => {
     const clearedValues: Record<string, unknown> = { ...expectedValues };
     delete clearedValues['actions.toggles.db'];
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, clearedValues));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       {},
       { clear: ['actions.toggles.db'], expectedRevision: 3, chatId: 'c1' },
     );
   });
 
-  it('offers no Save on the Prompts tab, where nothing waits for it', async () => {
+  it('has no footer on the Prompts tab, where nothing waits for it', async () => {
     resetMocks();
     const wrapper = mountDialog({ surfaceId: 'chat.settings', chatId: 'c1', tab: 'prompts' });
     await flushPromises();
     expect(wrapper.find('[data-prompts-tab-stub]').exists()).toBe(true);
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
-    // Unsaved changes of another tab keep it.
-    await nameInput(wrapper).setValue('New name');
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(true);
+    expect(wrapper.find('[data-auto-save]').exists()).toBe(false);
   });
 
   it('shows what the connection holds and leads to it', async () => {
@@ -918,7 +830,7 @@ describe('ChatSettingsDialog', () => {
       'history.older_images': 2,
     };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, updatedValues));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(updatedValues, {
       clear: [],
       expectedRevision: 2,
@@ -932,7 +844,7 @@ describe('ChatSettingsDialog', () => {
       'history.main_images': 5,
     };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, clearedValues));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       {},
       { clear: ['history.older_images'], expectedRevision: 3, chatId: 'c1' },
@@ -985,7 +897,6 @@ describe('ChatSettingsDialog', () => {
     await settingInput(wrapper, 'image.max_tokens').setValue('256');
     await settingInput(wrapper, 'image.cfg').setValue('0');
     expect(setting(wrapper, 'image.cfg').text()).toContain('greater than 0');
-    expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
     await settingInput(wrapper, 'image.cfg').setValue('7.5');
 
     const values = {
@@ -997,7 +908,7 @@ describe('ChatSettingsDialog', () => {
       'image.cfg': 7.5,
     };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, values));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(values, {
       clear: [],
       expectedRevision: 2,
@@ -1008,7 +919,7 @@ describe('ChatSettingsDialog', () => {
     await nextTick();
     const none = { ...values, 'image.text_connection_id': '' };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, none));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'image.text_connection_id': '' },
       { clear: [], expectedRevision: 3, chatId: 'c1' },
@@ -1047,7 +958,7 @@ describe('ChatSettingsDialog', () => {
     await bar.find('button').trigger('click');
     expect(wrapper.find('[data-chat-settings-defaults]').exists()).toBe(false);
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, {}));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       {},
       { clear: ['scroll.recall.max_tokens', 'expressions.mode'], expectedRevision: 2, chatId: 'c1' },
@@ -1115,7 +1026,7 @@ describe('ChatSettingsDialog', () => {
         'regex.disabled': ['r-card-res', 'r-profile'],
       }),
     );
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'regex.disabled': ['r-card-res', 'r-profile'] },
       { clear: [], expectedRevision: 2, chatId: 'c1' },
@@ -1126,7 +1037,7 @@ describe('ChatSettingsDialog', () => {
       'true',
     );
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, { universe_id: 'u1' }));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       {},
       { clear: ['regex.disabled'], expectedRevision: 3, chatId: 'c1' },
@@ -1140,7 +1051,7 @@ describe('ChatSettingsDialog', () => {
     mocks.chat.updateSettings.mockResolvedValueOnce(
       makeSettings(5, { universe_id: 'u1', 'regex.disabled': ['r-profile'] }),
     );
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
       { 'regex.disabled': ['r-profile'] },
       { clear: [], expectedRevision: 4, chatId: 'c1' },
@@ -1225,7 +1136,7 @@ describe('ChatSettingsDialog', () => {
     expect(placeholder('history.older_turns')).toBe('From Settings');
   });
 
-  it('asks before unsaved changes are left', async () => {
+  it('is saved when it is left, and asks only when that fails', async () => {
     resetMocks();
     const drafts = useDraftsStore();
     const wrapper = mountDialog();
@@ -1234,15 +1145,21 @@ describe('ChatSettingsDialog', () => {
     await nameInput(wrapper).setValue('New name');
     expect(drafts.dirtyKeys).toEqual(['chat-settings:c1']);
 
-    // Saving from the question saves the form; a failure keeps the question open.
+    mocks.chats.update.mockImplementationOnce(async () => {
+      mocks.chats.error = { message: 'No room', code: 'internal' };
+      return null;
+    });
     const leave = drafts.requestLeave();
-    mocks.chats.error = { message: 'No room', code: 'internal' };
-    await drafts.guardSave();
-    expect(drafts.pendingGuard?.error?.message).toBe('No room');
+    await flushPromises();
+    expect(drafts.pendingGuard).not.toBeNull();
     mocks.chats.update.mockResolvedValue(makeChatDoc({ name: 'New name', revision: 8 }));
     await drafts.guardSave();
     expect(await leave).toBe(true);
     expect(drafts.hasDirty).toBe(false);
+
+    await nameInput(wrapper).setValue('Newer name');
+    expect(await drafts.requestLeave()).toBe(true);
+    expect(mocks.chats.update).toHaveBeenLastCalledWith('c1', 'Newer name', 8);
     wrapper.unmount();
     expect(drafts.drafts).toEqual({});
   });
@@ -1259,10 +1176,9 @@ describe('ChatSettingsDialog', () => {
     let stored!: (settings: unknown) => void;
     mocks.chats.update.mockImplementationOnce(() => new Promise((resolve) => (renamed = resolve)));
     mocks.chat.updateSettings.mockImplementationOnce(() => new Promise((resolve) => (stored = resolve)));
-    await footerSave(wrapper).trigger('click');
+    await pause();
     const left = vi.fn();
     void drafts.requestLeave().then(left);
-    expect(drafts.pendingGuard?.waiting).toBe(true);
 
     // Whatever chat is open by now, the rest belongs to this one.
     mocks.chat.activeChatId = 'c2';
@@ -1278,7 +1194,7 @@ describe('ChatSettingsDialog', () => {
     expect(left).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it('adopts clean external updates and holds dirty drafts while advancing known revisions', async () => {
+  it('takes over changes from elsewhere and keeps what is typed here', async () => {
     resetMocks({ settingsValues: { 'history.main_turns': 512 } });
     const wrapper = mountDialog();
     await flushPromises();
@@ -1294,7 +1210,6 @@ describe('ChatSettingsDialog', () => {
     expect(
       (settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value,
     ).toBe('1024');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     await nameInput(wrapper).setValue('Local rename');
     await settingInput(wrapper, 'history.main_turns').setValue('2048');
@@ -1309,7 +1224,6 @@ describe('ChatSettingsDialog', () => {
     expect(
       (settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value,
     ).toBe('2048');
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
 
     mocks.chats.update.mockResolvedValueOnce({
       id: 'c1',
@@ -1319,7 +1233,7 @@ describe('ChatSettingsDialog', () => {
     mocks.chat.updateSettings.mockResolvedValueOnce(
       makeSettings(5, { 'history.main_turns': 2048 }),
     );
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'Local rename', 12);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'history.main_turns': 2048 },
@@ -1342,79 +1256,32 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
 
     await nameInput(wrapper).setValue('Renamed');
-    await clickSave(wrapper);
+    await pause();
 
     const alert = wrapper.find('[data-footer-error]');
     expect(alert.attributes('role')).toBe('alert');
     expect(alert.text()).toContain('Chat rename failed');
     expect(alert.text()).toContain('Request ID: req-500');
-    expect(wrapper.find('[data-chat-settings-reload]').exists()).toBe(false);
     expect(mocks.chats.clearError).toHaveBeenCalledTimes(1);
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
   });
 
-  it('offers Reload on a 409 conflict, reloads chat and settings, and adopts refreshed revisions', async () => {
+  it('puts its change on top of one the chat got elsewhere at the same moment', async () => {
     resetMocks({ settingsValues: { 'history.main_turns': 4 } });
-    mocks.chats.update.mockImplementationOnce(async () => {
-      mocks.chats.error = {
-        message: 'Chat changed elsewhere',
-        code: 'conflict',
-        status: 409,
-        requestId: 'req-409',
-      };
+    mocks.chat.updateSettings.mockImplementationOnce(async () => {
+      mocks.chat.error = { message: 'Changed elsewhere', code: 'conflict', status: 409, current: makeSettings(5, {}) };
       return null;
     });
+    mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(6, { 'history.main_turns': 6, 'history.older_turns': 9 }));
     const wrapper = mountDialog();
     await flushPromises();
-
-    await nameInput(wrapper).setValue('My rename');
     await settingInput(wrapper, 'history.main_turns').setValue('6');
-    await clickSave(wrapper);
-
-    const alert = wrapper.find('[data-footer-error]');
-    expect(alert.text()).toContain('Chat changed elsewhere');
-    expect(alert.text()).toContain('Request ID: req-409');
-    expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
-    const reload = wrapper.find('[data-chat-settings-reload]');
-    expect(reload.exists()).toBe(true);
-
-    mocks.chats.refresh.mockImplementation(async () => {
-      const updated = makeChatDoc({
-        name: 'Server name',
-        revision: 9,
-        settings: makeSettings(5, { 'history.main_turns': 3 }),
-      });
-      mocks.chats.docs.c1 = updated;
-      return [updated];
-    });
-    mocks.chat.resyncChat.mockImplementation(async () => {
-      mocks.chat.settings = makeSettings(5, { 'history.main_turns': 3 });
-      return true;
-    });
-    await reload.trigger('click');
-    await flushPromises();
-
-    expect(mocks.chats.refresh).toHaveBeenCalledTimes(1);
-    expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
-    expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('Server name');
-    expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe(
-      '3',
-    );
-    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
-    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
-
-    mocks.chats.update.mockResolvedValueOnce({ id: 'c1', name: 'After reload', revision: 10 });
-    mocks.chat.updateSettings.mockResolvedValueOnce(
-      makeSettings(6, { 'history.main_turns': 4 }),
-    );
-    await nameInput(wrapper).setValue('After reload');
-    await settingInput(wrapper, 'history.main_turns').setValue('4');
-    await clickSave(wrapper);
-    expect(mocks.chats.update).toHaveBeenLastCalledWith('c1', 'After reload', 9);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
-      { 'history.main_turns': 4 },
+      { 'history.main_turns': 6 },
       { clear: [], expectedRevision: 5, chatId: 'c1' },
     );
+    expect((settingInput(wrapper, 'history.older_turns').element as HTMLInputElement).value).toBe('9');
+    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
   });
 
   it('shows Chat unavailable with Retry for a missing chat and refreshes best-effort', async () => {
@@ -1455,8 +1322,8 @@ describe('ChatSettingsDialog', () => {
 
     const body = wrapper.find('[data-chat-settings-body]');
     expect(body.exists()).toBe(true);
-    expect(body.find('[data-footer-save]').exists()).toBe(false);
-    const footers = wrapper.findAll('[data-chat-settings-footer-target] [data-footer-save]');
+    expect(body.find('[data-auto-save]').exists()).toBe(false);
+    const footers = wrapper.findAll('[data-chat-settings-footer-target] [data-auto-save]');
     expect(footers).toHaveLength(1);
     const target = wrapper.find('[data-chat-settings-footer-target]').element;
     expect(target?.querySelectorAll('footer[data-container-footer]')).toHaveLength(1);

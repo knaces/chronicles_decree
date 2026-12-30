@@ -7,6 +7,7 @@ import { mountInApp } from '@/components/container/__tests__/mount';
 import { NORMAL_ENTRY_HINT } from '../lore-helpers';
 import { attachBook, chat, collections, guided, lore, makeEntry, makeNote, resetLore, useParty, useUniverse } from './lore-mock';
 import { chooseItem, openMenu } from './menu';
+import { TYPING_PAUSE_MS } from '@/composables/use-auto-save';
 import { useDraftsStore } from '@/stores/drafts';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
@@ -29,6 +30,10 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
   resetLore({ entries: [makeEntry()] });
   useToast().clear();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function mountView(source = 'chat', entry = ''): VueWrapper {
@@ -39,6 +44,11 @@ const shown = (view: VueWrapper) => view.findAll('[data-lorebook-entry]').map((r
 const stored = (key: string) => chat.settings?.values[key];
 async function click(view: VueWrapper, selector: string): Promise<void> {
   await view.get(selector).trigger('click');
+  await flushPromises();
+}
+
+async function pause(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
   await flushPromises();
 }
 
@@ -93,23 +103,43 @@ describe('the entries of the chat itself', () => {
     expect(view.find('[data-chat-entry-editor] h2').text()).toBe('Mira');
   });
 
-  it('does not replace a change from another window unless saved again', async () => {
+  it('puts what is typed on top of a change from another window', async () => {
     const view = mountView();
     await click(view, '[data-entry-edit="chat:e1"]');
     await view.find('[data-entry-description]').setValue('Mine');
-    lore.entries = [makeEntry({ revision: 8 }, { description: 'Theirs' })];
     lore.updateEntry.mockImplementationOnce(async () => {
-      lore.error = { message: 'Changed', code: 'conflict' };
+      lore.error = { message: 'Changed', code: 'conflict', current: makeEntry({ revision: 8, key: 'Theirs' }) };
       return null;
     });
-    await click(view, '[data-footer-save]');
+    lore.updateEntry.mockImplementationOnce(async (_id: string, body: object) => makeEntry({ ...body, revision: 9 }));
+    await pause();
     expect(lore.updateEntry.mock.calls[0]![1]).toMatchObject({ expected_revision: 3 });
-    expect(view.find('[data-chat-entry-error]').text()).toContain('changed somewhere else');
+    expect(lore.updateEntry.mock.calls[1]![1]).toMatchObject({ expected_revision: 8, key: 'Theirs', spec: { description: 'Mine' } });
+    expect(view.find<HTMLInputElement>('[data-entry-key]').element.value).toBe('Theirs');
+    expect(view.find('[data-auto-save]').attributes('data-state')).toBe('saved');
+  });
 
-    lore.updateEntry.mockResolvedValue(makeEntry({ revision: 9 }));
-    await click(view, '[data-footer-save]');
-    expect(lore.updateEntry.mock.calls[1]![1]).toMatchObject({ expected_revision: 8 });
-    expect(view.find('[data-chat-entry-error]').exists()).toBe(false);
+  it('saves the text while a trigger is not finished, and takes it back with Undo', async () => {
+    lore.updateEntry.mockImplementation(async (_id: string, body: { expected_revision: number }) =>
+      makeEntry({ ...body, revision: body.expected_revision + 1 }));
+    const view = mountView();
+    await click(view, '[data-entry-edit="chat:e1"]');
+    const before = view.find<HTMLTextAreaElement>('[data-entry-description]').element.value;
+    await view.find('[data-entry-description]').setValue('Mine');
+    await pause();
+    expect(lore.updateEntry).toHaveBeenCalledTimes(1);
+    await click(view, '[data-auto-save-undo]');
+    expect(lore.updateEntry.mock.calls[1]![1]).toMatchObject({ expected_revision: 4, spec: { description: before } });
+    expect(view.find<HTMLTextAreaElement>('[data-entry-description]').element.value).toBe(before);
+
+    await view.find('[data-entry-key]').setValue('');
+    await pause();
+    expect(lore.updateEntry).toHaveBeenCalledTimes(2);
+    expect(view.find('[data-auto-save]').text()).toContain('check the marked field');
+    await view.find('[data-entry-description]').setValue('Still saved');
+    await pause();
+    expect(lore.updateEntry.mock.calls[2]![1]).toMatchObject({ key: 'Harbor', spec: { description: 'Still saved' } });
+    expect(view.find<HTMLInputElement>('[data-entry-key]').element.value).toBe('');
   });
 
   it('are saved as a lorebook of the library, once there are some', async () => {
@@ -221,7 +251,7 @@ describe('the entries of the universe and of library lorebooks', () => {
     await click(view, '[data-entry-edit="card:Reef"]');
     expect(view.get('[data-chat-entry-inherited]').text()).toContain('for this chat only');
     await view.find('[data-entry-description]').setValue('Broken after the storm');
-    await click(view, '[data-footer-save]');
+    await pause();
     expect(stored('lorebook.changes')).toEqual({
       'card:Reef': {
         name: 'Reef',
@@ -246,7 +276,7 @@ describe('the entries of the universe and of library lorebooks', () => {
     await flushPromises();
     await view.find('[data-entry-description]').setValue('x');
     await view.find('[data-entry-description]').setValue('About Reef');
-    await click(view, '[data-footer-save]');
+    await pause();
     expect(stored('lorebook.changes')).toBeUndefined();
   });
 
@@ -325,20 +355,26 @@ describe('the open entry', () => {
     expect(view.emitted('place')!.at(-1)).toEqual([{ source: '*', entry: 'chat:e2' }]);
   });
 
-  it('asks before another one takes its place while something is typed', async () => {
+  it('is saved before another one takes its place', async () => {
+    lore.updateEntry.mockImplementation(async (_id: string, body: object) => makeEntry({ ...body, revision: 4 }));
     const view = mountView('chat', 'chat:e1');
     await flushPromises();
     await view.find('[data-entry-description]').setValue('Typed');
     await click(view, '[data-entry-edit="chat:e2"]');
-    expect(name(view)).toBe('Harbor');
-    choice().guardStay();
-    await flushPromises();
-    expect(view.find<HTMLTextAreaElement>('[data-entry-description]').element.value).toBe('Typed');
+    expect(lore.updateEntry).toHaveBeenCalledTimes(1);
+    expect(name(view)).toBe('Mira');
+  });
+
+  it('asks before a new one that is not added yet is left', async () => {
+    const view = mountView('chat');
+    await click(view, '[data-lorebooks-add-entry]');
+    await view.find('[data-entry-description]').setValue('Typed');
     await click(view, '[data-entry-edit="chat:e2"]');
+    expect(view.find('[data-chat-entry-new]').exists()).toBe(true);
     choice().guardDiscard();
     await flushPromises();
     expect(name(view)).toBe('Mira');
-    expect(lore.updateEntry).not.toHaveBeenCalled();
+    expect(lore.createEntry).not.toHaveBeenCalled();
   });
 
   it('follows a change made elsewhere, unless something is typed', async () => {

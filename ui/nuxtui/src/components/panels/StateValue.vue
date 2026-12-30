@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// One stored value in the State panel. A click edits it in place; the saved
-// value keeps its type. Text from the model is shown as text only.
+// One stored value in the State panel. A click edits it in place and it is saved
+// by itself: a line when it is left, a list or pictures as they are changed. The
+// saved value keeps its type. Text from the model is shown as text only.
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -9,6 +10,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import PictureInput from '@/components/media/PictureInput.vue';
 import StatePictures from '@/components/panels/StatePictures.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
+import { useAutoSave } from '@/composables/use-auto-save';
 import { icons } from '@/design/icons';
 import type { StateField } from '@/components/context/state-view';
 
@@ -33,6 +35,7 @@ async function start(): Promise<void> {
   }
   text.value = props.field.value === null ? '' : String(props.field.value);
   items.value = props.field.cell.kind === 'badges' ? [...props.field.cell.items] : [];
+  sent.value = '';
   editing.value = true;
   await nextTick();
   root.value?.querySelector('input')?.focus();
@@ -52,11 +55,31 @@ function edited(): unknown {
   return String(text.value).trim() !== '' && Number.isFinite(number) ? number : props.field.value;
 }
 
+/** What was handed over last; the stored value follows a moment later. */
+const sent = ref('');
+const changed = computed(() => {
+  if (!editing.value) return '';
+  const next = JSON.stringify(edited());
+  return next === (sent.value || JSON.stringify(props.field.value)) ? '' : next;
+});
+function hand(): void {
+  if (!changed.value) return;
+  sent.value = changed.value;
+  emit('save', edited());
+}
+const inSteps = computed(() => isList.value || props.field.cell.kind === 'pictures');
+useAutoSave({
+  pending: () => (inSteps.value ? changed.value : ''),
+  save: async () => {
+    hand();
+    return {};
+  },
+  root: () => root.value,
+});
+
 function finish(): void {
-  if (!editing.value) return;
+  hand();
   editing.value = false;
-  const next = edited();
-  if (JSON.stringify(next) !== JSON.stringify(props.field.value)) emit('save', next);
 }
 </script>
 
@@ -69,10 +92,9 @@ function finish(): void {
       :aria-label="field.label"
       @update:model-value="emit('save', $event)"
     />
-    <span v-else-if="field.cell.kind === 'pictures' && editing" class="flex w-full min-w-0 flex-wrap items-center gap-1" @keydown.esc.stop="editing = false">
+    <span v-else-if="field.cell.kind === 'pictures' && editing" class="flex w-full min-w-0 flex-wrap items-center gap-1" @keydown.esc.stop="finish">
       <PictureInput v-model="picture" :aria-label="field.label" class="basis-full" />
-      <UButton label="Save" size="xs" class="touch-target" data-state-save @click="finish" />
-      <UButton label="Cancel" size="xs" color="neutral" variant="ghost" class="touch-target" @click="editing = false" />
+      <UButton label="Done" size="xs" color="neutral" variant="outline" class="touch-target" data-state-done @click="finish" />
     </span>
     <span v-else-if="field.cell.kind === 'pictures'" class="group/picture relative w-full min-w-0">
       <StatePictures :items="field.cell.items" :size="thumb ? 'thumb' : field.cell.many ? 'small' : 'medium'" />
@@ -91,10 +113,9 @@ function finish(): void {
         />
       </span>
     </span>
-    <span v-else-if="editing && isList" class="flex min-w-0 flex-wrap items-center gap-1" @keydown.esc.stop="editing = false">
+    <span v-else-if="editing && isList" class="flex min-w-0 flex-wrap items-center gap-1" @keydown.esc.stop="finish">
       <TagListInput v-model="items" :aria-label="field.label" placeholder="Add an item" />
-      <UButton label="Save" size="xs" class="touch-target" data-state-save @click="finish" />
-      <UButton label="Cancel" size="xs" color="neutral" variant="ghost" class="touch-target" @click="editing = false" />
+      <UButton label="Done" size="xs" color="neutral" variant="outline" class="touch-target" data-state-done @click="finish" />
     </span>
     <UInput
       v-else-if="editing"

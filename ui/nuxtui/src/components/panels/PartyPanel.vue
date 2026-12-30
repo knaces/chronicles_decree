@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// `chat.party` surface body: roster (user + LLM members) and party settings in
-// one form with one sticky footer Save. The roster is read from the chat
+// `chat.party` surface body: roster (user + LLM members) and party settings,
+// saved as they are changed, with one Undo for both. The roster is read from the chat
 // store's `party` record mirror and persisted as a whole-roster PUT with
 // aggregate expected_revision CAS; chat-level party keys (`party.enabled`,
 // `party.response_connection_id`, `party.generation_connection_id`,
 // `party.world_advance`) are edited
 // here as a matching chat-settings PATCH/clear. Both edits are drafts in the
-// shared draft store, so they outlive the panel and the leave guard sees them.
+// shared draft store, which joins them with changes made elsewhere meanwhile.
 // The server owns selection and
 // triggers; this panel never opens or advances turns. Pure model/validation
 // lives in `party-helpers.ts`.
@@ -32,20 +32,24 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import FormSection from '@/components/container/FormSection.vue';
-import FormFooter from '@/components/container/FormFooter.vue';
+import AutoSaveBar from '@/components/container/AutoSaveBar.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
+import { useAutoSave } from '@/composables/use-auto-save';
+import type { AutoSaveResult } from '@/composables/use-auto-save';
 import { useDraftBinding } from '@/composables/use-draft-binding';
+import type { DraftBinding } from '@/composables/use-draft-binding';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
+import { mergeEdits } from '@/shared/merge-edits';
 import { WORLD_ID, lineText } from '@/shared/party-run';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useChatLoreStore, useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
-import { getByPath } from '@/stores/helpers';
+import { cloneValue, getByPath, isRecord } from '@/stores/helpers';
 import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
 import {
   PARTY_FALLBACK_OPTIONS,
@@ -70,6 +74,8 @@ import {
   partyDraftDirty,
   partyRevision,
   partySettingsSummary,
+  savableParty,
+  savablePartySettings,
   validatePartyDraft,
   validatePartySettingsDraft,
   worldRepliesToParty,
@@ -114,20 +120,31 @@ function forSelection<T>(value: T): T | null {
   return !chat.activeChatId || chat.activeChatId === chatId.value ? value : null;
 }
 
+/** A member keeps the key it was added with, so its row stays the same one once it has an id. */
+const memberKeys = new Map<string, string>();
+function draftOf(party: Party, attempt?: PartyDraft): PartyDraft {
+  const draft = buildPartyDraft(party);
+  draft.members.forEach((member, index) => {
+    const sent = attempt?.members[index];
+    if (sent && !sent.id) memberKeys.set(member.id, sent.key);
+    member.key = memberKeys.get(member.id) ?? member.key;
+  });
+  return draft;
+}
 const partyDraft = useDraftBinding<PartyDraft, Party>({
   kind: 'party',
   target,
   entity: computed(() => forSelection(chat.party)),
-  toValue: buildPartyDraft,
+  toValue: (party) => draftOf(party),
   equals: (value, baseline) => !partyDraftDirty(value, baseline),
+  auto: { merge: mergeEdits, savable: savableParty },
+  adopt: (current) => (isRecord(current) ? { value: draftOf(current as Party), revision: partyRevision(current as Party) } : null),
   save: async (attempt, expectedRevision) => {
     const echo = await chat.updateParty(buildPartyPutBody(attempt, expectedRevision));
     if (!echo) {
       throw chat.partyError ?? { message: 'Unable to save the party roster.', code: 'error' };
     }
-    const saved = buildEchoPartyDraft(echo, attempt);
-    keepSavedMembers(saved, attempt);
-    return { value: saved, revision: partyRevision(echo) };
+    return { value: draftOf(echo, attempt), revision: partyRevision(echo) };
   },
 });
 const partySettings = (from: ChatSettings | null): PartySettingsDraft =>
@@ -137,10 +154,13 @@ const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
   target,
   entity: computed(() => forSelection(chat.settings)),
   toValue: partySettings,
-  save: async (attempt) => {
+  auto: { merge: mergeEdits, savable: savablePartySettings },
+  adopt: (current) =>
+    isRecord(current) ? { value: partySettings(current as ChatSettings), revision: (current as ChatSettings).revision } : null,
+  save: async (attempt, known) => {
     const { patch } = buildPartySettingsPatch(attempt, settingsDraft.baseline.value!);
     // Other chat settings share this revision; only the party keys are sent.
-    const expectedRevision = chat.settings?.revision ?? settingsDraft.revision.value;
+    const expectedRevision = Math.max(chat.settings?.revision ?? 0, known);
     const echo = await chat.updateSettings(patch, { expectedRevision });
     if (!echo) {
       const error = chat.error ?? { message: 'Unable to save party settings.', code: 'error' };
@@ -156,11 +176,6 @@ const partyChat = computed(() => forSelection(chat.isPartyChat) === true);
 const draftParty = computed(() => partyDraft.value.value ?? emptyPartyDraft());
 const draftSettings = computed(() => settingsDraft.value.value ?? emptyPartySettingsDraft());
 
-// Roster and party settings are two saves behind one button.
-const savingAll = ref(false);
-const saving = computed(
-  () => savingAll.value || partyDraft.saving.value || settingsDraft.saving.value,
-);
 const reloading = ref(false);
 
 function errorMeta(err: UiError | null): string {
@@ -174,16 +189,6 @@ function errorMeta(err: UiError | null): string {
 const effectivePartyError = computed<UiError | null>(
   () => chat.partyError ?? partyDraft.error.value ?? partyDraft.conflict.value,
 );
-const settingsSaveError = computed<UiError | null>(
-  () => settingsDraft.error.value ?? settingsDraft.conflict.value,
-);
-
-const footerError = computed(() =>
-  [effectivePartyError.value, settingsSaveError.value]
-    .filter((err) => err !== null)
-    .map((err) => [err.message, errorMeta(err)].filter(Boolean).join(' '))
-    .join(' '),
-);
 
 const viewState = computed<PartyViewState>(() => {
   if (!chatId.value) return 'unavailable';
@@ -193,9 +198,49 @@ const viewState = computed<PartyViewState>(() => {
   return 'error';
 });
 
-// --- Dirty / validation ----------------------------------------------------
+// --- Saving ----------------------------------------------------------------
 
-const dirty = computed(() => partyDraft.dirty.value || settingsDraft.dirty.value);
+const panel = ref<HTMLElement | null>(null);
+
+/** Everything a save would send, of the roster and of the settings. */
+const pending = computed(() => {
+  const parts: unknown[] = [];
+  const [party, partyBase] = [partyDraft.value.value, partyDraft.baseline.value];
+  if (party && partyBase) {
+    const next = savableParty(party, partyBase);
+    if (partyDraftDirty(next, partyBase)) parts.push(buildPartyPutBody(next, 0));
+  }
+  const [own, ownBase] = [settingsDraft.value.value, settingsDraft.baseline.value];
+  if (own && ownBase) {
+    const { patch, dirty } = buildPartySettingsPatch(savablePartySettings(own, ownBase), ownBase);
+    if (dirty) parts.push(patch);
+  }
+  return parts.length > 0 ? JSON.stringify(parts) : '';
+});
+
+async function save(): Promise<AutoSaveResult> {
+  chat.clearPartyError();
+  chat.clearError();
+  const results = await Promise.all([saveDraft(partyDraft, savableParty), saveDraft(settingsDraft, savablePartySettings)]);
+  const error = results.map((result) => result.error).filter(Boolean).join(' ');
+  const undos = results.flatMap((result) => (result.undo ? [result.undo] : []));
+  return { ...(error && { error }), ...(undos.length > 0 && { undo: () => undos.forEach((undo) => undo()) }) };
+}
+
+async function saveDraft<T>(draft: DraftBinding<T>, savable: (value: T, baseline: T) => T): Promise<AutoSaveResult> {
+  if (!draft.dirty.value) return {};
+  const before = cloneValue(draft.baseline.value!);
+  const sent = cloneValue(savable(draft.value.value!, before));
+  const result = await draft.save();
+  if (result.reason === 'clean') return {};
+  if (!result.ok) {
+    const failure = result.error;
+    return { error: [failure?.message ?? 'The change could not be saved.', errorMeta(failure ?? null)].filter(Boolean).join(' ') };
+  }
+  return { undo: () => draft.setValue((now) => mergeEdits(sent, before, now)) };
+}
+
+const auto = useAutoSave({ pending: () => pending.value, save, root: () => panel.value });
 
 const settingsSummary = computed(() =>
   !partyChat.value
@@ -210,25 +255,6 @@ const settingsSummary = computed(() =>
 const inLine = (id: string): string => (partyChat.value ? lineText(run.run?.next?.line ?? [], id) : '');
 /** Who takes turns: the round the world may count in. */
 const speakers = computed(() => draftParty.value.members.filter((member) => member.enabled).length);
-/** Unsaved changes inside the settings section, which may be closed. */
-const settingsUnsaved = computed(() => {
-  const party = partyDraft.baseline.value;
-  const own = settingsDraft.baseline.value;
-  return (
-    (party !== null &&
-      (party.order !== draftParty.value.order ||
-        party.fallback !== draftParty.value.fallback ||
-        party.responseMode !== draftParty.value.responseMode ||
-        party.universeReaction !== draftParty.value.universeReaction)) ||
-    (own !== null &&
-      (own.responseConnectionId !== draftSettings.value.responseConnectionId ||
-        own.generationConnectionId !== draftSettings.value.generationConnectionId ||
-        own.worldAdvance !== draftSettings.value.worldAdvance ||
-        own.mentions !== draftSettings.value.mentions ||
-        own.variety !== draftSettings.value.variety))
-  );
-});
-
 const connectionIds = computed<string[] | null>(() =>
   settings.loaded ? settings.chatConnections.map((connection) => connection.id) : null,
 );
@@ -242,16 +268,6 @@ const allErrors = computed<Record<string, string>>(() => ({
   ...partyErrors.value,
   ...settingsErrors.value,
 }));
-const hasErrors = computed(() => Object.keys(allErrors.value).length > 0);
-const canSave = computed(
-  () =>
-    viewState.value === 'ready' &&
-    dirty.value &&
-    !saving.value &&
-    !reloading.value &&
-    !hasErrors.value,
-);
-
 // --- Characters / connections (options) ------------------------------------
 
 function characterFor(id: string): Sheet | undefined {
@@ -341,6 +357,8 @@ function memberDisplayLabel(member: PartyDraftMember): string {
 
 // Selection-driven reload; the drafts follow the selected chat by themselves.
 watch(chatId, () => {
+  auto.forget();
+  memberKeys.clear();
   addCharacterId.value = '';
 });
 watch(
@@ -397,7 +415,7 @@ function setSettingsGenerationConnection(value: unknown): void {
   draftSettings.value.generationConnectionId = connectionValueFromSelect(value);
 }
 
-// --- Roster editing (draft-only until Save) ---------------------------------
+// --- Roster editing ---------------------------------------------------------
 
 function setAddCharacter(value: unknown): void {
   addCharacterId.value = typeof value === 'string' ? value : '';
@@ -430,31 +448,6 @@ const memberOrder = useDragOrder(
     draftParty.value.members = placeBefore(draftParty.value.members, id, beforeId, (member) => member.key);
   },
 );
-
-/**
- * Mute and scene switches are saved at once, on what the server holds, while
- * other edits stay unsaved: the draft store keeps what is typed during a save.
- */
-async function changeNow(
-  member: PartyDraftMember,
-  change: Partial<Pick<PartyDraftMember, 'enabled' | 'present'>>,
-): Promise<void> {
-  const known = member.id && partyDraft.baseline.value?.members.some((one) => one.id === member.id);
-  if (!known || saving.value) {
-    Object.assign(member, change);
-    return;
-  }
-  const apply = (party: PartyDraft): PartyDraft => ({
-    ...party,
-    members: party.members.map((one) => (one.id === member.id ? { ...one, ...change } : one)),
-  });
-  const edited = apply(draftParty.value);
-  chat.clearPartyError();
-  partyDraft.setValue(apply(partyDraft.baseline.value!));
-  const saved = partyDraft.save();
-  partyDraft.setValue(edited);
-  await saved;
-}
 
 // --- Reply now --------------------------------------------------------------
 
@@ -502,75 +495,10 @@ watch(chatId, () => {
   askError.value = '';
 });
 
-// --- Save / cancel / reload ------------------------------------------------
-
-function buildEchoPartyDraft(echo: Party, attempt?: PartyDraft): PartyDraft {
-  const base = buildPartyDraft(echo);
-  if (!attempt || attempt.members.length !== base.members.length) return base;
-  const keys = attempt.members.map((member) => member.key);
-  return {
-    ...base,
-    members: base.members.map((member, index) => ({
-      ...member,
-      key: keys[index] ?? member.key,
-    })),
-  };
-}
-
-/**
- * Edits that arrived while the save ran stay, but take over the ids and flow
- * state the server assigned, so the next save updates the same members.
- */
-function keepSavedMembers(saved: PartyDraft, attempt: PartyDraft): void {
-  if (!partyDraftDirty(draftParty.value, attempt)) return;
-  if (saved.members.length !== attempt.members.length) return;
-  const savedByKey = new Map(
-    attempt.members.map((member, index) => [
-      member.key,
-      { saved: saved.members[index]!, attempt: member },
-    ]),
-  );
-  for (const member of draftParty.value.members) {
-    const entry = savedByKey.get(member.key);
-    if (!entry) continue;
-    member.id = entry.saved.id;
-    if (entry.attempt.name.trim() === member.name.trim()) {
-      member.name = entry.saved.name;
-    }
-  }
-}
-
-async function save(): Promise<void> {
-  if (!canSave.value) return;
-  chat.clearPartyError();
-  chat.clearError();
-  savingAll.value = true;
-  try {
-    // Both at once: leaving meanwhile waits for running saves and would ask about one yet to start.
-    await Promise.all([partyDraft, settingsDraft].filter((draft) => draft.dirty.value).map((draft) => draft.save()));
-  } finally {
-    savingAll.value = false;
-  }
-}
-
-/** Drop a draft's edits for what the chat store holds now. */
-function adoptServer(draft: typeof partyDraft | typeof settingsDraft): void {
-  draft.close({ discard: true });
-  draft.ensureOpen();
-}
-
-function cancelDraft(): void {
-  if (saving.value) return;
-  chat.clearPartyError();
-  chat.clearError();
-  for (const draft of [partyDraft, settingsDraft]) {
-    if (draft.stale.value) adoptServer(draft);
-    else draft.discard();
-  }
-}
+// --- Reload ------------------------------------------------------------------
 
 async function reload(): Promise<void> {
-  if (reloading.value || saving.value) return;
+  if (reloading.value) return;
   const id = chatId.value;
   if (!id) return;
   reloading.value = true;
@@ -579,8 +507,6 @@ async function reload(): Promise<void> {
   if (chatId.value === id) await chat.resyncChat();
   reloading.value = false;
   if (chatId.value !== id || chat.partyError || chat.error) return;
-  adoptServer(partyDraft);
-  adoptServer(settingsDraft);
   addCharacterId.value = '';
 }
 
@@ -591,7 +517,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <UForm data-party-panel class="flex min-w-0 flex-col" @submit="save">
+  <UForm data-party-panel class="flex min-w-0 flex-col">
+    <div v-if="viewState === 'ready'" ref="panel" class="contents">
     <template v-if="viewState === 'ready'">
       <div class="flex min-w-0 flex-col gap-4 p-3">
         <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
@@ -692,7 +619,7 @@ onMounted(() => {
             :in-line="inLine(member.id)"
             @ask="askForReply([member.id])"
             @stop="chat.stop()"
-            @now="changeNow(member, $event)"
+            @now="Object.assign(member, $event)"
             @remove="removeMember(memberIndex)"
           />
 
@@ -771,7 +698,6 @@ onMounted(() => {
           <PartyUniverseCharacters
             :universe-id="universeId"
             :member-names="memberCharacterNames"
-            :disabled="saving"
             @add="addUniverseMembers"
           />
         </section>
@@ -802,8 +728,6 @@ onMounted(() => {
             name="party-settings"
             closed
             :summary="settingsSummary"
-            :changed="settingsUnsaved"
-            changed-label="Unsaved"
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-3"
           >
             <FormField
@@ -968,31 +892,14 @@ onMounted(() => {
       </div>
 
       <Teleport :to="footerTarget" :disabled="!teleportFooter">
-        <FormFooter
+        <AutoSaveBar
           data-party-footer
           :class="teleportFooter ? 'shrink-0' : 'sticky bottom-0 z-10'"
-          :dirty="dirty"
-          :saving="saving"
-          :save-disabled="!canSave"
-          :error="footerError"
-          @save="save"
-          @cancel="cancelDraft"
-        >
-          <template v-if="footerError" #actions>
-            <UButton
-              data-party-reload
-              label="Reload"
-              color="neutral"
-              variant="outline"
-              class="touch-target"
-              :loading="reloading"
-              :disabled="reloading || saving"
-              @click="reload"
-            />
-          </template>
-        </FormFooter>
+          :auto="auto"
+        />
       </Teleport>
     </template>
+    </div>
 
     <div v-else-if="viewState === 'unavailable'" class="p-3">
       <UAlert
@@ -1035,7 +942,7 @@ onMounted(() => {
             color="neutral"
             variant="outline"
             :loading="reloading || chat.partyLoading"
-            :disabled="reloading || saving"
+            :disabled="reloading"
             @click="reload"
           />
         </template>

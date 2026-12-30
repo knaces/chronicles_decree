@@ -759,6 +759,30 @@ export function validatePartyDraft(
 }
 
 /**
+ * The party as it can be saved: a member with a trigger or switch that is not
+ * complete yet keeps the ones it had, and one just added goes without it.
+ */
+export function savableParty(draft: PartyDraft, baseline: PartyDraft): PartyDraft {
+  const errors = Object.keys(validatePartyDraft(draft));
+  if (errors.length === 0) return draft;
+  const before = new Map(baseline.members.map((member) => [member.key, member]));
+  return {
+    ...draft,
+    members: draft.members.map((member) => {
+      if (!errors.some((path) => path.startsWith(`members.${member.key}.`))) return member;
+      const { triggers, toggles } = before.get(member.key) ?? { triggers: [], toggles: [] };
+      return { ...member, triggers, toggles };
+    }),
+  };
+}
+
+/** The settings as they can be saved: the world keeps its triggers until the new ones are complete. */
+export function savablePartySettings(draft: PartySettingsDraft, baseline: PartySettingsDraft): PartySettingsDraft {
+  if (Object.keys(worldTriggerErrors(draft.world, draft.worldTriggers)).length === 0) return draft;
+  return { ...draft, world: baseline.world, worldTriggers: baseline.worldTriggers };
+}
+
+/**
  * Validate chat-level party settings connection overrides. Error keys:
  * `settings.responseConnectionId`, `settings.generationConnectionId`.
  */

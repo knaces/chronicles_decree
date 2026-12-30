@@ -32,7 +32,7 @@ export const lore = reactive({
   entries: [] as ChatLorebookEntry[],
   size: undefined as BookSize | undefined,
   loading: false,
-  error: null as { message: string; code?: string; requestId?: string } | null,
+  error: null as { message: string; code?: string; requestId?: string; current?: unknown } | null,
   load: vi.fn(),
   createStarred: vi.fn(),
   updateStarred: vi.fn(),
@@ -67,9 +67,10 @@ export const openInApp = vi.fn(async (_to: unknown) => {});
 /** What `vi.mock('@/stores')` returns in these tests. */
 export async function storesMock(): Promise<Record<string, unknown>> {
   const { newNote } = await vi.importActual<typeof import('@/stores/chatLore')>('@/stores/chatLore');
-  const { useDraftsStore } = await vi.importActual<typeof import('@/stores/drafts')>('@/stores/drafts');
+  const { draftKey, useDraftsStore } = await vi.importActual<typeof import('@/stores/drafts')>('@/stores/drafts');
   return {
     newNote,
+    draftKey,
     useManualCompression: () => ({ method: 'preview', hint: '' }),
     useChatLoreStore: () => lore,
     useUiStateStore: () => uiState,

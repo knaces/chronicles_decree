@@ -147,7 +147,9 @@ function editComment(note: StarredEntry): void {
   commentId.value = note.id;
 }
 
+/** On Enter and when the field is left. */
 async function saveComment(note: StarredEntry): Promise<void> {
+  if (commentId.value !== note.id || busy.value) return;
   if (comment.value.trim() !== note.comment) {
     const saved = await write(() =>
       lore.updateStarred(note.id, buildStarredCommentPatch(note, comment.value)),
@@ -406,15 +408,8 @@ function toggle(note: StarredEntry, enabled: boolean): Promise<unknown> {
               placeholder="Never sent to the AI"
               aria-label="Comment for yourself"
               class="min-w-0 flex-1 basis-40"
-            />
-            <UButton type="submit" label="Save" size="xs" class="touch-target" :loading="busy" />
-            <UButton
-              label="Cancel"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="touch-target"
-              @click="commentId = null"
+              @blur="saveComment(note)"
+              @keydown.esc.stop="commentId = null"
             />
           </form>
           <p

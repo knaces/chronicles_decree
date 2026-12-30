@@ -70,6 +70,19 @@ export interface DraftOpenInput<T = unknown> {
   /** Optional meaning-level equality for dirty tracking (default: deep JSON
    * equality), e.g. an unset leaf equals its spelled-out default. */
   equals?: (value: T, baseline: T) => boolean;
+  /** The draft saves by itself (`use-auto-save.ts`). */
+  auto?: DraftAuto<T>;
+}
+
+/**
+ * What a draft that saves by itself needs. Nobody is asked about it: a change
+ * from elsewhere joins what is edited here, and leaving saves it.
+ */
+export interface DraftAuto<T = unknown> {
+  /** `mine`, edited from `base`, on top of what `base` has become. */
+  merge: (base: T, mine: T, theirs: T) => T;
+  /** The value without what cannot be saved yet, such as a trigger still empty. */
+  savable?: (value: T, baseline: T) => T;
 }
 
 export type DraftSaveReason =
@@ -154,6 +167,9 @@ export const useDraftsStore = defineStore('drafts', () => {
   /** Running saves by draft key, for the leave guard to wait on. */
   const runningSaves = new Map<string, Promise<DraftSaveResult>>();
   const equalsFns = new Map<string, (value: unknown, baseline: unknown) => boolean>();
+  const autos = new Map<string, DraftAuto>();
+  /** A change from elsewhere that came while a self-saving draft was being saved. */
+  const arrived = new Map<string, Snapshot>();
 
   function isDraftDirty(draft: DraftState): boolean {
     if (jsonEqual(draft.value, draft.baseline)) return false;
@@ -245,6 +261,12 @@ export const useDraftsStore = defineStore('drafts', () => {
     latestSnapshots.set(key, { value: cloneValue(snapshotValue), revision });
     const changed =
       !jsonEqual(snapshotValue, current.baseline) || revision !== current.revision;
+    const auto = autos.get(key);
+    if (auto) {
+      if (current.saving) arrived.set(key, { value: snapshotValue, revision });
+      else if (changed) follow(key, auto, current.baseline, snapshotValue, revision);
+      return;
+    }
     // Unfinished text would go with the values it stands for.
     if (!isDraftDirty(current) && unfinishedText(key) === '') {
       if (!changed) return;
@@ -261,6 +283,26 @@ export const useDraftsStore = defineStore('drafts', () => {
     }
     // Dirty drafts hold local value/baseline; a differing server snapshot marks stale.
     if (changed && !current.stale) updateDraft(key, { stale: true });
+  }
+
+  /** Take over what the server has, with the edits made here since `base` on top. */
+  function follow(key: string, auto: DraftAuto, base: unknown, theirs: unknown, revision: number): void {
+    const current = drafts.value[key];
+    if (!current) return;
+    updateDraft(key, {
+      baseline: cloneValue(theirs),
+      value: cloneValue(auto.merge(base, current.value, theirs)),
+      revision,
+      expectedRevision: revision,
+      saving: false,
+      stale: false,
+      error: null,
+      conflict: null,
+    });
+    latestSnapshots.set(key, { value: cloneValue(theirs), revision });
+    const newer = arrived.get(key);
+    arrived.delete(key);
+    if (newer && newer.revision > revision) externalSnapshot(key, newer.value, newer.revision);
   }
 
   function open<T>(input: DraftOpenInput<T>): string {
@@ -281,6 +323,7 @@ export const useDraftsStore = defineStore('drafts', () => {
       const equals = input.equals;
       equalsFns.set(key, (value, baseline) => equals(value as T, baseline as T));
     }
+    if (input.auto) autos.set(key, input.auto as DraftAuto);
     const existing = drafts.value[key];
     if (!existing) {
       const edit = takeKept(key);
@@ -347,7 +390,10 @@ export const useDraftsStore = defineStore('drafts', () => {
     return run;
   }
 
-  async function performSave(key: string, expectedOverride?: number): Promise<DraftSaveResult> {
+  /** Others kept changing it at the same moment this often: something is wrong. */
+  const MAX_JOINS = 3;
+
+  async function performSave(key: string, expectedOverride?: number, joins = 0): Promise<DraftSaveResult> {
     const draft = drafts.value[key];
     if (!draft) return { ok: false, reason: 'missing' };
     const saveFn = saveFns.get(key);
@@ -359,8 +405,10 @@ export const useDraftsStore = defineStore('drafts', () => {
     if (expectedOverride === undefined && !isDraftDirty(draft)) {
       return { ok: true, reason: 'clean' };
     }
+    const auto = autos.get(key);
+    const payload = cloneValue(auto?.savable ? auto.savable(draft.value, draft.baseline) : draft.value);
+    if (auto && jsonEqual(payload, draft.baseline)) return { ok: true, reason: 'clean' };
     const seq = ++globalSaveSeq;
-    const payload = cloneValue(draft.value);
     const expected = expectedOverride ?? draft.expectedRevision;
     updateDraft(key, { saving: true, saveSeq: seq, error: null, conflict: null });
     try {
@@ -369,6 +417,10 @@ export const useDraftsStore = defineStore('drafts', () => {
       if (!current || current.saveSeq !== seq) return { ok: true };
       const echoValue = cloneValue(echo.value);
       const revision = echo.revision;
+      if (auto) {
+        follow(key, auto, payload, echoValue, revision);
+        return { ok: true };
+      }
       // Edits made while the save was in flight stay local and dirty against the echo.
       const keepLocal = !jsonEqual(current.value, payload);
       const nextValue = keepLocal ? cloneValue(current.value) : cloneValue(echoValue);
@@ -399,6 +451,11 @@ export const useDraftsStore = defineStore('drafts', () => {
           ...(ui.requestId ? { requestId: ui.requestId } : {}),
           revision: revisionOf(ui.current),
         };
+        const theirs = auto && joins < MAX_JOINS ? adoptConflict(key, conflict) : null;
+        if (auto && theirs) {
+          follow(key, auto, current.baseline, theirs.value, theirs.revision);
+          return performSave(key, undefined, joins + 1);
+        }
         updateDraft(key, { saving: false, error: null, conflict });
         return { ok: false, error: ui, conflict };
       }
@@ -515,6 +572,8 @@ export const useDraftsStore = defineStore('drafts', () => {
     loadFns.delete(key);
     adoptFns.delete(key);
     equalsFns.delete(key);
+    autos.delete(key);
+    arrived.delete(key);
     latestSnapshots.delete(key);
     return true;
   }
@@ -551,13 +610,34 @@ export const useDraftsStore = defineStore('drafts', () => {
       return run ? [run] : [];
     });
 
+  /** How long a save may take before leaving says that it waits. */
+  const SETTLE_MS = 600;
+
+  /** Save what saves by itself; what is not complete yet goes with it. */
+  async function settle(key: string): Promise<void> {
+    await runningSaves.get(key);
+    const result = await runSave(key);
+    if (result.ok && drafts.value[key]) discard(key);
+  }
+
+  /** Leave these drafts, or all: saves what saves by itself and asks about the rest. */
+  async function requestLeave(keys?: string[]): Promise<boolean> {
+    const own = dirtyKeys.value.filter((key) => autos.has(key) && (keys?.includes(key) ?? true));
+    if (own.length > 0) {
+      // A slow save is waited for in sight, where the user can also stay.
+      const slow = new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+      await Promise.race([Promise.all(own.map(settle)), slow]);
+    }
+    return askToLeave(keys);
+  }
+
   /**
    * Ask before leaving dirty drafts. No dirty targets resolve true without a
    * guard. A draft whose save is running is waited for first: saved, there is
    * nothing to ask; refused, the guard asks and shows the error. A second
    * request while one is pending shares the same decision.
    */
-  function requestLeave(keys?: string[]): Promise<boolean> {
+  function askToLeave(keys?: string[]): Promise<boolean> {
     const dirtyNow = dirtyKeys.value;
     const targets =
       keys === undefined

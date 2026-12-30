@@ -86,13 +86,18 @@ vi.mock('../MemberNotes.vue', () => ({
 }));
 vi.mock('@/stores/session', () => ({ useSessionStore: () => ({ account: null }) }));
 
+import { CHOICE_PAUSE_MS, TYPING_PAUSE_MS } from '@/composables/use-auto-save';
 import PartyPanel from '../PartyPanel.vue';
 import { INHERIT_CONNECTION_VALUE } from '../party-helpers';
 import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { providePanelSurfaceActive } from '@/composables/panel-surface-active';
 
 enableAutoUnmount(afterEach);
-beforeEach(() => setActivePinia(createPinia()));
+beforeEach(() => {
+  setActivePinia(createPinia());
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+afterEach(() => vi.useRealTimers());
 
 function makeConnection(id: string, name: string, model = 'model-a') {
   return { id, name, model, type: 'chat', context_size: 8192 };
@@ -366,14 +371,13 @@ async function pickMenu(wrapper: VueWrapper, index: number, label: string): Prom
   await flush();
 }
 
-function saveButton(wrapper: VueWrapper) {
-  return wrapper.find('[data-footer-save]');
-}
-
-async function clickSave(wrapper: VueWrapper): Promise<void> {
-  await saveButton(wrapper).trigger('click');
+/** The pause after which changes are saved by themselves. */
+async function pause(ms = TYPING_PAUSE_MS): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
   await flush();
 }
+
+const autoState = (wrapper: VueWrapper): string | undefined => wrapper.find('[data-auto-save]').attributes('data-state');
 
 describe('PartyPanel', () => {
   it('renders the roster, member cards, and party settings sections with data attrs', async () => {
@@ -433,9 +437,6 @@ describe('PartyPanel', () => {
 
     expect(wrapper.find('[data-party-add]').exists()).toBe(true);
     expect(wrapper.find('[data-party-footer]').exists()).toBe(true);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     // Server-unsupported rows (connection-level max_window) and a Party tab
     // inside the panel are absent.
@@ -467,7 +468,6 @@ describe('PartyPanel', () => {
     await flush();
     expect(mocks.chat.generateParty).toHaveBeenLastCalledWith(['1', '2']);
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
-    expect(saveButton(wrapper).attributes('data-dirty')).not.toBe('true');
 
     mocks.chat.generateParty.mockResolvedValue({ ok: false, reason: 'A message was not sent' });
     await one[1]!.trigger('click');
@@ -498,7 +498,7 @@ describe('PartyPanel', () => {
     expect(wrapper.find('[data-party-universe-character="mara"]').text()).toContain('In the party');
 
     mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[2]).toMatchObject({
       name: 'Mara',
       character_id: 'char-9',
@@ -538,42 +538,43 @@ describe('PartyPanel', () => {
     // The added character is no longer offered for another member.
     expect(selectItems(wrapper, 'data-party-add-character')).toEqual([]);
     expect(wrapper.find('[data-party-add-member]').attributes('disabled')).toBeDefined();
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
   });
 
-  it('reorders and removes members in the draft only and Cancel restores the baseline', async () => {
+  it('reorders and removes members at once, and Undo takes it back step by step', async () => {
     resetMocks();
+    let revision = 7;
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, (revision += 1)));
     const wrapper = mountPanel();
     await flush();
 
     expect(memberIds(wrapper)).toEqual(['1', '2']);
+    expect(wrapper.find('[data-auto-save-undo]').exists()).toBe(false);
     const press = async (at: number, key: string): Promise<void> => {
       await wrapper.findAll('[data-party-member] [data-drag-grip]')[at]!.trigger('keydown', { key });
       await flush();
     };
+    const sent = (): string[] => mocks.chat.updateParty.mock.lastCall![0].members.map((member: any) => member.id);
     await press(0, 'ArrowUp');
-    expect(memberIds(wrapper)).toEqual(['1', '2']);
+    await pause();
+    expect(mocks.chat.updateParty).not.toHaveBeenCalled();
 
     await press(0, 'ArrowDown');
-    expect(memberIds(wrapper)).toEqual(['2', '1']);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
-
-    // Moving back restores order; canonical dirty clears.
-    await press(1, 'ArrowUp');
-    expect(memberIds(wrapper)).toEqual(['1', '2']);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
+    await pause(CHOICE_PAUSE_MS);
+    expect(sent()).toEqual(['2', '1']);
+    expect(autoState(wrapper)).toBe('saved');
 
     await pickMenu(wrapper, 0, 'Remove');
-    expect(memberIds(wrapper)).toEqual(['2']);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(mocks.chat.updateParty).not.toHaveBeenCalled();
+    await pause(CHOICE_PAUSE_MS);
+    expect(sent()).toEqual(['1']);
 
-    await click(wrapper, '[data-footer-cancel]');
-    expect(memberIds(wrapper)).toEqual(['1', '2']);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
-    expect(mocks.chat.updateParty).not.toHaveBeenCalled();
+    // The one removed comes back in its place and under its id.
+    await click(wrapper, '[data-auto-save-undo]');
+    expect(sent()).toEqual(['2', '1']);
+    expect(memberIds(wrapper)).toEqual(['2', '1']);
+    await click(wrapper, '[data-auto-save-undo]');
+    expect(sent()).toEqual(['1', '2']);
+    expect(wrapper.find('[data-auto-save-undo]').exists()).toBe(false);
+    expect(mocks.chat.updateParty.mock.lastCall![0].expected_revision).toBe(10);
   });
 
   it('edits member fields, triggers, toggles, and overrides and saves the exact PUT body with CAS', async () => {
@@ -611,9 +612,7 @@ describe('PartyPanel', () => {
     expect(wrapper.findAll('[data-party-toggle-error]')).toHaveLength(0);
     await click(wrapper, '[data-party-toggle-state]', 1);
 
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
@@ -659,12 +658,9 @@ describe('PartyPanel', () => {
     });
 
     // Server echo adopted: clean state, Cancel gone, next save uses the new revision.
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     await setInput(wrapper, '[data-party-member-name]', 'Mira Prime II', 0);
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(2);
     expect(mocks.chat.updateParty).toHaveBeenLastCalledWith(
       expect.objectContaining({ expected_revision: 8 }),
@@ -692,8 +688,7 @@ describe('PartyPanel', () => {
     expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(true);
     await click(wrapper, '[data-party-settings-enabled]');
     expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(false);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
@@ -701,7 +696,6 @@ describe('PartyPanel', () => {
       { 'party.enabled': false },
       { expectedRevision: 11 },
     );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
   it('saves connection changes as party.* patches, the connection of the chat as an empty one', async () => {
@@ -735,16 +729,15 @@ describe('PartyPanel', () => {
 
     await chooseSelect(wrapper, 'data-party-response-connection', INHERIT_CONNECTION_VALUE);
     await chooseSelect(wrapper, 'data-party-generation-connection', INHERIT_CONNECTION_VALUE);
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.response_connection_id': '', 'party.generation_connection_id': '' },
       { expectedRevision: 11 },
     );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
-  it('keeps the settings closed with a summary and marks unsaved changes in them', async () => {
+  it('keeps the settings closed with a summary', async () => {
     resetMocks();
     const wrapper = mountPanel();
     await flush();
@@ -755,10 +748,7 @@ describe('PartyPanel', () => {
     );
     expect(section.find('[data-party-settings-enabled]').exists()).toBe(false);
 
-    await click(wrapper, '[data-party-settings-enabled]');
-    expect(section.find('[data-section-changed]').exists()).toBe(false);
     await chooseSelect(wrapper, 'data-party-response-mode', 'sequential');
-    expect(section.find('[data-section-changed]').text()).toBe('Unsaved');
     expect(section.find('[data-section-summary]').text()).toContain('Individual (sequential)');
   });
 
@@ -775,13 +765,12 @@ describe('PartyPanel', () => {
     await flush();
 
     await chooseSelect(wrapper, 'data-party-response-connection', 'conn-2');
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.response_connection_id': 'conn-2' },
       { expectedRevision: 11 },
     );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
   it('sets how far a reaction may move the scene, once the world replies to the party', async () => {
@@ -796,7 +785,7 @@ describe('PartyPanel', () => {
     expect(limit('disabled')).toBe(false);
     await chooseSelect(wrapper, 'data-party-world-advance', 'half_beat');
     expect(wrapper.text()).toContain('Scene moves: Half-beat');
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.world_advance': 'half_beat' },
       { expectedRevision: 11 },
@@ -816,7 +805,7 @@ describe('PartyPanel', () => {
     expect(wrapper.text()).toContain('Names count 1; Variety 0.25');
 
     await wrapper.find('[data-party-world-on]').trigger('click');
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith({ 'party.chat.world': true }, { expectedRevision: 11 });
     mocks.chat.isPartyChat = false;
     mocks.run.run = null;
@@ -837,7 +826,7 @@ describe('PartyPanel', () => {
     await chooseSelect(wrapper, 'data-party-response-mode', 'grouped');
     await chooseSelect(wrapper, 'data-party-universe-reaction', 'user');
     await click(wrapper, '[data-party-settings-enabled]');
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateParty).toHaveBeenCalledWith({
@@ -882,42 +871,29 @@ describe('PartyPanel', () => {
       { 'party.enabled': false },
       { expectedRevision: 11 },
     );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
-  it('keeps edits made during a save dirty while adopting the server baseline', async () => {
+  it('sends what was typed during a save with the next one, spaces and all', async () => {
     resetMocks();
     let resolveSave!: (value: any) => void;
-    mocks.chat.updateParty.mockReturnValue(
-      new Promise((resolve) => {
-        resolveSave = resolve;
-      }),
-    );
+    mocks.chat.updateParty.mockReturnValueOnce(new Promise((resolve) => (resolveSave = resolve)));
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 9));
     const wrapper = mountPanel();
     await flush();
+    const typed = (): string => (wrapper.find('[data-party-override-instruction]').element as HTMLTextAreaElement).value;
 
-    await setInput(wrapper, '[data-party-member-name]', 'First edit', 0);
-    await clickSave(wrapper);
-    expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-
-    await setInput(wrapper, '[data-party-member-name]', 'Second edit', 0);
-    const body = (mocks.chat.updateParty.mock.calls[0]![0] as any);
-    resolveSave(echoPartyFromBody(body, 8));
+    await setInput(wrapper, '[data-party-override-instruction]', 'Be ', 0);
+    await pause();
+    expect(mocks.chat.updateParty.mock.lastCall![0].members[0].overrides).toEqual({ instruction_append: 'Be' });
+    await setInput(wrapper, '[data-party-override-instruction]', 'Be concise ', 0);
+    resolveSave(echoPartyFromBody(mocks.chat.updateParty.mock.lastCall![0], 8));
     await flush();
-
-    expect((memberCards(wrapper)[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
-      'Second edit',
-    );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
-
-    // Cancel reverts to the echoed server baseline (First edit), not the pre-save baseline.
-    await click(wrapper, '[data-footer-cancel]');
-    expect((memberCards(wrapper)[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
-      'First edit',
-    );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
+    expect(typed()).toBe('Be concise ');
+    expect(mocks.chat.updateParty.mock.lastCall![0]).toMatchObject({ expected_revision: 8 });
+    expect(mocks.chat.updateParty.mock.lastCall![0].members[0].overrides).toEqual({ instruction_append: 'Be concise' });
+    await pause();
+    expect(mocks.chat.updateParty).toHaveBeenCalledTimes(2);
+    expect(typed()).toBe('Be concise ');
   });
 
   it('gives each kind of trigger a field of its own, without a syntax to type', async () => {
@@ -933,7 +909,6 @@ describe('PartyPanel', () => {
     // Keywords without a word are not ready, and the closed row opens to say so.
     expect(wrapper.find('[data-party-trigger="keyword"]').text()).toContain('Add at least one keyword.');
     expect(memberCards(wrapper)[0]!.attributes('data-open')).toBe('true');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
 
     wrapper.findComponent(TagListInput).vm.$emit('update:modelValue', ['iron sword', 'magic']);
     componentByAttr(wrapper, UInputNumber, 'data-party-trigger-every').vm.$emit('update:modelValue', 4);
@@ -947,7 +922,7 @@ describe('PartyPanel', () => {
     await click(wrapper, '[data-party-trigger="keyword"] [data-step-switch]');
     expect(wrapper.find('[data-party-trigger-keywords]').exists()).toBe(false);
     await click(wrapper, '[data-party-trigger="keyword"] [data-step-switch]');
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[0].triggers).toEqual([
       'toggle:focus',
       'turn:round:4',
@@ -973,43 +948,30 @@ describe('PartyPanel', () => {
     await click(wrapper, '[data-party-member-fuzzy]');
     componentByAttr(wrapper, USelect, 'data-party-member-word-order').vm.$emit('update:modelValue', 'phrase');
     expect(wrapper.find('[data-party-member-when]').text()).toBe('50% chance or keywords: magic; cooldown 2 turns');
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[0]).toMatchObject({ match_turns: 4, fuzzy: false, word_order: 'phrase', cooldown: 2 });
   });
 
-  it('mutes at once and leaves other edits unsaved', async () => {
+  it('mutes at once, and a refused change says so and can be tried again', async () => {
     resetMocks();
-    let resolveSave!: (value: any) => void;
-    mocks.chat.updateParty.mockReturnValueOnce(new Promise((resolve) => (resolveSave = resolve)));
-    const wrapper = mountPanel();
-    await flush();
-    await setInput(wrapper, '[data-party-member-name]', 'Typed', 1);
-    await click(wrapper, '[data-party-member-enabled]', 0);
-    const body = mocks.chat.updateParty.mock.calls[0]![0];
-    expect(body.members.map((member: any) => [member.name, member.enabled])).toEqual([['Mira', false], ['Nolan', true]]);
-    expect(wrapper.findAll('[data-party-member-when]')[0]!.text()).toBe('Muted');
-
-    resolveSave(echoPartyFromBody(body, 8));
-    await flush();
-    expect((wrapper.findAll('[data-party-member-name]')[1]!.element as HTMLInputElement).value).toBe('Typed');
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    mocks.chat.updateParty.mockImplementation(async (next: any) => echoPartyFromBody(next, 9));
-    await clickSave(wrapper);
-    expect(mocks.chat.updateParty).toHaveBeenLastCalledWith(expect.objectContaining({
-      expected_revision: 8,
-      members: [expect.objectContaining({ enabled: false }), expect.objectContaining({ name: 'Typed' })],
-    }));
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-
-    // A refused change stays visible as unsaved instead of looking done.
     mocks.chat.updateParty.mockImplementation(async () => {
       mocks.chat.partyError = { message: 'No connection', code: 'error' };
       return null;
     });
+    const wrapper = mountPanel();
+    await flush();
     await click(wrapper, '[data-party-member-enabled]', 0);
-    expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(wrapper.text()).toContain('No connection');
+    expect(wrapper.findAll('[data-party-member-when]')[0]!.text()).toBe('Muted');
+    await pause(CHOICE_PAUSE_MS);
+    expect(autoState(wrapper)).toBe('failed');
+    expect(wrapper.find('[data-footer-error]').text()).toContain('Not saved: No connection');
+    await pause();
+    expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
+
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
+    await click(wrapper, '[data-auto-save-retry]');
+    expect(mocks.chat.updateParty.mock.lastCall![0].members.map((member: any) => member.enabled)).toEqual([false, true]);
+    expect(autoState(wrapper)).toBe('saved');
   });
 
   it('sends a member out of the scene from the row', async () => {
@@ -1018,9 +980,9 @@ describe('PartyPanel', () => {
     const wrapper = mountPanel();
     await flush();
     await click(wrapper, '[data-party-member-leave]');
+    await pause(CHOICE_PAUSE_MS);
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[0]).toMatchObject({ present: false, trigger_mode: 'sticky' });
     expect(wrapper.find('[data-party-member-leave]').exists()).toBe(false);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
   it('shows on the row what a member is doing and stops one who writes alone', async () => {
@@ -1039,71 +1001,63 @@ describe('PartyPanel', () => {
     expect(wrapper.findAll('[data-party-member-ask]')).toHaveLength(2);
   });
 
-  it('adopts clean external observable updates and holds dirty edits until Cancel', async () => {
+  it('takes over changes from elsewhere and keeps what is typed here', async () => {
     resetMocks();
     const wrapper = mountPanel();
     await flush();
-    expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe('Alex');
+    const name = (): string => (wrapper.find('[data-party-user-name]').element as HTMLInputElement).value;
+    expect(name()).toBe('Alex');
 
-    // Clean draft adopts an external server update.
-    mocks.chat.party = makeParty({
-      revision: 8,
-      user: { name: 'Server', character_id: '' },
-      members: [],
-    });
+    mocks.chat.party = makeParty({ revision: 8, user: { name: 'Server', character_id: '' } });
     await flush();
-    expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
-      'Server',
-    );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
+    expect(name()).toBe('Server');
 
-    // Dirty edits hold while the server party changes externally (baseline stays).
     await setInput(wrapper, '[data-party-user-name]', 'Local');
-    mocks.chat.party = makeParty({
-      revision: 9,
-      user: { name: 'Server 2', character_id: '' },
-      members: [],
-    });
+    mocks.chat.party = makeParty({ revision: 9, user: { name: 'Server 2', character_id: '' }, members: [makeMember({ enabled: false })] });
     await flush();
-    expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
-      'Local',
-    );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
+    expect(name()).toBe('Local');
+    expect(memberIds(wrapper)).toEqual(['1']);
 
-    // Save sends the baseline revision (8), not the unseen external revision (9).
-    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 10));
-    await clickSave(wrapper);
-    expect(mocks.chat.updateParty).toHaveBeenCalledWith(
-      expect.objectContaining({
-        expected_revision: 8,
-        user: { name: 'Local', character_id: '' },
-      }),
-    );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
+    // One more change the server knows first: the save joins it and goes again.
+    mocks.chat.updateParty.mockImplementationOnce(async () => {
+      mocks.chat.partyError = {
+        message: 'party revision conflict', code: 'conflict', status: 409,
+        current: makeParty({ revision: 10, order: 'random', members: [makeMember({ enabled: false })] }),
+      };
+      return null;
+    });
+    mocks.chat.updateParty.mockImplementation(async (body: any) => {
+      mocks.chat.partyError = null;
+      return echoPartyFromBody(body, 11);
+    });
+    await pause();
+    expect(mocks.chat.updateParty).toHaveBeenCalledTimes(2);
+    expect(mocks.chat.updateParty.mock.lastCall![0]).toMatchObject({
+      expected_revision: 10, order: 'random', user: { name: 'Local' }, members: [{ id: '1', enabled: false }],
+    });
+    expect(autoState(wrapper)).toBe('saved');
   });
 
-  it('keeps unsaved edits when the panel closes and opens again, and updates a member saved meanwhile', async () => {
+  it('saves what is typed when the panel closes, and keeps the row of a member just added', async () => {
     resetMocks();
-    let resolveSave!: (value: any) => void;
-    mocks.chat.updateParty.mockReturnValueOnce(new Promise((resolve) => (resolveSave = resolve)));
-    const first = mountPanel();
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
+    const wrapper = mountPanel();
     await flush();
-    await chooseSelect(first, 'data-party-add-character', 'char-3');
-    await click(first, '[data-party-add-member]');
-    await clickSave(first);
-    await setInput(first, '[data-party-member-name]', 'Typed later', 2);
-    resolveSave(echoPartyFromBody(mocks.chat.updateParty.mock.calls[0]![0], 8));
+    await chooseSelect(wrapper, 'data-party-add-character', 'char-3');
+    await click(wrapper, '[data-party-add-member]');
+    const key = memberCards(wrapper)[2]!.attributes('data-member-key');
+    await pause(CHOICE_PAUSE_MS);
+    mocks.chat.party = echoPartyFromBody(mocks.chat.updateParty.mock.lastCall![0], 8);
     await flush();
-    first.unmount();
+    expect(memberIds(wrapper)).toEqual(['1', '2', '12']);
+    expect(memberCards(wrapper)[2]!.attributes('data-member-key')).toBe(key);
 
-    const second = mountPanel();
+    await setInput(wrapper, '[data-party-override-instruction]', 'Typed last', 2);
+    wrapper.unmount();
     await flush();
-    expect(saveButton(second).attributes('data-dirty')).toBe('true');
-    await clickSave(second);
-    const body = mocks.chat.updateParty.mock.calls[1]![0] as any;
+    const body = mocks.chat.updateParty.mock.lastCall![0];
     expect(body.expected_revision).toBe(8);
-    expect(body.members[2]).toMatchObject({ id: '12', name: 'Typed later' });
+    expect(body.members[2]).toMatchObject({ id: '12', overrides: { instruction_append: 'Typed last' } });
   });
 
   it('saves the other part independently when only one of two parts fails', async () => {
@@ -1123,211 +1077,41 @@ describe('PartyPanel', () => {
 
     await setInput(wrapper, '[data-party-member-name]', 'Saved Name', 0);
     await click(wrapper, '[data-party-settings-enabled]');
-    await clickSave(wrapper);
+    await pause();
 
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
     // Party part adopted and clean; settings part stays dirty with its own alert.
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
     expect(wrapper.find('[data-footer-error]').text()).toContain('Party settings rejected');
     expect(wrapper.find('[data-footer-error]').text()).toContain(
       'Request ID: req-settings-only',
     );
 
-    // Cancel discards the failed settings edit against the adopted party echo.
-    await click(wrapper, '[data-footer-cancel]');
-    expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(true);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
+    // Only what failed goes again.
+    await click(wrapper, '[data-auto-save-retry]');
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
+    expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(2);
   });
 
-  it('blocks Save and shows inline errors for invalid triggers, toggles, and connection overrides', async () => {
-    resetMocks({
-      party: makeParty({
-        members: [
-          makeMember({ connection_id: 'ghost', triggers: ['probability:2'], overrides: { response_connection_id: 'ghost2' } }),
-        ],
-      }),
-    });
+  it('saves the rest while a trigger is not complete yet', async () => {
+    resetMocks({ party: makeParty({ members: [makeMember({ connection_id: 'ghost' })] }) });
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
     const wrapper = mountPanel();
     await flush();
+    expect(wrapper.text()).toContain('Connection "ghost" not found.');
 
-    // Stored dangling connection refs surface inline field errors.
-    let text = wrapper.text();
-    expect(text).toContain('Connection "ghost" not found.');
-    expect(text).toContain('Connection "ghost2" not found.');
-    await setInput(wrapper, '[data-party-user-name]', 'Alexis');
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-
-    await chooseSelect(wrapper, 'data-party-member-connection', 'conn-1');
-    await chooseSelect(wrapper, 'data-party-override-response', INHERIT_CONNECTION_VALUE);
-    expect(wrapper.find('[data-party-override-response]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain('Connection "ghost" not found.');
-
-    // A stored chance the app cannot read says so in its row.
-    text = wrapper.text();
-    expect(wrapper.find('[data-party-trigger="probability"]').text()).toContain('Probability must be');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    await clickSave(wrapper);
-    expect(mocks.chat.updateParty).not.toHaveBeenCalled();
-
-    await click(wrapper, '[data-party-trigger="probability"] [data-step-switch]');
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
-
-    // Blank and duplicate toggle names; undeclared toggle trigger after removal.
     await click(wrapper, '[data-party-toggle-add]', 0);
-    expect(wrapper.findAll('[data-party-toggle-error]')[0]!.text()).toContain(
-      'Give the switch a name.',
-    );
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-    await setInput(wrapper, '[data-party-toggle-name]', 'focus', 1);
-    expect(wrapper.findAll('[data-party-toggle-error]')[0]!.text()).toContain(
-      'Two switches are called "focus".',
-    );
-    await setInput(wrapper, '[data-party-toggle-name]', 'alert', 1);
-    expect(wrapper.findAll('[data-party-toggle-error]')).toHaveLength(0);
-
-    await click(wrapper, '[data-party-toggle-remove]', 1);
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
-  });
-
-  it('shows a store save error with request id/code and reloads/adopts via Reload', async () => {
-    resetMocks();
-    mocks.chat.updateParty.mockImplementation(async () => {
-      mocks.chat.partyError = {
-        message: 'Party changed elsewhere',
-        code: 'conflict',
-        status: 409,
-        requestId: 'req-409',
-      };
-      return null;
-    });
-    const wrapper = mountPanel();
-    await flush();
-
-    await setInput(wrapper, '[data-party-user-name]', 'Alexis');
-    await clickSave(wrapper);
-
-    const alert = wrapper.find('[data-footer-error]');
-    expect(alert.exists()).toBe(true);
-    expect(alert.attributes('role')).toBe('alert');
-    expect(alert.text()).toContain('Party changed elsewhere');
-    expect(alert.text()).toContain('Request ID: req-409');
-    expect(alert.text()).toContain('Code: conflict');
-    expect(wrapper.find('[data-party-reload]').exists()).toBe(true);
-    // Draft holds while the conflict error is visible.
-    expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
-      'Alexis',
-    );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-
-    mocks.chat.resyncChat.mockImplementation(async () => {
-      mocks.chat.party = makeParty({
-        revision: 9,
-        user: { name: 'Server Alex', character_id: '' },
-        members: [],
-      });
-      mocks.chat.partyError = null;
-      mocks.chat.settings = makeSettings({}, 12);
-      return null;
-    });
-    const reloadButton = wrapper.find('[data-party-reload]');
-    await reloadButton.trigger('click');
-    await flush();
-
-    expect(mocks.chat.loadParty).toHaveBeenCalledTimes(2);
-    expect(mocks.chat.loadParty).toHaveBeenLastCalledWith('c1');
-    expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
-    expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
-      'Server Alex',
-    );
-    expect(memberCards(wrapper)).toHaveLength(0);
-    expect(wrapper.find('[data-party-empty]').exists()).toBe(true);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-  });
-
-  it('shows an inline settings save error and reloads settings on Reload', async () => {
-    resetMocks();
-    mocks.chat.updateSettings.mockImplementation(async () => {
-      mocks.chat.error = {
-        message: 'Party settings conflict',
-        code: 'conflict',
-        status: 409,
-        requestId: 'req-settings',
-      };
-      return null;
-    });
-    const wrapper = mountPanel();
-    await flush();
-
-    await click(wrapper, '[data-party-settings-enabled]');
-    await clickSave(wrapper);
-
+    expect(wrapper.findAll('[data-party-toggle-error]')[0]!.text()).toContain('Give the switch a name.');
+    await pause();
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
-    expect(mocks.chat.clearError).toHaveBeenCalled();
-    const alert = wrapper.find('[data-footer-error]');
-    expect(alert.exists()).toBe(true);
-    expect(alert.text()).toContain('Party settings conflict');
-    expect(alert.text()).toContain('Request ID: req-settings');
-    expect(alert.text()).toContain('Code: conflict');
-    const reload = wrapper.find('[data-party-reload]');
-    expect(reload.exists()).toBe(true);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-
-    mocks.chat.resyncChat.mockImplementation(async () => {
-      mocks.chat.settings = makeSettings(
-        { 'party.response_connection_id': 'conn-1', 'party.enabled': false },
-        12,
-      );
-      mocks.chat.error = null;
-      return null;
-    });
-    await reload.trigger('click');
-    await flush();
-
-    expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
-    expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(false);
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-  });
-
-  it('renders only one Reload action when both party and settings saves fail', async () => {
-    resetMocks();
-    mocks.chat.updateParty.mockImplementation(async () => {
-      mocks.chat.partyError = {
-        message: 'Party rejected',
-        code: 'conflict',
-        status: 409,
-        requestId: 'req-party',
-      };
-      return null;
-    });
-    mocks.chat.updateSettings.mockImplementation(async () => {
-      mocks.chat.error = {
-        message: 'Settings rejected',
-        code: 'conflict',
-        status: 409,
-        requestId: 'req-settings',
-      };
-      return null;
-    });
-    const wrapper = mountPanel();
-    await flush();
-
-    await setInput(wrapper, '[data-party-member-name]', 'Changed', 0);
-    await click(wrapper, '[data-party-settings-enabled]');
-    await clickSave(wrapper);
-
-    const alert = wrapper.find('[data-footer-error]');
-    expect(alert.text()).toContain('Party rejected');
-    expect(alert.text()).toContain('Settings rejected');
-    const reloadButtons = wrapper
-      .findAll('[data-party-panel] button')
-      .filter((button) => button.text().trim() === 'Reload');
-    expect(reloadButtons).toHaveLength(1);
+    await chooseSelect(wrapper, 'data-party-member-connection', 'conn-1');
+    await pause();
+    expect(mocks.chat.updateParty.mock.lastCall![0].members[0]).toMatchObject({ connection_id: 'conn-1', toggles: { focus: false } });
+    // What is not complete stays to be finished.
+    expect(wrapper.findAll('[data-party-toggle-name]')).toHaveLength(2);
+    await setInput(wrapper, '[data-party-toggle-name]', 'alert', 1);
+    await pause();
+    expect(mocks.chat.updateParty.mock.lastCall![0].members[0].toggles).toEqual({ focus: false, alert: false });
   });
 
   it('shows loading, empty, error, and unavailable states', async () => {
@@ -1337,7 +1121,7 @@ describe('PartyPanel', () => {
     await flush();
     expect(wrapper.find('[data-party-loading]').exists()).toBe(true);
     expect(wrapper.find('[data-party-loading]').attributes('aria-busy')).toBe('true');
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
+    expect(wrapper.find('[data-auto-save]').exists()).toBe(false);
     expect(mocks.chat.loadParty).toHaveBeenCalledWith('c1');
     wrapper.unmount();
 
@@ -1350,7 +1134,6 @@ describe('PartyPanel', () => {
     expect(memberCards(wrapper)).toHaveLength(0);
     expect(wrapper.find('[data-party-user]').exists()).toBe(true);
     expect(wrapper.find('[data-party-settings]').exists()).toBe(true);
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
     wrapper.unmount();
 
     // Load error with retry.
@@ -1377,7 +1160,7 @@ describe('PartyPanel', () => {
     expect(errorAlert.text()).toContain('Load failed');
     expect(errorAlert.text()).toContain('Request ID: req-1');
     expect(errorAlert.text()).toContain('Code: internal');
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
+    expect(wrapper.find('[data-auto-save]').exists()).toBe(false);
     const retry = errorAlert.findAll('button').find((button) => button.text() === 'Reload');
     expect(retry).toBeDefined();
     mocks.chat.loadParty.mockResolvedValue(makeParty());
@@ -1386,7 +1169,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.loadParty).toHaveBeenCalledTimes(2);
     expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
     expect(wrapper.find('[data-party-error]').exists()).toBe(false);
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(true);
+    expect(wrapper.find('[data-auto-save]').exists()).toBe(true);
     wrapper.unmount();
 
     // No chat context/id.
@@ -1398,7 +1181,7 @@ describe('PartyPanel', () => {
     expect(unavailable.text()).toContain('Party unavailable');
     expect(unavailable.text()).toContain('No chat is selected');
     expect(mocks.chat.loadParty).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
+    expect(wrapper.find('[data-auto-save]').exists()).toBe(false);
   });
 
   it('reloads and resets drafts when context chat changes and when active chat changes', async () => {
@@ -1414,7 +1197,6 @@ describe('PartyPanel', () => {
     expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe('Alex');
 
     await setInput(wrapper, '[data-party-user-name]', 'Edited locally');
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
 
     mocks.chat.loadParty.mockClear();
     context.chatId = 'c2';
@@ -1431,7 +1213,6 @@ describe('PartyPanel', () => {
     expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
       'Casey',
     );
-    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
     expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(false);
 
     // Settings baseline is the new chat's revision/settings.
@@ -1441,7 +1222,7 @@ describe('PartyPanel', () => {
       values: { 'party.enabled': true },
     });
     await click(wrapper, '[data-party-settings-enabled]');
-    await clickSave(wrapper);
+    await pause();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.enabled': true },
       { expectedRevision: 2 },
@@ -1459,7 +1240,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.loadParty).toHaveBeenCalledWith('c2');
   });
 
-  it('pins the Save footer into the host footer target outside the scrolling body and hides it while inactive', async () => {
+  it('pins the footer into the host footer target outside the scrolling body and hides it while inactive', async () => {
     resetMocks();
     const active = ref(true);
     const Host = defineComponent({
@@ -1490,13 +1271,11 @@ describe('PartyPanel', () => {
 
     const target = wrapper.find('[data-panel-footer-target]');
     expect(target.find('[data-party-footer]').exists()).toBe(true);
-    expect(target.find('[data-footer-save]').exists()).toBe(true);
+    expect(target.find('[data-auto-save]').exists()).toBe(true);
     expect(wrapper.find('[data-party-scroll-body] [data-party-footer]').exists()).toBe(false);
 
     await setInput(wrapper, '[data-party-user-name]', 'Teleported');
-    expect(target.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
-    await target.find('[data-footer-save]').trigger('click');
-    await flush();
+    await pause();
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
 
     active.value = false;
@@ -1505,6 +1284,6 @@ describe('PartyPanel', () => {
 
     active.value = true;
     await flush();
-    expect(target.find('[data-footer-save]').exists()).toBe(true);
+    expect(target.find('[data-auto-save]').exists()).toBe(true);
   });
 });

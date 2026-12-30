@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // `chat.settings` surface body: in a dialog of its own over the chat, or in its
-// own window. Tabs General/History/Images/Speech/Regex share one draft, one footer
-// Save/Cancel (Prompts applies at once and needs neither), CAS revisions, inline field validation, and 409 conflict Reload.
+// own window. Everything is saved as it is changed: the tabs General/History/
+// Images/Speech/Regex share one draft with one Undo, a field with an error waits
+// until it is right, and a change made elsewhere meanwhile joins it.
 // Only keys in CHAT_SETTING_DEFS are editable; reserved/creation-only/unknown
 // persisted keys stay hidden. Party settings live in `chat.party`; which
 // connection writes applies at once, through the same picker as the composer.
@@ -12,7 +13,7 @@ import UForm from '@nuxt/ui/components/Form.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import { WRAPPING_TABS } from '@/components/container/wrapping-tabs';
-import FormFooter from '@/components/container/FormFooter.vue';
+import AutoSaveBar from '@/components/container/AutoSaveBar.vue';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
 import ChatSettingsPromptsTab from './ChatSettingsPromptsTab.vue';
@@ -45,6 +46,8 @@ import type {
 import { CONNECTIONS_LIST_PATH } from '@/components/chat/connection-helpers';
 import { useOpenInApp } from '@/app/open-in-app';
 import type { SurfaceContext } from '@/surfaces/types';
+import { useAutoSave } from '@/composables/use-auto-save';
+import type { AutoSaveResult } from '@/composables/use-auto-save';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import {
   CHAT_CONNECTION_ROLE,
@@ -60,7 +63,8 @@ import {
 import { useChatCharacters } from '@/composables/chat-characters';
 import type { UiError } from '@/stores';
 import { draftKey } from '@/stores/drafts';
-import { isConflictError, jsonEqual } from '@/stores/helpers';
+import { mergeEdits } from '@/shared/merge-edits';
+import { isConflictError, isRecord } from '@/stores/helpers';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -71,12 +75,6 @@ const settings = useSettingsStore();
 const collections = useCollectionsStore();
 const session = useSessionStore();
 const connections = useConnectionsStore();
-
-interface SaveFailure {
-  message: string;
-  requestId?: string;
-  conflict: boolean;
-}
 
 function initialTabFromContext(): ChatSettingsTab {
   const raw = props.context?.tab;
@@ -119,27 +117,15 @@ const draft = reactive<{ name: string; values: ChatSettingsValues }>({
   values: {},
 });
 
-const editSeq = ref(0);
-const saving = ref(false);
-const reloading = ref(false);
 const adoptedChatId = ref('');
 const knownRevision = ref(0);
 const knownSettingsRevision = ref(0);
-const saveError = ref<SaveFailure | null>(null);
-const saveErrorText = computed(() => {
-  const failure = saveError.value;
-  if (!failure) return '';
-  return failure.requestId ? `${failure.message} (Request ID: ${failure.requestId})` : failure.message;
-});
 const loadError = ref<string | null>(null);
 const universeLoading = ref(false);
 const retryingChats = ref(false);
 
 const trimmedDraftName = computed(() => normalizeChatName(draft.name));
 const nameDirty = computed(() => trimmedDraftName.value !== baseline.name);
-const settingsDirty = computed(() => dirtySettingKeys(baseline.values, draft.values).length > 0);
-const dirty = computed(() => nameDirty.value || settingsDirty.value);
-const { target: footerTarget } = useOverlayDialogFooter(saving, dirty);
 const nameError = computed(() =>
   nameDirty.value ? validateChatName(draft.name) : null,
 );
@@ -150,11 +136,25 @@ const validationOptions = computed(() => ({
 const settingsErrors = computed<Record<string, string>>(() =>
   validateSettingsDraft(draft.values, validationOptions.value),
 );
-const hasFieldErrors = computed(
-  () => Object.keys(settingsErrors.value).length > 0 || nameError.value !== null,
+/** The draft as it can be saved: a field with an error keeps what is stored. */
+const savableValues = computed<ChatSettingsValues>(() => {
+  const values = { ...draft.values };
+  for (const key of Object.keys(settingsErrors.value)) {
+    if (hasOverride(key, baseline.values)) values[key] = baseline.values[key];
+    else delete values[key];
+  }
+  return values;
+});
+const settingsDiff = computed(() => settingsDraftDiff(baseline.values, savableValues.value));
+const settingsChanged = computed(
+  () => Object.keys(settingsDiff.value.patch).length > 0 || settingsDiff.value.clear.length > 0,
 );
-const saveDisabled = computed(
-  () => !dirty.value || hasFieldErrors.value || saving.value || reloading.value,
+const nameChanged = computed(() => nameDirty.value && nameError.value === null);
+/** What a save would send; empty when nothing would. */
+const pending = computed(() =>
+  chatDoc.value && (nameChanged.value || settingsChanged.value)
+    ? JSON.stringify([nameChanged.value ? trimmedDraftName.value : null, settingsDiff.value])
+    : '',
 );
 
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
@@ -286,47 +286,119 @@ function setDraftName(value: unknown): void {
   const next = value === null || value === undefined ? '' : String(value);
   if (next === draft.name) return;
   draft.name = next;
-  editSeq.value += 1;
-  saveError.value = null;
 }
 
 function setDraftValue(key: string, value: unknown): void {
   if (!chatSettingDef(key)) return;
   draft.values[key] = value;
-  editSeq.value += 1;
-  saveError.value = null;
 }
 
 function clearDraftValue(key: string): void {
   if (!chatSettingDef(key)) return;
   if (!hasOverride(key, draft.values)) return;
   delete draft.values[key];
-  editSeq.value += 1;
-  saveError.value = null;
-}
-
-function resetDraftToBaseline(): void {
-  draft.name = baseline.name;
-  draft.values = cloneSettingsValues(baseline.values);
-  editSeq.value = 0;
-  saveError.value = null;
 }
 
 /** Start the draft over from the chat as Dexie has it. */
 function adoptServerCopy(): void {
   baseline.name = chatDoc.value?.name ?? '';
   baseline.values = cloneSettingsValues(serverSettingsSnapshot.value);
-  resetDraftToBaseline();
+  draft.name = baseline.name;
+  draft.values = cloneSettingsValues(baseline.values);
 }
 
-function cancelDraft(): void {
-  if (saving.value || reloading.value) return;
-  resetDraftToBaseline();
+/** The chat was changed elsewhere, or answered a save: what is edited here stays on top. */
+function follow(name: string, values: ChatSettingsValues, from: { name: string; values: ChatSettingsValues } = baseline): void {
+  draft.name = mergeEdits(from.name, draft.name, name);
+  draft.values = cloneSettingsValues(mergeEdits(from.values, draft.values, values));
+  baseline.name = name;
+  baseline.values = cloneSettingsValues(values);
 }
 
-// Adopt the server chat name + settings for a new/clean chat; a dirty draft
-// holds until save or an explicit conflict Reload (clean adopts external
-// changes, dirty holds).
+/** The answer to a running save brings what the chat holds by then. */
+let saving = false;
+
+// --- Save ----------------------------------------------------------------------
+
+/** Others kept changing the chat at the same moment this often: something is wrong. */
+const MAX_JOINS = 3;
+
+/** Sends one part, and once more on top of what the chat has become meanwhile. */
+async function send<T extends { revision?: number }>(
+  known: typeof knownRevision,
+  part: (expectedRevision: number) => Promise<T | null>,
+  takeError: () => UiError | null,
+): Promise<{ saved: T } | { error: string }> {
+  for (let tries = 0; ; tries += 1) {
+    const saved = await part(known.value);
+    if (saved) {
+      known.value = nextSettingsExpectedRevision(known.value, saved.revision);
+      return { saved };
+    }
+    const failure = takeError() ?? { message: 'The change could not be saved.', code: 'error' };
+    const current = isRecord(failure.current) ? failure.current.revision : undefined;
+    if (!isConflictError(failure) || typeof current !== 'number' || tries === MAX_JOINS) return { error: failureText(failure) };
+    known.value = current;
+  }
+}
+
+async function save(): Promise<AutoSaveResult> {
+  const id = chatId.value;
+  const doc = chatDoc.value;
+  if (!id || !doc) return {};
+  const before = { name: baseline.name, values: cloneSettingsValues(baseline.values) };
+  const sent = {
+    name: nameChanged.value ? trimmedDraftName.value : baseline.name,
+    values: cloneSettingsValues(savableValues.value),
+  };
+  const diff = settingsDiff.value;
+  const withSettings = settingsChanged.value;
+  saving = true;
+  try {
+    if (sent.name !== before.name) {
+      const activeDoc = chat.activeChatId === id ? chat.chat : null;
+      knownRevision.value = nextSettingsExpectedRevision(doc.revision, activeDoc?.revision, knownRevision.value);
+      const result = await send(knownRevision, (revision) => chats.update(id, sent.name, revision), () => {
+        const failure = chats.error;
+        chats.clearError();
+        return failure;
+      });
+      if ('error' in result) return result;
+      const name = typeof result.saved.name === 'string' ? result.saved.name : sent.name;
+      follow(name, before.values, { name: sent.name, values: before.values });
+    }
+    if (withSettings) {
+      knownSettingsRevision.value = nextSettingsExpectedRevision(chatSettings.value?.revision, knownSettingsRevision.value);
+      const result = await send(
+        knownSettingsRevision,
+        (expectedRevision) => chat.updateSettings(diff.patch, { clear: diff.clear, expectedRevision, chatId: id }),
+        () => {
+          const failure = chat.error;
+          chat.clearError();
+          return failure;
+        },
+      );
+      if ('error' in result) return result;
+      follow(baseline.name, initialSettingsDraft(result.saved.values ?? null), { name: baseline.name, values: sent.values });
+    }
+  } finally {
+    saving = false;
+  }
+  return {
+    undo: () => {
+      draft.name = mergeEdits(sent.name, before.name, draft.name);
+      draft.values = cloneSettingsValues(mergeEdits(sent.values, before.values, draft.values));
+    },
+  };
+}
+
+const body = ref<HTMLElement | null>(null);
+const auto = useAutoSave({ pending: () => pending.value, save, root: () => body.value });
+// A change that was refused is the one thing closing the dialog could lose.
+const refused = computed(() => auto.state.value === 'failed' && pending.value !== '');
+const { target: footerTarget } = useOverlayDialogFooter(undefined, refused);
+
+// A new chat starts the draft over; a change to this one joins it.
 watch(
   [
     chatId,
@@ -348,96 +420,18 @@ watch(
       knownRevision.value = Math.max(0, chatRevision);
       knownSettingsRevision.value = Math.max(0, settingsRev);
       loadError.value = null;
+      auto.forget();
       adoptServerCopy();
       return;
     }
     knownRevision.value = Math.max(knownRevision.value, chatRevision);
     knownSettingsRevision.value = Math.max(knownSettingsRevision.value, settingsRev);
-    if (saving.value || reloading.value) return;
-    if (nameDirty.value || settingsDirty.value) return;
-    adoptServerCopy();
+    if (!saving) follow(name, serverSettingsSnapshot.value);
   },
   { immediate: true },
 );
 
-// --- Save / reload -----------------------------------------------------------
-
-function failureFrom(failure: UiError | null | undefined, fallback: string): SaveFailure {
-  const source: UiError = failure ?? { message: fallback, code: 'error' };
-  const message = source.message?.trim().length ? source.message : fallback;
-  return { message, requestId: source.requestId, conflict: isConflictError(source) };
-}
-
-async function save(): Promise<void> {
-  if (saving.value || reloading.value) return;
-  const id = chatId.value;
-  const doc = chatDoc.value;
-  if (!id || !doc) return;
-  if (hasFieldErrors.value) return;
-  if (!dirty.value) return;
-
-  const attemptName = trimmedDraftName.value;
-  const seqAtStart = editSeq.value;
-  const draftValuesAtStart = cloneSettingsValues(draft.values);
-  const diff = settingsDraftDiff(baseline.values, draft.values);
-  const settingsChanged = Object.keys(diff.patch).length > 0 || diff.clear.length > 0;
-  const nameChanged = nameDirty.value;
-  if (!nameChanged && !settingsChanged) return;
-
-  saving.value = true;
-  saveError.value = null;
-  try {
-    if (nameChanged) {
-      const activeDoc = chat.activeChatId === id ? chat.chat : null;
-      const expectedRevision = nextSettingsExpectedRevision(
-        doc.revision ?? 0,
-        activeDoc?.revision ?? 0,
-        knownRevision.value,
-      );
-      const saved = await chats.update(id, attemptName, expectedRevision);
-      if (!saved) {
-        saveError.value = failureFrom(chats.error, 'Unable to rename the chat.');
-        chats.clearError();
-        return;
-      }
-      const echoed = typeof saved.name === 'string' ? saved.name : attemptName;
-      knownRevision.value = Math.max(knownRevision.value, saved.revision ?? 0);
-      baseline.name = echoed;
-      if (editSeq.value === seqAtStart || normalizeChatName(draft.name) === attemptName) {
-        draft.name = echoed;
-      }
-    }
-
-    if (settingsChanged) {
-      const expectedRevision = nextSettingsExpectedRevision(
-        chatSettings.value?.revision ?? 0,
-        knownSettingsRevision.value,
-      );
-      const saved = await chat.updateSettings(diff.patch, {
-        clear: diff.clear,
-        expectedRevision,
-        chatId: id,
-      });
-      if (!saved) {
-        saveError.value = failureFrom(chat.error, 'Unable to update chat settings.');
-        chat.clearError();
-        return;
-      }
-      const echoValues = initialSettingsDraft(saved.values ?? null);
-      knownSettingsRevision.value = Math.max(knownSettingsRevision.value, saved.revision ?? 0);
-      baseline.values = cloneSettingsValues(echoValues);
-      if (editSeq.value === seqAtStart || jsonEqual(draft.values, draftValuesAtStart)) {
-        draft.values = cloneSettingsValues(echoValues);
-      }
-    }
-    saveError.value = null;
-  } finally {
-    saving.value = false;
-  }
-}
-
-// Leaving with unsaved changes is asked about like in every other form: the
-// drafts store holds whether there are any, the values stay here.
+// The leave guard knows the draft only as something that saves itself.
 const drafts = useDraftsStore();
 const guardKey = draftKey('chat-settings', chatId.value);
 type GuardState = 'clean' | 'edited';
@@ -447,32 +441,22 @@ function openGuard(): void {
     id: chatId.value,
     value: 'clean',
     revision: 0,
+    auto: { merge: mergeEdits },
     save: async () => {
-      await save();
-      if (dirty.value) {
-        throw {
-          message:
-            saveErrorText.value ||
-            (hasFieldErrors.value
-              ? 'Check the marked fields first.'
-              : 'More was changed while the rest was being saved.'),
-          code: 'save_failed',
-        } satisfies UiError;
-      }
+      await auto.flush();
+      if (refused.value) throw { message: auto.error.value, code: 'save_failed' } satisfies UiError;
       return { value: 'clean', revision: 0 };
     },
   });
 }
 watch(
-  dirty,
+  () => pending.value !== '',
   (now) => {
     if (!drafts.get(guardKey)) openGuard();
     if (!drafts.get(guardKey)?.saving) drafts.setValue(guardKey, now ? 'edited' : 'clean');
   },
   { immediate: true, flush: 'sync' },
 );
-/** Through the guard, so that leaving meanwhile waits for it instead of asking. */
-const submit = (): Promise<unknown> => drafts.save(guardKey);
 onBeforeUnmount(() => drafts.close(guardKey, { discard: true }));
 
 async function refreshChatsBestEffort(): Promise<void> {
@@ -491,38 +475,6 @@ async function refreshChatsBestEffort(): Promise<void> {
       : 'Unable to load the chat.';
   } finally {
     retryingChats.value = false;
-  }
-}
-
-async function reloadChat(): Promise<void> {
-  if (saving.value || reloading.value) return;
-  const id = chatId.value;
-  if (!id) return;
-  reloading.value = true;
-  saveError.value = null;
-  try {
-    const list = await chats.refresh();
-    if (!list) {
-      saveError.value = failureFrom(chats.error, 'Unable to reload the chat.');
-      chats.clearError();
-      return;
-    }
-    if (!list.some((entry) => entry.id === id)) {
-      saveError.value = {
-        message: `Chat #${id} is no longer available.`,
-        conflict: false,
-      };
-      return;
-    }
-    if (chat.activeChatId === id && !(await chat.resyncChat()) && chat.error) {
-      saveError.value = failureFrom(chat.error, 'Unable to reload the chat.');
-      chat.clearError();
-      return;
-    }
-    // From here the draft is clean, so it follows what Dexie shows.
-    adoptServerCopy();
-  } finally {
-    reloading.value = false;
   }
 }
 
@@ -629,9 +581,9 @@ onMounted(() => {
       v-else
       data-chat-settings-form
       class="flex min-h-0 min-w-0 flex-1 flex-col"
-      @submit="submit"
     >
       <div
+        ref="body"
         data-chat-settings-body
         class="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
       >
@@ -736,30 +688,8 @@ onMounted(() => {
           </template>
         </UTabs>
       </div>
-      <Teleport v-if="activeTab !== 'prompts' || dirty" :to="footerTarget" :disabled="!footerTarget">
-        <FormFooter
-          :class="footerTarget ? undefined : 'sticky bottom-0 z-10'"
-          :dirty="dirty"
-          :saving="saving"
-          :save-disabled="saveDisabled"
-          :error="saveErrorText"
-          @save="submit"
-          @cancel="cancelDraft"
-        >
-          <template v-if="saveError?.conflict" #actions>
-            <UButton
-              data-chat-settings-reload
-              type="button"
-              label="Reload"
-              color="neutral"
-              variant="outline"
-              class="touch-target"
-              :loading="reloading"
-              :disabled="saving || reloading"
-              @click="reloadChat"
-            />
-          </template>
-        </FormFooter>
+      <Teleport v-if="activeTab !== 'prompts'" :to="footerTarget" :disabled="!footerTarget">
+        <AutoSaveBar :class="footerTarget ? undefined : 'sticky bottom-0 z-10'" :auto="auto" :waiting="nameError !== null || Object.keys(settingsErrors).length > 0" />
       </Teleport>
     </UForm>
   </div>

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { draftKey, useDraftsStore } from '../drafts';
 import type { DraftEcho } from '../drafts';
+import { mergeEdits } from '@/shared/merge-edits';
 
 interface Value {
   name: string;
@@ -725,5 +726,75 @@ describe('unfinished text', () => {
     store.setUnfinished('field', key, '');
     store.external(key, value('server'), 2);
     expect(store.get<Value>(key)).toMatchObject({ value: value('server'), revision: 2 });
+  });
+});
+
+describe('a draft that saves itself', () => {
+  interface Form { name: string; note: string }
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+  type Save = (value: Form, expected: number) => Promise<DraftEcho<Form>>;
+  function open(store: ReturnType<typeof useDraftsStore>, save: Save, extra: object = {}): string {
+    return store.open<Form>({
+      kind: 'party', id: 'c1', value: { name: 'a', note: 'x' }, revision: 1, save,
+      auto: { merge: mergeEdits, ...extra },
+      adopt: (current) => current as DraftEcho<Form>,
+    });
+  }
+
+  it('takes a change from elsewhere under what is edited here', () => {
+    const store = useDraftsStore();
+    const key = open(store, vi.fn());
+    store.setValue<Form>(key, { name: 'mine', note: 'x' });
+    store.external(key, { name: 'a', note: 'theirs' }, 2);
+    expect(store.get<Form>(key)).toMatchObject({
+      value: { name: 'mine', note: 'theirs' }, baseline: { name: 'a', note: 'theirs' }, revision: 2, stale: false,
+    });
+  });
+
+  it('keeps what is typed during a save, with a change that arrives meanwhile', async () => {
+    const store = useDraftsStore();
+    const answer = deferred<DraftEcho<Form>>();
+    const key = open(store, () => answer.promise);
+    store.setValue<Form>(key, { name: 'mine', note: 'x' });
+    const saving = store.save(key);
+    store.setValue<Form>(key, { name: 'mine, longer', note: 'x' });
+    store.external(key, { name: 'mine', note: 'theirs' }, 3);
+    answer.resolve({ value: { name: 'mine', note: 'x' }, revision: 2 });
+    await saving;
+    expect(store.get<Form>(key)).toMatchObject({ value: { name: 'mine, longer', note: 'theirs' }, revision: 3, saving: false });
+  });
+
+  it('puts itself on top of a conflicting change and gives up when that never ends', async () => {
+    const store = useDraftsStore();
+    const save = vi.fn<Save>();
+    save.mockRejectedValueOnce(conflictError({ value: { name: 'a', note: 'theirs' }, revision: 5 }));
+    save.mockImplementationOnce(async (value, expected) => ({ value, revision: expected + 1 }));
+    const key = open(store, save);
+    store.setValue<Form>(key, { name: 'mine', note: 'x' });
+    expect(await store.save(key)).toMatchObject({ ok: true });
+    expect(save).toHaveBeenLastCalledWith({ name: 'mine', note: 'theirs' }, 5);
+
+    save.mockClear().mockRejectedValue(conflictError({ value: { name: 'b', note: 'b' }, revision: 9 }));
+    store.setValue<Form>(key, { name: 'again', note: 'theirs' });
+    expect(await store.save(key)).toMatchObject({ ok: false });
+    expect(save).toHaveBeenCalledTimes(4);
+    expect(store.get<Form>(key)?.value.name).toBe('again');
+  });
+
+  it('is saved when it is left, without what is not finished; only a refusal asks', async () => {
+    const store = useDraftsStore();
+    const save = vi.fn<Save>(async (value, expected) => ({ value, revision: expected + 1 }));
+    const key = open(store, save, { savable: (value: Form, stored: Form) => ({ ...value, note: value.note || stored.note }) });
+    store.setValue<Form>(key, { name: 'mine', note: '' });
+    expect(await store.requestLeave()).toBe(true);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ name: 'mine', note: 'x' }, 1);
+    expect(store.hasDirty).toBe(false);
+
+    save.mockRejectedValue({ message: 'No room', code: 'internal' });
+    store.setValue<Form>(key, { name: 'more', note: 'x' });
+    void store.requestLeave();
+    await vi.waitFor(() => expect(store.pendingGuard?.keys).toEqual([key]));
   });
 });

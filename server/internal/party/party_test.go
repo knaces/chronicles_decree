@@ -292,7 +292,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		}
 	}
 
-	// Omitted member 2 is deleted and its id is retired.
+	// Omitted member 2 is deleted and its id is not given out again.
 	env.withRead("chat1", func(ctx context.Context, tx storage.Tx) error {
 		var count int
 		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM party_member WHERE member_id = '2'`).Scan(&count); err != nil {
@@ -303,10 +303,18 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		}
 		return nil
 	})
-	retired := inputFromParty(p2)
-	retired.Members = append(retired.Members, MemberInput{ID: "2", Name: "Zombie"})
-	if _, err := env.mgr.Put(context.Background(), "chat1", retired); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("reusing retired id = %v, want validation", err)
+	// An id that was never given out is refused.
+	unknown := inputFromParty(p2)
+	unknown.Members = append(unknown.Members, MemberInput{ID: "9", Name: "Zombie"})
+	if _, err := env.mgr.Put(context.Background(), "chat1", unknown); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("unknown id = %v, want validation", err)
+	}
+	// A removed member can come back under its own.
+	back := inputFromParty(p2)
+	back.Members = append(back.Members, MemberInput{ID: "2", Name: "Bob"})
+	p2 = env.put("chat1", back)
+	if len(p2.Members) != 3 || p2.Members[2].ID != "2" || p2.Members[2].Name != "Bob" {
+		t.Fatalf("returned member = %+v", p2.Members)
 	}
 
 	p3 := env.put("chat1", PutInput{

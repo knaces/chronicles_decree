@@ -1,12 +1,12 @@
 import type { JsonValue } from '../contracts/common';
-import { cloneValue, isPlainJsonObject, isRecord } from '@/shared/json';
+import { cloneValue, isPlainJsonObject, isRecord, jsonEqual } from '@/shared/json';
 import type { UiError } from './types';
 
 // Pure helpers shared by stores and pure `*-core` modules. JSON guards/cloner
 // re-exported from the single `@/shared/json` owner; no sync/Dexie/DOM imports
 // here so unit tests can exercise the logic in Node.
 
-export { cloneValue, isPlainJsonObject, isRecord };
+export { cloneValue, isPlainJsonObject, isRecord, jsonEqual };
 
 /** Normalize any thrown/RPC error (Error, ApiError, RpcErrorShape, string) to UiError. */
 export function toUiError(error: unknown): UiError {
@@ -307,29 +307,6 @@ export function deleteByPath<T extends Record<string, unknown>>(target: T, path:
   }
   delete cursor[parts[parts.length - 1] as string];
   return root as unknown as T;
-}
-
-/** Structural deep equality for JSON-like values. */
-export function jsonEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      if (!jsonEqual(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (isRecord(a) && isRecord(b)) {
-    const aKeys = Object.keys(a).filter((key) => a[key] !== undefined);
-    const bKeys = Object.keys(b).filter((key) => b[key] !== undefined);
-    if (aKeys.length !== bKeys.length) return false;
-    for (const key of aKeys) {
-      if (!(key in b)) return false;
-      if (!jsonEqual(a[key], b[key])) return false;
-    }
-    return true;
-  }
-  return false;
 }
 
 /** Deep-merge plain objects; arrays and scalars replace (used by guided Finish merge). */

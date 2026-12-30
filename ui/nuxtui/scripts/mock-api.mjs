@@ -8197,6 +8197,7 @@ handlers['chats.party.put'] = (ctx) => {
   }
   const now = tick();
   const existingById = new Map((chat.party.members ?? []).map((m) => [m.id, m]));
+  chat.partyIds = [...new Set([...(chat.partyIds ?? []), ...existingById.keys()])];
   const submittedIds = new Set();
   let userName = String(b.user?.name ?? '').trim();
   const userCharacterId = String(b.user?.character_id ?? '').trim();
@@ -8210,7 +8211,8 @@ handlers['chats.party.put'] = (ctx) => {
     let prev = null;
     if (memberId) {
       prev = existingById.get(memberId) ?? null;
-      if (!prev) throw bad('invalid party', `unknown party member id "${memberId}"`);
+      // A member taken out comes back under the id it had, as on the server.
+      if (!prev && !(chat.partyIds ?? []).includes(memberId)) throw bad('invalid party', `unknown party member id "${memberId}"`);
     }
     let id = memberId;
     if (!id) {

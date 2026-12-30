@@ -705,6 +705,13 @@ func (m *Manager) normalizeUserInput(ctx context.Context, in UserInput) (User, e
 	return User{Name: name, CharacterID: charID}, nil
 }
 
+// givenOut reports an id this chat gave to a member before. One that was
+// removed may come back under it, so its replies and lore stay its own.
+func givenOut(id string, nextSeq int64) bool {
+	n, err := strconv.ParseInt(id, 10, 64)
+	return err == nil && n >= 1 && n < nextSeq && strconv.FormatInt(n, 10) == id
+}
+
 func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now int64) (putPlan, error) {
 	fallback, err := normalizeFallbackInput(in.Fallback)
 	if err != nil {
@@ -744,7 +751,7 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 			return putPlan{}, apperr.Validation("invalid party roster", "members: duplicate id "+id)
 		}
 		seen[id] = true
-		if _, ok := existing[id]; !ok {
+		if _, ok := existing[id]; !ok && !givenOut(id, lp.State.NextMemberSeq) {
 			return putPlan{}, apperr.Validation("invalid party roster", "members: unknown id "+id)
 		}
 	}
@@ -757,11 +764,8 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 	plans := make([]memberPlan, 0, len(in.Members))
 	for i, mi := range in.Members {
 		id := strings.TrimSpace(mi.ID)
-		var cur storedMember
-		exists := id != ""
-		if exists {
-			cur = existing[id]
-		} else {
+		cur, exists := existing[id]
+		if id == "" {
 			for {
 				cand := strconv.FormatInt(nextSeq, 10)
 				nextSeq++

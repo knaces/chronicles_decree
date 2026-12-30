@@ -373,7 +373,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
 
   // Chat settings is a dialog of its own over the chat, with its own footer.
   const chatSettings = await openChatSettings(page);
-  await expect(chatSettings.locator('[data-footer-save]')).toBeVisible();
+  await expect(chatSettings.locator('[data-auto-save]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(chatSettings).toBeHidden();
 
@@ -1433,12 +1433,12 @@ test('the lorebooks of a chat: sources, entries and the form over the chat, or i
   const text = books.locator('[data-lorebooks-editor] [data-entry-description]');
   await text.fill('Changed for the smoke.');
 
-  // Closing asks about the unsaved entry, and staying keeps the text.
-  await page.keyboard.press('Escape');
-  await books.getByRole('alert').getByRole('button', { name: 'Stay', exact: true }).click();
-  await expect(text).toHaveValue('Changed for the smoke.');
-  await books.locator('[data-lorebooks-editor] [data-footer-save]').click();
-  await expect(books.locator('[data-lorebooks-editor] [data-footer-save]')).toHaveAttribute('data-dirty', 'false');
+  // It is saved by itself; Undo and the text again are two more saves.
+  const saved = books.locator('[data-lorebooks-editor] [data-auto-save]');
+  await expect(saved).toHaveAttribute('data-state', 'saved');
+  await saved.locator('[data-auto-save-undo]').click();
+  await expect(text).not.toHaveValue('Changed for the smoke.');
+  await text.fill('Changed for the smoke.');
 
   // On a phone the three columns are three steps.
   await page.setViewportSize({ width: 420, height: 850 });
@@ -1737,12 +1737,12 @@ test('side panels: bodies render, move/collapse survival, narrow drawer', async 
   const left = page.locator('[data-panel-side="left"]');
   const right = page.locator('[data-panel-side="right"]');
 
-  // Party is the default left body: compact member cards, one FormFooter
-  // save in the host target, and an independently scrolling panel body.
+  // Party is the default left body: compact member cards, one footer
+  // that says what is saved in the host target, and an independently scrolling panel body.
   await expect(left.locator('[data-party-panel]')).toBeVisible();
   await expect(left.locator('[data-party-member]')).toHaveCount(2);
   await expect(left.locator('[data-party-user]')).toBeVisible();
-  await expect(left.locator('[data-footer-save]')).toHaveCount(1);
+  await expect(left.locator('[data-auto-save]')).toHaveCount(1);
   const scrolled = await left.locator('[data-panel-body="left"]').evaluate((el) => {
     el.scrollTop = el.scrollHeight;
     return el.scrollTop;
@@ -1923,7 +1923,7 @@ test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, 
     'history',
   );
   await expect(page.locator('[data-chat-settings-tab="history"]')).toBeVisible();
-  await expect(settingsDialog.locator('[data-footer-save]')).toBeDisabled();
+  await expect(settingsDialog.locator('[data-auto-save]')).toHaveAttribute('data-state', 'idle');
   await page.keyboard.press('Escape');
   await expect(settingsDialog).toBeHidden();
 
@@ -2281,9 +2281,7 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   await page.getByRole('tab', { name: 'Speech' }).click();
   await page.locator('[data-setting-input="speech.connection_id"]').click();
   await page.getByRole('option', { name: /Voices/ }).click();
-  const save = page.getByRole('dialog').locator('[data-footer-save]');
-  await save.click();
-  await expect(save).toHaveAttribute('data-dirty', 'false');
+  await expect(page.getByRole('dialog').locator('[data-auto-save]')).toHaveAttribute('data-state', 'saved');
   await page.keyboard.press('Escape');
 
   const button = page.getByRole('button', { name: 'Read aloud' }).last();
@@ -2761,9 +2759,8 @@ test('leaving Chat settings while a slow save runs waits for it, and only that c
   const pane = await openChatSettings(page);
   await pane.locator('[data-chat-settings-name]').fill('Slowly saved');
   await pane.getByRole('tab', { name: 'History' }).click();
-  await turns.fill('7');
   await holdSaves(request);
-  await page.locator('[data-footer-save]').last().click();
+  await turns.fill('7');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-draft-guard-mode]')).toHaveAttribute('data-draft-guard-mode', 'saving');
   await expect(page.getByRole('button', { name: /Discard/ })).toHaveCount(0);
@@ -2789,7 +2786,7 @@ test('promptbook entries of a chat are added and taken out in Chat settings and 
   await openChat(page, 'c1');
   await openChatSettings(page);
   const pane = page.locator('[data-chat-page-pane]');
-  // An unsaved name and a switch that saves at once do not get in each other's way.
+  // A name just typed and a switch that saves at once do not get in each other's way.
   await pane.locator('[data-chat-settings-name]').fill('Prompt trial');
   await pane.getByRole('tab', { name: 'Prompts' }).click();
   const list = pane.locator('[data-chat-promptbook]');
@@ -2801,12 +2798,13 @@ test('promptbook entries of a chat are added and taken out in Chat settings and 
   const label = (await option.innerText()).trim();
   await option.click();
   await expect(rows).toHaveCount(before + 1);
+  await expect(page.getByRole('listbox')).toHaveCount(1);
   await expect(rows.last()).toContainText(label);
-  const saveButton = pane.locator('xpath=ancestor::*[@role="dialog"]').locator('[data-footer-save]');
-  await saveButton.click();
   await expect(page.locator('[data-chat-name]')).toHaveText('Prompt trial');
-  // This tab has no Save button of its own: it goes once the name is saved.
-  await expect(saveButton).toHaveCount(0);
+  // The first Escape closes the menu, which stays open to add more.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(pane).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
 
