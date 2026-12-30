@@ -655,8 +655,8 @@ describe('ConnectionEditor', () => {
     ]);
     const { app } = mountInApp(ConnectionEditor, { context: connectionContext('pics') });
     await settle();
-    expect(connHarness.connections.imagesToday).toHaveBeenCalledWith('pics');
-    expect(query('[data-connection-images-today]').textContent).toContain('Made today: 3');
+    expect(connHarness.connections.madeToday).toHaveBeenCalledWith('pics');
+    expect(query('[data-connection-made-today]').textContent).toContain('Made today: 3');
     type NumberInput = { props(): { placeholder?: string }; vm: { $emit(event: string, value: unknown): void } };
     const field = (app.findAllComponents(UInputNumber) as unknown as NumberInput[]).find(
       (input) => input.props().placeholder === 'No limit',

@@ -77,10 +77,10 @@ func normalizeNameList(values []string, field string) ([]string, error) {
 // validateConnectionType checks the closed connection type set.
 func validateConnectionType(connType string) error {
 	switch connType {
-	case "chat", "image", "tts", "embedding":
+	case "chat", "image", "tts", "music", "embedding":
 		return nil
 	}
-	return apperr.Validation("invalid connection type", "type must be chat, image, tts, or embedding")
+	return apperr.Validation("invalid connection type", "type must be chat, image, tts, music, or embedding")
 }
 
 func parseConnectionOptions(connType string, raw json.RawMessage) (map[string]any, error) {
@@ -107,6 +107,12 @@ func parseConnectionOptions(connType string, raw json.RawMessage) (map[string]an
 			return nil, err
 		}
 		return normalizeSpeechOptions(opts)
+	case "music":
+		var opts MusicOptions
+		if err := decodeStrict(trimmed, &opts, "options"); err != nil {
+			return nil, err
+		}
+		return normalizeMusicOptions(opts)
 	case "embedding":
 		var opts EmbeddingOptions
 		if err := decodeStrict(trimmed, &opts, "options"); err != nil {

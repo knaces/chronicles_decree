@@ -62,13 +62,13 @@ export type KnownRecordKind = (typeof WIRE_RECORD_KINDS)[number];
 export type EntityImageKind = 'character' | 'universe';
 export type EntityOwnerKind = 'universe' | 'character';
 export type MediaKind = 'characters' | 'universes';
-/** Galleries of sounds: the tracks of a universe, and the user's own music. */
-export type TrackKind = 'tracks' | 'music';
+/** Sounds: the tracks of a universe, the user's own music, and what a chat had made. */
+export type TrackKind = 'tracks' | 'music' | 'chat';
 /** The one gallery of the user's own music. */
 export const OWN_MUSIC_ID = 'music';
 
 export function isTrackKind(kind: string): kind is TrackKind {
-  return kind === 'tracks' || kind === 'music';
+  return kind === 'tracks' || kind === 'music' || kind === 'chat';
 }
 
 export interface EntityKindRow {

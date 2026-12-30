@@ -653,7 +653,7 @@ test('a rule leads to its instruction on the Prompts tab', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 760 });
   await login(page);
   await page.goto('/settings/regex?rule=preplan_summary');
-  await page.locator('[data-tag-askers]').getByRole('link', { name: 'COT instruction' }).click();
+  await page.locator('[data-regex-row-source] a').first().click();
   const field = page.locator('[data-profile-field="prompting.scene.cot_instruction"]');
   await expect(field.locator('textarea')).toBeFocused();
   await expect(field).toBeInViewport();
@@ -3052,4 +3052,54 @@ test('music of a chat is picked by mood and pauses, and a track of the user can 
   await page.keyboard.type('River at night');
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-track="tr3"]')).toContainText('River at night');
+});
+
+test('tracks are made from prompts, and one made for a chat is kept', async ({ page }) => {
+  await login(page);
+  await page.goto('/library/music');
+  await page.locator('[data-track-make]').click();
+  await expect(page.locator('[data-make-tracks-no-connection]')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const connection = await page.evaluate(async () => {
+    const token = decodeURIComponent(document.cookie.match(/csrf[^=]*=([^;]+)/)?.[1] ?? '');
+    const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': token };
+    const made = await fetch('/connections', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Band', type: 'music', api_id: 'api1', model: 'mock-music', tokenizer: '', options: {},
+        extra_headers: {}, provider_config: {}, context_size: 8192, max_concurrency: 0,
+      }),
+    });
+    const id = (await made.json()).connection.id as string;
+    const { settings } = await (await fetch('/chats/c1/settings')).json();
+    const saved = await fetch('/chats/c1/settings', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ expected_revision: settings.revision, patch: { 'music.mode': 'create', 'music.connection_id': id } }),
+    });
+    return saved.ok;
+  });
+  expect(connection).toBe(true);
+
+  await page.reload();
+  await page.locator('[data-track-make]').click();
+  await page.locator('[data-make-words] textarea, textarea[data-make-words]').first().fill('lute and flute');
+  await page.locator('[data-make-write]').click();
+  await expect(page.locator('[data-track-prompt="0"]')).toBeVisible();
+  await page.locator('[data-make-send]').click();
+  await expect(page.locator('[data-made-track="done"]').first()).toBeVisible();
+  await page.locator('[data-made-keep]').first().click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-track]').filter({ hasText: 'Mock track 1' })).toBeVisible();
+
+  await openChat(page, 'c1');
+  await page.locator('[data-composer-music]').click();
+  await page.locator('[data-music-make-wanted]').click();
+  await page.locator('[data-music-mood="triumphant"]').click();
+  await page.locator('[data-music-keep]').click();
+  await page.locator('[data-music-keep-save]').click();
+  await expect(page.locator('[data-music-made]')).toHaveCount(0);
+  await expect(page.locator('[data-music-line]')).toHaveText('triumphant');
 });

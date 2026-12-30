@@ -379,6 +379,7 @@ describe('ChatSettingsDialog', () => {
       'image.style': 'ink',
       'regex.disabled': ['r1'],
       'scroll.examples.mode': 'periodic',
+      'music.mode': 'create',
     };
     resetMocks({ chatSettings: makeSettings(2, values) });
     const wrapper = mountDialog();
@@ -435,6 +436,7 @@ describe('ChatSettingsDialog', () => {
         'history.main_turns': 512,
         'actions.toggles.db': true,
         'scroll.examples.mode': 'periodic',
+        'music.mode': 'create',
       },
     });
     const wrapper = mountDialog();

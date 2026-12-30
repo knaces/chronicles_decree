@@ -38,6 +38,9 @@ type EntityMediaMade struct {
 	Cfg      float64 `json:"cfg,omitempty"`
 	Provider string  `json:"provider,omitempty"`
 	Model    string  `json:"model,omitempty"`
+	// ChatID and ReplyRowID say which chat and reply a track was made for.
+	ChatID     string `json:"chat_id,omitempty"`
+	ReplyRowID string `json:"reply_row_id,omitempty"`
 }
 
 // EntityMediaListResponse is GET /characters/{id}/media and

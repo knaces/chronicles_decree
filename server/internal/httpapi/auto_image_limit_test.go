@@ -137,9 +137,9 @@ func TestDailyMaximumOfPictures(t *testing.T) {
 	}
 	today := func(want int) {
 		t.Helper()
-		resp := f.h.jsonReq(t, f.client, http.MethodGet, "/connections/"+conn.ID+"/images-today", nil)
+		resp := f.h.jsonReq(t, f.client, http.MethodGet, "/connections/"+conn.ID+"/made-today", nil)
 		resp.expect(t, http.StatusOK)
-		var out httpapi.ConnectionImagesTodayResponse
+		var out httpapi.ConnectionMadeTodayResponse
 		resp.decode(t, &out)
 		if out.Count != want {
 			t.Fatalf("today = %d, want %d", out.Count, want)

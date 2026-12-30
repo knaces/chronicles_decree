@@ -85,7 +85,10 @@ import type {
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
   ConnectionReplaceRequestStrict,
-  ConnectionImagesTodayResponse,
+  ConnectionMadeTodayResponse,
+  TrackKeepRequestStrict,
+  TrackPromptRequestStrict,
+  TrackPromptResponse,
   ConnectionUsesResponse,
   CreateAccountRequestStrict,
   DefaultsResponse,
@@ -786,6 +789,25 @@ function previewVoice(payload: SpeechPreviewPayload): Promise<ActionSubmitResult
   return submitAction('guided.actions.submit', {}, { type: 'speech.preview', payload: { ...payload } });
 }
 
+/** What one track is made from; the server takes a prompt, or moods and words. */
+export interface MusicPayload {
+  prompt?: string;
+  words?: string;
+  name?: string;
+  moods?: string[];
+  categories?: string[];
+  seconds?: number;
+  connection_id?: string;
+}
+
+/** Have a track made for the user's own music, or with an id for that universe. */
+function makeTrack(universeId: string | null, payload: MusicPayload): Promise<ActionSubmitResult> {
+  const envelope = { type: 'music.generate', payload: { ...payload } };
+  return universeId === null
+    ? submitAction('guided.actions.submit', {}, envelope)
+    : submitAction('universes.actions.submit', { id: universeId }, envelope);
+}
+
 /** The sound of a finished preview; the server keeps only the newest few. */
 async function previewSound(id: string): Promise<Blob> {
   const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>('speech.previews.bytes', { id });
@@ -1015,6 +1037,12 @@ const chatsApi = {
     body: StarredReorderRequestStrict,
   ): Promise<StarredListResponse> => queued('chats.starred.reorder', { chatId, body }, inChat(chatId)),
   music: (chatId: string): Promise<MusicState> => rpc('chats.music.get', { chatId }),
+  /** Have a track made for a chat; the next reply does not wait for it. */
+  makeMusic: (chatId: string, payload: MusicPayload): Promise<ActionSubmitResult> =>
+    submitChatAction(chatId, 'music', { ...payload }),
+  /** Move a track made in a chat to the user's own music. */
+  keepTrack: (chatId: string, assetId: string, body: TrackKeepRequestStrict): Promise<EntityMediaAssetResponse> =>
+    rpc('chats.music.keep', { chatId, assetId, body }),
   expressionsList: (chatId: string): Promise<ChatExpressionsResponse> =>
     rpc('chats.expressions.list', { chatId }),
   partyGet: (chatId: string): Promise<Party> => rpc('chats.party.get', { chatId }),
@@ -1107,8 +1135,8 @@ const providersApi = {
     test: (id: string): Promise<TestConnectionResponse> =>
       rpc('providers.connections.test', { id }),
     /** How many pictures a connection made today. */
-    imagesToday: (id: string): Promise<ConnectionImagesTodayResponse> =>
-      rpc('providers.connections.imagesToday', { id }),
+    madeToday: (id: string): Promise<ConnectionMadeTodayResponse> =>
+      rpc('providers.connections.madeToday', { id }),
     /** The defaults and chats that name a connection. */
     uses: (id: string): Promise<ConnectionUsesResponse> =>
       rpc('providers.connections.uses', { id }),
@@ -1675,6 +1703,8 @@ const mediaApi = {
     id: string,
   ): Promise<EntityMediaAssetResponse[]> =>
     rpc('media.list', { kind, id }),
+  /** What a music model would be asked for: the mood, its sound and the user's style. */
+  musicPrompt: (body: TrackPromptRequestStrict): Promise<TrackPromptResponse> => rpc('music.prompt', { body }),
   /** The whole file of a track, to measure it. */
   trackBytes: (kind: TrackKind, id: string, assetId: string): Promise<ArrayBuffer> =>
     rpc('media.trackBytes', { kind, id, assetId }),
@@ -1998,6 +2028,7 @@ export const sync = {
   observeJob,
   observeOutbox,
   observeAction,
+  makeTrack,
   observeUiState,
   observeUiStateRow,
   observeRecords,

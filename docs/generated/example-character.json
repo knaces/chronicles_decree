@@ -31,7 +31,6 @@
                 "match_turns": 4,
                 "relevance": false
               },
-              "note": "Why this entry is here.",
               "on_turn_count": 0,
               "priority": 1000,
               "probability": 100,

@@ -20,8 +20,6 @@ export const collections = reactive({
   universes: [] as unknown[],
   lorebooks: [] as unknown[],
   characters: [] as unknown[],
-  promptbookEntries: [] as unknown[],
-  loaded: { promptbook: true },
   loading: { universes: false, lorebooks: false, characters: false },
   ensureLoaded: vi.fn(async () => {}),
 });
@@ -61,16 +59,6 @@ const uiState = {
   },
 };
 
-/** The shipped lorebooks, and what importing them adds to the library. */
-export const templates = reactive({
-  catalog: null as { lorebooks: unknown[] } | null,
-  import: vi.fn(async (_body: unknown): Promise<unknown> => null),
-});
-export const profile = reactive({
-  regex: null as { rules: { request: unknown[]; response: unknown[]; display: unknown[] } } | null,
-  values: {} as Record<string, unknown>,
-});
-
 export const guided = reactive({ openGuidedLoreEntry: vi.fn(), landed: null as unknown });
 
 /** Where `useOpenInApp` was asked to go. */
@@ -92,28 +80,9 @@ export async function storesMock(): Promise<Record<string, unknown>> {
       loadLorebookEntries: async () => {},
       entriesForBook: (id: string) => libraryEntries[id] ?? [],
       loadSource: async () => null,
-      get templatesCatalog() {
-        return { catalog: templates.catalog, loaded: templates.catalog !== null, loading: false, error: null };
-      },
-      templatesImport: { error: null },
-      loadTemplates: async () => null,
-      importTemplates: templates.import,
     }),
     CHAT_CONNECTION_ROLE: 'chat',
-    ...(await vi.importActual<object>('@/stores/profile-config-core')),
-    ...(await vi.importActual<object>('@/stores/settings-core')),
-    scenarioLabel: (name: string) => name,
-    useSettingsStore: () => ({
-      ensureLoaded: async () => {},
-      ensureRegexLoaded: async () => {},
-      loaded: true,
-      get effectiveValues() {
-        return profile.values;
-      },
-      get profileRegex() {
-        return profile.regex;
-      },
-      connectionById: () => undefined, chatConnectionFor: () => '' }),
+    useSettingsStore: () => ({ connectionById: () => undefined, chatConnectionFor: () => '' }),
     useTokenCountsStore: () => ({ count: async (text: string) => ({ count: text.length }) }),
     useCollectionsStore: () => collections,
     useGuidedStore: () => guided,
@@ -141,11 +110,6 @@ export function resetLore(
   collections.universes = [];
   collections.lorebooks = [];
   collections.characters = [];
-  collections.promptbookEntries = [];
-  templates.catalog = null;
-  templates.import.mockReset().mockResolvedValue(null);
-  profile.regex = null;
-  profile.values = {};
   for (const key of Object.keys(uiValues)) delete uiValues[key];
   for (const id of Object.keys(libraryEntries)) delete libraryEntries[id];
   for (const value of Object.values(lore)) if (vi.isMockFunction(value)) value.mockReset().mockResolvedValue(null);

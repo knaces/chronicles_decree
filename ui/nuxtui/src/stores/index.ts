@@ -20,6 +20,8 @@ export type { SpeechState } from './speech';
 export { useSoundStore } from './sound';
 export { useMusicStore } from './music';
 export type { MusicStatus } from './music';
+export { useTrackMakerStore } from './trackMaker';
+export type { MadeTrack, TrackOwner, TrackPrompt } from './trackMaker';
 export { useBrowserVoicesStore } from './browserVoices';
 export type { VoiceOwner } from './browserVoices';
 export type { ComposerPhase, CompressedTextView, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';

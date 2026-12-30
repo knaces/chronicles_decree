@@ -280,6 +280,7 @@ const SCENARIO_OPTIONAL_FIELDS = [
   'post_instruction',
   'note',
   'image_style',
+  'music_style',
   'cover',
 ] as const;
 type ScenarioOptionalField = (typeof SCENARIO_OPTIONAL_FIELDS)[number];
@@ -695,6 +696,14 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
                     @update:model-value="setScenarioField(index, 'image_style', $event)"
                   />
                 </FormField>
+                <FormField label="Music style" help="Words added to every track made in this scenario, such as 'medieval folk, lute and flute'." name="scenario_music_style">
+                  <UInput
+                    :data-universe-scenario-music-style="index"
+                    :model-value="scenario.music_style ?? ''"
+                    class="w-full"
+                    @update:model-value="setScenarioField(index, 'music_style', $event)"
+                  />
+                </FormField>
                 <FormField label="Cover" help="A picture from this card's gallery, shown where you pick the scenario and in the Card panel of the chat. The AI never gets it." name="scenario_cover">
                   <PictureInput
                     :data-universe-scenario-cover="index"
@@ -850,7 +859,6 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             empty-text="No lore entries yet."
             guided
             ids
-            :card-regex="value.data.regex"
             :landed="landedIn('lorebook')"
             @guided="guidedAdd('lorebook')"
             @update:model-value="setLorebookEntries"
@@ -860,7 +868,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
         <!-- Regex rules -->
         <EditorTab id="regex" data-universe-tab="regex">
           <CardRegexSection
-            :card="{ id: entityId, data: value.data }"
+            :regex="value.data.regex"
             :issues="regexIssues"
             :saving="draft.saving.value"
             @update="setRegex"

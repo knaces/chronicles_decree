@@ -9,6 +9,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import MakeTracksDialog from './MakeTracksDialog.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import FormField from '@/components/container/FormField.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -21,8 +22,8 @@ import type { TrackKind } from '@/shared/entity-kinds';
 import {
   COMMON_MOODS, TRACK_ACCEPT, distinctWords, joinTrackTags, splitTrackTags, trackFileError, trackLength,
 } from '@/shared/music';
-import type { TrackTags } from '@/shared/music';
-import { useLibraryStore, useMusicStore } from '@/stores';
+import type { MoodSound, TrackTags } from '@/shared/music';
+import { useLibraryStore, useMusicStore, useSettingsStore, useTrackMakerStore } from '@/stores';
 import { cleanGalleryId, formatGalleryBytes, galleryIdError, galleryNoteError, galleryTagsError } from './gallery-helpers';
 
 const props = defineProps<{ kind: TrackKind; ownerId: string }>();
@@ -35,6 +36,28 @@ const gallery = computed(() => library.galleryFor(props.kind, props.ownerId));
 const reload = (): void => void library.loadEntityMedia(props.kind, props.ownerId);
 watch(() => [props.kind, props.ownerId], reload, { immediate: true });
 
+// --- Tracks being made ----------------------------------------------------------
+
+const maker = useTrackMakerStore();
+const settings = useSettingsStore();
+const makerOpen = ref(false);
+const jobs = computed(() => library.trackJobs(own.value ? 'guided' : 'universe', props.ownerId));
+const shop = computed(() => maker.workshop(own.value ? null : props.ownerId));
+const making = computed(() => {
+  const here = shop.value.made.filter((track) => track.state === 'waiting' || track.state === 'making').length;
+  return Math.max(here, jobs.value.filter((job) => job.state === 'queued' || job.state === 'running').length);
+});
+const ready = computed(() => shop.value.made.filter((track) => track.state === 'done').length);
+const failed = computed(() => shop.value.made.filter((track) => track.state === 'failed').length);
+const madeLine = computed(() =>
+  [
+    ...(making.value > 0 ? [making.value === 1 ? '1 track is being made.' : `${making.value} tracks are being made.`] : []),
+    ...(failed.value > 0 ? [failed.value === 1 ? '1 track failed.' : `${failed.value} tracks failed.`] : []),
+    ...(ready.value > 0 ? [ready.value === 1 ? '1 new track to hear.' : `${ready.value} new tracks to hear.`] : []),
+  ].join(' '),
+);
+watch(() => jobs.value.filter((job) => job.state === 'done').map((job) => job.id).join(), reload);
+
 const rows = computed(() =>
   gallery.value.assets.map((asset) => ({
     asset,
@@ -43,7 +66,12 @@ const rows = computed(() =>
     sound: music.measured.get(asset.id) ?? asset.sound,
   })),
 );
-const moodWords = computed(() => distinctWords([COMMON_MOODS, ...rows.value.map((row) => row.tags.moods)]));
+/** The moods of Settings > Prompts, else the usual ones. */
+const knownMoods = computed(() => {
+  const { music: set } = (settings.effectiveValues.prompting ?? {}) as { music?: { moods?: MoodSound[] } };
+  return set?.moods?.length ? set.moods.map((mood) => mood.name) : COMMON_MOODS;
+});
+const moodWords = computed(() => distinctWords([knownMoods.value, ...rows.value.map((row) => row.tags.moods)]));
 const categoryWords = computed(() => distinctWords(rows.value.map((row) => row.tags.categories)));
 
 const opened = ref<string | null>(null);
@@ -175,7 +203,22 @@ function dismiss(): void {
           />
         </template>
       </UFileUpload>
+      <UButton
+        label="Make tracks"
+        title="Have an AI model make tracks from a description"
+        :icon="icons.draftMessage"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        class="touch-target shrink-0"
+        data-track-make
+        @click="makerOpen = true"
+      />
     </div>
+    <p v-if="madeLine" class="m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted" role="status" data-track-making>
+      {{ madeLine }}
+      <UButton label="Show" size="xs" color="neutral" variant="link" class="touch-target p-0" @click="makerOpen = true" />
+    </p>
 
     <UAlert v-if="problem" color="error" variant="subtle" :title="problem" role="alert" data-track-error>
       <template #actions>
@@ -256,6 +299,7 @@ function dismiss(): void {
       </li>
     </ul>
 
+    <MakeTracksDialog v-model:open="makerOpen" :kind="kind" :owner-id="ownerId" :mood-words="moodWords" :category-words="categoryWords" />
     <ConfirmDialog
       :open="removal.open.value"
       title="Delete track"

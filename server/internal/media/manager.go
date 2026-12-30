@@ -71,6 +71,10 @@ type Made struct {
 	Cfg      float64 `json:"cfg,omitempty"`
 	Provider string  `json:"provider,omitempty"`
 	Model    string  `json:"model,omitempty"`
+	// ChatID is the chat a track was made in, ReplyRowID the reply that asked for
+	// it; empty is the user.
+	ChatID     string `json:"chat_id,omitempty"`
+	ReplyRowID string `json:"reply_row_id,omitempty"`
 }
 
 func encodeMade(made *Made) (string, error) {
@@ -249,7 +253,7 @@ func NewManager(db *storage.DB, store *Store, clock func() time.Time, hooks Hook
 func (m *Manager) now() time.Time { return m.clock() }
 
 func validateEntityKind(kind string) error {
-	if kind != "character" && kind != "universe" && kind != KindProfile {
+	if kind != "character" && kind != "universe" && kind != KindProfile && kind != KindChat {
 		return apperr.Validation("invalid entity kind", "kind must be character|universe|profile")
 	}
 	return nil

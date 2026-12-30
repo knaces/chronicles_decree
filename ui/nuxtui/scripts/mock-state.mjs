@@ -722,6 +722,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
     return { ...mkMediaAsset(id, tags, name), short_id: id, mime: 'audio/wav', size_bytes: bytes.length, _bytes: bytes };
   };
   const media = {
+    chat: {},
     profile: {
       music: [
         mkTrack('tr3', 'Slow river', ['mood:calm', 'category:Fantasy'], 220),
@@ -849,7 +850,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
         author: 'The Ember Tavern',
         text: 'Somewhere below the tavern floor, a floorboard creaks as though someone has shifted their weight in the dark.',
         origin: 'universe',
-        meta: { phase: 'universe', job_id: 'job-seed-2' },
+        meta: { phase: 'universe', job_id: 'job-seed-2', music: { play: 'triumphant, bold brass', at: 1 } },
         turn_ordinal: 2,
       }),
       mkRow('r8', 7000, {
@@ -1122,7 +1123,6 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
   const templates = {
     universes: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.universes ?? [])),
     characters: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.characters ?? [])),
-    lorebooks: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.lorebooks ?? [])),
     warnings: [],
   };
 

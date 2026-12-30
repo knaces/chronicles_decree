@@ -25,6 +25,7 @@ import {
   writeSseFrame,
   writeSseComment,
   makePngBuffer,
+  makeToneWav,
   termsMatch,
 } from './mock-util.mjs';
 
@@ -488,10 +489,10 @@ function checkPartyMembers(chat, ids) {
 
 const TEXT_ACTION_TYPES = new Set(['send', 'regenerate', 'continue', 'party']);
 const ACTION_TYPES_BY_OWNER = {
-  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech', 'draft', 'reword']),
+  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech', 'draft', 'reword', 'music']),
   character: new Set(['image.generate', 'cancel']),
-  universe: new Set(['image.generate', 'cancel']),
-  guided: new Set(['card', 'speech.preview', 'cancel']),
+  universe: new Set(['image.generate', 'music.generate', 'cancel']),
+  guided: new Set(['card', 'speech.preview', 'music.generate', 'cancel']),
 };
 const IMAGE_MODES = new Set(['scene', 'focus', 'raw']);
 const STAGE_ROLES = new Set(['user', 'assistant', 'system']);
@@ -779,6 +780,8 @@ function analyzePayload(owner, type, payload) {
           lock: { chat_id: owner.id, type: 'draft' },
           draft: { text: (payload.text ?? '').trim() },
         };
+      case 'music':
+        return musicSpec(owner, payload);
       case 'reword': {
         const rowId = typeof payload.row_id === 'string' ? payload.row_id.trim() : '';
         if (!rowId) throw badPayload('invalid action payload', 'row_id is required');
@@ -827,6 +830,7 @@ function analyzePayload(owner, type, payload) {
         throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "chat"`);
     }
   }
+  if (type === 'music.generate' && owner.kind !== 'character') return musicSpec(owner, payload);
   if (owner.kind === 'character' || owner.kind === 'universe') {
     if (type === 'image.generate') {
       const fields = validateImagePayload(payload);
@@ -1097,6 +1101,17 @@ function guidedArtifactFor(kind, brief) {
         description: 'The Harbor Guild decides which ships may dock.',
         match: { keyword: { list: ['Harbor Guild', 'harbormaster'] } },
       },
+    };
+  }
+  if (kind === 'music') {
+    const count = Number(/^Number of tracks: (\d+)$/m.exec(briefText)?.[1] ?? 1);
+    const moods = (/^Moods: (.+)$/m.exec(briefText)?.[1] ?? 'calm').split(', ');
+    return {
+      tracks: Array.from({ length: count }, (_, i) => ({
+        name: `Mock track ${i + 1}`,
+        moods: [moods[i % moods.length]],
+        prompt: `${moods[i % moods.length]}, soft lute and flute, ${70 + i * 5} bpm, background music, instrumental`,
+      })),
     };
   }
   return { name: label };
@@ -2578,12 +2593,55 @@ function runGuidedJob(job, action, spec) {
   });
 }
 
+/** The connection that makes a track: the one named, that of the chat, or the profile's. */
+function musicConnection(owner, asked) {
+  const id = asked || (owner.kind === 'chat' ? requireChat(owner.id).settings.values['music.connection_id'] : '') || mergeProfileValues().music?.connection_id;
+  const conn = state.connections.find((one) => one.id === id);
+  if (!conn) throw new HttpError(400, 'not_configured', 'no connection for music is chosen');
+  return conn;
+}
+
+function musicSpec(owner, payload) {
+  rejectUnknown(payload, ['prompt', 'words', 'name', 'moods', 'categories', 'seconds', 'connection_id', 'reply_row_id'], 'invalid action payload');
+  if (!String(payload.prompt ?? '').trim() && !(payload.moods?.length > 0)) throw badPayload('invalid action payload', 'prompt or moods is required');
+  musicConnection(owner, payload.connection_id);
+  return { kind: 'music', priority: 3, textAction: false, music: cloneJson(payload) };
+}
+
+/** One track: a tone, stored where it was asked for. */
+function runMusicJob(job, action, spec) {
+  const { prompt, name, moods = [], categories = [], connection_id: asked } = spec.music;
+  const chat = job.owner.kind === 'chat' ? requireChat(job.owner.id) : null;
+  const conn = musicConnection(job.owner, asked);
+  const [kind, owner] = chat ? ['chat', chat.id] : job.owner.kind === 'universe' ? ['universe', job.owner.id] : ['profile', 'music'];
+  scheduleStep(job, 15, () => {
+    jobEmit(job, 'start', startPayload(job, action, { operation: 'music', stages: [] }));
+    scheduleStep(job, prompt?.includes('__slow__') ? 3000 : 400, () => {
+      if (job.cancelRequested) return;
+      if (prompt?.includes('__fail__')) throw new HttpError(502, 'upstream', 'the music service gave no sound');
+      const bucket = (state.media[kind][owner] ??= []);
+      const bytes = makeToneWav(200 + bucket.length * 40, 12);
+      const now = tick();
+      const tags = [...moods.map((mood) => `mood:${mood}`), ...categories.map((one) => `category:${one}`)];
+      const asset = {
+        id: allocId('ga'), mime: 'audio/wav', size_bytes: bytes.length, tags, note: name || `${moods[0] ?? 'New'} track`,
+        made: { prompt: prompt || moods.join(', '), model: conn.model }, created_at: now, updated_at: now, revision: 1, _bytes: bytes,
+        ...(chat ? { _madeIn: chat.id } : {}),
+      };
+      asset.short_id = newShortId(bucket, tags);
+      bucket.push(asset);
+      jobEmit(job, 'artifact', { kind: 'track', row: entityMediaAssetDto(asset) });
+      jobDone(job, { asset_id: asset.id, entity_kind: kind, entity_id: owner, name: asset.note });
+    });
+  });
+}
+
 /** The queue lane of an action: reading aloud and drafts run beside the rest. */
-const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft', reword: 'reword' };
+const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft', reword: 'reword', music: 'music', 'music.generate': 'music' };
 const laneOf = (action) => SIDE_LANES[action.type] ?? 'main';
 
 function scheduleOwner(owner) {
-  for (const name of ['main', 'speech', 'draft', 'reword']) {
+  for (const name of ['main', 'speech', 'draft', 'reword', 'music']) {
     const lane = nonTerminalActions(owner).filter((a) => laneOf(a) === name);
     if (lane.some((a) => a.state === 'running')) continue;
     if (lane.length > 0) startAction(lane[0]);
@@ -2665,6 +2723,9 @@ function startAction(action) {
         break;
       case 'image':
         runImageJob(job, action, spec);
+        break;
+      case 'music':
+        runMusicJob(job, action, spec);
         break;
       case 'entity_image':
         runEntityImageJob(job, action, spec);

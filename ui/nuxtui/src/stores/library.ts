@@ -324,12 +324,21 @@ export const useLibraryStore = defineStore('library', () => {
       });
   }
 
-  /** Changes with every gallery change made here and every finished picture. */
+  /** The tracks being made for a chat, a universe or (`guided`) the user's own music, and those that ended. */
+  function trackJobs(ownerKind: 'chat' | 'universe' | 'guided', id = ''): JobDoc[] {
+    return (jobDocs.value ?? []).filter(
+      (job) =>
+        job.kind === 'music' &&
+        (ownerKind === 'chat' ? job.chatId === id : job.owner?.kind === ownerKind && (ownerKind === 'guided' || job.owner.id === id)),
+    );
+  }
+
+  /** Changes with every gallery change made here and every finished picture or track. */
   const galleryMutations = ref(0);
   const galleryChanges = computed(
     () =>
-      `${galleryMutations.value}:${entityImageJobDocs.value
-        .filter((job) => job.state === 'done')
+      `${galleryMutations.value}:${(jobDocs.value ?? [])
+        .filter((job) => job.state === 'done' && (job.kind === 'entity_image' || job.kind === 'music'))
         .map((job) => job.id)
         .join()}`,
   );
@@ -1249,6 +1258,7 @@ export const useLibraryStore = defineStore('library', () => {
     picturePrompt,
     galleryChanges,
     entityImageJobDocs,
+    trackJobs,
     entityImageJobsFor,
     entityImageJobsError,
     // export helpers

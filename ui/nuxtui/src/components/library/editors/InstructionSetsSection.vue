@@ -3,7 +3,6 @@
 // The owner applies each `update` to its draft.
 import FormField from '@/components/container/FormField.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
-import TagReaders from '@/components/panels/TagReaders.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -181,7 +180,6 @@ function setInstructionScope(section: Section, index: number, scope: string[]): 
               "
             />
             <TokenCount :text="item.instructions" />
-            <TagReaders :text="item.instructions" :card-regex="data.regex ?? null" />
           </FormField>
 
           <div class="flex flex-wrap items-center gap-4">

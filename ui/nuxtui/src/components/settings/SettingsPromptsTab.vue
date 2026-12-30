@@ -3,6 +3,7 @@
 // and what guided add asks for. The texts for pictures are Connections > Images.
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
@@ -13,11 +14,11 @@ import AdvancedConfigJson from './AdvancedConfigJson.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
-import TagReaders from '@/components/panels/TagReaders.vue';
 import { PROMPTS_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import { GUIDED_OVERRIDE_KINDS, GUIDED_OVERRIDE_LABELS, profileFieldDefs, useGuidedStore } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
+import { COT_RULE_ID } from './regex-core';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 
 const form = useProfileConfigForm('prompts');
@@ -29,7 +30,7 @@ const guidedDefs = GUIDED_OVERRIDE_KINDS.flatMap((kind) =>
     .map((def) => ({ ...def, subgroup: GUIDED_OVERRIDE_LABELS[kind] })),
 );
 
-/** The instructions whose answer a regex rule keeps. */
+/** The instructions whose answer the regex rule keeps. */
 const COT_PATHS = ['prompting.scene.cot_instruction', 'prompting.universe.party_cot', 'prompting.party.cot'];
 const groups = profileSectionGroups('prompts', PROMPTS_SECTIONS);
 
@@ -79,7 +80,15 @@ function summaryOf(defs: readonly ProfileFieldDef[]): string {
               :min="def.min"
               :max="def.max"
             />
-            <TagReaders v-if="COT_PATHS.includes(def.path)" :text="String(form.effectiveValue(def.path) ?? '')" class="mt-1" />
+            <p v-if="COT_PATHS.includes(def.path)" class="m-0 mt-1 text-xs text-muted">
+              Taken out of the reply by the rule
+              <ULink
+                data-cot-rule-link
+                :to="`/settings/regex?rule=${COT_RULE_ID}`"
+                :active="true"
+                class="underline"
+              >{{ COT_RULE_ID }}</ULink>.
+            </p>
           </ConfigField>
         </GroupedFields>
       </FormSection>

@@ -6,6 +6,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/storage"
@@ -18,8 +19,12 @@ func MediaDir(dataDir, accountID string) string {
 }
 
 // mediaHooks builds the media manager entity-existence hook.
-func mediaHooks(characters *character.Manager, universes *universe.Manager) media.Hooks {
+func mediaHooks(characters *character.Manager, universes *universe.Manager, chats func() *chat.Manager) media.Hooks {
 	return media.Hooks{EntityExists: func(ctx context.Context, kind, id string) error {
+		if kind == media.KindChat {
+			_, err := chats().Get(ctx, id)
+			return err
+		}
 		return galleryOwnerExists(ctx, characters, universes, kind, id)
 	}}
 }

@@ -7,6 +7,7 @@ export type {
   NoteEdit,
   NoteText,
   GuidedCardPayload,
+  MusicPayload,
   MediaUploadRequest,
   MediaRawUploadRequest,
   SillyTavernImportOptions,

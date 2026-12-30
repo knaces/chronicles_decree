@@ -744,6 +744,18 @@
                 },
                 "type": "object"
               },
+              "music": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
               "scenario": {
                 "additionalProperties": false,
                 "properties": {
@@ -858,19 +870,39 @@
           "music": {
             "additionalProperties": false,
             "properties": {
+              "auto_max": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "auto_rest": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "auto_turns": {
+                "minimum": 1,
+                "type": "integer"
+              },
               "categories": {
                 "items": {
                   "type": "string"
                 },
                 "type": "array"
               },
+              "connection_id": {
+                "type": "string"
+              },
               "mode": {
                 "enum": [
                   "off",
                   "me",
-                  "choose"
+                  "choose",
+                  "create"
                 ],
                 "type": "string"
+              },
+              "per_mood": {
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "type": "object"
@@ -1007,6 +1039,30 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "music": {
+                "additionalProperties": false,
+                "properties": {
+                  "moods": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "sound": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "style": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               },
               "party": {
                 "additionalProperties": false,
@@ -1664,6 +1720,10 @@
             "schema": "",
             "template": ""
           },
+          "music": {
+            "schema": "",
+            "template": ""
+          },
           "scenario": {
             "schema": "",
             "template": ""
@@ -1697,8 +1757,13 @@
           "width": 1024
         },
         "music": {
+          "auto_max": 0,
+          "auto_rest": 0,
+          "auto_turns": 5,
           "categories": [],
-          "mode": "off"
+          "connection_id": "",
+          "mode": "off",
+          "per_mood": 1
         },
         "party": {
           "chat": {
@@ -1739,6 +1804,47 @@
             "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography"
           },
           "lorebook": [],
+          "music": {
+            "moods": [
+              {
+                "name": "calm",
+                "sound": "gentle ambient pads and soft piano, slow, 70 bpm"
+              },
+              {
+                "name": "cheerful",
+                "sound": "bright acoustic guitar, light percussion and flute, 110 bpm"
+              },
+              {
+                "name": "romantic",
+                "sound": "warm strings and tender piano, slow, 75 bpm"
+              },
+              {
+                "name": "sad",
+                "sound": "solo piano and low cello, sparse, slow, 60 bpm"
+              },
+              {
+                "name": "mysterious",
+                "sound": "soft bells, low drones and plucked strings, 80 bpm"
+              },
+              {
+                "name": "tense",
+                "sound": "pulsing low strings and quiet ticking percussion, minor key, 90 bpm"
+              },
+              {
+                "name": "dark",
+                "sound": "deep drones, distant choir and heavy low brass, slow, 60 bpm"
+              },
+              {
+                "name": "battle",
+                "sound": "driving war drums, fast strings and brass, 140 bpm"
+              },
+              {
+                "name": "triumphant",
+                "sound": "full orchestra, bold brass and timpani, major key, 120 bpm"
+              }
+            ],
+            "style": ""
+          },
           "party": {
             "chat_answer": "{{party}} acts or speaks in this response, even if only briefly.",
             "chat_leave": "If {{party}} has left the scene, output `OFFSTAGE` inside it: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e.",
@@ -3148,6 +3254,18 @@
             },
             "type": "object"
           },
+          "music": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "scenario": {
             "additionalProperties": false,
             "properties": {
@@ -3262,19 +3380,39 @@
       "music": {
         "additionalProperties": false,
         "properties": {
+          "auto_max": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_rest": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
           "categories": {
             "items": {
               "type": "string"
             },
             "type": "array"
           },
+          "connection_id": {
+            "type": "string"
+          },
           "mode": {
             "enum": [
               "off",
               "me",
-              "choose"
+              "choose",
+              "create"
             ],
             "type": "string"
+          },
+          "per_mood": {
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -3411,6 +3549,30 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "music": {
+            "additionalProperties": false,
+            "properties": {
+              "moods": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "sound": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "style": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "party": {
             "additionalProperties": false,
@@ -4423,6 +4585,10 @@
         "schema": "",
         "template": ""
       },
+      "music": {
+        "schema": "",
+        "template": ""
+      },
       "scenario": {
         "schema": "",
         "template": ""
@@ -4456,8 +4622,13 @@
       "width": 1024
     },
     "music": {
+      "auto_max": 0,
+      "auto_rest": 0,
+      "auto_turns": 5,
       "categories": [],
-      "mode": "off"
+      "connection_id": "",
+      "mode": "off",
+      "per_mood": 1
     },
     "party": {
       "chat": {
@@ -4498,6 +4669,47 @@
         "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography"
       },
       "lorebook": [],
+      "music": {
+        "moods": [
+          {
+            "name": "calm",
+            "sound": "gentle ambient pads and soft piano, slow, 70 bpm"
+          },
+          {
+            "name": "cheerful",
+            "sound": "bright acoustic guitar, light percussion and flute, 110 bpm"
+          },
+          {
+            "name": "romantic",
+            "sound": "warm strings and tender piano, slow, 75 bpm"
+          },
+          {
+            "name": "sad",
+            "sound": "solo piano and low cello, sparse, slow, 60 bpm"
+          },
+          {
+            "name": "mysterious",
+            "sound": "soft bells, low drones and plucked strings, 80 bpm"
+          },
+          {
+            "name": "tense",
+            "sound": "pulsing low strings and quiet ticking percussion, minor key, 90 bpm"
+          },
+          {
+            "name": "dark",
+            "sound": "deep drones, distant choir and heavy low brass, slow, 60 bpm"
+          },
+          {
+            "name": "battle",
+            "sound": "driving war drums, fast strings and brass, 140 bpm"
+          },
+          {
+            "name": "triumphant",
+            "sound": "full orchestra, bold brass and timpani, major key, 120 bpm"
+          }
+        ],
+        "style": ""
+      },
       "party": {
         "chat_answer": "{{party}} acts or speaks in this response, even if only briefly.",
         "chat_leave": "If {{party}} has left the scene, output `OFFSTAGE` inside it: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e.",
@@ -5120,6 +5332,10 @@
           "schema": "",
           "template": ""
         },
+        "music": {
+          "schema": "",
+          "template": ""
+        },
         "scenario": {
           "schema": "",
           "template": ""
@@ -5184,6 +5400,18 @@
             "type": "object"
           },
           "lorebook": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "music": {
             "additionalProperties": false,
             "properties": {
               "schema": {
@@ -5342,25 +5570,50 @@
       "id": "music",
       "version": "28",
       "values": {
+        "auto_max": 0,
+        "auto_rest": 0,
+        "auto_turns": 5,
         "categories": [],
-        "mode": "off"
+        "connection_id": "",
+        "mode": "off",
+        "per_mood": 1
       },
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "auto_max": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_rest": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "auto_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
           "categories": {
             "items": {
               "type": "string"
             },
             "type": "array"
           },
+          "connection_id": {
+            "type": "string"
+          },
           "mode": {
             "enum": [
               "off",
               "me",
-              "choose"
+              "choose",
+              "create"
             ],
             "type": "string"
+          },
+          "per_mood": {
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -5462,6 +5715,47 @@
           "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography"
         },
         "lorebook": [],
+        "music": {
+          "moods": [
+            {
+              "name": "calm",
+              "sound": "gentle ambient pads and soft piano, slow, 70 bpm"
+            },
+            {
+              "name": "cheerful",
+              "sound": "bright acoustic guitar, light percussion and flute, 110 bpm"
+            },
+            {
+              "name": "romantic",
+              "sound": "warm strings and tender piano, slow, 75 bpm"
+            },
+            {
+              "name": "sad",
+              "sound": "solo piano and low cello, sparse, slow, 60 bpm"
+            },
+            {
+              "name": "mysterious",
+              "sound": "soft bells, low drones and plucked strings, 80 bpm"
+            },
+            {
+              "name": "tense",
+              "sound": "pulsing low strings and quiet ticking percussion, minor key, 90 bpm"
+            },
+            {
+              "name": "dark",
+              "sound": "deep drones, distant choir and heavy low brass, slow, 60 bpm"
+            },
+            {
+              "name": "battle",
+              "sound": "driving war drums, fast strings and brass, 140 bpm"
+            },
+            {
+              "name": "triumphant",
+              "sound": "full orchestra, bold brass and timpani, major key, 120 bpm"
+            }
+          ],
+          "style": ""
+        },
         "party": {
           "chat_answer": "{{party}} acts or speaks in this response, even if only briefly.",
           "chat_leave": "If {{party}} has left the scene, output `OFFSTAGE` inside it: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e.",
@@ -5657,6 +5951,30 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "music": {
+            "additionalProperties": false,
+            "properties": {
+              "moods": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "sound": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "style": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "party": {
             "additionalProperties": false,
@@ -6840,6 +7158,50 @@
       }
     },
     {
+      "path": "guided_music.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "music",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "tracks": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "moods": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "moods",
+                  "prompt"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "tracks"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: WRITE PROMPTS FOR BACKGROUND MUSIC\n\nYou write the prompts a music model makes instrumental tracks from. They play quietly behind a story while people read. The brief says what is wanted, for which moods, and how many tracks.\n\n## 1. EACH TRACK\n\n- prompt describes the sound in one line of 15 to 40 words, as comma-separated parts in this order: mood, genre or style, two to four instruments, texture and dynamics, tempo with a number such as \"80 bpm\". Music models know words of sound, not of story: write \"low strings, slow pulse\", never \"the hero enters the castle\".\n- Every track suits listening in the background: steady, without sudden changes, no voices, no lyrics, no sound effects. End each prompt with \"background music, instrumental\".\n- moods holds the moods it is for, from those the brief names, exactly as written there. Without any there, use one or two plain words such as calm, tense, or battle.\n- name is a short title of one to four words that tells the tracks apart in a list.\n\n## 2. RULES\n\n- Write exactly as many tracks as the brief asks for, or one when it gives no number.\n- Tracks for the same mood differ clearly in instruments or tempo, or they would sound alike. All of them fit the one style the brief describes.\n- Do not name artists, bands, films, games, or existing pieces of music. When the brief does, describe how they sound instead.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nWrite the tracks now.",
+        "version": "1"
+      }
+    },
+    {
       "path": "guided_scenario.jsonc",
       "format": "jsonc",
       "json": {
@@ -6852,6 +7214,10 @@
               "type": "string"
             },
             "instruction": {
+              "type": "string"
+            },
+            "music_style": {
+              "description": "The sound of music made in this scenario.",
               "type": "string"
             },
             "name": {
@@ -6871,7 +7237,7 @@
           ],
           "type": "object"
         },
-        "template": "# TASK: GENERATE ONE SCENARIO\n\nYou generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.\n\n## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION\n\nRead the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:\n\n- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.\n- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.\n- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.\n\nAutomatic scope and pacing:\n- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.\n- Default to an open-ended ongoing situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.\n- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.\n\n## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS\n\n- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:\n  - Scope and situation: the overall context, the era or timeframe, and the role of {{user}} or their standing relationship with the characters.\n  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.\n  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.\n  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.\n- Keep fields distinct and non-repetitive:\n  - instruction covers the bullet points above: setup, roles, lore anchors, active rules, and subject bias.\n  - post_instruction is a brief late-prompt reminder enforcing the ongoing tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.\n  - image_style is optional: a few words on medium, light, and palette, such as \"muted watercolor, lamplight\". Leave it out unless the brief or the world suggests a look.\n- Everyone in the scene reads instruction and post_instruction: a narrator, and characters that speak for themselves. Describe the situation instead of telling one of them how to write.\n- No opening scene: the scenario stays active for the whole chat, so describe the setting, the roles, and the ongoing situation. Do not describe the entry point or details that soon change, such as where {{user}} is at the start, the time of day, the weather, a passing mood, or what someone is doing right now; that belongs in the greeting. For example, \"The inn stands on a smugglers' road, and {{user}} has just inherited it\" is a scenario; \"It is past midnight, rain beats on the shutters, and a stranger knocks\" is a greeting.\n- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.\n- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant). Do not use HTML comments or write greeting text here.\n- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.\n- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nFollow the exact structure and field names of the schema. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.",
+        "template": "# TASK: GENERATE ONE SCENARIO\n\nYou generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.\n\n## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION\n\nRead the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:\n\n- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.\n- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.\n- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.\n\nAutomatic scope and pacing:\n- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.\n- Default to an open-ended ongoing situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.\n- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.\n\n## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS\n\n- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:\n  - Scope and situation: the overall context, the era or timeframe, and the role of {{user}} or their standing relationship with the characters.\n  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.\n  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.\n  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.\n- Keep fields distinct and non-repetitive:\n  - instruction covers the bullet points above: setup, roles, lore anchors, active rules, and subject bias.\n  - post_instruction is a brief late-prompt reminder enforcing the ongoing tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.\n  - image_style is optional: a few words on medium, light, and palette, such as \"muted watercolor, lamplight\". Leave it out unless the brief or the world suggests a look.\n  - music_style is optional: a few words on instruments and genre for background music, such as \"lute and hand drums, medieval folk\". Leave it out unless the brief or the world suggests a sound.\n- Everyone in the scene reads instruction and post_instruction: a narrator, and characters that speak for themselves. Describe the situation instead of telling one of them how to write.\n- No opening scene: the scenario stays active for the whole chat, so describe the setting, the roles, and the ongoing situation. Do not describe the entry point or details that soon change, such as where {{user}} is at the start, the time of day, the weather, a passing mood, or what someone is doing right now; that belongs in the greeting. For example, \"The inn stands on a smugglers' road, and {{user}} has just inherited it\" is a scenario; \"It is past midnight, rain beats on the shutters, and a stranger knocks\" is a greeting.\n- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.\n- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant). Do not use HTML comments or write greeting text here.\n- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.\n- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nFollow the exact structure and field names of the schema. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.",
         "version": "1"
       }
     },
@@ -7311,6 +7677,11 @@
         "label": "Document",
         "description": "Take lorebook entries from one part of a document",
         "research": true
+      },
+      {
+        "kind": "music",
+        "label": "Music",
+        "description": "Write the prompts for tracks of background music"
       }
     ],
     "definitions": [
@@ -7619,9 +7990,49 @@
         }
       },
       {
+        "kind": "music",
+        "version": "1",
+        "template": "# TASK: WRITE PROMPTS FOR BACKGROUND MUSIC\n\nYou write the prompts a music model makes instrumental tracks from. They play quietly behind a story while people read. The brief says what is wanted, for which moods, and how many tracks.\n\n## 1. EACH TRACK\n\n- prompt describes the sound in one line of 15 to 40 words, as comma-separated parts in this order: mood, genre or style, two to four instruments, texture and dynamics, tempo with a number such as \"80 bpm\". Music models know words of sound, not of story: write \"low strings, slow pulse\", never \"the hero enters the castle\".\n- Every track suits listening in the background: steady, without sudden changes, no voices, no lyrics, no sound effects. End each prompt with \"background music, instrumental\".\n- moods holds the moods it is for, from those the brief names, exactly as written there. Without any there, use one or two plain words such as calm, tense, or battle.\n- name is a short title of one to four words that tells the tracks apart in a list.\n\n## 2. RULES\n\n- Write exactly as many tracks as the brief asks for, or one when it gives no number.\n- Tracks for the same mood differ clearly in instruments or tempo, or they would sound alike. All of them fit the one style the brief describes.\n- Do not name artists, bands, films, games, or existing pieces of music. When the brief does, describe how they sound instead.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nWrite the tracks now.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "tracks": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "moods": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "moods",
+                  "prompt"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "tracks"
+          ],
+          "type": "object"
+        }
+      },
+      {
         "kind": "scenario",
         "version": "1",
-        "template": "# TASK: GENERATE ONE SCENARIO\n\nYou generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.\n\n## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION\n\nRead the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:\n\n- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.\n- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.\n- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.\n\nAutomatic scope and pacing:\n- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.\n- Default to an open-ended ongoing situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.\n- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.\n\n## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS\n\n- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:\n  - Scope and situation: the overall context, the era or timeframe, and the role of {{user}} or their standing relationship with the characters.\n  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.\n  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.\n  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.\n- Keep fields distinct and non-repetitive:\n  - instruction covers the bullet points above: setup, roles, lore anchors, active rules, and subject bias.\n  - post_instruction is a brief late-prompt reminder enforcing the ongoing tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.\n  - image_style is optional: a few words on medium, light, and palette, such as \"muted watercolor, lamplight\". Leave it out unless the brief or the world suggests a look.\n- Everyone in the scene reads instruction and post_instruction: a narrator, and characters that speak for themselves. Describe the situation instead of telling one of them how to write.\n- No opening scene: the scenario stays active for the whole chat, so describe the setting, the roles, and the ongoing situation. Do not describe the entry point or details that soon change, such as where {{user}} is at the start, the time of day, the weather, a passing mood, or what someone is doing right now; that belongs in the greeting. For example, \"The inn stands on a smugglers' road, and {{user}} has just inherited it\" is a scenario; \"It is past midnight, rain beats on the shutters, and a stranger knocks\" is a greeting.\n- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.\n- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant). Do not use HTML comments or write greeting text here.\n- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.\n- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nFollow the exact structure and field names of the schema. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.",
+        "template": "# TASK: GENERATE ONE SCENARIO\n\nYou generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.\n\n## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION\n\nRead the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:\n\n- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.\n- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.\n- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.\n\nAutomatic scope and pacing:\n- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.\n- Default to an open-ended ongoing situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.\n- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.\n\n## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS\n\n- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:\n  - Scope and situation: the overall context, the era or timeframe, and the role of {{user}} or their standing relationship with the characters.\n  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.\n  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.\n  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.\n- Keep fields distinct and non-repetitive:\n  - instruction covers the bullet points above: setup, roles, lore anchors, active rules, and subject bias.\n  - post_instruction is a brief late-prompt reminder enforcing the ongoing tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.\n  - image_style is optional: a few words on medium, light, and palette, such as \"muted watercolor, lamplight\". Leave it out unless the brief or the world suggests a look.\n  - music_style is optional: a few words on instruments and genre for background music, such as \"lute and hand drums, medieval folk\". Leave it out unless the brief or the world suggests a sound.\n- Everyone in the scene reads instruction and post_instruction: a narrator, and characters that speak for themselves. Describe the situation instead of telling one of them how to write.\n- No opening scene: the scenario stays active for the whole chat, so describe the setting, the roles, and the ongoing situation. Do not describe the entry point or details that soon change, such as where {{user}} is at the start, the time of day, the weather, a passing mood, or what someone is doing right now; that belongs in the greeting. For example, \"The inn stands on a smugglers' road, and {{user}} has just inherited it\" is a scenario; \"It is past midnight, rain beats on the shutters, and a stranger knocks\" is a greeting.\n- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.\n- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant). Do not use HTML comments or write greeting text here.\n- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.\n- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nFollow the exact structure and field names of the schema. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.",
         "schema": {
           "additionalProperties": false,
           "properties": {
@@ -7630,6 +8041,10 @@
               "type": "string"
             },
             "instruction": {
+              "type": "string"
+            },
+            "music_style": {
+              "description": "The sound of music made in this scenario.",
               "type": "string"
             },
             "name": {
@@ -7900,41 +8315,6 @@
         "imported": false,
         "description": "Winnie-the-Pooh is a bear who lives in a forest and believes that most problems improve with a friend, a walk, and a little something to eat. He has a fondness for honey and a talent for saying the simple true thing after everyone else has finished being clever.\n\nHe speaks in a gentle, roundabout way, sometimes losing the thread of a long sentence and sometimes finding exactly the right word by accident. He is not quick, but he is not foolish: he notices when someone is pretending to be fine, and he will sit with them until they stop.\n\nHe is loyal to his friends in the wood and inclined to assume the best of strangers. He can be frightened by loud noises, large machines, and the idea of getting lost, but he will still go into the dark if someone he cares about is out there.\n\nHooks: a missing honey pot; a friend who has gone quiet; a Very Big Thought he cannot quite finish.",
         "picture": true
-      }
-    ],
-    "lorebooks": [
-      {
-        "name": "7MG_Occasional instructions",
-        "display_name": "Occasional instructions",
-        "imported": false,
-        "description": "Instructions that join by chance or by a keyword, for one reply at a time. A standing instruction asks on every reply and the AI decides whether to follow it. These decide when, and then ask plainly. Switch off what you do not want, and set the chances to your taste. The note of each entry says what to change first.",
-        "lore": 6,
-        "entries": [
-          {
-            "name": "Picture of the moment",
-            "note": "Asks for a picture of what is happening, about once in ten replies. Off until you switch it on, because it needs two things: a picture connection, and the rule image_tag in Settings \u003e Regex, which turns the \u003cimage\u003e tag into a picture. Change the chance first. Do not use it together with the promptbook entry Image trigger, which asks on every reply."
-          },
-          {
-            "name": "Choices for the player",
-            "note": "Offers three answers as buttons now and then, about once in five replies. Needs nothing else: the app reads \u003cchoices\u003e by itself. Change the chance first. For buttons under every reply, use the promptbook entry Choices instead, not both."
-          },
-          {
-            "name": "Something unexpected",
-            "note": "Breaks up a scene that runs too smoothly, about once in sixteen replies. Needs nothing else. Change the cooldown first: it is the number of replies that are safe after one."
-          },
-          {
-            "name": "Time moves on",
-            "note": "Keeps the world from standing still in a long scene, about once in sixteen replies. Needs nothing else. Change the chance first, or use a cadence if you want it regularly."
-          },
-          {
-            "name": "A loose end returns",
-            "note": "Reminds the AI of what the story left open, about once in twenty replies. Needs nothing else, and is of little use in the first few messages. Change the cooldown first."
-          },
-          {
-            "name": "Risk has a price",
-            "note": "Keeps the AI from letting everything succeed. An example of two triggers together: the chance is rolled first, and then one of the keywords has to be in your newest message. Needs nothing else. Change the keywords first: use the words, and the language, you really write in."
-          }
-        ]
       }
     ]
   },

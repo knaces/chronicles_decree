@@ -271,6 +271,13 @@ func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoi
 		models, err := local.imageModels(ctx, c.imageCall(protocol, ep, auth, headers))
 		return models, plainImageError(err)
 	}
+	if connectionType == "music" {
+		music, err := c.musicProtocol(protocol)
+		if err != nil {
+			return nil, err
+		}
+		return music.musicModels(ctx, musicCall{c, protocol, ep, auth, headers})
+	}
 	path, typed := protocol.ModelsPath(), false
 	if lister, ok := protocol.(TypedModelsProtocol); ok {
 		if own := lister.TypedModelsPath(connectionType); own != "" {

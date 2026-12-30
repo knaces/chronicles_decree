@@ -34,6 +34,8 @@ func priorityForKind(kind JobKind) int {
 		return 1
 	case KindImage, KindEntityImage:
 		return 2
+	case KindMusic:
+		return 3
 	default:
 		return 2
 	}
@@ -341,6 +343,8 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 		return actionSpecInfo{
 			Kind: KindImage, Priority: priorityForKind(KindImage),
 		}, nil
+	case "music":
+		return analyzeMusic(canonical)
 	case "draft":
 		var p draftPayload
 		if err := decodeStrict(canonical, &p); err != nil {
@@ -396,6 +400,11 @@ func analyzeEntityAction(owner Owner, typ string, canonical []byte) (actionSpecI
 		return actionSpecInfo{
 			Kind: KindEntityImage, Priority: priorityForKind(KindEntityImage),
 		}, nil
+	case "music.generate":
+		if owner.Kind != OwnerUniverse {
+			return actionSpecInfo{}, apperr.Validation("unknown action type", "a character has no music")
+		}
+		return analyzeMusic(canonical)
 	case "cancel":
 		return analyzeCancelPayload(canonical)
 	default:
@@ -414,6 +423,8 @@ func analyzeGuidedAction(typ string, canonical []byte) (actionSpecInfo, error) {
 			Kind: KindGuided, Priority: priorityForKind(KindGuided),
 			TargetLock: TargetLock{Type: "guided"},
 		}, nil
+	case "music.generate": // for the user's own music
+		return analyzeMusic(canonical)
 	case "speech.preview":
 		var p SpeechPreviewPayload
 		if err := decodeStrict(canonical, &p); err != nil {

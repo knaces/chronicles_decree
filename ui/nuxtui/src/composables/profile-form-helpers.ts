@@ -47,6 +47,7 @@ export const PROMPTS_SECTIONS = [
   'Scene prompt',
   'Universe prompt',
   'Party prompt',
+  'Music prompt',
 ] as const;
 
 export const NEW_CHATS_SPEECH_SECTIONS = ['Reading aloud'] as const;

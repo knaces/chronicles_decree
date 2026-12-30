@@ -9,7 +9,6 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import { chatSettingsPath } from '@/app/chat-route';
 import { useOpenInApp } from '@/app/open-in-app';
 import ReadingRow from '@/components/library/ReadingRow.vue';
-import AskedTwice from '@/components/panels/AskedTwice.vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { useChatPrompts } from '@/composables/chat-prompts';
@@ -44,7 +43,6 @@ const id = (row: PromptRow): string => `${row.setting}:${row.key}`;
   <section data-prompts-panel aria-label="Prompts" class="flex min-w-0 flex-col gap-4 p-3">
     <PanelEmpty v-if="!chatId" :icon="icons.list" title="No chat" text="Open a chat to see its prompts." />
     <template v-else>
-      <AskedTwice :chat-id="chatId" />
       <section v-for="group in groups" :key="group.id" class="min-w-0" :data-prompts-group="group.id">
         <h2 class="m-0 text-sm font-semibold text-highlighted">{{ group.title }}</h2>
         <ReadingRow

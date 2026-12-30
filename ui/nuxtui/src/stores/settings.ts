@@ -11,7 +11,7 @@ import type {
   ConnectionDTO,
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
-  ConnectionImagesTodayResponse,
+  ConnectionMadeTodayResponse,
   ConnectionUsesResponse,
   DefaultsResponse,
   ProfileConfigPatchRequestStrict,
@@ -446,8 +446,8 @@ export const useSettingsStore = defineStore('settings', () => {
     );
   }
 
-  function connectionImagesToday(id: string): Promise<StoreResult<ConnectionImagesTodayResponse>> {
-    return runStoreMutation(() => sync.providers.connections.imagesToday(id));
+  function connectionMadeToday(id: string): Promise<StoreResult<ConnectionMadeTodayResponse>> {
+    return runStoreMutation(() => sync.providers.connections.madeToday(id));
   }
 
   function connectionUses(id: string): Promise<StoreResult<ConnectionUsesResponse>> {
@@ -602,7 +602,7 @@ export const useSettingsStore = defineStore('settings', () => {
     createConnection,
     updateConnection,
     deleteConnection,
-    connectionImagesToday,
+    connectionMadeToday,
     connectionUses,
     replaceConnection,
     duplicateConnection,

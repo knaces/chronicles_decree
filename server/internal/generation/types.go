@@ -88,6 +88,7 @@ const (
 	KindEntityImage JobKind = "entity_image"
 	KindGuided      JobKind = "guided"
 	KindTTS         JobKind = "tts"
+	KindMusic       JobKind = "music"
 	KindDraft       JobKind = "draft"
 	KindReword      JobKind = "reword"
 )

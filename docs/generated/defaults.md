@@ -204,6 +204,9 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | guided.lorebook | object | yes | additionalProperties: false |
 | guided.lorebook.schema | string | yes | - |
 | guided.lorebook.template | string | yes | - |
+| guided.music | object | yes | additionalProperties: false |
+| guided.music.schema | string | yes | - |
+| guided.music.template | string | yes | - |
 | guided.scenario | object | yes | additionalProperties: false |
 | guided.scenario.schema | string | yes | - |
 | guided.scenario.template | string | yes | - |
@@ -232,8 +235,13 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | image.text_connection_id | string | yes | - |
 | image.width | integer | yes | minimum: 1 |
 | music | object | yes | additionalProperties: false |
+| music.auto_max | integer | yes | minimum: 0 |
+| music.auto_rest | integer | yes | minimum: 0 |
+| music.auto_turns | integer | yes | minimum: 1 |
 | music.categories | array(string) | yes | - |
-| music.mode | string | yes | enum: ["off", "me", "choose"] |
+| music.connection_id | string | yes | - |
+| music.mode | string | yes | enum: ["off", "me", "choose", "create"] |
+| music.per_mood | integer | yes | minimum: 0 |
 | party | object | yes | additionalProperties: false |
 | party.chat | object | yes | additionalProperties: false |
 | party.chat.reading_speed | number | yes | minimum: 0 |
@@ -265,6 +273,11 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | prompting.image.textgen_post | string | yes | - |
 | prompting.image.textgen_pre | string | yes | - |
 | prompting.lorebook | array(string) | yes | - |
+| prompting.music | object | yes | additionalProperties: false |
+| prompting.music.moods | array(object) | yes | - |
+| prompting.music.moods[].name | string | yes | - |
+| prompting.music.moods[].sound | string | yes | - |
+| prompting.music.style | string | yes | - |
 | prompting.party | object | yes | additionalProperties: false |
 | prompting.party.chat_answer | string | yes | - |
 | prompting.party.chat_leave | string | yes | - |
@@ -415,6 +428,8 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | guided.lore_entry.template | "" |
 | guided.lorebook.schema | "" |
 | guided.lorebook.template | "" |
+| guided.music.schema | "" |
+| guided.music.template | "" |
 | guided.scenario.schema | "" |
 | guided.scenario.template | "" |
 | guided.universe.schema | "" |
@@ -438,8 +453,13 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | image.steps | 28 |
 | image.text_connection_id | "" |
 | image.width | 1024 |
+| music.auto_max | 0 |
+| music.auto_rest | 0 |
+| music.auto_turns | 5 |
 | music.categories | [] |
+| music.connection_id | "" |
 | music.mode | "off" |
+| music.per_mood | 1 |
 | party.chat.reading_speed | 240 |
 | party.chat.world | false |
 | party.chat.world_triggers | ["turn:party:1"] |
@@ -464,6 +484,8 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | prompting.image.textgen_post | "Return only the comma-separated description, without explanations or markdown." |
 | prompting.image.textgen_pre | "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography" |
 | prompting.lorebook | [] |
+| prompting.music.moods | [{"name":"calm","sound":"gentle ambient pads and soft piano, slow, 70 bpm"},{"name":"cheerful","sound":"bright acoustic guitar, light percussion and flute, 110 bpm"},{"name":"romantic","sound":"warm strings and tender piano, slow, 75 bpm"},{"name":"sad","sound":"solo piano and low cello, sparse, slow, 60 bpm"},{"name":"mysterious","sound":"soft bells, low drones and plucked strings, 80 bpm"},{"name":"tense","sound":"pulsing low strings and quiet ticking percussion, minor key, 90 bpm"},{"name":"dark","sound":"deep drones, distant choir and heavy low brass, slow, 60 bpm"},{"name":"battle","sound":"driving war drums, fast strings and brass, 140 bpm"},{"name":"triumphant","sound":"full orchestra, bold brass and timpani, major key, 120 bpm"}] |
+| prompting.music.style | "" |
 | prompting.party.chat_answer | "{{party}} acts or speaks in this response, even if only briefly." |
 | prompting.party.chat_leave | "If {{party}} has left the scene, output `OFFSTAGE` inside it: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e." |
 | prompting.party.chat_pass | "If {{party}} has nothing to add, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e." |
@@ -672,12 +694,12 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | compression | 28 | compression.engines, compression.keep_turns, compression.llm.connection_id, compression.llm.context_rows, compression.llm.min_chars, compression.llm.mode, compression.llm.summary_prompt, compression.llm.trim_prompt, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
 | expressions | 28 | expressions.keywords, expressions.mode, expressions.several |
 | generation | 28 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 28 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| guided | 28 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.music.schema, guided.music.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
 | history | 28 | history.main_images, history.main_turns, history.older_images, history.older_turns |
 | image | 28 | image.auto_every, image.auto_max, image.auto_per_speaker, image.auto_rest, image.auto_turns, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.scene_backgrounds, image.scenes_per_place, image.steps, image.text_connection_id, image.width |
-| music | 28 | music.categories, music.mode |
+| music | 28 | music.auto_max, music.auto_rest, music.auto_turns, music.categories, music.connection_id, music.mode, music.per_mood |
 | party | 28 | party.chat.reading_speed, party.chat.world, party.chat.world_triggers, party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
-| prompting | 28 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.background, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.chat_answer, prompting.party.chat_leave, prompting.party.chat_pass, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.narrator, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| prompting | 28 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.background, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.music.moods, prompting.music.style, prompting.party.chat_answer, prompting.party.chat_leave, prompting.party.chat_pass, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.narrator, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | reword | 28 | reword.connection_id, reword.instruction |
 | speech | 28 | speech.connection_id, speech.narrator_voice, speech.read |
 | usage | 28 | usage.details_days |
@@ -693,6 +715,7 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | guided_greeting.jsonc | jsonc |
 | guided_lore_entry.jsonc | jsonc |
 | guided_lorebook.jsonc | jsonc |
+| guided_music.jsonc | jsonc |
 | guided_scenario.jsonc | jsonc |
 | guided_universe.jsonc | jsonc |
 | promptbook.jsonc | jsonc |

@@ -6,6 +6,7 @@ import (
 
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
+	"chronicles-decree/server/internal/music"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/speech"
 )
@@ -17,7 +18,7 @@ import (
 // the guided manager's connection resolution. No provider call or config
 // re-parsing is performed; text actions return no hint and use the existing
 // ConnectionResolver CallScene path in generation.
-func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettingsProvider, speechMgr *speech.Manager, getGuided func() *guided.Manager) func(ctx context.Context, req generation.AdmissionHintRequest) (generation.AdmissionHint, error) {
+func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettingsProvider, speechMgr *speech.Manager, musicMgr *music.Manager, getGuided func() *guided.Manager) func(ctx context.Context, req generation.AdmissionHintRequest) (generation.AdmissionHint, error) {
 	return func(ctx context.Context, req generation.AdmissionHintRequest) (generation.AdmissionHint, error) {
 		if providers == nil {
 			return generation.AdmissionHint{}, nil
@@ -35,6 +36,8 @@ func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettin
 			return generation.SnapshotHint(snapshot), nil
 		case generation.KindTTS:
 			return speechMgr.ConnectionHint(ctx, req.Owner, req.Payload)
+		case generation.KindMusic:
+			return musicMgr.ConnectionHint(ctx, req.Owner, req.Payload)
 		case generation.KindGuided:
 			mgr := getGuided()
 			if mgr == nil {

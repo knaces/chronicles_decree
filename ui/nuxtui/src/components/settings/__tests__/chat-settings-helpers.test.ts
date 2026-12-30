@@ -66,6 +66,11 @@ const ALL_KEYS = [
   'speech.narrator_voice',
   'music.mode',
   'music.categories',
+  'music.connection_id',
+  'music.per_mood',
+  'music.auto_max',
+  'music.auto_turns',
+  'music.auto_rest',
   'regex.disabled',
 ];
 
@@ -118,6 +123,11 @@ describe('chat-settings-helpers registry', () => {
       'speech.narrator_voice',
       'music.mode',
       'music.categories',
+      'music.connection_id',
+      'music.per_mood',
+      'music.auto_max',
+      'music.auto_turns',
+      'music.auto_rest',
     ]);
     expect(chatTabKeys('regex')).toEqual(['regex.disabled']);
     expect(chatTabDefs('history').every((def) => def.section === 'history')).toBe(true);

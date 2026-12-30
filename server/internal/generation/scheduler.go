@@ -55,11 +55,11 @@ func (m *Manager) runningMetricsLocked() runningMetrics {
 	return rm
 }
 
-// laneKey names the queue an action runs in. Reading aloud, drafting the
-// user's message and rewording a reply have side lanes beside the owner's, so they and the owner's
-// other actions never wait for each other.
+// laneKey names the queue an action runs in. Reading aloud, making
+// music, drafting the user's message and rewording a reply have side lanes beside
+// the owner's, so they and the owner's other actions never wait for each other.
 func laneKey(owner Owner, kind JobKind) string {
-	if kind == KindTTS || kind == KindDraft || kind == KindReword {
+	if kind == KindTTS || kind == KindMusic || kind == KindDraft || kind == KindReword {
 		return ownerKey(owner) + "|" + string(kind)
 	}
 	return ownerKey(owner)

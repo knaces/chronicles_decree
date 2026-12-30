@@ -2772,9 +2772,79 @@ Type: `music.MusicState`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `categories` | Categories | `[]string` | yes | - |
+| `making` | Making | `[]string` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `now` | Now | `*music.Playing` | no | nested shape: music.Playing |
 | `tracks` | Tracks | `[]music.Track` | yes | nested shape: music.Track |
+| `wanted` | Wanted | `[]music.Wanted` | yes | nested shape: music.Wanted |
+
+## DELETE /chats/{id}/music/{assetID}
+
+- Access: `session`
+- Summary: Delete a track made in a chat with revision CAS
+- Request type: `LibraryDeleteRequest`
+- Response type: `Empty`
+
+### Request
+
+Type: `LibraryDeleteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Empty JSON object `{}`.
+
+## GET /chats/{id}/music/{assetID}/bytes
+
+- Access: `session`
+- Summary: Stream a track made in a chat; supports Range
+- Request type: `NoRequest`
+- Response type: `[]uint8`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `[]uint8`
+
+
+## POST /chats/{id}/music/{assetID}/keep
+
+- Access: `session`
+- Summary: Move a track made in a chat to the user's own music
+- Request type: `TrackKeepRequest`
+- Response type: `EntityMediaAssetResponse`
+
+### Request
+
+Type: `TrackKeepRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `categories` | Categories | `[]string` | yes | - |
+
+### Response
+
+Type: `EntityMediaAssetResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
+| `mime` | Mime | `string` | yes | - |
+| `note` | Note | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
+| `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
+| `tags` | Tags | `[]string` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
 
 ## GET /chats/{id}/party
 
@@ -3668,12 +3738,12 @@ Type: `ConnectionResponse`
 |---|---|---|---|---|
 | `connection` | Connection | `ConnectionDTO` | yes | nested shape: ConnectionDTO |
 
-## GET /connections/{id}/images-today
+## GET /connections/{id}/made-today
 
 - Access: `session`
-- Summary: Count the pictures a connection made today
+- Summary: Count the pictures or tracks a connection made today
 - Request type: `NoRequest`
-- Response type: `ConnectionImagesTodayResponse`
+- Response type: `ConnectionMadeTodayResponse`
 
 ### Request
 
@@ -3681,7 +3751,7 @@ No request body (`NoRequest`).
 
 ### Response
 
-Type: `ConnectionImagesTodayResponse`
+Type: `ConnectionMadeTodayResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
@@ -4233,7 +4303,6 @@ Type: `TemplatesResponse`
 |---|---|---|---|---|
 | `characters` | Characters | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `choice_pending` | ChoicePending | `bool` | yes | - |
-| `lorebooks` | Lorebooks | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `universes` | Universes | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `warnings` | Warnings | `[]string` | yes | - |
 
@@ -4251,7 +4320,6 @@ Type: `TemplatesImportRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `characters` | Characters | `[]string` | yes | - |
-| `lorebooks` | Lorebooks | `[]string` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `universes` | Universes | `[]string` | yes | - |
 
@@ -4732,6 +4800,30 @@ Type: `EntityMediaListResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /music/prompt
+
+- Access: `session`
+- Summary: The prompt a track of a mood would be made with, without making it
+- Request type: `TrackPromptRequest`
+- Response type: `TrackPromptResponse`
+
+### Request
+
+Type: `TrackPromptRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `mood` | Mood | `string` | no | - |
+| `words` | Words | `string` | no | - |
+
+### Response
+
+Type: `TrackPromptResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `prompt` | Prompt | `string` | yes | - |
 
 ## POST /music/reorder
 
@@ -6829,11 +6921,13 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `cfg` | Cfg | `float64` | no | - |
+| `chat_id` | ChatID | `string` | no | - |
 | `height` | Height | `int` | no | - |
 | `model` | Model | `string` | no | - |
 | `negative` | Negative | `string` | no | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | no | - |
+| `reply_row_id` | ReplyRowID | `string` | no | - |
 | `seed` | Seed | `int64` | no | - |
 | `steps` | Steps | `int` | no | - |
 | `width` | Width | `int` | no | - |
@@ -7378,13 +7472,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `index` | Index | `int` | yes | - |
 | `name` | Name | `string` | yes | - |
 
-### catalog.TemplateEntry
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `name` | Name | `string` | yes | - |
-| `note` | Note | `string` | no | - |
-
 ### catalog.TemplateItem
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7393,7 +7480,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `description` | Description | `string` | no | - |
 | `display_name` | DisplayName | `string` | yes | - |
 | `edited` | Edited | `bool` | no | - |
-| `entries` | Entries | `[]catalog.TemplateEntry` | no | nested shape: catalog.TemplateEntry |
 | `imported` | Imported | `bool` | yes | - |
 | `lore` | Lore | `int` | no | - |
 | `name` | Name | `string` | yes | - |
@@ -7411,7 +7497,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `enabled` | Enabled | `*bool` | no | - |
 | `ignore_budget` | IgnoreBudget | `*bool` | no | - |
 | `match` | Match | `*lore.MatchSpec` | no | nested shape: lore.MatchSpec |
-| `note` | Note | `string` | no | - |
 | `on_turn_count` | OnTurnCount | `*int` | no | - |
 | `priority` | Priority | `*int` | no | - |
 | `probability` | Probability | `*float64` | no | - |
@@ -7756,10 +7841,20 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `entity_id` | EntityID | `string` | yes | - |
 | `entity_kind` | EntityKind | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `made_in` | MadeIn | `string` | no | - |
 | `moods` | Moods | `[]string` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
+
+### music.Wanted
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `mood` | Mood | `string` | yes | - |
+| `row_id` | RowID | `string` | yes | - |
+| `words` | Words | `string` | no | - |
 
 ### online.Release
 
@@ -8180,6 +8275,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `greetings` | Greetings | `[]string` | no | - |
 | `image_style` | ImageStyle | `string` | no | - |
 | `instruction` | Instruction | `string` | no | - |
+| `music_style` | MusicStyle | `string` | no | - |
 | `name` | Name | `string` | yes | - |
 | `note` | Note | `string` | no | - |
 | `post_instruction` | PostInstruction | `string` | no | - |

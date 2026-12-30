@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/music"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/provider"
 )
@@ -32,6 +33,7 @@ var profileConnectionRefs = []profileConnectionRef{
 	{key: "image.connection_id", wantType: "image"},
 	{key: "image.text_connection_id", wantType: "chat"},
 	{key: speechSettingConnectionID, wantType: "tts"},
+	{key: music.SettingConnectionID, wantType: "music"},
 	{key: "party.role.response_connection_id", wantType: "chat"},
 	{key: "party.role.generation_connection_id", wantType: "chat"},
 	{key: "guided.connection_id", wantType: "chat"},

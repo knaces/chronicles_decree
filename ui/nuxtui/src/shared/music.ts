@@ -15,7 +15,21 @@ export const MUSIC_MODE_OPTIONS = [
   { label: 'No music', value: 'off' },
   { label: 'I do', value: 'me' },
   { label: 'The story', value: 'choose' },
+  { label: 'The story, with new tracks', value: 'create' },
 ];
+
+/** The story names moods, whether it may have tracks made or not. */
+export function storyChooses(mode: unknown): boolean {
+  return mode === 'choose' || mode === 'create';
+}
+
+/** A mood of the settings and how music for it sounds. */
+export interface MoodSound {
+  name: string;
+  sound: string;
+}
+
+export const MUSIC_LIMIT_KEYS = ['music.auto_max', 'music.auto_turns', 'music.auto_rest', 'music.per_mood'] as const;
 
 export const TRACK_ACCEPT = 'audio/mpeg,audio/ogg,audio/flac,audio/wav,audio/aac,audio/mp4,.mp3,.ogg,.opus,.flac,.wav,.aac,.m4a';
 export const TRACK_MAX_BYTES = 20 * 1024 * 1024;

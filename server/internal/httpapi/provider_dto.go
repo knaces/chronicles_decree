@@ -123,9 +123,9 @@ type ConnectionUsesResponse struct {
 	Chats    []ConnectionUseChat `json:"chats"`
 }
 
-// ConnectionImagesTodayResponse is GET /connections/{id}/images-today: the
+// ConnectionMadeTodayResponse is GET /connections/{id}/made-today: the
 // pictures made since midnight where the server runs, by hand or not.
-type ConnectionImagesTodayResponse struct {
+type ConnectionMadeTodayResponse struct {
 	Count int `json:"count"`
 }
 

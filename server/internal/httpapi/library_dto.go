@@ -19,7 +19,6 @@ import (
 type TemplatesResponse struct {
 	Universes  []catalog.TemplateItem `json:"universes"`
 	Characters []catalog.TemplateItem `json:"characters"`
-	Lorebooks  []catalog.TemplateItem `json:"lorebooks"`
 	Warnings   []string               `json:"warnings"`
 	// ChoicePending: the profile is new; ask what it starts with. Any
 	// successful template import answers it, also an empty one.
@@ -30,7 +29,6 @@ type TemplatesResponse struct {
 type TemplatesImportRequest struct {
 	Universes  []string `json:"universes"`
 	Characters []string `json:"characters"`
-	Lorebooks  []string `json:"lorebooks"`
 	Mode       string   `json:"mode"`
 }
 

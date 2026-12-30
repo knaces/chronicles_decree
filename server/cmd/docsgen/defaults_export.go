@@ -12,7 +12,6 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/guided"
-	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 	"chronicles-decree/server/internal/values"
@@ -67,7 +66,6 @@ type guidedKindExport struct {
 type templateCatalogExport struct {
 	Universes  []catalog.TemplateItem `json:"universes"`
 	Characters []catalog.TemplateItem `json:"characters"`
-	Lorebooks  []catalog.TemplateItem `json:"lorebooks"`
 }
 
 // generateDefaultsJSON emits the machine-readable shipped defaults snapshot
@@ -116,7 +114,7 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 	}
 	sort.Strings(versionList)
 
-	shipped, err := catalog.ShippedTemplates(dir, universe.Hooks{}, character.Hooks{}, lorebook.Hooks{})
+	shipped, err := catalog.ShippedTemplates(dir, universe.Hooks{}, character.Hooks{})
 	if err != nil {
 		return nil, fmt.Errorf("defaults snapshot templates: %w", err)
 	}
@@ -142,7 +140,7 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 			Kinds:          guidedKinds,
 			Definitions:    guidedDefs,
 		},
-		TemplateCatalog: templateCatalogExport{Universes: shipped.Universes, Characters: shipped.Characters, Lorebooks: shipped.Lorebooks},
+		TemplateCatalog: templateCatalogExport{Universes: shipped.Universes, Characters: shipped.Characters},
 		Application:     appValues,
 	}
 	data, err := json.MarshalIndent(export, "", "  ")

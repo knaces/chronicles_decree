@@ -766,7 +766,6 @@ export const CharacterEntrySchema = z.looseObject({
   enabled: z.boolean().nullable().optional(),
   ignore_budget: z.boolean().nullable().optional(),
   match: MatchSpecSchema.nullable().optional(),
-  note: z.string().optional(),
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
@@ -785,7 +784,6 @@ export const CharacterEntryStrictSchema = z.strictObject({
   enabled: z.boolean().nullable().optional(),
   ignore_budget: z.boolean().nullable().optional(),
   match: MatchSpecStrictSchema.nullable().optional(),
-  note: z.string().optional(),
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
@@ -899,6 +897,7 @@ export const ScenarioSchema = z.looseObject({
   greetings: z.array(z.string()).optional(),
   image_style: z.string().optional(),
   instruction: z.string().optional(),
+  music_style: z.string().optional(),
   name: z.string(),
   note: z.string().optional(),
   post_instruction: z.string().optional(),
@@ -910,6 +909,7 @@ export const ScenarioStrictSchema = z.strictObject({
   greetings: z.array(z.string()).optional(),
   image_style: z.string().optional(),
   instruction: z.string().optional(),
+  music_style: z.string().optional(),
   name: z.string(),
   note: z.string().optional(),
   post_instruction: z.string().optional(),
@@ -1979,11 +1979,6 @@ export const ConnectionDuplicateRequestStrictSchema = z.strictObject({
 });
 export type ConnectionDuplicateRequestStrict = z.infer<typeof ConnectionDuplicateRequestStrictSchema>;
 
-export const ConnectionImagesTodayResponseSchema = z.looseObject({
-  count: z.number().int(),
-});
-export type ConnectionImagesTodayResponse = z.infer<typeof ConnectionImagesTodayResponseSchema>;
-
 export const ConnectionInputSchema = z.looseObject({
   api_id: z.string(),
   context_size: z.number().int(),
@@ -2017,6 +2012,11 @@ export const ConnectionInputStrictSchema = z.strictObject({
   type: z.string(),
 });
 export type ConnectionInputStrict = z.infer<typeof ConnectionInputStrictSchema>;
+
+export const ConnectionMadeTodayResponseSchema = z.looseObject({
+  count: z.number().int(),
+});
+export type ConnectionMadeTodayResponse = z.infer<typeof ConnectionMadeTodayResponseSchema>;
 
 export const ConnectionPatchRequestSchema = z.looseObject({
   api_id: z.string().nullable().optional(),
@@ -2199,11 +2199,13 @@ export type EntityAvatarsResponse = z.infer<typeof EntityAvatarsResponseSchema>;
 
 export const EntityMediaMadeSchema = z.looseObject({
   cfg: z.number().optional(),
+  chat_id: z.string().optional(),
   height: z.number().int().optional(),
   model: z.string().optional(),
   negative: z.string().optional(),
   prompt: z.string(),
   provider: z.string().optional(),
+  reply_row_id: z.string().optional(),
   seed: z.number().int().optional(),
   steps: z.number().int().optional(),
   width: z.number().int().optional(),
@@ -2799,18 +2801,29 @@ export const TrackSchema = z.looseObject({
   entity_id: z.string(),
   entity_kind: z.string(),
   id: z.string(),
+  made_in: z.string().optional(),
   moods: z.array(z.string()),
   name: z.string(),
+  revision: z.number().int(),
   short_id: z.string(),
   sound: SoundSchema.nullable().optional(),
 });
 export type Track = z.infer<typeof TrackSchema>;
 
+export const WantedSchema = z.looseObject({
+  mood: z.string(),
+  row_id: z.string(),
+  words: z.string().optional(),
+});
+export type Wanted = z.infer<typeof WantedSchema>;
+
 export const MusicStateSchema = z.looseObject({
   categories: z.array(z.string()),
+  making: z.array(z.string()),
   mode: z.string(),
   now: PlayingSchema.nullable().optional(),
   tracks: z.array(TrackSchema),
+  wanted: z.array(WantedSchema),
 });
 export type MusicState = z.infer<typeof MusicStateSchema>;
 
@@ -3947,18 +3960,11 @@ export const SystemConfigResponseSchema = z.looseObject({
 });
 export type SystemConfigResponse = z.infer<typeof SystemConfigResponseSchema>;
 
-export const TemplateEntrySchema = z.looseObject({
-  name: z.string(),
-  note: z.string().optional(),
-});
-export type TemplateEntry = z.infer<typeof TemplateEntrySchema>;
-
 export const TemplateItemSchema = z.looseObject({
   characters: z.number().int().optional(),
   description: z.string().optional(),
   display_name: z.string(),
   edited: z.boolean().optional(),
-  entries: z.array(TemplateEntrySchema).optional(),
   imported: z.boolean(),
   lore: z.number().int().optional(),
   name: z.string(),
@@ -3971,7 +3977,6 @@ export type TemplateItem = z.infer<typeof TemplateItemSchema>;
 
 export const TemplatesImportRequestSchema = z.looseObject({
   characters: z.array(z.string()),
-  lorebooks: z.array(z.string()),
   mode: z.string(),
   universes: z.array(z.string()),
 });
@@ -3979,7 +3984,6 @@ export type TemplatesImportRequest = z.infer<typeof TemplatesImportRequestSchema
 
 export const TemplatesImportRequestStrictSchema = z.strictObject({
   characters: z.array(z.string()),
-  lorebooks: z.array(z.string()),
   mode: z.string(),
   universes: z.array(z.string()),
 });
@@ -3995,7 +3999,6 @@ export type TemplatesImportResponse = z.infer<typeof TemplatesImportResponseSche
 export const TemplatesResponseSchema = z.looseObject({
   characters: z.array(TemplateItemSchema),
   choice_pending: z.boolean(),
-  lorebooks: z.array(TemplateItemSchema),
   universes: z.array(TemplateItemSchema),
   warnings: z.array(z.string()),
 });
@@ -4008,6 +4011,33 @@ export const TestConnectionResponseSchema = z.looseObject({
   ok: z.boolean(),
 });
 export type TestConnectionResponse = z.infer<typeof TestConnectionResponseSchema>;
+
+export const TrackKeepRequestSchema = z.looseObject({
+  categories: z.array(z.string()),
+});
+export type TrackKeepRequest = z.infer<typeof TrackKeepRequestSchema>;
+
+export const TrackKeepRequestStrictSchema = z.strictObject({
+  categories: z.array(z.string()),
+});
+export type TrackKeepRequestStrict = z.infer<typeof TrackKeepRequestStrictSchema>;
+
+export const TrackPromptRequestSchema = z.looseObject({
+  mood: z.string().optional(),
+  words: z.string().optional(),
+});
+export type TrackPromptRequest = z.infer<typeof TrackPromptRequestSchema>;
+
+export const TrackPromptRequestStrictSchema = z.strictObject({
+  mood: z.string().optional(),
+  words: z.string().optional(),
+});
+export type TrackPromptRequestStrict = z.infer<typeof TrackPromptRequestStrictSchema>;
+
+export const TrackPromptResponseSchema = z.looseObject({
+  prompt: z.string(),
+});
+export type TrackPromptResponse = z.infer<typeof TrackPromptResponseSchema>;
 
 export const UIInfoSchema = z.looseObject({
   hidden: z.boolean(),

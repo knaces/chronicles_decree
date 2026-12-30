@@ -126,7 +126,6 @@ function setLorebook(entries: LoreEntry[]): void {
         help="Facts about this character, in every chat they are in. A chat can change them for itself."
         ids
         of-character
-        :card-regex="value.data.regex"
         @update:model-value="setLorebook"
       />
     </section>

@@ -907,6 +907,7 @@ export const PROFILE_CONNECTION_REFS = [
   { key: 'image.connection_id', want: 'image' },
   { key: 'image.text_connection_id', want: 'chat' },
   { key: 'speech.connection_id', want: 'tts' },
+  { key: 'music.connection_id', want: 'music' },
   { key: 'party.role.response_connection_id', want: 'chat' },
   { key: 'party.role.generation_connection_id', want: 'chat' },
   { key: 'guided.connection_id', want: 'chat' },
@@ -1522,6 +1523,7 @@ const IMAGE_OPTION_KEYS = new Set([
 ]);
 
 const SPEECH_OPTION_KEYS = new Set(['voice', 'response_format', 'speed', 'instructions', 'extra_params']);
+const MUSIC_OPTION_KEYS = new Set(['seconds', 'daily_max', 'during_chat', 'extra_params']);
 const SPEECH_FORMATS = ['mp3', 'opus', 'aac', 'flac', 'wav'];
 
 function optionPresent(value) {
@@ -1627,7 +1629,7 @@ export function normalizeConnectionOptions(type, raw) {
     }
     return { value: out };
   }
-  const allowed = type === 'tts' ? SPEECH_OPTION_KEYS : IMAGE_OPTION_KEYS;
+  const allowed = type === 'tts' ? SPEECH_OPTION_KEYS : type === 'music' ? MUSIC_OPTION_KEYS : IMAGE_OPTION_KEYS;
   for (const key of Object.keys(raw)) {
     if (!allowed.has(key)) return { error: `options: unknown field "${key}"` };
   }
@@ -1653,6 +1655,14 @@ export function normalizeConnectionOptions(type, raw) {
   if (optionPresent(raw.daily_max)) {
     if (!Number.isInteger(raw.daily_max) || raw.daily_max < 0) return { error: 'daily_max must be >= 0' };
     if (raw.daily_max > 0) out.daily_max = raw.daily_max;
+  }
+  if (optionPresent(raw.seconds)) {
+    if (!Number.isInteger(raw.seconds) || raw.seconds < 1 || raw.seconds > 600) return { error: 'seconds must be from 1 to 600' };
+    out.seconds = raw.seconds;
+  }
+  if (optionPresent(raw.during_chat)) {
+    if (typeof raw.during_chat !== 'boolean') return { error: 'during_chat must be true or false' };
+    out.during_chat = raw.during_chat;
   }
   if (optionPresent(raw.send_avatars)) {
     if (typeof raw.send_avatars !== 'boolean') return { error: 'send_avatars must be true or false' };
@@ -1737,7 +1747,12 @@ export const CHAT_SETTING_SPECS = new Map([
   ['party.response_connection_id', { type: 'string', ref: 'chat' }],
   ['party.generation_connection_id', { type: 'string', ref: 'chat' }],
   ['party.world_advance', { type: 'string', values: ['none', 'micro_beat', 'half_beat', 'beat', 'full_turn'] }],
-  ['music.mode', { type: 'string', values: ['off', 'me', 'choose'] }],
+  ['music.mode', { type: 'string', values: ['off', 'me', 'choose', 'create'] }],
+  ['music.connection_id', { type: 'string', ref: 'any' }],
+  ['music.auto_max', { type: 'int', min: 0 }],
+  ['music.auto_turns', { type: 'int', min: 1 }],
+  ['music.auto_rest', { type: 'int', min: 0 }],
+  ['music.per_mood', { type: 'int', min: 0 }],
   ['music.categories', { type: 'string-array' }],
   ['music.pick', { type: 'object' }],
   ['expressions.mode', { type: 'string', values: ['auto', 'model', 'keywords', 'off'] }],
@@ -1801,6 +1816,11 @@ export const CHAT_SETTING_DEFAULTS = new Map([
     'party.chat.world',
     'party.chat.world_triggers',
     'music.mode',
+    'music.connection_id',
+    'music.auto_max',
+    'music.auto_turns',
+    'music.auto_rest',
+    'music.per_mood',
     'music.categories',
     'expressions.mode',
     'chat.internet_pictures',
@@ -1908,7 +1928,6 @@ export function validateChatSettingsResult(values, { connections = [] } = {}) {
 const LORE_SPEC_KEYS = new Set([
   'enabled',
   'description',
-  'note',
   'compressed',
   'compressed_at',
   'compressed_model',
@@ -2585,6 +2604,11 @@ function guidedKindContractError(kind, artifact) {
       if (!isPlainObject(entry.spec)) return `entries[${i}].spec: expected object`;
     }
     return null;
+  }
+  if (kind === 'music') {
+    if (!Array.isArray(artifact.tracks) || artifact.tracks.length === 0) return 'tracks: at least one track is required';
+    const blank = artifact.tracks.findIndex((track) => typeof track?.prompt !== 'string' || track.prompt.trim() === '');
+    return blank < 0 ? null : `tracks[${blank}].prompt: must not be blank`;
   }
   return `unknown kind "${kind}"`;
 }

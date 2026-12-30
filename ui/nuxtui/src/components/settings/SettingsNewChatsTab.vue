@@ -37,12 +37,12 @@ import {
   promptbookOptionLabel,
 } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
-import { useShippedLorebooks } from '@/composables/shipped-lorebooks';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import { PARTY_SETTINGS, WORLD_SETTINGS } from '@/shared/party-run';
 import { useCollectionsStore } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
+import { MUSIC_LIMIT_KEYS } from '@/shared/music';
 import CategoryPicker from '@/components/library/CategoryPicker.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 
@@ -62,6 +62,12 @@ const speechDefs = profileSectionGroups('new-chats', NEW_CHATS_SPEECH_SECTIONS).
 );
 const musicDefs = profileSectionGroups('new-chats', NEW_CHATS_MUSIC_SECTIONS).flatMap(
   (group) => group.defs,
+);
+/** The limits count only where the story has tracks made. */
+const shownMusicDefs = computed(() =>
+  musicDefs.filter(
+    (def) => !(MUSIC_LIMIT_KEYS as readonly string[]).includes(def.path) || defaultText('music.mode') === 'create' || storedText('music.mode') === 'create',
+  ),
 );
 const expressionDefs = profileSectionGroups('new-chats', NEW_CHATS_EXPRESSION_SECTIONS).flatMap(
   (group) => group.defs,
@@ -127,7 +133,6 @@ const promptbookDisabled = computed(
   () => form.saving || promptbookLoading.value || !collections.loaded.promptbook,
 );
 
-const shipped = useShippedLorebooks();
 const lorebookSelected = computed(() => readStringRefList(form.leafValue(lorebookDef.path)));
 const lorebookOptions = computed(() => {
   const items = collections.lorebooks.map((book) => ({
@@ -136,13 +141,8 @@ const lorebookOptions = computed(() => {
     description: creatorsNotes(book),
   }));
   appendMissingOptionIds(items, lorebookSelected.value);
-  return shipped.withShipped(items);
+  return items;
 });
-async function onLorebooksUpdate(value: unknown): Promise<void> {
-  const picked = normalizeStringListSelection(value) ?? [];
-  const ids = await Promise.all(picked.map(shipped.take));
-  onRefsUpdate(lorebookDef.path, ids.filter(Boolean));
-}
 const lorebookLoading = computed(() => Boolean(collections.loading.lorebooks));
 const lorebookError = computed(() => collections.errors.lorebooks);
 const lorebookPlaceholder = computed(() =>
@@ -414,8 +414,7 @@ function retryCharacters(): void {
             :loading="lorebookLoading"
             :disabled="lorebookDisabled"
             class="w-full"
-            @update:open="$event && shipped.load()"
-            @update:model-value="onLorebooksUpdate"
+            @update:model-value="(value) => onRefsUpdate(lorebookDef.path, value)"
           >
             <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
           </USelectMenu>
@@ -500,9 +499,9 @@ function retryCharacters(): void {
         aria-labelledby="new-chats-music-heading"
         form
       >
-        <NewChatsNote text="Your tracks are in Library > Music." />
+        <NewChatsNote text="Your tracks are in Library > Music. What makes new ones is chosen in Connections > Defaults." />
         <ConfigField
-          v-for="def in musicDefs"
+          v-for="def in shownMusicDefs"
           :key="def.path"
           :form="form"
           :path="def.path"

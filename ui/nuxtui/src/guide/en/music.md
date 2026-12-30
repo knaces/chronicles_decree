@@ -1,5 +1,5 @@
 <!-- icon: music -->
-<!-- words: music, song, track, soundtrack, mood, ambience, background music, mp3, playlist -->
+<!-- words: music, song, track, soundtrack, mood, ambience, background music, mp3, playlist, make music, generate music, ace-step -->
 # Play music that fits the mood
 
 1. Add your own tracks under [Library > Music](app:/library/music) and give each the moods it fits, such as calm or battle.
@@ -16,6 +16,31 @@ Set **Who chooses the music** to **The story**. The mood then changes when a rep
 - a card that brings its own rules for music.
 
 If replies already pick an expression, a track with a mood of the same name plays without either.
+
+## Have music made
+
+You need a [connection](glossary.md#connection) of the type **Music**, for an online service such as NanoGPT or for KoboldCpp with a music model. Choose it as **Making music** under [Connections > Defaults](app:/connections/defaults).
+
+1. Press **Make tracks** in [Library > Music](app:/library/music), or in a universe under its pictures.
+2. Say how it should sound, choose moods and how many.
+3. Press **Write the prompts with AI**, or **Simple prompts** to use no AI. Change what you like. Nothing is made yet.
+4. Press **Make**. The tracks come one after the other while you do something else. Listen, then keep or throw away each one.
+
+Online services take money for each track. A maximum for each day is in the connection; it holds for tracks the story asks for.
+
+## Music models on my own computer
+
+KoboldCpp makes music with ACE-Step: a music model and a small planner that prepares each track. Take the planner of 0.6B. In our test it needed about 2 GB less graphics memory than the one of 1.7B, and the tracks sounded about as good. The larger one is there if you have memory to spare.
+
+On a laptop with an RTX 4060 (8 GB), a track of one minute took about a minute.
+
+## New music during a chat
+
+Set **Who chooses the music** to **The story, with new tracks**. When the story names a mood without a track, one is made in the background, and it plays when it is ready. How the moods sound is under [Settings > Prompts](app:/settings/prompts?section=Music%20prompt), how many tracks may be made under [Settings > New chats](app:/settings/new-chats?section=Music) and in the chat's [sound settings](app:chat/settings?tab=sound).
+
+If the same program writes your chat and makes the music, replies would wait for the track. So the player only offers it: press **Make now** when you take a break. **Make tracks during a chat** in the connection changes that.
+
+A new track belongs to its chat and is deleted with it. **Add to my music** in the player keeps it for all chats.
 
 ## Only some of my music
 

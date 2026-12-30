@@ -55,6 +55,7 @@ describe('connection role catalog', () => {
       'guided.connection_id',
       'reword.connection_id',
       'speech.connection_id',
+      'music.connection_id',
       'vectors.connection_id',
     ]);
     expect(EDITABLE_ROLE_KINDS).toEqual([
@@ -66,6 +67,7 @@ describe('connection role catalog', () => {
       'guided',
       'reword',
       'speech',
+      'music',
       'vectors',
     ]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.key)).toEqual([...CONNECTION_ROLE_KEYS]);

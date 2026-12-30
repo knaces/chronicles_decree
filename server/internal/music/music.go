@@ -15,10 +15,15 @@ const (
 	ModeOff    = "off"    // no music
 	ModeMe     = "me"     // the user
 	ModeChoose = "choose" // the story, among the tracks that exist
+	ModeCreate = "create" // the story, and a mood without a track gets one
 )
 
 // ValidMode reports whether a chat can hold the mode.
-func ValidMode(mode string) bool { return mode == ModeOff || mode == ModeMe || mode == ModeChoose }
+func ValidMode(mode string) bool {
+	return mode == ModeOff || mode == ModeMe || storyChooses(mode)
+}
+
+func storyChooses(mode string) bool { return mode == ModeChoose || mode == ModeCreate }
 
 // None is what is asked for to have silence.
 const None = "none"
@@ -29,19 +34,27 @@ type Track struct {
 	EntityID   string   `json:"entity_id"`
 	ID         string   `json:"id"`
 	ShortID    string   `json:"short_id"`
+	Revision   int64    `json:"revision"`
 	Name       string   `json:"name"`
 	Moods      []string `json:"moods"`
 	// Categories are the user's own; a track of a card has none.
 	Categories []string     `json:"categories"`
 	Sound      *media.Sound `json:"sound,omitempty"`
-	tags       []string
+	// MadeIn is the chat the track was made in.
+	MadeIn string `json:"made_in,omitempty"`
+	madeAt int64
+	tags   []string
 }
 
 // TrackOf reads the moods and categories of a track from its tags.
 func TrackOf(asset media.Asset) Track {
 	track := Track{
-		EntityKind: asset.EntityKind, EntityID: asset.EntityID, ID: asset.ID, ShortID: asset.ShortID,
+		madeAt:     asset.CreatedAt,
+		EntityKind: asset.EntityKind, EntityID: asset.EntityID, ID: asset.ID, ShortID: asset.ShortID, Revision: asset.Revision,
 		Name: asset.Note, Sound: asset.Sound, Moods: []string{}, Categories: []string{},
+	}
+	if asset.Made != nil {
+		track.MadeIn = asset.Made.ChatID
 	}
 	if track.Name == "" {
 		track.Name = asset.ShortID // as the track lists show it

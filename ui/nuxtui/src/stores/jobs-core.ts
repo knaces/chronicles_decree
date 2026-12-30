@@ -479,6 +479,8 @@ export function shouldToastTerminal(
   ctx: TerminalToastContext,
 ): boolean {
   if (!isTerminalJob(job)) return false;
+  // Prompts for tracks: their dialog shows them, or why there are none.
+  if ((job as { about?: { tracks?: boolean } }).about?.tracks) return false;
   // One part of a document read: the run reports the whole. A failed part still says so.
   if (job.state !== 'error' && (job as { about?: { document?: boolean } }).about?.document) return false;
   // A picture the story asked for appears beside its reply, a background behind
@@ -552,6 +554,8 @@ export function jobActivityOpenTarget(
   const ownerKind = facts.owner?.kind ?? '';
   const ownerId = facts.owner?.id ?? '';
   if (isGuidedWork(facts.kind, ownerKind)) {
+    // The guided dialog knows nothing of prompts for tracks.
+    if ((facts.job as { about?: { tracks?: boolean } } | null)?.about?.tracks) return null;
     const jobId = facts.job?.id ?? facts.action?.jobId ?? null;
     return { type: 'guided', jobId: jobId && jobId.length > 0 ? jobId : null };
   }

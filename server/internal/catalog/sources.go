@@ -190,11 +190,8 @@ func (s *Service) template(kind string, src Source) (templateItem, bool) {
 // content is the template's. The entity keeps its own date code.
 func (s *Service) templateFingerprint(tpl templateItem, name string) (string, error) {
 	name = identity.Canonical(identity.CodeOf(name), tpl.display)
-	switch tpl.kind {
-	case kindUniverse:
+	if tpl.kind == kindUniverse {
 		return s.universes.FingerprintAs(tpl.universe, name)
-	case kindLorebook:
-		return s.lorebooks.FingerprintAs(tpl.lorebook, name)
 	}
 	return s.characters.FingerprintAs(tpl.character, name)
 }

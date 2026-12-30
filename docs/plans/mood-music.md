@@ -1,6 +1,6 @@
 # Mood music
 
-**Purpose.** Quiet music behind a chat that follows the mood of the story. It is the sound version of [backgrounds](../../server/docs/backgrounds.md): the user presets tracks, and a permission says whether the AI may choose among them, may also have new ones made, or neither. Stages 0 and 1 are built; how tracks are kept, found and played is in [music](../../server/docs/music.md).
+**Purpose.** Quiet music behind a chat that follows the mood of the story. It is the sound version of [backgrounds](../../server/docs/backgrounds.md): the user presets tracks, and a permission says whether the AI may choose among them, may also have new ones made, or neither. Stages 0 to 4 are built; how tracks are kept, found, made and played is in [music](../../server/docs/music.md).
 
 **Rule: side work never holds up the story.** Music takes the path of pictures: the model writes a command and goes on, the reply is committed, the work runs as a job of its own, and the result shows up when it is there. No tool call, no waiting for a result ([actions](../../server/docs/actions.md#invariants)).
 
@@ -9,11 +9,11 @@
 | Place | What is there |
 |---|---|
 | Chat | A note button in the composer's control row while music is on (in its menu when narrow). It opens the player: track and mood, back, pause, skip, volume, a list of moods to pick from, and who chooses. While music is off, the composer's menu has `Music` to switch it on for this chat. |
-| Universe editor, Gallery | A `Music` section under the pictures: upload, play, name, moods, tags, id, order. Later `Make a track`. |
-| Library | `Music`: the user's own tracks for every chat, in the same list component, sorted into categories of the user's own. Later `Guided add`. |
+| Universe editor, Gallery | A `Music` section under the pictures: upload, play, name, moods, tags, id, order. `Make tracks` with prompts to read and change. |
+| Library | `Music`: the user's own tracks for every chat, in the same list component, sorted into categories of the user's own. `Make tracks`, as on a universe, with categories. |
 | Settings > New chats, and Chat settings (the Speech tab becomes `Sound`) | One closed group `Music`: who chooses, the connection, and the limits of generated tracks. |
 | Settings > Prompts | The list of moods and the general sound of generated tracks. |
-| Connections | The type `music`, and its place under Defaults. Only once tracks can be made. |
+| Connections | The type `music`, and its place under Defaults. |
 
 **Who chooses** is one setting, `music.mode`, held by the chat and copied from the profile when the chat is made. It is the on switch too, so there is no second one:
 
@@ -48,9 +48,8 @@ Switching music on in the player starts with `me`. What the user picks by hand h
 
 **As with pictures, nothing is told by itself.** The shipped response rule turns `<music>mood</music>` into `/music mood` and hides it, as `image_tag` does for `<image>`. The model uses the tag only when something asks for it:
 
-- a card brings its own optional rules or instructions,
-- the user adds the shipped promptbook entry `Music trigger`, next to `Image trigger`, or
-- an entry that asks for it now and then joins the shipped lorebook `Occasional instructions`, beside its picture entry; not written yet (see [defaults-seed](../../server/docs/defaults-seed.md)).
+- a card brings its own optional rules or instructions, or
+- the user adds the shipped promptbook entry `Music trigger`, next to `Image trigger`.
 
 The entry holds the instruction and the list of moods, filled in when it is sent: those that have tracks and, in `create`, the profile's moods (`prompting.music.moods`, each a name and a sound text, shipped: calm, cheerful, romantic, sad, mysterious, tense, dark, battle, triumphant). About 60 tokens, only in chats that have it. In `create` the tag may add a few words about the sound: `<music>tense, slow drums</music>`. A name outside the list makes nothing. A closed list is the first guard against near-duplicates: "tense", "uneasy" and "nervous" cannot become three tracks.
 
@@ -109,13 +108,13 @@ Measured on 2026-12-30 with KoboldCpp 1.127.1 on an RTX 4060 Laptop (8 GB), chat
 | Graphics memory | 2.3 to 2.7 GB at rest, 5.8 GB at the peak, 7.7 GB when the planner loads. It fits, because KoboldCpp keeps the models outside until they are used. The chat is as fast afterwards. |
 | Longest track | 7 minutes by KoboldCpp's code; not tried, it would block the chat for about 6 minutes |
 
-The figures others give are far better: 10 to 18 seconds for 2 minutes on such a card ([makers' estimate](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/ace_step_musicians_guide.md)). KoboldCpp's own figure with Low VRAM is close to ours (11 seconds for 10, on an RTX 3090), and without it the peak is 11 GB there, too much for 8. Plan with the measured ones. With lighter files (planner 0.6B and Q8 embeddings, same music model; tried while the computer was also busy) a track of 60 seconds took 50 to 58 seconds, planning 2 to 4, and the peak was 5.7 GB: less memory, no less time. The small planner chose odd tempos (158 beats per minute for calm, against 120), so a mood's text should name its tempo. Online services take typically 30 seconds to 3 minutes ([OpenClaw](https://docs.openclaw.ai/tools/music-generation)), without holding up the chat; not measured here.
+The figures others give are far better: 10 to 18 seconds for 2 minutes on such a card ([makers' estimate](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/ace_step_musicians_guide.md)). KoboldCpp's own figure with Low VRAM is close to ours (11 seconds for 10, on an RTX 3090), and without it the peak is 11 GB there, too much for 8. Plan with the measured ones. With lighter files (planner 0.6B and Q8 embeddings, same music model; tried while the computer was also busy) a track of 60 seconds took 50 to 58 seconds, planning 2 to 4, and the peak was 5.7 GB: less memory, no less time. The small planner chose odd tempos (158 beats per minute for calm, against 120), so a mood's text should name its tempo. The user heard no difference in quality between the two planners, so the guide recommends the small one. Online services take typically 30 seconds to 3 minutes ([OpenClaw](https://docs.openclaw.ai/tools/music-generation)), without holding up the chat; not measured here.
 
 So, by the rule at the top:
 
 - **`Make tracks during a chat`** is a switch of the music connection: off by default when it has the same address as the connection that writes the chat, on otherwise. A faster computer can switch it on. Its tooltip says in plain words what it costs: "Replies wait while a track is made. On a laptop RTX 4060 with 8 GB that was about 50 seconds for one minute of music."
-- **Off:** a track the AI asked for waits until no chat is open in any window, or until the user presses `Make now` in the player.
-- The time is learned from the finished jobs and shown before a track is made. Cancel drops the result; the program still finishes it.
+- **Off:** the player offers the mood the AI asked for, and `Make now` makes it. Nothing waits for the chats to be closed: the server cannot tell a pause from the end of a session, and a track for a chat nobody has open is made for nobody.
+- Later: the time, learned from finished jobs, shown before a track is made. Cancel drops the result; the program still finishes it.
 - The same lock holds up a chat while KoboldCpp makes a picture. Worth the same treatment when the shared gate is built.
 
 ### What the tracks are like
@@ -143,8 +142,8 @@ Thirteen tracks of 60 seconds, one per mood and some variants. KoboldCpp's speec
 0. **One gate.** The shared limits, and pictures per place. Built.
 1. **Own tracks, by hand.** Sounds in galleries, the user's music, archives, the player, `/music`, modes `off` and `me`. Built.
 2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its promptbook entry, mode `choose`. Built.
-3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp as equals (online is the way most people without a strong card will take), `Make a track`, `Guided add`, the style texts.
-4. **Made during a chat.** Mode `create` and its limits, `Add to my music`.
+3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp as equals (online is the way most people without a strong card will take), `Make a track`, `Guided add`, the style texts. Built; NanoGPT not yet tried with a real account.
+4. **Made during a chat.** Mode `create` and its limits, `Add to my music`. Built.
 5. **More services.** ComfyUI, then OpenRouter after a real call.
 
 Each stage is useful alone. Tracks cost money only from stage 3 on, and only with an online service.

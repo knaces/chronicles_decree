@@ -1142,7 +1142,7 @@ function cacheIdentityFor(conn) {
 
 /** What the model of a connection takes: listed, else the catalog; 0 = not known. */
 function modelWindow(conn) {
-  if (conn.type === 'tts') return 0;
+  if (conn.type === 'tts' || conn.type === 'music') return 0;
   if (conn.listed_context > 0) return conn.listed_context;
   const protocol = state.apis.find((a) => a.id === conn.api_id)?.protocol;
   const entry = state.models.find((m) => m.provider === protocol && m.model === conn.model);
@@ -1364,8 +1364,8 @@ function validateApiFields(api) {
 
 function validateConnectionFields(conn) {
   conn.type = String(conn.type ?? '').trim().toLowerCase();
-  if (!['chat', 'image', 'tts'].includes(conn.type)) {
-    throw bad('invalid connection type', 'type must be chat, image, or tts');
+  if (!['chat', 'image', 'tts', 'music'].includes(conn.type)) {
+    throw bad('invalid connection type', 'type must be chat, image, tts, or music');
   }
   conn.name = String(conn.name ?? '').trim();
   conn.api_id = String(conn.api_id ?? '').trim();
@@ -1406,6 +1406,7 @@ const PROFILE_CONNECTION_KEYS = [
   'image.connection_id',
   'image.text_connection_id',
   'speech.connection_id',
+  'music.connection_id',
   'party.role.response_connection_id',
   'party.role.generation_connection_id',
   'guided.connection_id',
@@ -2980,7 +2981,8 @@ handlers['apis.models.list'] = (ctx) => {
   const api = state.apis.find((a) => a.id === ctx.params.id);
   if (!api) throw notFound('api not found');
   const type = ctx.query.get('type') || '';
-  if (!['', 'chat', 'image', 'tts'].includes(type)) throw new HttpError(400, 'validation', 'invalid model type');
+  if (!['', 'chat', 'image', 'tts', 'music'].includes(type)) throw new HttpError(400, 'validation', 'invalid model type');
+  if (type === 'music') return ok({ models: [{ id: 'mock-music', mode: 'audio_music', metadata_source: 'provider' }], warnings: [] });
   if (type === 'tts') return ok({ models: [{ id: 'kokoro', mode: 'audio_speech', metadata_source: 'provider' }], warnings: [] });
   if (type === 'image') return ok({ models: [{ id: 'mock-image', mode: 'image_generation', metadata_source: 'provider' }], warnings: [] });
   const models = state.models
@@ -3054,7 +3056,7 @@ handlers['connections.list'] = (ctx) => {
 handlers['connections.create'] = (ctx) => {
   const b = ctx.body;
   const type = String(b.type ?? '').trim().toLowerCase();
-  const options = normalizeOptions(['chat', 'image', 'tts'].includes(type) ? type : 'chat', b.options);
+  const options = normalizeOptions(['chat', 'image', 'tts', 'music'].includes(type) ? type : 'chat', b.options);
   const candidate = {
     id: allocId('conn'),
     name: b.name ?? '',
@@ -3149,7 +3151,7 @@ handlers['connections.delete'] = (ctx) => {
   return empty();
 };
 
-handlers['connections.imagesToday'] = (ctx) => {
+handlers['connections.madeToday'] = (ctx) => {
   if (!state.connections.some((c) => c.id === ctx.params.id)) throw notFound('connection not found');
   return ok({ count: 0 });
 };
@@ -4521,6 +4523,7 @@ handlers['quickReplies.reorder'] = (ctx) => {
 /** A universe gallery id is the card id, or `<card id>.<key>` for a bundled character. */
 function entityExists(kind, id) {
   if (kind === 'profile') return true;
+  if (kind === 'chat') return Boolean(state.chats[id]);
   if (kind === 'character') return Boolean(findCharacter(id));
   const [cardId, key] = id.split('.');
   const card = findUniverse(cardId);
@@ -4850,7 +4853,7 @@ handlers['music.update'] = ownMusic(updateEntityMedia);
 handlers['music.delete'] = ownMusic(deleteEntityMedia);
 handlers['music.bytes'] = ownMusic(entityMediaBytes);
 handlers['media.trackSound'] = (ctx) => {
-  const asset = [...Object.values(state.media.universe), ...Object.values(state.media.profile)]
+  const asset = [...Object.values(state.media.universe), ...Object.values(state.media.profile), ...Object.values(state.media.chat)]
     .flat()
     .find((one) => one.id === ctx.params.assetID);
   if (!asset) throw notFound('media asset not found');
@@ -4866,12 +4869,14 @@ function musicOf(chat) {
       const named = (prefix) => asset.tags.filter((tag) => tag.startsWith(prefix)).map((tag) => tag.slice(prefix.length));
       return {
         entity_kind, entity_id, id: asset.id, short_id: asset.short_id, name: asset.note,
-        moods: named('mood:'), categories: named('category:'), sound: asset.sound,
+        revision: asset.revision, moods: named('mood:'), categories: named('category:'), sound: asset.sound,
+        ...(asset._madeIn ? { made_in: asset._madeIn } : {}),
       };
     });
   const own = read('profile', 'music');
   return [
     ...read('universe', universeId),
+    ...read('chat', chat.id),
     ...(categories.length > 0 ? own.filter((track) => track.categories.some((name) => categories.includes(name))) : own),
   ];
 }
@@ -4892,8 +4897,46 @@ handlers['chats.music.get'] = (ctx) => {
     mode,
     categories: values['music.categories'] ?? [],
     tracks,
+    wanted: mode === 'create' ? wantedMoods(requireChat(ctx.params.id), tracks) : [],
+    making: mode === 'off' ? [] : moodsBeingMade(ctx.params.id),
     ...(pick && mode !== 'off' ? { now: { ...pick, by_hand: true, track_ids: tracksFor(tracks, pick.play).map((track) => track.id) } } : {}),
   });
+};
+
+/** Moods of music tags without a track, the last one first; the mock keeps no limits. */
+function wantedMoods(chat, tracks) {
+  const making = moodsBeingMade(chat.id);
+  const out = [];
+  for (const row of [...chat.rows].reverse()) {
+    const [mood, ...words] = String(row.meta?.music?.play ?? '').split(',').map((part) => part.trim());
+    if (!mood || out.some((want) => want.mood === mood) || making.includes(mood)) continue;
+    if (tracks.some((track) => track.moods.includes(mood))) continue;
+    out.push({ mood, row_id: row.id, ...(words.length > 0 ? { words: words.join(', ') } : {}) });
+  }
+  return out;
+}
+
+const moodsBeingMade = (chatId) =>
+  Object.values(state.actions)
+    .filter((a) => a.type === 'music' && a.owner.id === chatId && ['queued', 'running'].includes(a.state))
+    .flatMap((a) => a.payload.moods ?? []);
+
+handlers['chats.music.delete'] = (ctx) => deleteEntityMedia(ctx, 'chat');
+handlers['chats.music.bytes'] = (ctx) => entityMediaBytes(ctx, 'chat');
+handlers['chats.music.keep'] = (ctx) => {
+  const { id, assetID } = ctx.params;
+  const asset = (requireChat(id), state.media.chat[id] ?? []).find((one) => one.id === assetID);
+  if (!asset) throw notFound('media asset not found');
+  state.media.chat[id] = state.media.chat[id].filter((one) => one !== asset);
+  const kept = { ...asset, id: allocId('ga'), revision: 1, _madeIn: id, tags: [...asset.tags, ...ctx.body.categories.map((name) => `category:${name}`)] };
+  (state.media.profile.music ??= []).push(kept);
+  return ok(entityMediaAssetDto(kept));
+};
+handlers['music.prompt'] = (ctx) => {
+  const { mood = '', words = '' } = ctx.body;
+  const { moods = [], style = '' } = effectiveProfileValues().prompting?.music ?? {};
+  const sound = moods.find((one) => one.name === mood)?.sound ?? '';
+  return ok({ prompt: [mood, sound, words, style, 'background music, instrumental'].filter(Boolean).join(', ') });
 };
 
 /** `/music` by hand; the mock tells no story. */
@@ -5062,21 +5105,10 @@ handlers['shared.files.import'] = (ctx) => {
 };
 
 function templateItemFor(kind, name) {
-  const list = { universe: state.templates.universes, character: state.templates.characters, lorebook: state.templates.lorebooks }[kind];
+  const list = kind === 'universe' ? state.templates.universes : state.templates.characters;
   const tpl = list.find((t) => t.name === name);
   if (!tpl) {
-    throw bad(`unknown ${kind} template`, name);
-  }
-  if (kind === 'lorebook') {
-    return {
-      name: tpl.name,
-      note: tpl.description,
-      entries: tpl.entries.map(({ name: key, note }, position) => ({
-        key,
-        position,
-        spec: { description: `${key} template text.`, note, transient: true, on_turn_count: 0, probability: 10 },
-      })),
-    };
+    throw bad(kind === 'universe' ? 'unknown universe template' : 'unknown character template', name);
   }
   if (kind === 'universe') {
     return {
@@ -5120,7 +5152,6 @@ handlers['library.templates.list'] = () => {
   return ok({
     universes: listed(state.templates.universes, state.universes),
     characters: listed(state.templates.characters, state.characters),
-    lorebooks: listed(state.templates.lorebooks, state.lorebooks),
     warnings: [],
     choice_pending: !state.starterChosen,
   });
@@ -5138,13 +5169,25 @@ handlers['library.templates.picture'] = (ctx) => {
 
 handlers['library.templates.import'] = (ctx) => {
   const mode = importMode(ctx.body.mode);
-  const picked = (kind, names) =>
-    (names ?? []).map((raw) => [kind, normalizeBundleItem(kind, templateItemFor(kind, String(raw ?? '').trim()))]);
-  const normalized = [
-    ...picked('universe', ctx.body.universes),
-    ...picked('character', ctx.body.characters),
-    ...picked('lorebook', ctx.body.lorebooks),
+  const universeItems = [];
+  const characterItems = [];
+  for (const raw of ctx.body.universes ?? []) {
+    const name = String(raw ?? '').trim();
+    universeItems.push(templateItemFor('universe', name));
+  }
+  for (const raw of ctx.body.characters ?? []) {
+    const name = String(raw ?? '').trim();
+    characterItems.push(templateItemFor('character', name));
+  }
+  const items = [
+    ...universeItems.map((item) => ['universe', item]),
+    ...characterItems.map((item) => ['character', item]),
   ];
+  const normalized = items.map(([kind, item]) =>
+    kind === 'universe'
+      ? ['universe', normalizeBundleItem('universe', item)]
+      : ['character', normalizeBundleItem('character', item)],
+  );
   const tally = emptyTally();
   let index = 0;
   for (const [kind, item] of normalized) {
@@ -7533,6 +7576,7 @@ handlers['chats.delete'] = (ctx) => {
   }
   throwLiveActionConflict(chat.id);
   delete state.chats[chat.id];
+  delete state.media.chat[chat.id];
   removeUiScope(`chat:${chat.id}`);
   cancelChatWork(chat.id);
   return empty();

@@ -2009,6 +2009,57 @@
       }
     },
     {
+      "method": "DELETE",
+      "path": "/chats/{id}/music/{assetID}",
+      "access": "session",
+      "summary": "Delete a track made in a chat with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "LibraryDeleteRequest",
+        "shape": "LibraryDeleteRequest"
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/chats/{id}/music/{assetID}/bytes",
+      "access": "session",
+      "summary": "Stream a track made in a chat; supports Range",
+      "stream": true,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "[]uint8",
+        "shape": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/chats/{id}/music/{assetID}/keep",
+      "access": "session",
+      "summary": "Move a track made in a chat to the user's own music",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "TrackKeepRequest",
+        "shape": "TrackKeepRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaAssetResponse",
+        "shape": "EntityMediaAssetResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/chats/{id}/party",
       "access": "session",
@@ -2639,9 +2690,9 @@
     },
     {
       "method": "GET",
-      "path": "/connections/{id}/images-today",
+      "path": "/connections/{id}/made-today",
       "access": "session",
-      "summary": "Count the pictures a connection made today",
+      "summary": "Count the pictures or tracks a connection made today",
       "stream": false,
       "request": {
         "kind": "none",
@@ -2650,8 +2701,8 @@
       },
       "response": {
         "kind": "json",
-        "type": "ConnectionImagesTodayResponse",
-        "shape": "ConnectionImagesTodayResponse"
+        "type": "ConnectionMadeTodayResponse",
+        "shape": "ConnectionMadeTodayResponse"
       }
     },
     {
@@ -3383,6 +3434,23 @@
         "kind": "json",
         "type": "EntityMediaListResponse",
         "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/music/prompt",
+      "access": "session",
+      "summary": "The prompt a track of a mood would be made with, without making it",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "TrackPromptRequest",
+        "shape": "TrackPromptRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "TrackPromptResponse",
+        "shape": "TrackPromptResponse"
       }
     },
     {
@@ -8104,19 +8172,6 @@
         }
       ]
     },
-    "ConnectionImagesTodayResponse": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "count",
-          "go": "Count",
-          "type": "int",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
     "ConnectionInput": {
       "custom": false,
       "empty": false,
@@ -8209,6 +8264,19 @@
           "json": "type",
           "go": "Type",
           "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ConnectionMadeTodayResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "count",
+          "go": "Count",
+          "type": "int",
           "required": true,
           "nested": []
         }
@@ -8675,6 +8743,13 @@
           "nested": []
         },
         {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "height",
           "go": "Height",
           "type": "int",
@@ -8705,6 +8780,13 @@
         {
           "json": "provider",
           "go": "Provider",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "reply_row_id",
+          "go": "ReplyRowID",
           "type": "string",
           "required": false,
           "nested": []
@@ -13445,13 +13527,6 @@
           "nested": []
         },
         {
-          "json": "lorebooks",
-          "go": "Lorebooks",
-          "type": "[]string",
-          "required": true,
-          "nested": []
-        },
-        {
           "json": "mode",
           "go": "Mode",
           "type": "string",
@@ -13517,15 +13592,6 @@
           "nested": []
         },
         {
-          "json": "lorebooks",
-          "go": "Lorebooks",
-          "type": "[]catalog.TemplateItem",
-          "required": true,
-          "nested": [
-            "catalog.TemplateItem"
-          ]
-        },
-        {
           "json": "universes",
           "go": "Universes",
           "type": "[]catalog.TemplateItem",
@@ -13572,6 +13638,52 @@
           "json": "ok",
           "go": "OK",
           "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "TrackKeepRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "categories",
+          "go": "Categories",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "TrackPromptRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "mood",
+          "go": "Mood",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "words",
+          "go": "Words",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "TrackPromptResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "prompt",
+          "go": "Prompt",
+          "type": "string",
           "required": true,
           "nested": []
         }
@@ -14622,26 +14734,6 @@
         }
       ]
     },
-    "catalog.TemplateEntry": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "name",
-          "go": "Name",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "note",
-          "go": "Note",
-          "type": "string",
-          "required": false,
-          "nested": []
-        }
-      ]
-    },
     "catalog.TemplateItem": {
       "custom": false,
       "empty": false,
@@ -14673,15 +14765,6 @@
           "type": "bool",
           "required": false,
           "nested": []
-        },
-        {
-          "json": "entries",
-          "go": "Entries",
-          "type": "[]catalog.TemplateEntry",
-          "required": false,
-          "nested": [
-            "catalog.TemplateEntry"
-          ]
         },
         {
           "json": "imported",
@@ -14774,13 +14857,6 @@
           "nested": [
             "lore.MatchSpec"
           ]
-        },
-        {
-          "json": "note",
-          "go": "Note",
-          "type": "string",
-          "required": false,
-          "nested": []
         },
         {
           "json": "on_turn_count",
@@ -16506,6 +16582,13 @@
           "nested": []
         },
         {
+          "json": "making",
+          "go": "Making",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "mode",
           "go": "Mode",
           "type": "string",
@@ -16528,6 +16611,15 @@
           "required": true,
           "nested": [
             "music.Track"
+          ]
+        },
+        {
+          "json": "wanted",
+          "go": "Wanted",
+          "type": "[]music.Wanted",
+          "required": true,
+          "nested": [
+            "music.Wanted"
           ]
         }
       ]
@@ -16599,6 +16691,13 @@
           "nested": []
         },
         {
+          "json": "made_in",
+          "go": "MadeIn",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "moods",
           "go": "Moods",
           "type": "[]string",
@@ -16609,6 +16708,13 @@
           "json": "name",
           "go": "Name",
           "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "revision",
+          "go": "Revision",
+          "type": "int64",
           "required": true,
           "nested": []
         },
@@ -16627,6 +16733,33 @@
           "nested": [
             "media.Sound"
           ]
+        }
+      ]
+    },
+    "music.Wanted": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "mood",
+          "go": "Mood",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "row_id",
+          "go": "RowID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "words",
+          "go": "Words",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -19027,6 +19160,13 @@
         {
           "json": "instruction",
           "go": "Instruction",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "music_style",
+          "go": "MusicStyle",
           "type": "string",
           "required": false,
           "nested": []

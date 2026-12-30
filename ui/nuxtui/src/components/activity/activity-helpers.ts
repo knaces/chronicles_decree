@@ -91,6 +91,7 @@ const JOB_TITLES = new Map<string, string>([
   ['tts', 'Speech'],
   ['draft', 'Message draft'],
   ['reword', 'Rewording'],
+  ['music', 'Music'],
   ['cancel', 'Cancel'],
 ]);
 
@@ -112,6 +113,8 @@ const ACTION_TITLES = new Map<string, string>([
   ['draft', 'Message draft'],
   ['reword', 'Rewording'],
   ['speech.preview', 'Speech'],
+  ['music', 'Music'],
+  ['music.generate', 'Music'],
   ['tts', 'Speech'],
   ['cancel', 'Cancel'],
 ]);
@@ -359,7 +362,7 @@ export function activityTargetLabel(item: ActivityHelperItem, names: ActivityNam
   const about = isGuided && facts.job ? guidedAboutOf(facts.job) : null;
   if (about) parts.push(guidedTarget(about, names));
   else if (isGuided) parts.push('Guided add');
-  else if (facts.owner?.kind === 'guided') parts.push('Voice preview');
+  else if (facts.owner?.kind === 'guided') parts.push(facts.kind === 'music' ? 'Your own music' : 'Voice preview');
   if (chatId) parts.push(named('chat', chatId, 'Chat'));
   if (facts.imageId) parts.push('Picture');
 

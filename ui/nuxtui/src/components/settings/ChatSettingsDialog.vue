@@ -206,6 +206,10 @@ const speechConnectionOptions = computed<SelectOption[]>(() =>
   settings.connections.filter((entry) => entry.type === 'tts').map(connectionOption),
 );
 
+const musicConnectionOptions = computed<SelectOption[]>(() =>
+  settings.connections.filter((entry) => entry.type === 'music').map(connectionOption),
+);
+
 function resolveChatConnection(id: string | null): ConnectionDTO | null {
   if (!id) return null;
   const connection =
@@ -668,6 +672,7 @@ onMounted(() => {
               :draft="draft.values"
               :errors="settingsErrors"
               :connection-options="speechConnectionOptions"
+            :music-options="musicConnectionOptions"
               :connections-loading="settings.loading && !settings.loaded"
               @set-value="setDraftValue"
               @clear-value="clearDraftValue"

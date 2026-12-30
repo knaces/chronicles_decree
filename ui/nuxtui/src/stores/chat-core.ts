@@ -80,7 +80,7 @@ export interface RowVariants {
   total: number;
 }
 
-const NON_STAGE_KINDS = new Set<string>(['image', 'guided', 'tts', 'draft', 'reword']);
+const NON_STAGE_KINDS = new Set<string>(['image', 'guided', 'tts', 'draft', 'reword', 'music']);
 const TERMINAL_STAGE_STATES = new Set<StageState>(['done', 'remove']);
 
 export function isTextOperation(operation: ActionType | null | undefined): boolean {

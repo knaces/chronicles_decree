@@ -39,6 +39,18 @@ export const PROFILE_HELP: Record<string, string> = {
     'New chats start with this. The story chooses by the feeling of a reply, or by a music tag that a card or the promptbook entry Music trigger asks for. A chat shows a note beside its message field while music is on.',
   'music.categories':
     'Which of your own tracks new chats play. None chosen: all of them. Tracks of the universe always count.',
+  'music.per_mood':
+    'While a chat has this many tracks of a mood, no new one is made for it; they take turns (0 = no limit).',
+  'music.auto_max':
+    'Tracks you ask for yourself always work and do not count (0 = no limit).',
+  'music.auto_turns':
+    'The turns that the number above counts in.',
+  'music.auto_rest':
+    'No track is made by itself in the next turns after one (0 = none).',
+  'prompting.music.moods':
+    'One line per mood: its name, a colon, and how music for it sounds. The story can have tracks made for these moods only, so that uneasy and nervous do not become two more beside tense. A tempo such as 80 bpm helps.',
+  'prompting.music.style':
+    'Added to the prompt of every track, such as "medieval folk, lute and flute". A scenario can have a style of its own.',
   'expressions.mode':
     'How the picture beside a reply is chosen. The pictures come from the gallery of a character or universe card, tagged with a feeling.',
   'expressions.several':

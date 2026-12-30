@@ -1,0 +1,56 @@
+// Shipped guided template and output schema for the prompts of music tracks.
+{
+  "kind": "music",
+  "version": "1",
+  "template": <<<# TASK: WRITE PROMPTS FOR BACKGROUND MUSIC
+
+You write the prompts a music model makes instrumental tracks from. They play quietly behind a story while people read. The brief says what is wanted, for which moods, and how many tracks.
+
+## 1. EACH TRACK
+
+- prompt describes the sound in one line of 15 to 40 words, as comma-separated parts in this order: mood, genre or style, two to four instruments, texture and dynamics, tempo with a number such as "80 bpm". Music models know words of sound, not of story: write "low strings, slow pulse", never "the hero enters the castle".
+- Every track suits listening in the background: steady, without sudden changes, no voices, no lyrics, no sound effects. End each prompt with "background music, instrumental".
+- moods holds the moods it is for, from those the brief names, exactly as written there. Without any there, use one or two plain words such as calm, tense, or battle.
+- name is a short title of one to four words that tells the tracks apart in a list.
+
+## 2. RULES
+
+- Write exactly as many tracks as the brief asks for, or one when it gives no number.
+- Tracks for the same mood differ clearly in instruments or tempo, or they would sound alike. All of them fit the one style the brief describes.
+- Do not name artists, bands, films, games, or existing pieces of music. When the brief does, describe how they sound instead.
+- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.
+
+## 3. TARGET OUTPUT FORMAT
+
+{{SCHEMA}}
+
+## 4. REFERENCE CONTEXT (may be empty)
+
+{{CONTEXT}}
+
+## 5. BRIEF
+
+{{BRIEF}}
+
+Write the tracks now.>>>,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "tracks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "moods": { "type": "array", "items": { "type": "string" } },
+            "prompt": { "type": "string" }
+          },
+          "required": ["name", "moods", "prompt"]
+        }
+      }
+    },
+    "required": ["tracks"]
+  }
+}

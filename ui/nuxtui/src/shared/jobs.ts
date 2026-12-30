@@ -23,6 +23,8 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
   draft: 'draft',
   reword: 'reword',
   'speech.preview': 'tts',
+  music: 'music',
+  'music.generate': 'music',
   card: 'guided',
 };
 
@@ -34,7 +36,7 @@ export function isTextAction(type: string | null | undefined): boolean {
 }
 
 /** Work with a queue lane of its own: it never counts as the chat being busy. */
-const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft', 'reword']);
+const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft', 'reword', 'music']);
 
 export function isSideJobKind(kind: string | null | undefined): boolean {
   return kind != null && SIDE_JOB_KINDS.has(kind);
@@ -57,11 +59,11 @@ export function partyWork(payload: Record<string, unknown> | null): string {
 }
 
 /**
- * True for work of the guided dialog. Voice previews share its profile-wide
- * queue but are none of its business.
+ * True for work of the guided dialog. Voice previews and tracks for the user's
+ * own music share its profile-wide queue but are none of its business.
  */
 export function isGuidedWork(kind: string | null | undefined, ownerKind: string | null | undefined): boolean {
-  return kind === 'guided' || (ownerKind === 'guided' && kind !== 'tts');
+  return kind === 'guided' || (ownerKind === 'guided' && kind !== 'tts' && kind !== 'music');
 }
 
 /** True for text-generation job kinds (`reply`, `continue`, `regenerate`). */

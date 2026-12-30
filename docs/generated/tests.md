@@ -269,7 +269,6 @@ No test functions.
 - TestImportPromptbookLorebookNamesAndEntries
 - TestImportValidationAndAtomicPreValidation
 - TestLinksThatAreNoCards
-- TestLorebookTemplate
 - TestMediaAssetPortArchiveRoundTripAndRollback
 - TestQuickReplyBundleRoundTrip
 - TestSillyTavernAtomicValidationNoWrites
@@ -780,6 +779,8 @@ No test functions.
 
 ## internal/httpapi
 
+- TestAFailedTrackLeavesItsMoodOffered
+- TestAMoodIsOfferedWhereNoneIsMade
 - TestAPITestRouteHealthFailureMissingAndMetadata
 - TestAccessLogSkipsSuccessfulHealthChecks
 - TestAccountDeleteRefusesBusySpaceAndPreservesFiles
@@ -1047,6 +1048,8 @@ No test functions.
 - TestSystemConfigRuntimeEffectsAndAtomicAuthMode
 - TestTemplatesImportAndBundledCharacters
 - TestTheStoryChoosesMusicWithTheShippedEntry
+- TestTheStoryHasTracksMade
+- TestTracksAreMadeAhead
 - TestTracksOfAUniverse
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
@@ -1841,7 +1844,6 @@ No test functions.
 - TestSendIsAcceptedWhileTheTokenizerTableLoads
 - TestSharedEntryUndoUnderLaterReply
 - TestShippedCardsBringTheirPictures
-- TestShippedLorebooks
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback
 - TestSnapshotChatOpenAndClosedPaths

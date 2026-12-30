@@ -124,6 +124,9 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/chats/{id}/lorebook/entries/{entryID}` | session | Update a chat lorebook entry with revision CAS |
 | GET | `/chats/{id}/lorebook/export` | session | Export a chat lorebook as a lorebook JSON bundle |
 | GET | `/chats/{id}/music` | session | Get the tracks a chat may play and what it plays now |
+| DELETE | `/chats/{id}/music/{assetID}` | session | Delete a track made in a chat with revision CAS |
+| GET | `/chats/{id}/music/{assetID}/bytes` | session | Stream a track made in a chat; supports Range |
+| POST | `/chats/{id}/music/{assetID}/keep` | session | Move a track made in a chat to the user's own music |
 | GET | `/chats/{id}/party` | session | Get the chat party roster and settings |
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
 | POST | `/chats/{id}/party/members/{memberID}/rename` | session | Rename a member in this chat, with a line about it in the story or everywhere |
@@ -161,7 +164,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/connections/{id}` | session | Get a connection |
 | PATCH | `/connections/{id}` | session | Patch a connection with revision CAS |
 | POST | `/connections/{id}/duplicate` | session | Copy a connection; the copy shares the API and secret reference |
-| GET | `/connections/{id}/images-today` | session | Count the pictures a connection made today |
+| GET | `/connections/{id}/made-today` | session | Count the pictures or tracks a connection made today |
 | POST | `/connections/{id}/replace` | session | Give everything that uses a connection another one of the same type; returns what was moved |
 | POST | `/connections/{id}/test` | session | Probe the API behind a connection |
 | GET | `/connections/{id}/uses` | session | List the defaults and chats that use a connection and so block its deletion |
@@ -205,6 +208,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/models/lookup` | session | Look up cached model metadata |
 | GET | `/music` | session | List the user's own tracks |
 | POST | `/music` | session | Add sound files to the user's own tracks (multipart file parts + shared tags) |
+| POST | `/music/prompt` | session | The prompt a track of a mood would be made with, without making it |
 | POST | `/music/reorder` | session | Reorder the user's own tracks (complete id permutation) |
 | POST | `/music/tags` | session | Add and remove tags on several of the user's own tracks |
 | DELETE | `/music/{assetID}` | session | Delete one of the user's own tracks with revision CAS |

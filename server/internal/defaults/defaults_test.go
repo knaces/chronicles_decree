@@ -541,8 +541,8 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if got := m.CatalogHash(); len(got) != 64 {
 		t.Errorf("CatalogHash = %q, want 64 hex chars", got)
 	}
-	if defs := m.Defines(); len(defs) != 9 {
-		t.Errorf("Defines = %d, want 9", len(defs))
+	if defs := m.Defines(); len(defs) != 10 {
+		t.Errorf("Defines = %d, want 10", len(defs))
 	}
 	if got := m.PromptbookVersion(); got != "1" {
 		t.Errorf("PromptbookVersion = %q, want 1", got)
@@ -1212,7 +1212,7 @@ func TestShippedGuidedDefines(t *testing.T) {
 		t.Fatalf("Load shipped defaults: %v", err)
 	}
 	defs := m.GuidedDefines()
-	wantKinds := []string{"character", "document", "greeting", "lore_entry", "lorebook", "scenario", "universe"}
+	wantKinds := []string{"character", "document", "greeting", "lore_entry", "lorebook", "music", "scenario", "universe"}
 	gotKinds := make([]string, len(defs))
 	for i, def := range defs {
 		gotKinds[i] = def.Kind

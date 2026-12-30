@@ -18,6 +18,7 @@ export const CONNECTION_ROLE_KEYS = [
   'guided.connection_id',
   'reword.connection_id',
   'speech.connection_id',
+  'music.connection_id',
   'vectors.connection_id',
 ] as const;
 export type ConnectionRoleKey = (typeof CONNECTION_ROLE_KEYS)[number];
@@ -31,6 +32,7 @@ export const EDITABLE_ROLE_KINDS = [
   'guided',
   'reword',
   'speech',
+  'music',
   'vectors',
 ] as const;
 export type EditableRoleKind = (typeof EDITABLE_ROLE_KINDS)[number];
@@ -110,6 +112,13 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
     label: 'Reading aloud',
     description: 'The speech service that reads messages aloud. Without one, the voices of the browser are used.',
     connectionType: 'tts',
+  },
+  {
+    kind: 'music',
+    key: 'music.connection_id',
+    label: 'Making music',
+    description: 'The model that makes tracks, for your own music, for universes and in chats that have new tracks made.',
+    connectionType: 'music',
   },
   {
     kind: 'vectors',

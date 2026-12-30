@@ -115,7 +115,12 @@
         "additionalProperties": false,
         "properties": {
           // Music behind a chat (music.md).
-          "mode": { "type": "string", "enum": ["off", "me", "choose"] },
+          "mode": { "type": "string", "enum": ["off", "me", "choose", "create"] },
+          "connection_id": { "type": "string" },
+          "auto_max": { "type": "integer", "minimum": 0 },
+          "auto_turns": { "type": "integer", "minimum": 1 },
+          "auto_rest": { "type": "integer", "minimum": 0 },
+          "per_mood": { "type": "integer", "minimum": 0 },
           "categories": { "type": "array", "items": { "type": "string" } }
         }
       },
@@ -213,6 +218,14 @@
             }
           },
           "document": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
+          },
+          "music": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -437,6 +450,24 @@
               "full_turn": { "type": "string" }
             }
           },
+          "music": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "moods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "sound": { "type": "string" }
+                  }
+                }
+              },
+              "style": { "type": "string" }
+            }
+          },
           "image": {
             "type": "object",
             "additionalProperties": false,
@@ -538,8 +569,19 @@
     },
     "music": {
       // Who chooses: off = no music; me = the user; choose = the story too,
-      // among the tracks that exist.
+      // among the tracks that exist; create = the story, and a mood that has too
+      // few tracks gets a new one.
       "mode": "off",
+      // Makes tracks; empty = none are made.
+      "connection_id": "",
+      // Limit of the tracks the story asks for: at most auto_max in auto_turns
+      // turns (0 = no limit), and none in the auto_rest turns after one.
+      "auto_max": 0,
+      "auto_turns": 5,
+      "auto_rest": 0,
+      // Tracks of one mood that a chat may have before none is made for it
+      // (0 = no limit). They take turns.
+      "per_mood": 1,
       // Which of the user's own tracks a new chat plays; none = all of them.
       "categories": []
     },
@@ -587,7 +629,8 @@
       "character": { "template": "", "schema": "" },
       "lorebook": { "template": "", "schema": "" },
       "lore_entry": { "template": "", "schema": "" },
-      "document": { "template": "", "schema": "" }
+      "document": { "template": "", "schema": "" },
+      "music": { "template": "", "schema": "" }
     },
     "reword": {
       // Empty: no reply is reworded. The model gets the reply and this
@@ -833,6 +876,23 @@ Cover only that character: no summary of the scene and nothing about what others
         "half_beat": "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop.",
         "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
         "full_turn": "Advance the scene by up to one full turn in this response, as far as a normal reply would. This is a limit, not a goal. Then stop."
+      },
+      "music": {
+        // The moods the story may ask a new track for, and how each sounds. The
+        // tempo is named, because small planners choose odd ones.
+        "moods": [
+          { "name": "calm", "sound": "gentle ambient pads and soft piano, slow, 70 bpm" },
+          { "name": "cheerful", "sound": "bright acoustic guitar, light percussion and flute, 110 bpm" },
+          { "name": "romantic", "sound": "warm strings and tender piano, slow, 75 bpm" },
+          { "name": "sad", "sound": "solo piano and low cello, sparse, slow, 60 bpm" },
+          { "name": "mysterious", "sound": "soft bells, low drones and plucked strings, 80 bpm" },
+          { "name": "tense", "sound": "pulsing low strings and quiet ticking percussion, minor key, 90 bpm" },
+          { "name": "dark", "sound": "deep drones, distant choir and heavy low brass, slow, 60 bpm" },
+          { "name": "battle", "sound": "driving war drums, fast strings and brass, 140 bpm" },
+          { "name": "triumphant", "sound": "full orchestra, bold brass and timpani, major key, 120 bpm" }
+        ],
+        // Added to the prompt of every track.
+        "style": ""
       },
       "image": {
         "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography",

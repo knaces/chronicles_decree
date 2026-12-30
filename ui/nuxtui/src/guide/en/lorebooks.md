@@ -37,8 +37,6 @@ A normal entry stays in the prompt once it joined. A transient one is sent only 
 
 **Sticky** keeps such an entry for some more turns. **Cooldown** keeps it away for some.
 
-It suits instructions too, such as "something unexpected happens" by a chance of 10%. The shipped lorebook **Occasional instructions** has examples. An entry can even make the app do something, such as draw a picture: [Let the AI do something in the app](ai-and-app.md).
-
 ## Where can lore come from?
 
 From four places, and a chat uses all of them together:

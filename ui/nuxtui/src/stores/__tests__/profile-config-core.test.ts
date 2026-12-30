@@ -65,6 +65,7 @@ const DEFAULT_PATHS = [
   'guided.connection_id',
   'reword.connection_id',
   'speech.connection_id',
+  'music.connection_id',
   'vectors.connection_id',
 ];
 
@@ -75,6 +76,10 @@ const NEW_CHAT_PATHS = [
   'speech.narrator_voice',
   'music.mode',
   'music.categories',
+  'music.per_mood',
+  'music.auto_max',
+  'music.auto_turns',
+  'music.auto_rest',
   'prompting.promptbook',
   'prompting.lorebook',
   'party.chat.reading_speed',
@@ -101,6 +106,10 @@ const PROMPT_PATHS = [
   'guided.lore_entry.schema',
   'guided.document.template',
   'guided.document.schema',
+  'guided.music.template',
+  'guided.music.schema',
+  'prompting.music.moods',
+  'prompting.music.style',
   'prompting.scene.action_writer_enabled',
   'prompting.scene.action_writer',
   'prompting.scene.image_model',
@@ -248,9 +257,9 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(9);
-    expect(newChats).toHaveLength(15);
-    expect(prompts).toHaveLength(55);
+    expect(defaults).toHaveLength(10);
+    expect(newChats).toHaveLength(19);
+    expect(prompts).toHaveLength(59);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(24);
     expect(scroll).toHaveLength(28);
@@ -259,7 +268,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(79 + 12 + 24 + 28 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(88 + 12 + 24 + 28 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

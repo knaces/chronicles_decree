@@ -71,7 +71,7 @@ export interface ChatSettingDef {
    */
   copied?: boolean;
   /** Which connections a connection setting takes. */
-  connectionKind?: 'any' | 'chat' | 'tts';
+  connectionKind?: 'any' | 'chat' | 'tts' | 'music';
   /** Choices of a `string` setting shown as a select. */
   choices?: readonly { label: string; value: string }[];
 }
@@ -396,6 +396,54 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     type: 'string-array',
     label: 'From your music',
     hint: 'Which of your own tracks this chat plays. None chosen: all of them. Tracks of the universe always count.',
+  },
+  {
+    key: 'music.connection_id',
+    copied: true,
+    section: 'sound',
+    type: 'string',
+    label: 'Connection for music',
+    hint: 'The model that makes new tracks for this chat.',
+    connectionKind: 'music',
+  },
+  {
+    key: 'music.per_mood',
+    copied: true,
+    section: 'sound',
+    type: 'int',
+    label: 'Tracks of a mood',
+    hint: 'While there are this many of a mood, no new one is made for it. They take turns.',
+    zero: 'No limit',
+    min: 0,
+  },
+  {
+    key: 'music.auto_max',
+    copied: true,
+    section: 'sound',
+    type: 'int',
+    label: 'Most new tracks',
+    hint: 'Tracks you ask for yourself always work and do not count.',
+    zero: 'No limit',
+    min: 0,
+  },
+  {
+    key: 'music.auto_turns',
+    copied: true,
+    section: 'sound',
+    type: 'int',
+    label: 'In this many turns',
+    hint: 'The turns that the number of new tracks counts in.',
+    min: 1,
+  },
+  {
+    key: 'music.auto_rest',
+    copied: true,
+    section: 'sound',
+    type: 'int',
+    label: 'Turns of rest',
+    hint: 'No track is made by itself in the next turns after one.',
+    zero: 'None',
+    min: 0,
   },
 
   // Regex (per-chat enable/disable switches; authoring lives in Settings > Regex).

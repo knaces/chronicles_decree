@@ -999,6 +999,12 @@ const rpcMethodHandlers = {
         await putRecord('chat_music', chatId, res);
         return res;
       },
+      'chats.music.keep': async (p) =>
+        requestRoute('chats.music.keep', {
+          params: { id: reqString(p, 'chatId'), assetID: reqString(p, 'assetId') },
+          body: reqBody(p),
+        }),
+      'music.prompt': async (p) => requestRoute('music.prompt', { body: reqBody(p) }),
       'chats.party.get': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const res = await requestRoute<PartyResponse>('chats.party.get', {
@@ -1173,8 +1179,8 @@ const rpcMethodHandlers = {
           body: optBody(p) ?? {},
         });
       },
-      'providers.connections.imagesToday': async (p, ctx) => {
-        return requestRoute('connections.imagesToday', { params: { id: reqString(p, 'id') } });
+      'providers.connections.madeToday': async (p, ctx) => {
+        return requestRoute('connections.madeToday', { params: { id: reqString(p, 'id') } });
       },
       'providers.connections.uses': async (p, ctx) => {
         return requestRoute('connections.uses', { params: { id: reqString(p, 'id') } });

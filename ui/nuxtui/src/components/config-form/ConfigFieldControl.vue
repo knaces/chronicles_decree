@@ -14,6 +14,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
+import type { MoodSound } from '@/shared/music';
 import type { ConfigControlController, ConfigControlDef } from './types';
 import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
 import { formatKeywords, type ExpressionKeyword } from './config-form-helpers';
@@ -213,6 +214,20 @@ function onKeywords(value: ExpressionKeyword[] | undefined): void {
   props.form.setField(props.def.path, value);
 }
 
+/** A mood and its sound read like a keyword line: `calm: soft piano, slow`. */
+const moodsValue = computed(() =>
+  Array.isArray(storedValue.value ?? effective.value)
+    ? ((storedValue.value ?? effective.value) as MoodSound[]).map(({ name, sound }) => ({
+        name,
+        words: sound.split(',').map((part) => part.trim()).filter(Boolean),
+      }))
+    : undefined,
+);
+function onMoods(value: ExpressionKeyword[] | undefined): void {
+  if (controlDisabled.value) return;
+  props.form.setField(props.def.path, value?.map(({ name, words }) => ({ name, sound: words.join(', ') })));
+}
+
 function onKeywordsInvalid(errors: string[]): void {
   if (controlDisabled.value) return;
   props.form.setLocalErrors(props.def.path, errors);
@@ -400,6 +415,17 @@ function onQuick(value: unknown): void {
       :disabled="controlDisabled"
       :sync-token="props.form.syncToken"
       @update:model-value="onKeywords"
+      @update:invalid="onKeywordsInvalid"
+    />
+    <ConfigKeywordsTextarea
+      v-else-if="props.def.control === 'mood-list'"
+      :data-profile-input="props.def.path"
+      :model-value="moodsValue"
+      :aria-label="props.def.label"
+      placeholder="calm: soft piano, slow, 70 bpm"
+      :disabled="controlDisabled"
+      :sync-token="props.form.syncToken"
+      @update:model-value="onMoods"
       @update:invalid="onKeywordsInvalid"
     />
   </div>

@@ -31,6 +31,7 @@ import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vu
 import ConnectionUsesFields from './ConnectionUsesFields.vue';
 import ModelPicker from './ModelPicker.vue';
 import TestAction from './TestAction.vue';
+import MusicFields from './MusicFields.vue';
 import PictureFields from './PictureFields.vue';
 import { pictureFieldKeys } from './picture-options';
 import GenerationFields from './GenerationFields.vue';
@@ -357,9 +358,9 @@ function setWorkflow(workflow: Record<string, unknown> | null): void {
   });
 }
 
-/** Speech and embedding have no context window. */
+/** Speech, music and embedding have no context window. */
 function hasNoContext(type: string | undefined): boolean {
-  return type === 'tts' || type === 'embedding';
+  return type === 'tts' || type === 'music' || type === 'embedding';
 }
 
 const minSimilarity = computed(() => {
@@ -389,18 +390,19 @@ function setOption(key: string, next: unknown): void {
   });
 }
 const isImage = computed(() => value.value?.type === 'image');
+const isMusic = computed(() => value.value?.type === 'music');
 const dailyMax = computed(() => {
   const max = value.value?.options.daily_max;
   return typeof max === 'number' ? max : null;
 });
-const imagesToday = ref<number | null>(null);
+const madeToday = ref<number | null>(null);
 watch(
-  () => (isImage.value ? entityId.value : ''),
+  () => (isImage.value || isMusic.value ? entityId.value : ''),
   async (id) => {
-    imagesToday.value = null;
+    madeToday.value = null;
     if (!id || creating.value) return;
-    const result = await settings.connectionImagesToday(id);
-    if (result.ok && entityId.value === id) imagesToday.value = result.value.count;
+    const result = await settings.connectionMadeToday(id);
+    if (result.ok && entityId.value === id) madeToday.value = result.value.count;
   },
   { immediate: true },
 );
@@ -751,6 +753,7 @@ const TYPE_ITEMS = [
   { label: 'Chat', value: 'chat' },
   { label: 'Image', value: 'image' },
   { label: 'Speech', value: 'tts' },
+  { label: 'Music', value: 'music' },
   { label: 'Embedding', value: 'embedding' },
 ];
 const typeItems = computed(() => {
@@ -773,13 +776,16 @@ const IMAGE_OPTION_KEYS = [
   'size', 'width', 'height', 'steps', 'cfg', 'negative_prompt', 'seed', 'n', 'daily_max', 'send_avatars',
   'quality', 'style', 'response_format', 'sampler', 'scheduler', 'workflow', 'extra_params',
 ];
+const MUSIC_FIELD_KEYS = ['seconds', 'daily_max', 'during_chat'];
 const optionKeys = computed<string[]>(() => {
   if (isSpeech.value) return ['voice', 'response_format', 'speed', 'instructions', 'extra_params'];
+  if (isMusic.value) return [...MUSIC_FIELD_KEYS, 'extra_params'];
   if (isEmbedding.value) return ['min_similarity', 'extra_params'];
   return isImage.value ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS;
 });
 const fieldKeys = computed<string[]>(() => {
   if (isSpeech.value) return ['voice', 'response_format', 'speed', 'instructions'];
+  if (isMusic.value) return MUSIC_FIELD_KEYS;
   if (isEmbedding.value) return ['min_similarity'];
   if (isImage.value) {
     return ['daily_max', ...(referenceHelp.value ? ['send_avatars'] : []), ...pictureFieldKeys(pictureProgram.value)];
@@ -1362,8 +1368,8 @@ const deleteMessage = computed(() => {
                 class="w-full max-w-40"
                 @update:model-value="(next) => setOption('daily_max', next ?? null)"
               />
-              <p v-if="imagesToday !== null" data-connection-images-today class="m-0 mt-1 text-xs text-muted">
-                Made today: {{ imagesToday }}
+              <p v-if="madeToday !== null" data-connection-made-today class="m-0 mt-1 text-xs text-muted">
+                Made today: {{ madeToday }}
               </p>
             </FormField>
             <FormField
@@ -1380,6 +1386,13 @@ const deleteMessage = computed(() => {
               />
             </FormField>
           </PictureFields>
+
+          <MusicFields
+            v-if="isMusic"
+            :options="value.options"
+            :made-today="madeToday"
+            @set="setOption"
+          />
 
           <FormSection
             v-if="isEmbedding"

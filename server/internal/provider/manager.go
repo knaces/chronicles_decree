@@ -1208,7 +1208,7 @@ func (m *Manager) CounterForConnection(ctx context.Context, connectionID string)
 
 // ModelLimits is the context window and largest answer of a connection's model;
 // 0 when not known. The window its provider listed goes before the catalog's.
-// Speech has no context window.
+// Sound has no context window.
 func (m *Manager) ModelLimits(protocol string, conn Connection) (window, maxOutput int) {
 	if m.models != nil {
 		entry, _ := m.models.Lookup(protocol, conn.Model)
@@ -1220,7 +1220,7 @@ func (m *Manager) ModelLimits(protocol string, conn Connection) (window, maxOutp
 	if conn.ListedContext > 0 {
 		window = conn.ListedContext
 	}
-	if conn.Type == "tts" || conn.Type == "embedding" {
+	if conn.Type == "tts" || conn.Type == "music" || conn.Type == "embedding" {
 		window = 0
 	}
 	return window, maxOutput

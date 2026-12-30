@@ -19,6 +19,22 @@ func ownMusic(c *Call) string {
 	return media.KindProfile
 }
 
+// TrackPromptRequest is POST /music/prompt.
+type TrackPromptRequest struct {
+	Mood  string `json:"mood,omitempty"`
+	Words string `json:"words,omitempty"`
+}
+
+// TrackPromptResponse is what a music model would be sent.
+type TrackPromptResponse struct {
+	Prompt string `json:"prompt"`
+}
+
+// TrackKeepRequest is POST /chats/{id}/music/{assetID}/keep.
+type TrackKeepRequest struct {
+	Categories []string `json:"categories"`
+}
+
 // RegisterMusicRoutes registers the tracks of universes, the user's own music
 // and what a chat plays. A track of a universe is edited and served by the
 // gallery routes of the universe.
@@ -27,6 +43,33 @@ func RegisterMusicRoutes(reg *Registry, deps Deps) {
 
 	Register[NoRequest, music.MusicState](reg, http.MethodGet, "/chats/{id}/music",
 		"Get the tracks a chat may play and what it plays now", AccessSession, h.chatMusic)
+	Register[TrackPromptRequest, TrackPromptResponse](reg, http.MethodPost, "/music/prompt",
+		"The prompt a track of a mood would be made with, without making it", AccessSession,
+		func(c *Call, req TrackPromptRequest) (TrackPromptResponse, error) {
+			if c.Space == nil || c.Space.Music == nil {
+				return TrackPromptResponse{}, apperr.NotConfigured("httpapi: music manager is not configured")
+			}
+			prompt, err := c.Space.Music.PromptFor(c.Context, req.Mood, req.Words)
+			return TrackPromptResponse{Prompt: prompt}, err
+		})
+	Register[TrackKeepRequest, EntityMediaAssetResponse](reg, http.MethodPost, "/chats/{id}/music/{assetID}/keep",
+		"Move a track made in a chat to the user's own music", AccessSession,
+		func(c *Call, req TrackKeepRequest) (EntityMediaAssetResponse, error) {
+			mgr, err := entityMediaManager(c)
+			if err != nil {
+				return EntityMediaAssetResponse{}, err
+			}
+			asset, err := mgr.KeepChatTrack(c.Context, c.Params["id"], c.Params["assetID"], req.Categories)
+			return entityMediaAssetFrom(asset), err
+		})
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/chats/{id}/music/{assetID}",
+		"Delete a track made in a chat with revision CAS", AccessSession,
+		func(c *Call, req LibraryDeleteRequest) (Empty, error) {
+			return h.deleteEntityMedia(c, media.KindChat, req)
+		})
+	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/chats/{id}/music/{assetID}/bytes",
+		"Stream a track made in a chat; supports Range", AccessSession,
+		func(c *Call, _ NoRequest) error { return h.entityMediaBytes(c, media.KindChat) })
 	Register[media.Sound, Empty](reg, http.MethodPut, "/media/tracks/{assetID}/sound",
 		"Keep the length and loudness a browser measured of a track", AccessSession,
 		func(c *Call, req media.Sound) (Empty, error) {

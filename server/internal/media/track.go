@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path"
 	"regexp"
 	"strings"
@@ -16,6 +17,8 @@ import (
 const (
 	KindProfile = "profile"
 	OwnMusicID  = "music"
+	// KindChat are the tracks made in a chat, which go with it.
+	KindChat = "chat"
 )
 
 // MaxTrackBytes bounds one track: about ten minutes of good MP3.
@@ -126,6 +129,76 @@ func (m *Manager) KeepTrack(ctx context.Context, data []byte, from Asset) (Asset
 		return Asset{}, err
 	}
 	return added[0], nil
+}
+
+// AddMadeTrack stores a generated track and how it was made. The caller asked
+// for Room before.
+func (m *Manager) AddMadeTrack(ctx context.Context, kind, id string, data []byte, name string, tags []string, made Made) (Asset, error) {
+	added, err := m.add(ctx, kind, id, []newAsset{{data: data, note: name, tags: tags, made: &made, track: true, admitted: true}}, false)
+	if err != nil {
+		return Asset{}, err
+	}
+	return added[0], nil
+}
+
+// Room reports whether the media limit has room for something not made yet.
+func (m *Manager) Room(ctx context.Context) error {
+	store, err := m.requireStore()
+	if err != nil {
+		return err
+	}
+	return store.Room(ctx)
+}
+
+// KeepChatTrack moves a track of a chat to the user's own music, in the
+// categories. It stays a track of the chat it was made in (Made.ChatID).
+func (m *Manager) KeepChatTrack(ctx context.Context, chatID, assetID string, categories []string) (Asset, error) {
+	data, from, err := m.readTrack(ctx, KindChat, chatID, assetID)
+	if err != nil {
+		return Asset{}, err
+	}
+	for _, category := range categories {
+		from.Tags = append(from.Tags, CategoryPrefix+category)
+	}
+	kept, err := m.KeepTrack(ctx, data, from)
+	if err != nil {
+		return Asset{}, err
+	}
+	return kept, m.Delete(ctx, KindChat, chatID, assetID, from.Revision)
+}
+
+// CopyChatTracks gives a branch the tracks of its chat. The branch may not be
+// registered yet.
+func (m *Manager) CopyChatTracks(ctx context.Context, fromChat, toChat string) error {
+	assets, err := m.Tracks(ctx, KindChat, fromChat)
+	if err != nil {
+		return err
+	}
+	for _, asset := range assets {
+		data, from, err := m.readTrack(ctx, KindChat, fromChat, asset.ID)
+		if err != nil {
+			return err
+		}
+		if _, err := m.addTo(ctx, KindChat, toChat, []newAsset{{
+			data: data, note: from.Note, tags: from.Tags, made: from.Made, sound: from.Sound, track: true,
+		}}, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) readTrack(ctx context.Context, kind, id, assetID string) ([]byte, Asset, error) {
+	file, asset, err := m.OpenAsset(ctx, kind, id, assetID)
+	if err != nil {
+		return nil, Asset{}, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, Asset{}, apperr.Internal(err)
+	}
+	return data, asset, nil
 }
 
 // Measured keeps what a browser measured of a track. It changes nothing the

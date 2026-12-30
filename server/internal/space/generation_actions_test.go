@@ -282,7 +282,7 @@ func TestSpaceAdmissionHintWiring(t *testing.T) {
 		t.Fatalf("Chat.Create: %v", err)
 	}
 	settings := imageSettingsProvider{profile: sp.Profile, defs: sp.defs, chat: sp.Chat, universes: sp.Universes}
-	hintFn := composeAdmissionHint(sp.Providers, settings, nil, func() *guided.Manager { return sp.Guided })
+	hintFn := composeAdmissionHint(sp.Providers, settings, nil, nil, func() *guided.Manager { return sp.Guided })
 
 	imageHint, err := hintFn(ctx, generation.AdmissionHintRequest{
 		Owner:      generation.Owner{Kind: generation.OwnerChat, ID: created.ID},

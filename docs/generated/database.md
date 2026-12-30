@@ -212,9 +212,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 27
+Schema version: 28
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
 
 ### Tables
 
@@ -380,22 +380,6 @@ No foreign keys.
 
 No foreign keys.
 
-#### image_day
-
-| Column | Type | Not null | Default | PK |
-|---|---|---|---|---|
-| connection_id | TEXT | no | - | 1 |
-| day | TEXT | yes | - | - |
-| count | INTEGER | yes | - | - |
-
-| Index | Unique | Origin | Columns |
-|---|---|---|---|
-| sqlite_autoindex_image_day_1 | yes | pk | connection_id |
-
-| Foreign key from | References | On update | On delete |
-|---|---|---|---|
-| connection_id | connection(id) | NO ACTION | CASCADE |
-
 #### llm_call
 
 | Column | Type | Not null | Default | PK |
@@ -460,6 +444,22 @@ No foreign keys.
 | Foreign key from | References | On update | On delete |
 |---|---|---|---|
 | book_id | lorebook(id) | NO ACTION | CASCADE |
+
+#### made_day
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| connection_id | TEXT | no | - | 1 |
+| day | TEXT | yes | - | - |
+| count | INTEGER | yes | - | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| sqlite_autoindex_made_day_1 | yes | pk | connection_id |
+
+| Foreign key from | References | On update | On delete |
+|---|---|---|---|
+| connection_id | connection(id) | NO ACTION | CASCADE |
 
 #### owner_action
 

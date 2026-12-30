@@ -6,9 +6,10 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USlider from '@nuxt/ui/components/Slider.vue';
 import FormField from '@/components/container/FormField.vue';
+import MusicMaking from './MusicMaking.vue';
 import CategoryPicker from '@/components/library/CategoryPicker.vue';
 import { icons } from '@/design/icons';
-import { MUSIC_MODE_OPTIONS, distinctWords } from '@/shared/music';
+import { MUSIC_MODE_OPTIONS, distinctWords, storyChooses } from '@/shared/music';
 import { useChatStore, useMusicStore } from '@/stores';
 
 const emit = defineEmits<{ close: [] }>();
@@ -30,7 +31,7 @@ const line = computed(() => {
   if (music.current) return STATUS[music.status] ?? music.current.moods.join(', ');
   if (music.mode === 'off') return music.tracks.length > 0 ? 'Choose a mood to switch the music on.' : '';
   if (music.now?.play === 'none') return 'Silence, until another mood is chosen.';
-  return music.mode === 'choose' ? 'Waits for a mood from the story. You can choose one too.' : 'Choose a mood.';
+  return storyChooses(music.mode) ? 'Waits for a mood from the story. You can choose one too.' : 'Choose a mood.';
 });
 
 const saving = ref(false);
@@ -144,9 +145,11 @@ async function save(change: Promise<unknown>): Promise<void> {
     </p>
     <p v-if="chat.commandError" class="m-0 text-xs text-error" role="alert">{{ chat.commandError.message }}</p>
 
+    <MusicMaking v-if="music.mode !== 'off'" />
+
     <FormField
       label="Who chooses the music"
-      help="The story chooses when a reply names a mood: by the feeling of the reply, or by a music tag that a card or the promptbook entry Music trigger asks for. What you choose plays until the story names the next mood."
+      help="The story chooses when a reply names a mood: by the feeling of the reply, or by a music tag that a card or the promptbook entry Music trigger asks for. What you choose plays until the story names the next mood. With new tracks, a mood that has none is made by the music connection."
     >
       <USelect
         :model-value="music.mode"

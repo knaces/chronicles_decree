@@ -32,6 +32,8 @@ type Scenario struct {
 	Instruction     string `json:"instruction,omitempty"`
 	PostInstruction string `json:"post_instruction,omitempty"`
 	ImageStyle      string `json:"image_style,omitempty"`
+	// MusicStyle is added to the prompt of every track made in this scenario.
+	MusicStyle string `json:"music_style,omitempty"`
 	// Cover is the picture people see beside the scenario, by its gallery id or
 	// tags. It is never sent to a model.
 	Cover     string   `json:"cover,omitempty"`

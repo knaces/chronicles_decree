@@ -259,7 +259,7 @@ func (h *handlers) listTemplates(c *Call, _ NoRequest) (TemplatesResponse, error
 	if err != nil {
 		return TemplatesResponse{}, err
 	}
-	return TemplatesResponse{Universes: list.Universes, Characters: list.Characters, Lorebooks: list.Lorebooks, Warnings: list.Warnings, ChoicePending: list.ChoicePending}, nil
+	return TemplatesResponse{Universes: list.Universes, Characters: list.Characters, Warnings: list.Warnings, ChoicePending: list.ChoicePending}, nil
 }
 
 func (h *handlers) templatePicture(c *Call, _ NoRequest) error {
@@ -283,7 +283,7 @@ func (h *handlers) importTemplates(c *Call, req TemplatesImportRequest) (Templat
 		return TemplatesImportResponse{}, err
 	}
 	res, err := c.Space.Catalog.ImportTemplates(c.Context, catalog.TemplateImportRequest{
-		Universes: req.Universes, Characters: req.Characters, Lorebooks: req.Lorebooks, Mode: mode,
+		Universes: req.Universes, Characters: req.Characters, Mode: mode,
 	})
 	if err != nil {
 		return TemplatesImportResponse{}, err

@@ -584,7 +584,9 @@ func (m *Manager) checkTextGuard(rows []Action) error {
 	}
 	var textRows []Action
 	// Side lanes are never ahead of a text action.
-	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool { return r.Type == "speech" || r.Type == "draft" || r.Type == "reword" })
+	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool {
+		return r.Type == "speech" || r.Type == "draft" || r.Type == "reword" || r.Type == "music"
+	})
 	for _, r := range rows {
 		if isText(r.Type) {
 			textRows = append(textRows, r)

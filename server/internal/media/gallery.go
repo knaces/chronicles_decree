@@ -98,12 +98,17 @@ type newAsset struct {
 }
 
 func (m *Manager) add(ctx context.Context, kind, id string, files []newAsset, first bool) ([]Asset, error) {
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return nil, err
+	}
+	return m.addTo(ctx, kind, id, files, first)
+}
+
+// addTo is add for an owner known to exist.
+func (m *Manager) addTo(ctx context.Context, kind, id string, files []newAsset, first bool) ([]Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
-		return nil, err
-	}
-	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return nil, err
 	}
 	if len(files) == 0 {

@@ -50,7 +50,6 @@ func TestGuidedSchemasFollowTheCards(t *testing.T) {
 		"enabled": tuning, "transient": tuning, "priority": tuning, "ignore_budget": tuning, "surfaces": tuning,
 		"scope": tuning, "turn_type": tuning, "on_turn_count": tuning, "probability": tuning,
 		"probability_gate": tuning, "sticky": tuning, "cooldown": tuning,
-		"note": "creator's notes, the user's own words",
 	}
 	match := map[string]string{"match_turns": tuning, "match_token_window": tuning, "relevance": tuning}
 	identity := map[string]string{"created_date": own, "created_by": own, "version": own}

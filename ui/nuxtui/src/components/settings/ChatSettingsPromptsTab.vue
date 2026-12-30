@@ -10,8 +10,6 @@ import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import ReadingRow from '@/components/library/ReadingRow.vue';
-import AskedTwice from '@/components/panels/AskedTwice.vue';
-import TagReaders from '@/components/panels/TagReaders.vue';
 import { useChatPrompts } from '@/composables/chat-prompts';
 import type { PromptRow } from '@/composables/chat-prompts';
 import { useDragOrder } from '@/composables/use-drag-order';
@@ -46,7 +44,6 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
     <p class="m-0 text-sm text-muted">
       Changes here apply at once, from the next message on. The Prompts panel beside the chat has the same switches.
     </p>
-    <AskedTwice :chat-id="props.chatId" />
     <div class="flex min-w-0 flex-wrap items-start gap-4">
       <FormSection title="Promptbook entries" name="chat-settings-promptbook" :fields="2" data-chat-promptbook>
         <template #actions>
@@ -97,9 +94,7 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
               :open="open[id(row)] === true"
               @update:open="open[id(row)] = $event"
               @switch="prompts.set(row, $event)"
-            >
-              <template #more><TagReaders :text="row.text" :chat-id="props.chatId" /></template>
-            </ReadingRow>
+            />
             <UButton
               type="button"
               :icon="icons.close"
@@ -171,9 +166,7 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
           :open="open[id(row)] === true"
           @update:open="open[id(row)] = $event"
           @switch="prompts.set(row, $event)"
-        >
-          <template #more><TagReaders :text="row.text" :chat-id="props.chatId" /></template>
-        </ReadingRow>
+        />
       </FormSection>
     </div>
   </div>

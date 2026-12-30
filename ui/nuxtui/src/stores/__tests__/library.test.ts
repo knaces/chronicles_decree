@@ -953,7 +953,6 @@ describe('library store import, templates, and SillyTavern flows', () => {
         { name: 'beta', display_name: 'Beta', imported: true },
       ],
       characters: [{ name: 'mara', display_name: 'Mara', imported: false }],
-      lorebooks: [],
       warnings: ['catalog warning'],
     };
     mocks.library.templates.list.mockResolvedValueOnce(catalog);
@@ -977,7 +976,7 @@ describe('library store import, templates, and SillyTavern flows', () => {
     expect(store.templatesCatalog.error).toBeNull();
     expect(store.templatesCatalog.catalog).toEqual(catalog);
 
-    const body = { universes: ['alpha', 'beta'], characters: ['mara'], lorebooks: [], mode: 'overwrite' };
+    const body = { universes: ['alpha', 'beta'], characters: ['mara'], mode: 'overwrite' };
     const response = {
       tally: tallyFixture({ added: 1, updated: 1, overwritten: 1 }),
       unresolved: ['missing-template'],
@@ -986,7 +985,6 @@ describe('library store import, templates, and SillyTavern flows', () => {
     const afterCatalog = {
       universes: [{ name: 'alpha', display_name: 'Alpha', imported: true }],
       characters: [],
-      lorebooks: [],
       warnings: [],
     };
     mocks.library.templates.import.mockResolvedValueOnce(response);
@@ -1073,7 +1071,7 @@ describe('library store import, templates, and SillyTavern flows', () => {
       warnings: ['mapping warning'],
       unresolved: ['unknown block'],
     };
-    const afterCatalog = { universes: [], characters: [], lorebooks: [], warnings: [] };
+    const afterCatalog = { universes: [], characters: [], warnings: [] };
     mocks.library.sillyTavern.import.mockResolvedValueOnce(response);
     mocks.library.templates.list.mockResolvedValueOnce(afterCatalog);
     await expect(
@@ -1112,7 +1110,7 @@ describe('library store import, templates, and SillyTavern flows', () => {
     store.templatesImport = { loading: false, error: { message: 'b', code: 'y' }, result: null };
     store.sillyTavernPreview = { loading: false, error: { message: 'c', code: 'z' }, result: null };
     store.sillyTavernImport = { loading: false, error: { message: 'd', code: 'w' }, result: null };
-    const catalog = { universes: [], characters: [], lorebooks: [], warnings: ['keep'], choice_pending: false };
+    const catalog = { universes: [], characters: [], warnings: ['keep'], choice_pending: false };
     store.templatesCatalog = { loading: false, loaded: true, error: null, catalog };
     store.resetImportFlows();
     expect(store.bundleImport).toEqual({ loading: false, error: null, result: null });

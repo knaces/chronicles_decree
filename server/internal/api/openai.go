@@ -1172,7 +1172,7 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if row.Capabilities.Speech {
 			model.Mode = ModeSpeech
 		}
-		if model.Mode != ModeSpeech { // speech is not priced by tokens
+		if model.Mode != ModeSpeech && model.Mode != ModeMusic { // sound is not priced by tokens
 			row.setCosts(&model)
 		}
 		model.SubscriptionIncluded = row.Subscription.Included

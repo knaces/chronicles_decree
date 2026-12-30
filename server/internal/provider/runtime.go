@@ -239,9 +239,9 @@ func (m *Manager) ListAPIImageChoices(ctx context.Context, apiID, model string) 
 // lists them apart; empty is the provider's ordinary list.
 func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType string) (ModelsResult, error) {
 	switch connectionType {
-	case "", "chat", "image", "tts", "embedding":
+	case "", "chat", "image", "tts", "music", "embedding":
 	default:
-		return ModelsResult{}, apperr.Validation("invalid model type", "type must be chat, image, tts, or embedding")
+		return ModelsResult{}, apperr.Validation("invalid model type", "type must be chat, image, tts, music, or embedding")
 	}
 	apiRow, err := m.GetAPI(ctx, apiID)
 	if err != nil {

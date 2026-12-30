@@ -47,6 +47,7 @@ export type ProfileFieldControl =
   | 'promptbook-refs'
   | 'lorebook-refs'
   | 'keyword-list'
+  | 'mood-list'
   | 'world-triggers'
   | 'music-categories'
   | 'voice'
@@ -300,7 +301,7 @@ const ROLE_FIELD_DEFS: ProfileFieldDef[] = ROLE_DEFAULT_DEFS.map((def) => ({
   ...(def.pairGroup === 'party' ? { pair: true } : {}),
 }));
 
-export const GUIDED_OVERRIDE_KINDS = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry', 'document'] as const;
+export const GUIDED_OVERRIDE_KINDS = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry', 'document', 'music'] as const;
 export const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[number], string> = {
   universe: 'Universe',
   scenario: 'Scenario',
@@ -309,6 +310,7 @@ export const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[numbe
   lorebook: 'Lorebook',
   lore_entry: 'Lore entry',
   document: 'Lorebook from a document',
+  music: 'Music tracks',
 };
 const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap((kind) => [
   {
@@ -558,6 +560,52 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Music',
     label: 'From your music',
     control: 'music-categories',
+  },
+  {
+    path: 'music.per_mood',
+    tab: 'new-chats',
+    section: 'Music',
+    label: 'Tracks of a mood',
+    control: 'integer',
+    min: 0,
+  },
+  {
+    path: 'music.auto_max',
+    tab: 'new-chats',
+    section: 'Music',
+    label: 'Most new tracks',
+    control: 'integer',
+    min: 0,
+  },
+  {
+    path: 'music.auto_turns',
+    tab: 'new-chats',
+    section: 'Music',
+    label: 'In this many turns',
+    control: 'integer',
+    min: 1,
+  },
+  {
+    path: 'music.auto_rest',
+    tab: 'new-chats',
+    section: 'Music',
+    label: 'Turns of rest after a new track',
+    control: 'integer',
+    min: 0,
+  },
+  {
+    path: 'prompting.music.moods',
+    tab: 'prompts',
+    section: 'Music prompt',
+    label: 'Moods and how they sound',
+    control: 'mood-list',
+  },
+  {
+    path: 'prompting.music.style',
+    tab: 'prompts',
+    section: 'Music prompt',
+    label: 'Music style',
+    control: 'textarea',
   },
   {
     path: 'expressions.mode',
@@ -1656,6 +1704,14 @@ export function validateLeafValue(def: ProfileFieldDef, value: unknown): string 
         )
       ) {
         return `${def.label} must be a list of names with words.`;
+      }
+      return null;
+    case 'mood-list':
+      if (
+        !Array.isArray(value) ||
+        !value.every((entry) => typeof entry?.name === 'string' && typeof entry.sound === 'string')
+      ) {
+        return `${def.label} must be a list of moods with their sound.`;
       }
       return null;
     case 'engines':

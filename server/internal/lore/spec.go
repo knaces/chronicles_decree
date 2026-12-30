@@ -165,8 +165,6 @@ type Spec struct {
 	Sticky   *int       `json:"sticky,omitempty"`
 	Cooldown *int       `json:"cooldown,omitempty"`
 	Match    *MatchSpec `json:"match,omitempty"`
-	// Note is the creator's notes: for people, never in a prompt.
-	Note string `json:"note,omitempty"`
 }
 
 // Entry is the normalized engine view of a Spec.

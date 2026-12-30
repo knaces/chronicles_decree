@@ -20,7 +20,7 @@ import FieldGroup from '@/components/container/FieldGroup.vue';
 import TriggerStep from '@/components/container/TriggerStep.vue';
 import { TRIGGER_ICONS } from '@/composables/trigger-icons';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
-import { LONG_TEXT_PROPS, NOTE_PROPS } from '@/components/library/editors/editor-helpers';
+import { LONG_TEXT_PROPS } from '@/components/library/editors/editor-helpers';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -416,15 +416,6 @@ function setDescription(value: unknown): void {
   });
 }
 
-const noteText = computed(() => toText(effectiveSpec.value.note));
-function setNote(value: unknown): void {
-  const text = toText(value);
-  patchSpec((next) => {
-    if (text.trim()) next.note = text;
-    else delete next.note;
-  });
-}
-
 const compressNote = computed(() => {
   if (props.selfSaving) return 'This is saved at once. Undo brings the text back.';
   if (props.embedded) return 'Nothing is stored until you save.';
@@ -799,22 +790,6 @@ function onFooterKeydown(event: KeyboardEvent): void {
           @update:model-value="onModeSelect"
         />
       </div>
-      <FormField
-        v-if="variant === 'lorebook' && mode === 'form'"
-        label="Creator's notes"
-        name="note"
-        help="What it is for, so you know without reading it. Never sent to the AI."
-        class="basis-full"
-      >
-        <UTextarea
-          data-entry-note
-          :model-value="noteText"
-          v-bind="NOTE_PROPS"
-          :disabled="isReadonly"
-          class="w-full"
-          @update:model-value="setNote"
-        />
-      </FormField>
     </div>
 
     <div v-if="mode === 'form'" class="flex min-w-0 flex-col gap-3">
@@ -835,7 +810,6 @@ function onFooterKeydown(event: KeyboardEvent): void {
           @update:model-value="setDescription"
         />
         <TokenCount :text="effectiveSpec.description" />
-        <slot name="under-text" :text="effectiveSpec.description" />
       </FormField>
 
       <CompressReview

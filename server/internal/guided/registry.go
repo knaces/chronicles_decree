@@ -206,6 +206,12 @@ func builtinKindSpecs() []KindSpec {
 			Files:       true,
 			Validate:    validateDocumentArtifact,
 		},
+		{
+			Kind:        "music",
+			Label:       "Music",
+			Description: "Write the prompts for tracks of background music",
+			Validate:    validateMusicArtifact,
+		},
 	}
 }
 
@@ -225,6 +231,24 @@ func validateScenarioArtifact(a map[string]any) []FieldError {
 	var errs []FieldError
 	requireNonBlank(&errs, a, "name")
 	requireNonBlank(&errs, a, "instruction")
+	return errs
+}
+
+func validateMusicArtifact(a map[string]any) []FieldError {
+	var errs []FieldError
+	list, _ := a["tracks"].([]any)
+	if len(list) == 0 {
+		return []FieldError{{Path: "tracks", Message: "must hold at least one track"}}
+	}
+	for i, raw := range list {
+		track, _ := raw.(map[string]any)
+		var own []FieldError
+		requireNonBlank(&own, track, "prompt")
+		for _, err := range own {
+			err.Path = fmt.Sprintf("tracks[%d].%s", i, err.Path)
+			errs = append(errs, err)
+		}
+	}
 	return errs
 }
 

@@ -762,6 +762,7 @@ type MediaOperation = 'list' | 'bulk' | 'tags' | 'reorder' | 'update' | 'delete'
 
 /** The route of a gallery: tracks of a universe share those of its pictures but for the list. */
 export function mediaRoute(kind: EntityMediaKind, operation: MediaOperation): string {
+  if (kind === 'chat') return `chats.music.${operation}`;
   if (isTrackKind(kind) && operation === 'bulk') return `${kind === 'music' ? 'music' : 'universes.tracks'}.add`;
   if (kind === 'music') return `music.${operation}`;
   if (kind === 'tracks') return operation === 'list' ? 'universes.tracks.list' : `universes.media.${operation}`;

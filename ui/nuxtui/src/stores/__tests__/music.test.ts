@@ -4,13 +4,13 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import { BehaviorSubject } from 'rxjs';
 
-const mocks = vi.hoisted(() => ({ record: null as any, chat: null as any, sound: null as any, speech: null as any, music: vi.fn() }));
+const mocks = vi.hoisted(() => ({ record: null as any, chat: null as any, sound: null as any, speech: null as any, music: vi.fn(), make: vi.fn(), keep: vi.fn(), drop: vi.fn() }));
 
 vi.mock('@/sync', () => ({
   sync: {
     observeRecord: () => mocks.record,
-    chats: { music: mocks.music },
-    media: { trackBytes: vi.fn(), trackSound: vi.fn() },
+    chats: { music: mocks.music, makeMusic: mocks.make, keepTrack: mocks.keep },
+    media: { delete: mocks.drop, trackBytes: vi.fn(), trackSound: vi.fn() },
   },
 }));
 vi.mock('../chat', async () => {
@@ -19,7 +19,7 @@ vi.mock('../chat', async () => {
   return { useChatStore: () => mocks.chat };
 });
 vi.mock('../library', () => ({
-  useLibraryStore: () => ({ galleryChanges: '', entityMediaBytesUrl: (kind: string, id: string, asset: string) => `${kind}/${id}/${asset}` }),
+  useLibraryStore: () => ({ galleryChanges: '', trackJobs: () => [], entityMediaBytesUrl: (kind: string, id: string, asset: string) => `${kind}/${id}/${asset}` }),
 }));
 vi.mock('../sound', async () => {
   const { reactive } = await import('vue');
@@ -31,6 +31,8 @@ vi.mock('../speech', async () => {
   mocks.speech = reactive({ current: null });
   return { useSpeechStore: () => mocks.speech };
 });
+
+vi.mock('../step-up', () => ({ withStepUp: (run: () => unknown) => run() }));
 
 import { useMusicStore } from '../music';
 
@@ -151,6 +153,30 @@ describe('music of a chat', () => {
     await show(['a', 'b']);
     FakeAudio.all.find((audio) => !audio.paused)!.dispatchEvent(new Event('error'));
     expect(music.current?.id).toBe('b');
+  });
+
+  it('asks for a track of a mood, and says why it cannot be made', async () => {
+    const music = useMusicStore();
+    await music.make('calm', 'soft rain');
+    expect(mocks.make).toHaveBeenCalledWith('c1', { moods: ['calm'], words: 'soft rain' });
+    mocks.make.mockRejectedValueOnce(new Error('no connection'));
+    await music.make('calm');
+    expect(music.makeError).toContain('no connection');
+  });
+
+  it('plays on at the same place when a track of the chat is kept', async () => {
+    const own = { ...track('m', 'calm'), entity_kind: 'chat', entity_id: 'c1', revision: 1 };
+    const music = useMusicStore();
+    mocks.record.next({ data: { mode: 'create', categories: [], tracks: [own], now: { play: 'calm', at: 1, track_ids: ['m'] } } });
+    await nextTick();
+    expect(playing()).toEqual(['chat/c1/m']);
+    const audio = FakeAudio.all.find((one) => !one.paused)!;
+    audio.currentTime = 12;
+    mocks.keep.mockResolvedValueOnce({ id: 'k', revision: 1 });
+    expect(await music.keep(music.current!, ['Fantasy'])).toBe(true);
+    expect(mocks.keep).toHaveBeenCalledWith('c1', 'm', { categories: ['Fantasy'] });
+    expect(playing()).toEqual(['music/music/k']);
+    expect(audio.currentTime).toBe(12);
   });
 
   it('is silent when nothing is asked for or music is off', async () => {

@@ -8,7 +8,7 @@ import type { RecordDoc } from '@/sync';
 import type { MusicState, Sound, Track } from '../contracts/wire.generated';
 import { OWN_MUSIC_ID } from '../shared/entity-kinds';
 import type { TrackKind } from '../shared/entity-kinds';
-import { evenVolume, measureSound } from '../shared/music';
+import { evenVolume, measureSound, storyChooses } from '../shared/music';
 import { useChatStore } from './chat';
 import { useLibraryStore } from './library';
 import { runStoreMutation } from './mutation';
@@ -48,9 +48,8 @@ type PeerMessage = { type: 'play'; at: number; from: string } | { type: 'free' }
 
 /** Where the bytes of a track of the chat are. */
 function homeOf(track: Track): { kind: TrackKind; id: string } {
-  return track.entity_kind === 'universe'
-    ? { kind: 'tracks', id: track.entity_id }
-    : { kind: 'music', id: OWN_MUSIC_ID };
+  if (track.entity_kind === 'universe') return { kind: 'tracks', id: track.entity_id };
+  return track.entity_kind === 'chat' ? { kind: 'chat', id: track.entity_id } : { kind: 'music', id: OWN_MUSIC_ID };
 }
 
 export const useMusicStore = defineStore('music', () => {
@@ -92,7 +91,7 @@ export const useMusicStore = defineStore('music', () => {
   watch(
     () => {
       const values = chat.settings?.values ?? {};
-      const marks = values['music.mode'] === 'choose'
+      const marks = storyChooses(values['music.mode'])
         ? (chat.rows ?? []).flatMap((row) =>
             row.meta?.music || row.meta?.expression ? [[row.id, row.meta.music, row.meta.expression]] : [],
           )
@@ -105,6 +104,8 @@ export const useMusicStore = defineStore('music', () => {
         values['universe_id'],
         marks,
         library.galleryChanges,
+        // Asked for, being made, done or failed: each changes what is offered.
+        library.trackJobs('chat', chat.activeChatId ?? '').map((job) => [job.id, job.state]),
       ]);
     },
     () => void load(),
@@ -126,6 +127,56 @@ export const useMusicStore = defineStore('music', () => {
   }
   const setMode = (next: string): Promise<boolean> => change({ 'music.mode': next });
   const setCategories = (next: string[]): Promise<boolean> => change({ 'music.categories': next });
+
+  // --- New tracks -----------------------------------------------------------------
+
+  const makeError = shallowRef<string | null>(null);
+  watch(() => chat.activeChatId, () => (makeError.value = null));
+
+  /** Have a track of this mood made now, whatever the limits say. */
+  async function make(mood: string, words = ''): Promise<void> {
+    const id = chat.activeChatId;
+    if (!id) return;
+    makeError.value = null;
+    const sent = await runStoreMutation(
+      () => sync.chats.makeMusic(id, { moods: [mood], ...(words ? { words } : {}) }),
+      { onError: (err) => (makeError.value = err.message) },
+    );
+    if (sent.ok) await load();
+  }
+
+  /** Move a track of this chat to the user's own music; it goes on playing. */
+  async function keep(track: Track, categories: string[]): Promise<boolean> {
+    const kept = await runStoreMutation(() => sync.chats.keepTrack(track.entity_id, track.id, { categories }), {
+      onError: (err) => (makeError.value = err.message),
+    });
+    if (!kept.ok) return false;
+    move(track, { ...track, id: kept.value.id, entity_kind: 'profile', entity_id: OWN_MUSIC_ID, revision: kept.value.revision });
+    await load();
+    return true;
+  }
+
+  /** The file has another address now: go on there, at the same place. */
+  function move(from: Track, to: Track): void {
+    const deck = decks[front];
+    if (deck?.track?.id !== from.id) return;
+    const at = deck.audio.currentTime;
+    const home = homeOf(to);
+    deck.track = to;
+    current.value = to;
+    deck.audio.src = library.entityMediaBytesUrl(home.kind, home.id, to.id);
+    deck.audio.currentTime = at;
+    if (!held.value) sounds(deck);
+  }
+
+  async function drop(track: Track): Promise<boolean> {
+    const gone = await runStoreMutation(
+      () => sync.media.delete('chat', track.entity_id, track.id, { expected_revision: track.revision }),
+      { onError: (err) => (makeError.value = err.message), onConflict: (err) => (makeError.value = err.message) },
+    );
+    await load();
+    return gone.ok;
+  }
 
   // --- Decks --------------------------------------------------------------------
 
@@ -459,7 +510,7 @@ export const useMusicStore = defineStore('music', () => {
 
   return {
     state, mode, tracks, now, current, status, volume, volumeWorks, fitting, open,
-    load, pick, setMode, setCategories, toggle, next: () => step(1), back,
+    load, pick, make, keep, drop, makeError, setMode, setCategories, toggle, next: () => step(1), back,
     measured, measure, listening, listenError, listen, stopListening,
   };
 });

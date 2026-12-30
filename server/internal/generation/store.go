@@ -140,10 +140,10 @@ func headNonTerminalTx(ctx context.Context, tx storage.Tx, owner Owner) (*Action
 	var row storage.Row
 	if isChatOwner(owner) {
 		row = tx.QueryRow(ctx, `SELECT `+actionColumns+` FROM chat_action WHERE state IN ('queued','running')
-			ORDER BY type IN ('speech', 'draft'), seq ASC, id ASC LIMIT 1`)
+			ORDER BY type IN ('speech', 'draft', 'music'), seq ASC, id ASC LIMIT 1`)
 	} else {
 		row = tx.QueryRow(ctx, `SELECT `+actionColumns+` FROM owner_action WHERE owner_kind = ? AND owner_id = ? AND state IN ('queued','running')
-			ORDER BY type = 'speech.preview', seq ASC, id ASC LIMIT 1`,
+			ORDER BY type IN ('speech.preview', 'music.generate'), seq ASC, id ASC LIMIT 1`,
 			string(owner.Kind), owner.ID)
 	}
 	act, err := scanActionRow(row, owner)

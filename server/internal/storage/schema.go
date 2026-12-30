@@ -1001,6 +1001,18 @@ var tierMigrations = map[Tier][]migration{
 				createEntityMediaShortIndex,
 			},
 		},
+		{
+			// v28: connections that make music, whose daily maximum is counted with
+			// that of pictures.
+			version: 28,
+			statements: []string{
+				`ALTER TABLE connection RENAME COLUMN type TO type_v27`,
+				`ALTER TABLE connection ADD COLUMN type TEXT NOT NULL DEFAULT 'chat' CHECK (type IN ('chat', 'image', 'tts', 'music', 'embedding'))`,
+				`UPDATE connection SET type = type_v27`,
+				`ALTER TABLE connection DROP COLUMN type_v27`,
+				`ALTER TABLE image_day RENAME TO made_day`,
+			},
+		},
 	},
 	Chat: {
 		{

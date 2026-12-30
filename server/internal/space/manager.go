@@ -292,7 +292,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if limit := m.opts.MediaLimit; limit != nil {
 		mediaStore.SetLimit(func(ctx context.Context) (int64, error) { return limit(ctx, accountID) })
 	}
-	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes))
+	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes, func() *chat.Manager { return chatManager }))
 	wireMediaHooks(seeds, characters, universes, mediaMgr)
 
 	notifyChange := func(kind, id string) {
@@ -403,6 +403,18 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return imagesMgr.DeleteTurnsTx(ctx, tx, boundaryIDs)
 	}
 	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, imgRollbackHook)
+	// The tracks made in a chat are its own, as its pictures are.
+	chatOpts.AfterBranch = append(chatOpts.AfterBranch, func(ctx context.Context, info chat.BranchHookInfo) error {
+		return mediaMgr.CopyChatTracks(ctx, info.SourceChatID, info.DestChatID)
+	})
+	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, func(ctx context.Context, info chat.BranchHookInfo) {
+		_ = db.Write(ctx, func(tx storage.Tx) error {
+			return mediaMgr.AssetCleanerTx(ctx, tx, media.KindChat, info.DestChatID)
+		})
+	})
+	chatOpts.DeleteChatTx = append(chatOpts.DeleteChatTx, func(ctx context.Context, tx storage.Tx, chatID string) error {
+		return mediaMgr.AssetCleanerTx(ctx, tx, media.KindChat, chatID)
+	})
 	chatOpts.DeleteChat = append(chatOpts.DeleteChat, imgDeleteHook)
 	// Chat-scoped UI-state rows use scope "chat:<chatID>". DeleteChatTx runs
 	// inside the profile registry delete transaction after the CAS DELETE
@@ -463,6 +475,11 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr, mediaMgr)
 	musicMgr := music.NewManager(music.Deps{
 		Chat: chatManager, Media: mediaMgr, Settings: musicSettingsFunc(profile, m.defs, chatManager), Clock: m.clock,
+		Making:            musicMakingFunc(profile, m.defs, chatManager, universes),
+		ResolveConnection: imageResolveConnectionFunc(prov),
+		Generate:          prov.GenerateMusic,
+		MadeToday:         prov.MadeToday,
+		DuringChat:        musicDuringChatFunc(prov, chatManager),
 	})
 	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, cards(), musicMgr))
 	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
@@ -474,7 +491,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Store:             mediaStore,
 		Media:             mediaMgr,
 		GenerateImage:     imageGenerateFunc(prov),
-		ImagesToday:       prov.ImagesToday,
+		MadeToday:         prov.MadeToday,
 		ReferenceLimit:    prov.ReferenceLimit,
 		GenerateText:      imageGenerateTextFunc(prov),
 		ShareReplyPrompt:  imageShareReplyFunc(m.defs, m.modelInfo, m.clock),
@@ -556,9 +573,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Providers:          prov,
 		ProfileSettings:    generationProfileSettings(profile, m.defs),
 		ConnectionResolver: connResolver.resolve,
-		AdmissionHint:      composeAdmissionHint(prov, imageSettings, speechMgr, func() *guided.Manager { return guidedMgr }),
+		AdmissionHint:      composeAdmissionHint(prov, imageSettings, speechMgr, musicMgr, func() *guided.Manager { return guidedMgr }),
 		OwnerExists:        generationOwnerExists(chatManager, characters, universes),
-		ValidateAction:     composeValidateAction(imagesMgr, speechMgr, func() *guided.Manager { return guidedMgr }),
+		ValidateAction:     composeValidateAction(imagesMgr, speechMgr, musicMgr, func() *guided.Manager { return guidedMgr }),
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
 		FollowExpression:   expressionMgr.Follow,
@@ -572,7 +589,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 				})
 				err = errors.Join(err, serr)
 			}
-			return err
+			return errors.Join(err, musicMgr.MakeWanted(ctx, job.ChatID(), replyRowID))
 		},
 		JobHold: func() (func(), bool) {
 			return sp.holdJob()
@@ -583,6 +600,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	}
 	chatManager.SetStageRunner(genManager)
 	commandRegistry.SetActionQueue(genManager)
+	musicMgr.SetQueue(genManager)
 	guidedMgr, err = newGuidedManager(profile, m.defs, prov, genManager)
 	if err != nil {
 		return fail(fmt.Errorf("space: build guided manager for %q: %w", accountID, err))
@@ -597,6 +615,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	}
 	if err := genManager.RegisterExecutor(generation.KindEntityImage, imagesMgr); err != nil {
 		return fail(fmt.Errorf("space: register entity image executor for %q: %w", accountID, err))
+	}
+	if err := genManager.RegisterExecutor(generation.KindMusic, musicMgr); err != nil {
+		return fail(fmt.Errorf("space: register music executor for %q: %w", accountID, err))
 	}
 	if err := genManager.RegisterExecutor(generation.KindTTS, speechMgr); err != nil {
 		return fail(fmt.Errorf("space: register speech executor for %q: %w", accountID, err))

@@ -594,7 +594,7 @@ async function main() {
       defaults.body.configs.find((c) => c.id === 'profile').version === '28' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '4' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
-      defaults.body.defines.length === 9 &&
+      defaults.body.defines.length === 10 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
       /^[a-f0-9]{64}$/.test(defaults.body.catalog_hash) &&
@@ -812,7 +812,7 @@ async function main() {
   check(
     'GET /guided returns generated catalog with next_kinds + per-kind versions',
     guided.status === 200 &&
-      guided.body.scopes.length === 7 &&
+      guided.body.scopes.length === 8 &&
       guided.body.connection_id === 'conn2' &&
       typeof guided.body.templates.universe === 'string' &&
       typeof guided.body.schemas.universe === 'object' &&
@@ -1422,9 +1422,9 @@ async function main() {
   expectError('PATCH /connections/{id} stale -> 409', connPatchStale, 409, 'conflict');
   const connPatch = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 1, context_size: 8192 } });
   check('PATCH /connections/{id} updates revision', connPatch.status === 200 && connPatch.body.connection.revision === 2 && connPatch.body.connection.context_size === 8192);
-  const picturesToday = await request('GET', `/connections/${connId}/images-today`);
-  check('GET /connections/{id}/images-today counts', picturesToday.status === 200 && picturesToday.body.count === 0);
-  assertSchema('ConnectionImagesTodayResponseSchema', picturesToday.body);
+  const picturesToday = await request('GET', `/connections/${connId}/made-today`);
+  check('GET /connections/{id}/made-today counts', picturesToday.status === 200 && picturesToday.body.count === 0);
+  assertSchema('ConnectionMadeTodayResponseSchema', picturesToday.body);
   const connUses = await request('GET', `/connections/${connId}/uses`);
   check(
     'GET /connections/{id}/uses is empty for an unused one',
@@ -2863,8 +2863,6 @@ async function main() {
     templates.status === 200 &&
       templates.body.universes.length >= 5 &&
       templates.body.characters.length >= 5 &&
-      templates.body.lorebooks.length >= 1 &&
-      templates.body.lorebooks.every((t) => t.entries.length === t.lore && t.entries.every((e) => e.name && e.note)) &&
       templates.body.warnings.length === 0 &&
       templates.body.universes.every((t) => t.name && t.display_name && typeof t.imported === 'boolean'),
   );
@@ -2886,15 +2884,6 @@ async function main() {
     'template list reflects imported state',
     templatesAfter.body.universes.some((u) => u.name === tplUniverse && u.imported === true) &&
       templatesAfter.body.characters.some((c) => c.name === tplCharacter && c.imported === true),
-  );
-  const tplLorebook = templates.body.lorebooks[0];
-  const tplLorebookImport = await request('POST', '/library/templates/import', {
-    body: { universes: [], characters: [], lorebooks: [tplLorebook.name], mode: 'skip' },
-  });
-  const tplBook = (await request('GET', '/lorebooks')).body.lorebooks.find((b) => b.name === tplLorebook.name);
-  check(
-    'POST /library/templates/import adds a shipped lorebook with its entries',
-    tplLorebookImport.status === 200 && tplLorebookImport.body.tally.added === 1 && tplBook?.size.entries === tplLorebook.lore,
   );
   const templatesBad = await request('POST', '/library/templates/import', { body: { universes: ['missing'], characters: [], mode: 'skip' } });
   expectError('POST /library/templates/import unknown template -> 400', templatesBad, 400, 'validation');
@@ -6617,6 +6606,42 @@ async function main() {
   );
   const speechBytes = await request('GET', `/chats/${speechChat.id}/audio/${spoken.parts[0].row.id}/bytes`);
   check('GET audio bytes serves WAV', speechBytes.status === 200 && String(speechBytes.headers.get('content-type')).startsWith('audio/wav'));
+  // Music: made for a chat, then moved to the user's own.
+  const makeMusic = (key, payload) =>
+    fetchSse(`/chats/${speechChat.id}/actions`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: { type: 'music', payload } });
+  const musicUnset = await request('POST', `/chats/${speechChat.id}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-music-unset' },
+    body: { type: 'music', payload: { moods: ['calm'] } },
+  });
+  expectError('POST music without a connection -> 400', musicUnset, 400, 'not_configured');
+  const musicConn = await request('POST', '/connections', {
+    body: {
+      name: 'Band', type: 'music', api_id: mockState.apis[0].id, model: 'mock-music', tokenizer: '',
+      options: { seconds: 60, during_chat: true }, extra_headers: {}, provider_config: {}, context_size: 8192, max_concurrency: 0,
+    },
+  });
+  check('POST /connections creates a music connection', musicConn.status === 200 && musicConn.body.connection.options.seconds === 60);
+  speechChat.settings.values['music.connection_id'] = musicConn.body.connection.id;
+  speechChat.settings.values['music.mode'] = 'create';
+  await (await makeMusic('smoke-music-1', { moods: ['smoky'], name: 'Smoke' })).reader.all(10000);
+  const chatMusic = await request('GET', `/chats/${speechChat.id}/music`);
+  assertSchema('MusicStateSchema', chatMusic.body);
+  const madeTrack = chatMusic.body.tracks.find((one) => one.name === 'Smoke');
+  check('a track made for a chat is one of its tracks', madeTrack?.entity_kind === 'chat' && madeTrack.moods.includes('smoky'));
+  const keptTrack = await request('POST', `/chats/${speechChat.id}/music/${madeTrack.id}/keep`, { body: { categories: ['Smoke tests'] } });
+  assertSchema('EntityMediaAssetResponseSchema', keptTrack.body);
+  const musicAfter = (await request('GET', `/chats/${speechChat.id}/music`)).body.tracks.filter((one) => one.name === 'Smoke');
+  check(
+    'POST keep moves the track to the own music with its category',
+    musicAfter.length === 1 && musicAfter[0].entity_kind === 'profile' && musicAfter[0].categories.includes('Smoke tests'),
+  );
+  delete speechChat.settings.values['music.connection_id'];
+  const musicConnGone = await request('DELETE', `/connections/${musicConn.body.connection.id}`, {
+    body: { expected_revision: musicConn.body.connection.revision },
+  });
+  check('DELETE the music connection', musicConnGone.status === 200);
+  const musicPrompt = await request('POST', '/music/prompt', { body: { mood: 'calm', words: 'lute' } });
+  check('POST /music/prompt puts a prompt together', musicPrompt.status === 200 && musicPrompt.body.prompt.includes('lute'));
   const speechMissing = await request('GET', `/chats/${speechChat.id}/audio/nope/bytes`);
   expectError('GET unknown audio -> 404', speechMissing, 404, 'not_found');
   const speechModels = await request('GET', `/apis/${mockState.apis[0].id}/models?type=tts`);

@@ -9,13 +9,22 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/provider"
 )
 
 // Settings of a chat.
 const (
 	SettingMode       = "music.mode"
 	SettingCategories = "music.categories"
+	// SettingConnectionID makes tracks; the others bound those the story asks
+	// for (autolimit.Limit).
+	SettingConnectionID = "music.connection_id"
+	SettingAutoMax      = "music.auto_max"
+	SettingAutoTurns    = "music.auto_turns"
+	SettingAutoRest     = "music.auto_rest"
+	SettingPerMood      = "music.per_mood"
 	// SettingPick is what the user chose by hand last (chat.Music).
 	SettingPick = "music.pick"
 )
@@ -43,15 +52,39 @@ type MusicState struct {
 	Categories []string `json:"categories"`
 	Tracks     []Track  `json:"tracks"`
 	Now        *Playing `json:"now,omitempty"`
+	// Wanted are moods the story asked for that have too few tracks and are not
+	// being made; Making those that are.
+	Wanted []Wanted `json:"wanted"`
+	Making []string `json:"making"`
 }
 
-// Deps are the owners the manager reads; only Chat is written.
+// Deps are the owners the manager reads. It writes the tracks it makes and what
+// a chat plays.
 type Deps struct {
 	Chat     *chat.Manager
 	Media    *media.Manager
 	Settings func(ctx context.Context, chatID string) (Settings, error)
 	Clock    func() time.Time
+
+	// Making is how tracks are made for a chat, or ("") for the profile.
+	Making            func(ctx context.Context, chatID string) (Making, error)
+	ResolveConnection func(ctx context.Context, id string) (provider.ConnectionSnapshot, error)
+	Generate          func(ctx context.Context, req provider.MusicRequest) ([]byte, error)
+	MadeToday         func(ctx context.Context, connectionID string) (made, limit int, err error)
+	// DuringChat reports whether the connection makes tracks beside the replies.
+	DuringChat func(ctx context.Context, chatID string, conn provider.ConnectionSnapshot) (bool, error)
+	// Queue holds the track jobs of a chat.
+	Queue Queue
 }
+
+// Queue is where a chat's tracks wait to be made.
+type Queue interface {
+	QueuedMusic(ctx context.Context, chatID string) ([]generation.MusicPayload, error)
+	SubmitMusic(ctx context.Context, chatID string, payload generation.MusicPayload, key string) (commands.Result, error)
+}
+
+// SetQueue wires the queue, which is built after the manager.
+func (m *Manager) SetQueue(queue Queue) { m.deps.Queue = queue }
 
 // Manager decides what a chat plays.
 type Manager struct{ deps Deps }
@@ -61,7 +94,8 @@ func NewManager(deps Deps) *Manager { return &Manager{deps: deps} }
 
 var _ commands.MusicExecutor = (*Manager)(nil)
 
-// groups are the tracks of the chat's universe, then the user's own.
+// groups are the tracks of the chat's universe and those made in the chat, then
+// the user's own.
 func (m *Manager) groups(ctx context.Context, chatID string, settings Settings) ([][]Track, error) {
 	own, err := m.deps.Chat.GetSettings(ctx, chatID)
 	if err != nil {
@@ -72,8 +106,17 @@ func (m *Manager) groups(ctx context.Context, chatID string, settings Settings) 
 	if err != nil {
 		return nil, err
 	}
+	made, err := m.tracks(ctx, media.KindChat, chatID)
+	if err != nil {
+		return nil, err
+	}
 	mine, err := m.tracks(ctx, media.KindProfile, media.OwnMusicID)
-	return [][]Track{card, inCategories(mine, settings.Categories)}, err
+	if err != nil {
+		return nil, err
+	}
+	kept := slices.DeleteFunc(slices.Clone(mine), func(track Track) bool { return track.MadeIn != chatID })
+	mine = slices.DeleteFunc(mine, func(track Track) bool { return track.MadeIn == chatID })
+	return [][]Track{slices.Concat(card, made, kept), inCategories(mine, settings.Categories)}, nil
 }
 
 func (m *Manager) tracks(ctx context.Context, kind, id string) ([]Track, error) {
@@ -97,23 +140,33 @@ func (m *Manager) State(ctx context.Context, chatID string) (MusicState, error) 
 	if err != nil {
 		return MusicState{}, err
 	}
+	// First what is being made, then what exists: a track that is finished in
+	// between is seen, and never paid for twice.
+	making, queued, err := m.beingMade(ctx, chatID)
+	if err != nil {
+		return MusicState{}, err
+	}
 	groups, err := m.groups(ctx, chatID, settings)
 	if err != nil {
 		return MusicState{}, err
 	}
-	out := MusicState{Mode: settings.Mode, Categories: append([]string{}, settings.Categories...), Tracks: append([]Track{}, slices.Concat(groups...)...)}
+	out := MusicState{Mode: settings.Mode, Categories: append([]string{}, settings.Categories...), Tracks: append([]Track{}, slices.Concat(groups...)...), Wanted: []Wanted{}, Making: []string{}}
 	if settings.Mode == ModeOff {
 		return out, nil
 	}
+	out.Making = append(out.Making, queued...)
 	asked := settings.Pick
 	byHand := asked != nil
-	if settings.Mode == ModeChoose {
+	if storyChooses(settings.Mode) {
 		rows, err := m.deps.Chat.AllRows(ctx, chatID)
 		if err != nil {
 			return MusicState{}, err
 		}
 		if story := storyMusic(rows, groups); story != nil && (asked == nil || story.At > asked.At) {
 			asked, byHand = story, false
+		}
+		if settings.Mode == ModeCreate {
+			out.Wanted = append(out.Wanted, wanted(rows, groups, making, queued)...)
 		}
 	}
 	if asked == nil {
@@ -131,10 +184,20 @@ func (m *Manager) State(ctx context.Context, chatID string) (MusicState, error) 
 // Both are empty while the story does not choose.
 func (m *Manager) Moods(ctx context.Context, chatID string) (moods []string, now string, err error) {
 	state, err := m.State(ctx, chatID)
-	if err != nil || state.Mode != ModeChoose {
+	if err != nil || !storyChooses(state.Mode) {
 		return nil, "", err
 	}
 	seen := map[string]bool{}
+	if state.Mode == ModeCreate {
+		making, err := m.deps.Making(ctx, chatID)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, mood := range making.Moods {
+			seen[norm(mood.Name)] = true
+			moods = append(moods, mood.Name)
+		}
+	}
 	for _, track := range state.Tracks {
 		for _, mood := range track.Moods {
 			if key := norm(mood); !seen[key] {
@@ -174,7 +237,7 @@ func (m *Manager) ExecuteMusic(ctx context.Context, cmd commands.MusicCommand, i
 		return commands.Result{}, err
 	}
 	byHand := inv.Meta.Context == commands.ContextComposer
-	if !byHand && settings.Mode != ModeChoose {
+	if !byHand && !storyChooses(settings.Mode) {
 		return commands.Result{Kind: commands.ResultToast, Message: "the story does not choose the music here"}, nil
 	}
 	if strings.EqualFold(cmd.Play, None) {
@@ -184,7 +247,17 @@ func (m *Manager) ExecuteMusic(ctx context.Context, cmd commands.MusicCommand, i
 		if err != nil {
 			return commands.Result{}, err
 		}
-		if len(Find(groups, cmd.Play)) == 0 {
+		making, err := m.deps.Making(ctx, chatID)
+		if err != nil {
+			return commands.Result{}, err
+		}
+		if ask, ok := strings.CutSuffix(strings.ToLower(cmd.Play), " new"); ok && byHand {
+			mood, words := moodWords(ask)
+			return m.deps.Queue.SubmitMusic(ctx, chatID, generation.MusicPayload{Moods: []string{mood}, Words: words}, "")
+		}
+		mood, _ := moodWords(cmd.Play)
+		_, known := making.mood(mood)
+		if len(Find(groups, cmd.Play)) == 0 && !(settings.Mode == ModeCreate && known && !byHand) {
 			if byHand {
 				return commands.Result{}, apperr.Validation("no track found", "no track has this mood, id or tag: "+cmd.Play)
 			}

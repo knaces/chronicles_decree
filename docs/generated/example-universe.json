@@ -234,6 +234,7 @@
             ],
             "image_style": "Muted watercolor, evening light.",
             "instruction": "The party explores a ruined mill at dusk.",
+            "music_style": "Quiet strings and hand drums, folk.",
             "name": "old mill",
             "note": "A short dungeon.",
             "post_instruction": "Keep the mood quiet and uneasy."

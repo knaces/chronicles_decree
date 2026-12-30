@@ -100,9 +100,9 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	if err != nil {
 		return nil, err
 	}
-	if payload.ReplyRowID != "" && m.deps.ImagesToday != nil {
+	if payload.ReplyRowID != "" && m.deps.MadeToday != nil {
 		// Nobody asked for it by hand: the chat goes on without it.
-		made, limit, err := m.deps.ImagesToday(ctx, connID)
+		made, limit, err := m.deps.MadeToday(ctx, connID)
 		if err != nil {
 			return nil, err
 		}
