@@ -70,6 +70,9 @@ export interface DraftOpenInput<T = unknown> {
   /** Optional meaning-level equality for dirty tracking (default: deep JSON
    * equality), e.g. an unset leaf equals its spelled-out default. */
   equals?: (value: T, baseline: T) => boolean;
+  /** What keeps this value from being saved, '' for nothing. The leave guard asks
+   * it before a save, also when the form of the draft is closed by then. */
+  problem?: (value: T, baseline: T) => string;
   /** The draft saves by itself (`use-auto-save.ts`). */
   auto?: DraftAuto<T>;
 }
@@ -172,6 +175,7 @@ export const useDraftsStore = defineStore('drafts', () => {
   const arrived = new Map<string, Snapshot>();
   /** What a self-saving draft is being saved as, while `saving`. */
   const sent = new Map<string, unknown>();
+  const problemFns = new Map<string, (value: unknown, baseline: unknown) => string>();
 
   function isDraftDirty(draft: DraftState): boolean {
     const differs = (from: unknown): boolean =>
@@ -241,6 +245,13 @@ export const useDraftsStore = defineStore('drafts', () => {
 
   const unfinishedText = (key: string): string =>
     Object.values(unfinished.value).find((text) => text.key === key)?.message ?? '';
+
+  /** Why a draft must not be saved as it is; an unchanged one is not sent anyway. */
+  function saveProblem(draft: DraftState): string {
+    const text = unfinishedText(draft.key);
+    if (text || !isDraftDirty(draft)) return text;
+    return problemFns.get(draft.key)?.(draft.value, draft.baseline) ?? '';
+  }
 
   /** Drafts that leaving would lose something of: unsaved values or unfinished text. */
   const dirtyKeys = computed<string[]>(() =>
@@ -328,6 +339,10 @@ export const useDraftsStore = defineStore('drafts', () => {
       equalsFns.set(key, (value, baseline) => equals(value as T, baseline as T));
     }
     if (input.auto) autos.set(key, input.auto as DraftAuto);
+    if (input.problem) {
+      const problem = input.problem;
+      problemFns.set(key, (value, baseline) => problem(value as T, baseline as T));
+    }
     const existing = drafts.value[key];
     if (!existing) {
       const edit = takeKept(key);
@@ -580,6 +595,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     autos.delete(key);
     arrived.delete(key);
     sent.delete(key);
+    problemFns.delete(key);
     latestSnapshots.delete(key);
     return true;
   }
@@ -692,7 +708,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     for (const key of state.keys) {
       const draft = drafts.value[key];
       if (!draft) continue;
-      const message = unfinishedText(key);
+      const message = saveProblem(draft);
       failure = message ? { message, code: 'unfinished' } : failureOf(await save(key));
       if (failure) break;
     }

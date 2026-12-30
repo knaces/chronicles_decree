@@ -111,6 +111,10 @@ export interface ConfigFormController<V extends Record<string, unknown>> {
   fieldError(path: string): string;
 }
 
+/** What the leave guard says instead of saving. */
+const leaveProblem = (messages: readonly string[]): string =>
+  messages.length > 0 ? `${[...new Set(messages)].join(' ')} Stay to fix it, or discard it.` : '';
+
 export function useConfigForm<V extends Record<string, unknown>>(
   source: ConfigFormSource<V>,
 ): ConfigFormController<V> {
@@ -118,6 +122,7 @@ export function useConfigForm<V extends Record<string, unknown>>(
   const key = draftKey(source.kind, source.id);
   const load = source.load;
   const adopt = source.adopt;
+  const validate = source.validate;
 
   const ready = computed<boolean>(() => source.ready());
   const loadError = computed<string>(() => formatUiErrorText(source.loadError()));
@@ -172,6 +177,9 @@ export function useConfigForm<V extends Record<string, unknown>>(
         source.save({ value: next, baseline: baseline.value, expectedRevision }),
       ...(load ? { load: () => load() } : {}),
       ...(source.equals ? { equals: source.equals } : {}),
+      ...(validate
+        ? { problem: (next, before) => leaveProblem(validate(next, before).map(({ message }) => message.trim())) }
+        : {}),
       ...(adopt ? { adopt: (current: unknown) => adopt(current) } : {}),
     });
   }
@@ -197,7 +205,7 @@ export function useConfigForm<V extends Record<string, unknown>>(
   );
 
   const validationIssues = computed<FieldIssue[]>(() =>
-    source.validate ? source.validate(value.value, baseline.value) : [],
+    validate ? validate(value.value, baseline.value) : [],
   );
 
   const fieldErrors = computed<Record<string, string>>(() => {
@@ -249,10 +257,7 @@ export function useConfigForm<V extends Record<string, unknown>>(
 
   // What a field could not put into the draft is lost with the page.
   useUnfinishedText(
-    () =>
-      hasLocalErrors.value
-        ? `${Object.values(localErrors.value).flat().join(' ')} Stay to fix it, or discard it.`
-        : '',
+    () => leaveProblem(Object.values(localErrors.value).flat()),
     ref(key),
   );
 

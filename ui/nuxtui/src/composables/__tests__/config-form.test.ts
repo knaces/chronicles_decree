@@ -517,6 +517,34 @@ describe('useConfigForm', () => {
     expect(drafts.dirtyKeys).toEqual([]);
   });
 
+  it('is not saved by the leave window with a value it would refuse, also after it closed', async () => {
+    const harness = makeHarness({
+      validate: (value) => (value.name === '' ? [{ path: 'name', message: 'Name required' }] : []),
+    });
+    const { form, wrapper } = mountForm(harness.source);
+    const drafts = useDraftsStore();
+    form.setField('name', '');
+
+    const leave = drafts.requestLeave();
+    expect(await drafts.guardSave()).toBe(false);
+    expect(drafts.pendingGuard?.error?.message).toContain('Name required');
+    wrapper.unmount();
+    expect(await drafts.guardSave()).toBe(false);
+    expect(harness.save).not.toHaveBeenCalled();
+
+    drafts.setValue(form.key, { name: 'Two' });
+    expect(await drafts.guardSave()).toBe(true);
+    expect(await leave).toBe(true);
+    expect(harness.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask about a stored value it would refuse while nothing was changed', async () => {
+    const harness = makeHarness({ validate: () => [{ path: 'name', message: 'Name required' }] });
+    const { wrapper } = mountForm(harness.source);
+    expect(await useDraftsStore().requestLeave()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('surfaces refresh failures inline without hiding content or discarding local edits', async () => {
     const harness = makeHarness();
     const { form, wrapper } = mountForm(harness.source);
