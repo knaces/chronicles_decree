@@ -68,6 +68,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestKoboldSendsEverySettingItClaims
 - TestLargeModelListPassesTheAPITest
 - TestListModelsAndHealth
+- TestLoadedContextOfAHomeProgram
 - TestLocalGenerationCallsWaitLonger
 - TestMalformed200ModelsAndHealth
 - TestMapRouting
@@ -99,6 +100,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSanitizedUpstreamErrorsDoNotLeakBodyText
 - TestSdapiCancel
 - TestSdapiTakesTurns
+- TestSpeechTicketIsWaitedFor
 - TestStalledBodyAndStreamTimeouts
 - TestStreamingErrors
 - TestStreamingTolerantSSE
