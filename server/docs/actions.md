@@ -37,6 +37,7 @@ Commands/action tags are synchronous in-band controls; queued LLM operations (se
 ## Invariants
 
 - Commands are fire-and-forget: one parse, one execution, one result; no model round-trip, no continuation state, no tool-call protocol.
+- Side work never holds up the story: what a command starts (a picture, a voice) is a job of its own beside the chat. The model never waits for its result, and its failure or delay changes no reply.
 - Commands never create chat rows unless they are a send; suppressed command/action output creates no row; failures never fail a committed reply.
 - Unknown tags stay visible; registered tags never appear in stored visible text; command execution happens after commit and at most once.
 - Actions never write chat rows or storage directly; they call the owning manager under the same guards as HTTP callers.

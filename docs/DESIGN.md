@@ -55,6 +55,7 @@ Rule, then reason. The linked page owns how it works.
 - Recalled old turns are optional and marked as past with their turn number, so the model does not take them for the present ([prompting-scroll](../server/docs/prompting-scroll.md#recall)).
 
 **Limits and waiting**
+- Pictures, music and other extras never make the story wait. They are not the focus, so the model writes a command and goes on, and the result shows up when it is ready. This is a reason for commands instead of tool calls, where the model waits for each result ([actions](../server/docs/actions.md#invariants)).
 - Judge a choice by what the user sees: waiting, limits, errors. The provider sets the hard ceilings.
 - The app invents no limits. Calls run in parallel up to the caps the user set; without a cap, the queue backs off when the provider refuses and slowly climbs again ([generation](../server/docs/generation.md)). An unset response size sends no limit, so a reply is never cut by a number nobody chose.
 - Staying for some turns and not repeating for some turns belong to lore that comes and goes (transient, or with a chance), because ordinary lore stays in the prompt once sent ([lore](../server/docs/prompting-lore.md#trigger-evaluation)).
