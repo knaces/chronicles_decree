@@ -501,14 +501,14 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files, err := src.mgr.ExportAssets(ctx, "character", "char1")
+	files, err := src.mgr.ExportAssets(ctx, "character", "char1", false)
 	if err != nil {
 		t.Fatalf("ExportAssets: %v", err)
 	}
 	if len(files) != 3 {
 		t.Fatalf("export files = %d", len(files))
 	}
-	again, err := src.mgr.ExportAssets(ctx, "character", "char1")
+	again, err := src.mgr.ExportAssets(ctx, "character", "char1", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -696,7 +696,7 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 			t.Fatalf("%s changed rows: %+v, %v", tc.name, kept, lerr)
 		}
 	}
-	if _, err := dst.mgr.ExportAssets(ctx, "bad", "x"); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := dst.mgr.ExportAssets(ctx, "bad", "x", false); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("ExportAssets bad kind = %v", err)
 	}
 	if err := dst.db.Write(ctx, func(tx storage.Tx) error {
@@ -864,7 +864,7 @@ func TestShortIDs(t *testing.T) {
 	if got, err := f.mgr.Update(ctx, "character", "a", last.ID, 1, "Best One", nil, ""); err != nil || got.ShortID != "best-one" {
 		t.Errorf("a new id: %+v, %v", got, err)
 	}
-	files, err := f.mgr.ExportAssets(ctx, "character", "a")
+	files, err := f.mgr.ExportAssets(ctx, "character", "a", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,6 +29,8 @@ type ArchiveExport struct {
 	// its pictures, and the archive may be larger.
 	Whole      bool
 	NoPictures bool
+	// Music adds the tracks of a universe.
+	Music bool
 	// Seen is given the card file.
 	Seen func(card []byte)
 }
@@ -52,7 +54,7 @@ func (s *Service) ExportArchiveWith(ctx context.Context, kind, id string, opts A
 	} else if err = archiveKind(kind); err == nil {
 		item, name, err = s.exportEntityItem(ctx, kind, id)
 		if err == nil && s.assets != nil && !opts.NoPictures {
-			assets, err = s.exportAssets(ctx, kind, id, item)
+			assets, err = s.exportAssets(ctx, kind, id, item, opts.Music || opts.Whole)
 		}
 	}
 	if err != nil {

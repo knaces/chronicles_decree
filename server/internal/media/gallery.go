@@ -16,8 +16,16 @@ import (
 
 const galleryOrder = ` ORDER BY position, created_at, id`
 
-func listAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) ([]Asset, error) {
-	rows, err := tx.Query(ctx, assetColumns+` FROM entity_media WHERE entity_kind = ? AND entity_id = ?`+galleryOrder, kind, id)
+// A gallery holds pictures and tracks, each in an order of its own. The first
+// picture is the avatar, so nobody who asks for pictures gets a track.
+const (
+	pictures = ` AND mime LIKE 'image/%'`
+	tracks   = ` AND mime LIKE 'audio/%'`
+	anything = ``
+)
+
+func listAssetsTx(ctx context.Context, tx storage.Tx, kind, id, which string) ([]Asset, error) {
+	rows, err := tx.Query(ctx, assetColumns+` FROM entity_media WHERE entity_kind = ? AND entity_id = ?`+which+galleryOrder, kind, id)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +53,7 @@ type Avatar struct {
 func (m *Manager) Avatars(ctx context.Context) ([]Avatar, error) {
 	out := []Avatar{}
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT entity_kind, entity_id, id FROM entity_media`+galleryOrder)
+		rows, err := tx.Query(ctx, `SELECT entity_kind, entity_id, id FROM entity_media WHERE mime LIKE 'image/%'`+galleryOrder)
 		if err != nil {
 			return err
 		}
@@ -69,10 +77,26 @@ func (m *Manager) Avatars(ctx context.Context) ([]Avatar, error) {
 // AddMany validates every image, then stores them at the end of the gallery in
 // the given order with shared tags and note.
 func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte, tags []string, note string) ([]Asset, error) {
-	return m.add(ctx, kind, id, images, tags, note, nil, false)
+	files := make([]newAsset, len(images))
+	for i, data := range images {
+		files[i] = newAsset{data: data, tags: tags, note: note}
+	}
+	return m.add(ctx, kind, id, files, false)
 }
 
-func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tags []string, note string, made *Made, first bool) ([]Asset, error) {
+// newAsset is a file on its way into a gallery.
+type newAsset struct {
+	data []byte
+	tags []string
+	note string
+	made *Made
+	// track is set for a sound; anything else has to be a picture.
+	track bool
+	// admitted is set when the store was asked for Room before it was made.
+	admitted bool
+}
+
+func (m *Manager) add(ctx context.Context, kind, id string, files []newAsset, first bool) ([]Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
@@ -81,16 +105,20 @@ func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tag
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return nil, err
 	}
-	if len(images) == 0 {
-		return nil, apperr.Validation("image file is required", "no files")
+	if len(files) == 0 {
+		return nil, apperr.Validation("a file is required", "no files")
 	}
-	if len(images) > maxUploadImages {
+	if len(files) > maxUploadImages {
 		return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxUploadImages))
 	}
 	now := m.now().UnixMilli()
-	assets := make([]Asset, len(images))
-	for i, data := range images {
-		mime, ext, err := prepareGalleryImage(data)
+	assets := make([]Asset, len(files))
+	for i, file := range files {
+		prepare := prepareGalleryImage
+		if file.track {
+			prepare = prepareTrack
+		}
+		mime, ext, err := prepare(file.data)
 		if err != nil {
 			return nil, err
 		}
@@ -101,7 +129,7 @@ func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tag
 		}
 		assets[i] = Asset{
 			ID: assetID, EntityKind: kind, EntityID: id, StoragePath: rel, MIME: mime,
-			SizeBytes: int64(len(data)), Tags: NormalizeTags(tags), Note: normalizeGalleryNote(note), Made: made,
+			SizeBytes: int64(len(file.data)), Tags: NormalizeTags(file.tags), Note: normalizeGalleryNote(file.note), Made: file.made,
 			CreatedAt: now, UpdatedAt: now, Revision: 1,
 		}
 	}
@@ -111,12 +139,12 @@ func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tag
 			_ = store.Delete(context.WithoutCancel(ctx), rel)
 		}
 	}
-	write := store.Write
-	if made != nil {
-		write = store.WriteAdmitted
-	}
 	for i, asset := range assets {
-		if err := write(ctx, asset.StoragePath, images[i]); err != nil {
+		write := store.Write
+		if files[i].admitted {
+			write = store.WriteAdmitted
+		}
+		if err := write(ctx, asset.StoragePath, files[i].data); err != nil {
 			removeWritten()
 			return nil, err
 		}
@@ -140,7 +168,7 @@ func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tag
 			return err
 		}
 		for i := range assets {
-			assets[i].ShortID = NewShortID(taken, assets[i].Tags)
+			assets[i].ShortID = NewShortID(taken, assets[i].Tags, assets[i].IsTrack())
 			asset := assets[i]
 			tagsJSON, err := json.Marshal(asset.Tags)
 			if err != nil {
@@ -215,7 +243,8 @@ func (m *Manager) TagMany(ctx context.Context, kind, id string, assetIDs, add, r
 	return out, nil
 }
 
-// Reorder sets the gallery order from a complete permutation of its asset ids.
+// Reorder sets the order from a complete permutation of the ids of a gallery's
+// pictures, or of its tracks.
 // Order belongs to the collection: asset revisions do not change.
 func (m *Manager) Reorder(ctx context.Context, kind, id string, assetIDs []string) ([]Asset, error) {
 	if err := m.requireEntity(ctx, kind, id); err != nil {
@@ -223,7 +252,18 @@ func (m *Manager) Reorder(ctx context.Context, kind, id string, assetIDs []strin
 	}
 	var out []Asset
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		current, err := listAssetsTx(ctx, tx, kind, id)
+		if len(assetIDs) == 0 {
+			return apperr.Validation("asset_ids must list every gallery asset once", "")
+		}
+		leading, err := getAssetTx(ctx, tx, kind, id, assetIDs[0])
+		if err != nil {
+			return err
+		}
+		which := pictures
+		if leading.IsTrack() {
+			which = tracks
+		}
+		current, err := listAssetsTx(ctx, tx, kind, id, which)
 		if err != nil {
 			return err
 		}

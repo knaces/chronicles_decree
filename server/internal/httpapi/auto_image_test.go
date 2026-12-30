@@ -239,7 +239,7 @@ func TestSaveChatPictureToGallery(t *testing.T) {
 		t.Fatalf("asset = %+v, made %+v", asset, asset.Made)
 	}
 	// An archive keeps it.
-	files, err := f.sp.Media.ExportAssets(f.ctx, "character", sheet.ID)
+	files, err := f.sp.Media.ExportAssets(f.ctx, "character", sheet.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}

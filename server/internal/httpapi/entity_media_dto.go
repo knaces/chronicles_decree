@@ -18,10 +18,12 @@ type EntityMediaAssetResponse struct {
 	Tags      []string `json:"tags"`
 	Note      string   `json:"note"`
 	// Made is how a generated picture was made.
-	Made      *EntityMediaMade `json:"made,omitempty"`
-	CreatedAt int64            `json:"created_at"`
-	UpdatedAt int64            `json:"updated_at"`
-	Revision  int64            `json:"revision"`
+	Made *EntityMediaMade `json:"made,omitempty"`
+	// Sound is what a browser measured of a track.
+	Sound     *media.Sound `json:"sound,omitempty"`
+	CreatedAt int64        `json:"created_at"`
+	UpdatedAt int64        `json:"updated_at"`
+	Revision  int64        `json:"revision"`
 }
 
 // EntityMediaMade is how a picture was generated. Seed 0 was left to the
@@ -85,6 +87,7 @@ func entityMediaAssetFrom(asset media.Asset) EntityMediaAssetResponse {
 		Tags:      tags,
 		Note:      asset.Note,
 		Made:      (*EntityMediaMade)(asset.Made),
+		Sound:     asset.Sound,
 		CreatedAt: asset.CreatedAt,
 		UpdatedAt: asset.UpdatedAt,
 		Revision:  asset.Revision,

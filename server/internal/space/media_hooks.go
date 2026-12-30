@@ -31,6 +31,11 @@ func galleryOwnerExists(ctx context.Context, characters *character.Manager, univ
 		ctx = context.Background()
 	}
 	switch kind {
+	case media.KindProfile:
+		if id != media.OwnMusicID {
+			return apperr.NotFound("gallery not found")
+		}
+		return nil
 	case "character":
 		if characters == nil {
 			return apperr.NotConfigured("character manager is not configured")
@@ -61,7 +66,7 @@ func galleryOwnerExists(ctx context.Context, characters *character.Manager, univ
 		}
 		return nil
 	default:
-		return apperr.Validation("invalid entity kind", "kind must be character|universe")
+		return apperr.Validation("invalid entity kind", "kind must be character|universe|profile")
 	}
 }
 

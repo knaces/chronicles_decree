@@ -528,6 +528,8 @@ const createEntityMedia = `CREATE TABLE entity_media (
 
 const createEntityMediaOwnerIndex = `CREATE INDEX idx_entity_media_owner ON entity_media(entity_kind, entity_id, created_at, id)`
 
+const createEntityMediaShortIndex = `CREATE UNIQUE INDEX idx_entity_media_short ON entity_media(entity_kind, entity_id, short_id) WHERE short_id <> ''`
+
 const createChatAction = `CREATE TABLE chat_action (
     id TEXT PRIMARY KEY,
     idempotency_key TEXT NOT NULL UNIQUE,
@@ -921,7 +923,7 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE entity_media SET short_id = 'picture-' || n.at FROM (
 					SELECT id, ROW_NUMBER() OVER (PARTITION BY entity_kind, entity_id ORDER BY position, created_at, id) AS at
 					FROM entity_media) AS n WHERE n.id = entity_media.id`,
-				`CREATE UNIQUE INDEX idx_entity_media_short ON entity_media(entity_kind, entity_id, short_id) WHERE short_id <> ''`,
+				createEntityMediaShortIndex,
 				`ALTER TABLE entity_media ADD COLUMN made_json TEXT NOT NULL DEFAULT ''`,
 			},
 		},
@@ -978,6 +980,25 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + castNotesAsEntries("json_extract(original_json, '$.data')") + `))
 					WHERE kind = 'universe' AND original_json <> '' AND json_type(original_json, '$.data.characters') = 'array'`,
 				everyTurnWithoutTrigger("lorebook_entry"),
+			},
+		},
+		{
+			// v27: a gallery can be the user's own and hold tracks, with what was
+			// measured of them. SQLite changes a CHECK only with a new table.
+			version: 27,
+			statements: []string{
+				strings.Replace(strings.Replace(createEntityMedia, "entity_media (", "entity_media_new (", 1),
+					"'character', 'universe'", "'character', 'universe', 'profile'", 1),
+				`ALTER TABLE entity_media_new ADD COLUMN position INTEGER NOT NULL DEFAULT 0`,
+				`ALTER TABLE entity_media_new ADD COLUMN short_id TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE entity_media_new ADD COLUMN made_json TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE entity_media_new ADD COLUMN sound_json TEXT NOT NULL DEFAULT ''`,
+				`INSERT INTO entity_media_new (id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision, position, short_id, made_json)
+					SELECT id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision, position, short_id, made_json FROM entity_media`,
+				`DROP TABLE entity_media`,
+				`ALTER TABLE entity_media_new RENAME TO entity_media`,
+				createEntityMediaOwnerIndex,
+				createEntityMediaShortIndex,
 			},
 		},
 	},

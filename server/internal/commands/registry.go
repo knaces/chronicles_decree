@@ -26,6 +26,7 @@ type Registry struct {
 	store    StoreExecutor
 
 	expressions ExpressionExecutor
+	music       MusicExecutor
 	choices     ChoicesExecutor
 }
 
@@ -135,6 +136,10 @@ func NewRegistry() *Registry {
 	must(Command{
 		Name: "scene", Summary: "Show the place of the story behind the chat, with a new picture when there is none",
 		Usage: usageScene, Contexts: allContexts, Handler: r.handleScene,
+	})
+	must(Command{
+		Name: "music", Summary: "Choose the music by mood or track",
+		Usage: usageMusic, Contexts: allContexts, Handler: r.handleMusic,
 	})
 	must(Command{
 		Name: "choices", Summary: "Offer answers to choose from under a reply",

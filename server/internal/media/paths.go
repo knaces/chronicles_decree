@@ -113,7 +113,7 @@ func GalleryAssetRelPath(kind, entityID, assetID, ext string) (string, error) {
 	if err := validateSegment("asset id", assetID); err != nil {
 		return "", err
 	}
-	if err := validateImageExt(ext); err != nil {
+	if err := validateAssetExt(ext); err != nil {
 		return "", err
 	}
 	return "gallery/" + kind + "/" + entityID + "/" + assetID + "." + ext, nil

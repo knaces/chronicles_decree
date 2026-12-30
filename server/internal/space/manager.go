@@ -28,6 +28,7 @@ import (
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/music"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/profilefile"
@@ -443,6 +444,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(expressionSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register expression settings for %q: %w", accountID, err))
 	}
+	if err := chatManager.RegisterSettingKeys(musicSettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register music chat settings for %q: %w", accountID, err))
+	}
 	if err := chatManager.RegisterSettingKeys(speechSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register speech chat settings for %q: %w", accountID, err))
 	}
@@ -533,6 +537,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		},
 	})
 	commandRegistry.SetExpressionExecutor(expressionMgr)
+	musicMgr := music.NewManager(music.Deps{
+		Chat: chatManager, Media: mediaMgr, Settings: musicSettingsFunc(profile, m.defs, chatManager), Clock: m.clock,
+	})
+	commandRegistry.SetMusicExecutor(musicMgr)
 	commandRegistry.SetChoicesExecutor(chatManager.SetReplyChoices)
 	var sp *Space
 	genManager, err = generation.New(generation.Options{
@@ -629,6 +637,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Images:       imagesMgr,
 		Speech:       speechMgr,
 		Expressions:  expressionMgr,
+		Music:        musicMgr,
 		Catalog:      catalogSvc,
 		Sharing:      sharingMgr,
 		UIState:      uiState,

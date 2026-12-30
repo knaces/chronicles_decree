@@ -55,7 +55,7 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_favorite", "entity_media", "entity_source", "image_day", "llm_call", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 11, Profile: 26, Chat: 22}
+	wantMaxVersion := map[Tier]int64{System: 11, Profile: 27, Chat: 22}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -253,6 +253,47 @@ func TestMigrationRollbackOnFailure(t *testing.T) {
 	}
 	if version != 2 {
 		t.Fatalf("version after retry = %d, want 2", version)
+	}
+}
+
+// The gallery gets a new table in v27, and every picture moves over as it was.
+func TestGalleryMovesToItsNewTable(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := newSQLDB(ctx, filepath.Join(t.TempDir(), "gallery.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if err := migrate(ctx, sqlDB, tierMigrations[Profile][:26]); err != nil {
+		t.Fatal(err)
+	}
+	columns := `id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, position, created_at, updated_at, revision`
+	insert := `INSERT INTO entity_media (` + columns + `) VALUES (?, 's1', ?, 'e', 'p', 'image/png', 7, '["x"]', 'n', '{"m":1}', 3, 11, 12, 5)`
+	if _, err := sqlDB.Exec(insert, "a", "character"); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (out string) {
+		t.Helper()
+		if err := sqlDB.QueryRow(`SELECT json_array(` + columns + `) FROM entity_media WHERE id = 'a'`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	before := read()
+	if err := migrate(ctx, sqlDB, tierMigrations[Profile]); err != nil {
+		t.Fatal(err)
+	}
+	if after := read(); after != before {
+		t.Fatalf("picture = %s, want %s", after, before)
+	}
+	if _, err := sqlDB.Exec(insert, "b", "profile"); err != nil {
+		t.Fatalf("own music: %v", err)
+	}
+	if _, err := sqlDB.Exec(insert, "c", "profile"); err == nil {
+		t.Fatal("two files share a short id")
+	}
+	if _, err := sqlDB.Exec(insert, "d", "other"); err == nil {
+		t.Fatal("an unknown owner was accepted")
 	}
 }
 
@@ -836,8 +877,8 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 26 {
-		t.Fatalf("Profile SchemaSQL len = %d, want 26", len(prof))
+	if len(prof) != 27 {
+		t.Fatalf("Profile SchemaSQL len = %d, want 27", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
 		if !strings.Contains(prof[0], "CREATE TABLE "+want) {

@@ -512,7 +512,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, app.Values, "compression.server.timeout_secs", float64(60))
 
 	units := m.ProfileUnits()
-	wantUnitIDs := []string{"chat", "compression", "expressions", "generation", "guided", "history", "image", "party", "prompting", "reword", "speech", "usage", "vectors", "scroll"}
+	wantUnitIDs := []string{"chat", "compression", "expressions", "generation", "guided", "history", "image", "music", "party", "prompting", "reword", "speech", "usage", "vectors", "scroll"}
 	if len(units) != len(wantUnitIDs) {
 		t.Fatalf("ProfileUnits len = %d, want %d: %#v", len(units), len(wantUnitIDs), unitIDs(units))
 	}

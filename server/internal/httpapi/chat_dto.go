@@ -35,6 +35,8 @@ type ChatRowMeta struct {
 	Pictures []string `json:"pictures,omitempty"`
 	// Background is what the chat shows behind its messages from this row on.
 	Background *chat.Background `json:"background,omitempty"`
+	// Music is what the story plays from this row on.
+	Music *chat.Music `json:"music,omitempty"`
 	// Hidden messages stay in the chat but are never sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 	// Asked marks a party reply the user asked for by name; regenerating its turn

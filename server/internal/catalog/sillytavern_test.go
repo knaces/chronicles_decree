@@ -494,7 +494,7 @@ type recordingAssets struct{ files [][]bundle.File }
 
 func (*recordingAssets) FirstPicture([]bundle.File) ([]byte, string, error) { return nil, "", nil }
 
-func (r *recordingAssets) ExportAssets(context.Context, string, string) ([]bundle.File, error) {
+func (r *recordingAssets) ExportAssets(context.Context, string, string, bool) ([]bundle.File, error) {
 	return nil, nil
 }
 

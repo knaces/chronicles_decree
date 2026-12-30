@@ -658,7 +658,7 @@ func (f *fakeAssets) FirstPicture(files []bundle.File) ([]byte, string, error) {
 	return files[0].Data, "image/webp", nil
 }
 
-func (f *fakeAssets) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
+func (f *fakeAssets) ExportAssets(ctx context.Context, kind, id string, _ bool) ([]bundle.File, error) {
 	return f.files, nil
 }
 

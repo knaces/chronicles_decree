@@ -37,11 +37,14 @@ func TakenShortID(id string) error {
 	return apperr.Validation("invalid picture id", fmt.Sprintf("another picture here is called %q", id))
 }
 
-// NewShortID numbers a picture after its first tag that says something, such as
+// NewShortID numbers a picture or track after its first tag that says something, such as
 // "harbor-2", and adds the id to taken. The number keeps an id apart from the
 // tag itself, which may stand for several pictures.
-func NewShortID(taken map[string]bool, tags []string) string {
+func NewShortID(taken map[string]bool, tags []string, track bool) string {
 	base := "picture"
+	if track {
+		base = "track"
+	}
 	for _, tag := range tags {
 		tag = tag[strings.LastIndex(tag, ":")+1:] // "expression:joy" is a joy
 		if clean := CleanShortID(truncateRunes(tag, 48)); clean != "" && clean != "generated" {

@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/music"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
@@ -72,6 +73,8 @@ var chatSettingDefaults = map[string]string{
 	speechSettingRead:                   speechSettingRead,
 	speechSettingNarratorVoice:          speechSettingNarratorVoice,
 	settingExpressionMode:               settingExpressionMode,
+	music.SettingMode:                   music.SettingMode,
+	music.SettingCategories:             music.SettingCategories,
 	chat.SettingInternetPictures:        chat.SettingInternetPictures,
 	scrollSettingLorePercent:            scrollSettingLorePercent,
 	scrollSettingLoreTokens:             scrollSettingLoreTokens,

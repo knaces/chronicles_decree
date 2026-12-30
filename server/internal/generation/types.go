@@ -340,6 +340,7 @@ type RowMeta struct {
 	CutOff     bool             `json:"cut_off,omitempty"`
 	Pictures   []string         `json:"pictures,omitempty"`
 	Background *chat.Background `json:"background,omitempty"`
+	Music      *chat.Music      `json:"music,omitempty"`
 	Hidden     bool             `json:"hidden,omitempty"`
 	Asked      bool             `json:"asked,omitempty"`
 	Renames    []chat.Rename    `json:"renames,omitempty"`

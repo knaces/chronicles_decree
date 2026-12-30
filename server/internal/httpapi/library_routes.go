@@ -649,7 +649,8 @@ func (h *handlers) copyChatLorebook(c *Call, _ NoRequest) (BundleImportResponse,
 func (h *handlers) exportArchive(c *Call, _ NoRequest) error {
 	kind := c.Params["kind"]
 	id := c.Params["id"]
-	data, filename, err := c.Space.Catalog.ExportArchive(c.Context, kind, id)
+	music := c.Request.URL.Query().Get("music") == "1"
+	data, filename, err := c.Space.Catalog.ExportArchiveWith(c.Context, kind, id, catalog.ArchiveExport{Music: music})
 	if err != nil {
 		return err
 	}

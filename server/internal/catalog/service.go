@@ -29,7 +29,7 @@ import (
 // receives files stripped of the archive entity root and runs inside the
 // caller's profile transaction (it must only use the passed tx for SQL).
 type AssetPort interface {
-	ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error)
+	ExportAssets(ctx context.Context, kind, id string, withMusic bool) ([]bundle.File, error)
 	// HasAssetsTx reports whether the entity has a file.
 	HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) (bool, error)
 	ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error

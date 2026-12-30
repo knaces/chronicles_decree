@@ -25,6 +25,7 @@ import (
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/music"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/profilefile"
 	"chronicles-decree/server/internal/promptbook"
@@ -65,6 +66,7 @@ type Space struct {
 	Images       *images.Manager
 	Speech       *speech.Manager
 	Expressions  *expression.Manager
+	Music        *music.Manager
 	Catalog      *catalog.Service
 	Sharing      *sharing.Manager
 	UIState      *uistate.Manager

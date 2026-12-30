@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,7 @@ type Asset struct {
 	Tags        []string `json:"tags"`
 	Note        string   `json:"note"`
 	Made        *Made    `json:"made,omitempty"`
+	Sound       *Sound   `json:"sound,omitempty"`
 	CreatedAt   int64    `json:"created_at"`
 	UpdatedAt   int64    `json:"updated_at"`
 	Revision    int64    `json:"revision"`
@@ -247,8 +249,8 @@ func NewManager(db *storage.DB, store *Store, clock func() time.Time, hooks Hook
 func (m *Manager) now() time.Time { return m.clock() }
 
 func validateEntityKind(kind string) error {
-	if kind != "character" && kind != "universe" {
-		return apperr.Validation("invalid entity kind", "kind must be character|universe")
+	if kind != "character" && kind != "universe" && kind != KindProfile {
+		return apperr.Validation("invalid entity kind", "kind must be character|universe|profile")
 	}
 	return nil
 }
@@ -353,15 +355,15 @@ func prepareGalleryImage(data []byte) (string, string, error) {
 	return mime, ext, nil
 }
 
-const assetColumns = `SELECT id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, created_at, updated_at, revision`
+const assetColumns = `SELECT id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, sound_json, created_at, updated_at, revision`
 
 func scanAsset(row storage.Row) (Asset, error) {
 	var (
-		asset              Asset
-		tagsJSON, madeJSON string
+		asset                         Asset
+		tagsJSON, madeJSON, soundJSON string
 	)
 	if err := row.Scan(&asset.ID, &asset.ShortID, &asset.EntityKind, &asset.EntityID, &asset.StoragePath,
-		&asset.MIME, &asset.SizeBytes, &tagsJSON, &asset.Note, &madeJSON,
+		&asset.MIME, &asset.SizeBytes, &tagsJSON, &asset.Note, &madeJSON, &soundJSON,
 		&asset.CreatedAt, &asset.UpdatedAt, &asset.Revision); err != nil {
 		return Asset{}, err
 	}
@@ -376,6 +378,11 @@ func scanAsset(row storage.Row) (Asset, error) {
 	if madeJSON != "" {
 		if err := json.Unmarshal([]byte(madeJSON), &asset.Made); err != nil {
 			return Asset{}, apperr.Internal(fmt.Errorf("media details: %w", err))
+		}
+	}
+	if soundJSON != "" {
+		if err := json.Unmarshal([]byte(soundJSON), &asset.Sound); err != nil {
+			return Asset{}, apperr.Internal(fmt.Errorf("track measurements: %w", err))
 		}
 	}
 	return asset, nil
@@ -394,8 +401,12 @@ func getAssetTx(ctx context.Context, tx storage.Tx, kind, entityID, assetID stri
 	return asset, nil
 }
 
-// List returns an entity's gallery assets in gallery order.
+// List returns an entity's gallery pictures in gallery order.
 func (m *Manager) List(ctx context.Context, kind, id string) ([]Asset, error) {
+	return m.list(ctx, kind, id, pictures)
+}
+
+func (m *Manager) list(ctx context.Context, kind, id, which string) ([]Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return nil, err
@@ -403,7 +414,7 @@ func (m *Manager) List(ctx context.Context, kind, id string) ([]Asset, error) {
 	var out []Asset
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		var err error
-		out, err = listAssetsTx(ctx, tx, kind, id)
+		out, err = listAssetsTx(ctx, tx, kind, id, which)
 		return err
 	})
 	if err != nil {
@@ -445,7 +456,7 @@ func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []
 // first it goes in front of the others, which makes it the avatar. The caller
 // asked the store for Room before the picture was made.
 func (m *Manager) AddGenerated(ctx context.Context, kind, id string, data []byte, tags []string, note string, made Made, first bool) (Asset, error) {
-	assets, err := m.add(ctx, kind, id, [][]byte{data}, tags, note, &made, first)
+	assets, err := m.add(ctx, kind, id, []newAsset{{data: data, tags: tags, note: note, made: &made, admitted: true}}, first)
 	if err != nil {
 		return Asset{}, err
 	}
@@ -639,12 +650,15 @@ type exportManifestAsset struct {
 	// when the same card comes back, and may be missing.
 	ID   string `json:"id,omitempty"`
 	Made *Made  `json:"made,omitempty"`
+	// Sound is what was measured of a track.
+	Sound *Sound `json:"sound,omitempty"`
 }
 
 // ExportAssets returns deterministic archive files for one entity's gallery:
 // media/<short id><ext> bytes plus media/manifest.json with their order, tags
-// and notes. Entities without assets export no files.
-func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
+// and notes. Entities without assets export no files. Tracks go along only
+// withMusic: a user's own are often not theirs to share.
+func (m *Manager) ExportAssets(ctx context.Context, kind, id string, withMusic bool) ([]bundle.File, error) {
 	store, err := m.requireStore()
 	if err != nil {
 		return nil, err
@@ -657,8 +671,12 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 	}
 	var assets []Asset
 	err = m.db.Read(ctx, func(tx storage.Tx) error {
+		which := pictures
+		if withMusic {
+			which = anything
+		}
 		var err error
-		assets, err = listAssetsTx(ctx, tx, kind, id)
+		assets, err = listAssetsTx(ctx, tx, kind, id, which)
 		return err
 	})
 	if err != nil {
@@ -670,7 +688,7 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 	files := make([]bundle.File, 0, len(assets)+1)
 	manifest := exportManifest{Version: mediaManifestVersion, Assets: make([]exportManifestAsset, 0, len(assets))}
 	for _, asset := range assets {
-		ext, ok := MIMEExt(asset.MIME)
+		ext, ok := assetExt(asset.MIME)
 		if !ok {
 			return nil, apperr.Internal(fmt.Errorf("media asset %s has unsupported mime %q", asset.ID, asset.MIME))
 		}
@@ -684,7 +702,7 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 			tags = []string{}
 		}
 		manifest.Assets = append(manifest.Assets, exportManifestAsset{
-			ID: asset.ID, ShortID: asset.ShortID, File: strings.TrimPrefix(filePath, mediaArchivePrefix), Tags: tags, Note: asset.Note, Made: asset.Made,
+			ID: asset.ID, ShortID: asset.ShortID, File: strings.TrimPrefix(filePath, mediaArchivePrefix), Tags: tags, Note: asset.Note, Made: asset.Made, Sound: asset.Sound,
 		})
 		files = append(files, bundle.File{Path: filePath, Data: data})
 	}
@@ -705,13 +723,14 @@ type plannedImportAsset struct {
 	tags    []string
 	note    string
 	made    *Made
+	sound   *Sound
 }
 
-// entityAssetPathsTx lists every stored path currently owned by one entity
-// inside the caller's transaction.
-func entityAssetPathsTx(ctx context.Context, tx storage.Tx, kind, id string) ([]string, error) {
+// entityAssetPathsTx lists the stored paths of one entity's pictures, tracks or
+// anything inside the caller's transaction.
+func entityAssetPathsTx(ctx context.Context, tx storage.Tx, kind, id, which string) ([]string, error) {
 	rows, err := tx.Query(ctx, `SELECT storage_path FROM entity_media
-		WHERE entity_kind = ? AND entity_id = ? ORDER BY id ASC`, kind, id)
+		WHERE entity_kind = ? AND entity_id = ?`+which+` ORDER BY id ASC`, kind, id)
 	if err != nil {
 		return nil, err
 	}
@@ -732,7 +751,7 @@ func entityAssetPathsTx(ctx context.Context, tx storage.Tx, kind, id string) ([]
 
 // HasAssetsTx reports whether an entity has a picture.
 func (m *Manager) HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) (bool, error) {
-	paths, err := entityAssetPathsTx(ctx, tx, kind, id)
+	paths, err := entityAssetPathsTx(ctx, tx, kind, id, pictures)
 	return len(paths) > 0, err
 }
 
@@ -747,7 +766,8 @@ type writtenImportFile struct {
 // inserts rows via tx, and registers compensation hooks: on rollback/commit
 // failure newly written files are removed and overwritten files restored; on
 // commit old asset files whose paths were replaced are removed. Any in-callback
-// error compensates immediately (restoring overwritten backups).
+// error compensates immediately (restoring overwritten backups). Files without
+// a track leave the entity's tracks alone: the usual archive has none.
 func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error {
 	store, err := m.requireStore()
 	if err != nil {
@@ -769,7 +789,11 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	oldPaths, err := entityAssetPathsTx(ctx, tx, kind, id)
+	replaced := pictures
+	if slices.ContainsFunc(planned, func(a plannedImportAsset) bool { return a.track() }) {
+		replaced = anything
+	}
+	oldPaths, err := entityAssetPathsTx(ctx, tx, kind, id, replaced)
 	if err != nil {
 		return err
 	}
@@ -778,7 +802,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	for _, asset := range planned {
 		size += int64(len(asset.data))
 	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM entity_media WHERE entity_kind = ? AND entity_id = ?`,
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM entity_media WHERE entity_kind = ? AND entity_id = ?`+replaced,
 		kind, id).Scan(&freed); err != nil {
 		return err
 	}
@@ -787,7 +811,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM entity_media WHERE entity_kind = ? AND entity_id = ?`, kind, id); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM entity_media WHERE entity_kind = ? AND entity_id = ?`+replaced, kind, id); err != nil {
 		return err
 	}
 	now := m.now().UnixMilli()
@@ -803,7 +827,10 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 		}
 	}
 	// Given ids are kept, and the others are numbered around them.
-	taken := map[string]bool{}
+	taken, err := shortIDsTx(ctx, tx, kind, id)
+	if err != nil {
+		return err
+	}
 	for i := range planned {
 		if taken[planned[i].shortID] {
 			planned[i].shortID = ""
@@ -812,7 +839,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	}
 	for i := range planned {
 		if planned[i].shortID == "" {
-			planned[i].shortID = NewShortID(taken, planned[i].tags)
+			planned[i].shortID = NewShortID(taken, planned[i].tags, planned[i].track())
 		}
 	}
 	written := make([]writtenImportFile, 0, len(planned))
@@ -870,11 +897,16 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			rollbackLocal()
 			return err
 		}
+		soundJSON, err := encodeSound(asset.sound)
+		if err != nil {
+			rollbackLocal()
+			return err
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO entity_media
-			(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, position, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, sound_json, position, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			asset.id, asset.shortID, kind, id, rel, asset.mime, int64(len(asset.data)),
-			string(tagsJSON), asset.note, madeJSON, i+1, now, now, 1)
+			string(tagsJSON), asset.note, madeJSON, soundJSON, i+1, now, now, 1)
 		if err != nil {
 			rollbackLocal()
 			if errors.Is(err, storage.ErrConstraint) {
@@ -914,10 +946,12 @@ func (m *Manager) FirstPicture(files []bundle.File) (data []byte, mime string, e
 	if err != nil {
 		return nil, "", err
 	}
-	if len(planned) == 0 {
-		return nil, "", apperr.NotFound("template picture not found")
+	for _, asset := range planned {
+		if !asset.track() {
+			return asset.data, asset.mime, nil
+		}
 	}
-	return planned[0].data, planned[0].mime, nil
+	return nil, "", apperr.NotFound("template picture not found")
 }
 
 func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
@@ -952,9 +986,13 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			manifestData = file.Data
 			continue
 		}
-		mime, ext, err := prepareGalleryImage(file.Data)
+		prepare := prepareGalleryImage
+		if _, _, sound := DetectAudioMIME(file.Data); sound {
+			prepare = prepareTrack
+		}
+		mime, ext, err := prepare(file.Data)
 		if err != nil {
-			return nil, apperr.Validation("a picture in the archive cannot be used", rest+": "+library.ErrorText(err))
+			return nil, apperr.Validation("a file in the archive cannot be used", rest+": "+library.ErrorText(err))
 		}
 		images[file.Path] = imageFile{path: file.Path, mime: mime, ext: ext, data: file.Data}
 		imageOrder = append(imageOrder, file.Path)
@@ -1000,7 +1038,7 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			usedFiles[filePath] = true
 			planned = append(planned, plannedImportAsset{
 				id: entry.ID, shortID: CleanShortID(entry.ShortID), mime: img.mime, ext: img.ext, data: img.data,
-				tags: NormalizeTags(entry.Tags), note: normalizeGalleryNote(entry.Note), made: entry.Made,
+				tags: NormalizeTags(entry.Tags), note: normalizeGalleryNote(entry.Note), made: entry.Made, sound: entry.Sound.checked(),
 			})
 		}
 	}
@@ -1009,11 +1047,14 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			continue
 		}
 		img := images[filePath]
-		shortID, tags := readFileName(strings.TrimPrefix(filePath, mediaArchivePrefix))
-		planned = append(planned, plannedImportAsset{
-			id: library.NewID(), shortID: shortID, mime: img.mime, ext: img.ext, data: img.data,
-			tags: tags,
-		})
+		name := strings.TrimPrefix(filePath, mediaArchivePrefix)
+		asset := plannedImportAsset{id: library.NewID(), mime: img.mime, ext: img.ext, data: img.data}
+		if asset.track() {
+			asset.note, asset.tags = readTrackName(name)
+		} else {
+			asset.shortID, asset.tags = readFileName(name)
+		}
+		planned = append(planned, asset)
 	}
 	return planned, nil
 }

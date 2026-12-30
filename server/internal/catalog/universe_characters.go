@@ -47,7 +47,7 @@ func (s *Service) AddUniverseCharacters(ctx context.Context, universeID string, 
 		item.reuseIdentical = true
 		item.source = Source{Origin: OriginUniverse, Name: card.DisplayName}
 		if s.assets != nil {
-			if item.assets, err = s.assets.ExportAssets(ctx, kindUniverse, universe.CharacterMediaID(card.ID, key)); err != nil {
+			if item.assets, err = s.assets.ExportAssets(ctx, kindUniverse, universe.CharacterMediaID(card.ID, key), false); err != nil {
 				return ImportResult{}, err
 			}
 		}
@@ -63,14 +63,14 @@ func (s *Service) AddUniverseCharacters(ctx context.Context, universeID string, 
 // of its bundled characters. entity is its export item: the characters come from
 // there and are not read again, because an edit in between could add files of a
 // character that the item does not have, and such an archive is refused.
-func (s *Service) exportAssets(ctx context.Context, kind, id string, entity any) ([]bundle.File, error) {
-	files, err := s.assets.ExportAssets(ctx, kind, id)
+func (s *Service) exportAssets(ctx context.Context, kind, id string, entity any, withMusic bool) ([]bundle.File, error) {
+	files, err := s.assets.ExportAssets(ctx, kind, id, withMusic)
 	card, ok := entity.(universe.CardInput)
 	if err != nil || !ok {
 		return files, err
 	}
 	for _, row := range card.Data.Characters {
-		own, err := s.assets.ExportAssets(ctx, kind, universe.CharacterMediaID(id, row.Key))
+		own, err := s.assets.ExportAssets(ctx, kind, universe.CharacterMediaID(id, row.Key), false)
 		if err != nil {
 			return nil, err
 		}

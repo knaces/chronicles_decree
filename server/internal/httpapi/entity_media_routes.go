@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/images"
@@ -257,6 +258,11 @@ func (h *handlers) entityMediaBytes(c *Call, kind string) error {
 	}
 	defer file.Close()
 	if c.keptCopyIsCurrent(asset.StoragePath) {
+		return nil
+	}
+	if asset.IsTrack() {
+		w.Header().Set("Content-Type", asset.MIME)
+		http.ServeContent(w, c.Request, "", time.Time{}, file)
 		return nil
 	}
 	w.Header().Set("Content-Type", asset.MIME)

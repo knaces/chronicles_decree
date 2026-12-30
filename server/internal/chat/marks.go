@@ -31,6 +31,16 @@ type TextMarks struct {
 	Pictures []string `json:"pictures,omitempty"`
 	// Background is what the chat shows behind its messages from here on.
 	Background *Background `json:"background,omitempty"`
+	// Music is the mood the story asked for with it.
+	Music *Music `json:"music,omitempty"`
+}
+
+// Music is what the chat plays from here on: a mood, or the id or tags of a
+// track; "none" is silence. At is when it was asked for, so that the last word
+// counts, the story's or the user's.
+type Music struct {
+	Play string `json:"play"`
+	At   int64  `json:"at"`
 }
 
 // Background is one picture behind the chat; an empty Picture clears it.
@@ -62,7 +72,7 @@ type HeldPicture struct {
 func (r Row) HeldPicture() *HeldPicture { return r.Marks[textKey(r.Text)].Picture }
 
 func (t TextMarks) empty() bool {
-	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil && len(t.Pictures) == 0 && t.Background == nil
+	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil && len(t.Pictures) == 0 && t.Background == nil && t.Music == nil
 }
 
 const (
@@ -142,6 +152,11 @@ func (m *Manager) SetRowExpression(ctx context.Context, chatID, rowID, name stri
 // SetRowBackground stores the background that a row's selected text sets.
 func (m *Manager) SetRowBackground(ctx context.Context, chatID, rowID string, background *Background) error {
 	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Background = background })
+}
+
+// SetRowMusic stores the music that a row's selected text asks for.
+func (m *Manager) SetRowMusic(ctx context.Context, chatID, rowID, play string) error {
+	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Music = &Music{Play: play, At: m.nowMs()} })
 }
 
 // AwaitRowBackground sets a picture that is still to be made as the background.
@@ -228,7 +243,8 @@ func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change 
 		after := before
 		change(&after)
 		changed = after.Expression != before.Expression || !slices.Equal(after.Choices, before.Choices) ||
-			!slices.Equal(after.Pictures, before.Pictures) || after.Background != before.Background
+			!slices.Equal(after.Pictures, before.Pictures) || after.Background != before.Background ||
+			after.Music != before.Music
 		if !changed && after.Picture == before.Picture {
 			return nil
 		}

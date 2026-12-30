@@ -146,7 +146,7 @@ func TestUniverseCharacterPictureLifetime(t *testing.T) {
 	}
 	count := func() int {
 		t.Helper()
-		files, err := sp.Media.ExportAssets(ctx, "universe", owner)
+		files, err := sp.Media.ExportAssets(ctx, "universe", owner, false)
 		if err != nil {
 			t.Fatal(err)
 		}

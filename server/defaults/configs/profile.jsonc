@@ -110,6 +110,15 @@
           "narrator_voice": { "type": "string" }
         }
       },
+      "music": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Music behind a chat (music.md).
+          "mode": { "type": "string", "enum": ["off", "me", "choose"] },
+          "categories": { "type": "array", "items": { "type": "string" } }
+        }
+      },
       "expressions": {
         "type": "object",
         "additionalProperties": false,
@@ -526,6 +535,13 @@
       "read": "all",
       // Voice for text outside quotes; empty = the speaker's voice.
       "narrator_voice": ""
+    },
+    "music": {
+      // Who chooses: off = no music; me = the user; choose = the story too,
+      // among the tracks that exist.
+      "mode": "off",
+      // Which of the user's own tracks a new chat plays; none = all of them.
+      "categories": []
     },
     "expressions": {
       // auto = the model chooses, keywords when it did not; model; keywords;

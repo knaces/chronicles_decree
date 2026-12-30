@@ -68,7 +68,7 @@ func insertImageTx(ctx context.Context, tx storage.Tx, img *Image) error {
 		if err != nil {
 			return err
 		}
-		img.ShortID = media.NewShortID(taken, img.Tags)
+		img.ShortID = media.NewShortID(taken, img.Tags, false)
 	}
 	img.Tags = media.NormalizeTags(img.Tags)
 	tags, err := json.Marshal(img.Tags)

@@ -197,12 +197,12 @@ type editingAssets struct {
 	edit func()
 }
 
-func (a *editingAssets) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
+func (a *editingAssets) ExportAssets(ctx context.Context, kind, id string, withMusic bool) ([]bundle.File, error) {
 	if edit := a.edit; edit != nil {
 		a.edit = nil
 		edit()
 	}
-	return a.AssetPort.ExportAssets(ctx, kind, id)
+	return a.AssetPort.ExportAssets(ctx, kind, id, withMusic)
 }
 
 // A character added while the card is exported is not in the card, so its
