@@ -5,7 +5,7 @@ import type { Component } from 'vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { mountInApp } from '@/components/container/__tests__/mount';
-import { attachBook, chat, collections, makeEntry, resetLore, useParty, useUniverse } from './lore-mock';
+import { attachBook, chat, collections, makeEntry, resetLore, templates, useParty, useUniverse } from './lore-mock';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
 
@@ -77,5 +77,36 @@ describe('LoreSources', () => {
     await flushPromises();
     expect(chat.settings?.values['lorebook.refs']).toEqual(['lb1']);
     expect(section.emitted('select')).toEqual([['lb1']]);
+    // The button is an action: it never shows what was picked.
+    expect(section.get('[data-lorebooks-attach]').text()).toBe('Attach a lorebook');
+  });
+
+  it('offers a shipped lorebook until it is in the library, and adds it there first', async () => {
+    collections.lorebooks = [{ id: 'lb1', name: 'Town' }];
+    templates.catalog = {
+      lorebooks: [
+        { name: '7L7_Sometimes', display_name: 'Sometimes', description: 'By chance.', imported: false },
+        { name: '7L7_Known', display_name: 'Known', imported: true },
+      ],
+    };
+    const menu = mountSources().findComponent(USelectMenu as Component);
+    const items = (menu.props() as { items: { value: string; label: string }[][] }).items;
+    expect(items.map((group) => group.map(({ label }) => label))).toEqual([
+      ['Town'],
+      ['Comes with the app, added to your library', 'Sometimes'],
+    ]);
+    // Refused by the server: nothing is attached.
+    menu.vm.$emit('update:modelValue', items[1]![1]!.value);
+    await flushPromises();
+    expect(chat.settings?.values['lorebook.refs']).toBeUndefined();
+
+    templates.import.mockImplementation(async () => {
+      collections.lorebooks = [...collections.lorebooks, { id: 'lb2', name: '7L7_Sometimes' }];
+      return { tally: {} };
+    });
+    menu.vm.$emit('update:modelValue', items[1]![1]!.value);
+    await flushPromises();
+    expect(templates.import).toHaveBeenLastCalledWith({ universes: [], characters: [], lorebooks: ['7L7_Sometimes'], mode: 'skip' });
+    expect(chat.settings?.values['lorebook.refs']).toEqual(['lb2']);
   });
 });

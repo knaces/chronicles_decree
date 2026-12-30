@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,7 +13,10 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
@@ -23,6 +27,7 @@ type templateItem struct {
 	display   string
 	universe  universe.PreparedCard
 	character character.PreparedSheet
+	lorebook  lorebook.PreparedBundleItem
 	// assets are the pictures beside the card, laid out as in an archive.
 	assets []bundle.File
 }
@@ -30,10 +35,13 @@ type templateItem struct {
 // item is the template as an import candidate.
 func (t templateItem) item(index int) preparedItem {
 	item := preparedItem{kind: t.kind, index: index, assets: t.assets, source: Source{Origin: OriginShipped, Name: t.name}}
-	if t.kind == kindUniverse {
+	switch t.kind {
+	case kindUniverse:
 		item.universe = &t.universe
-	} else {
+	case kindCharacter:
 		item.character = &t.character
+	case kindLorebook:
+		item.lorebook = &t.lorebook
 	}
 	return item
 }
@@ -41,31 +49,42 @@ func (t templateItem) item(index int) preparedItem {
 // listed is what the catalog says about the template itself.
 func (t templateItem) listed() TemplateItem {
 	item := TemplateItem{Name: t.name, DisplayName: t.display, Picture: len(t.assets) > 0}
-	if t.kind == kindUniverse {
+	switch t.kind {
+	case kindUniverse:
 		data := t.universe.Input.Data
 		item.Description = strings.TrimSpace(data.Note)
 		item.Scenarios, item.Characters, item.Lore = len(data.Scenarios), len(data.Characters), len(data.Lorebook)
-		return item
+	case kindCharacter:
+		item.Persona = t.character.Input.Persona
+		item.Description = strings.TrimSpace(t.character.Input.Data.Description.Description)
+	case kindLorebook:
+		book := t.lorebook.Item
+		item.Description, item.Lore = book.Note, len(book.Entries)
+		for _, entry := range book.Entries {
+			var spec lore.Spec
+			// It was validated when it was loaded.
+			_ = json.Unmarshal(entry.Spec, &spec)
+			item.Entries = append(item.Entries, TemplateEntry{Name: entry.Key, Note: spec.Note})
+		}
 	}
-	item.Persona = t.character.Input.Persona
-	item.Description = strings.TrimSpace(t.character.Input.Data.Description.Description)
 	return item
 }
 
-// ValidateTemplates strictly loads every shipped universe/character template
+// ValidateTemplates strictly loads every shipped template
 // with the supplied semantic hooks so malformed shipped content fails server
 // startup instead of waiting for the first space open.
-func ValidateTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks) error {
-	_, err := ShippedTemplates(root, universeHooks, characterHooks)
+func ValidateTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks, loreHooks lorebook.Hooks) error {
+	_, err := ShippedTemplates(root, universeHooks, characterHooks, loreHooks)
 	return err
 }
 
 // ShippedTemplates lists what ships, without a library to compare it with.
-func ShippedTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks) (TemplateList, error) {
+func ShippedTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks, loreHooks lorebook.Hooks) (TemplateList, error) {
 	list := newTemplateList()
 	templates, err := loadTemplates(root,
 		universe.New(nil, time.Now, universeHooks),
-		character.New(nil, time.Now, characterHooks))
+		character.New(nil, time.Now, characterHooks),
+		lorebook.New(nil, time.Now, loreHooks))
 	for _, tpl := range templates {
 		list.add(tpl.kind, tpl.listed())
 	}
@@ -73,18 +92,21 @@ func ShippedTemplates(root string, universeHooks universe.Hooks, characterHooks 
 }
 
 func newTemplateList() TemplateList {
-	return TemplateList{Universes: []TemplateItem{}, Characters: []TemplateItem{}, Warnings: []string{}}
+	return TemplateList{Universes: []TemplateItem{}, Characters: []TemplateItem{}, Lorebooks: []TemplateItem{}, Warnings: []string{}}
 }
 
 func (l *TemplateList) add(kind string, item TemplateItem) {
-	if kind == kindUniverse {
+	switch kind {
+	case kindUniverse:
 		l.Universes = append(l.Universes, item)
-	} else {
+	case kindCharacter:
 		l.Characters = append(l.Characters, item)
+	case kindLorebook:
+		l.Lorebooks = append(l.Lorebooks, item)
 	}
 }
 
-func loadTemplates(root string, universes *universe.Manager, characters *character.Manager) ([]templateItem, error) {
+func loadTemplates(root string, universes *universe.Manager, characters *character.Manager, lorebooks *lorebook.Manager) ([]templateItem, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, nil
 	}
@@ -152,6 +174,18 @@ func loadTemplates(root string, universes *universe.Manager, characters *charact
 				item.character = prepared
 				item.name = prepared.Input.Name
 				item.display = prepared.Display
+			case kindLorebook:
+				var in lorebook.BundleItem
+				if err := library.DecodeStrictJSON(raw, &in); err != nil {
+					return fmt.Errorf("catalog: %s: %s", rel, library.ErrorText(err))
+				}
+				prepared, err := lorebooks.PrepareBundleItem(in)
+				if err != nil {
+					return fmt.Errorf("catalog: %s: %s", rel, library.ErrorText(err))
+				}
+				item.lorebook = prepared
+				item.name = prepared.Item.Name
+				item.display = identity.DisplayName(prepared.Item.Name)
 			}
 			if item.name == "" {
 				return fmt.Errorf("catalog: %s: template name is required", rel)
@@ -178,6 +212,9 @@ func loadTemplates(root string, universes *universe.Manager, characters *charact
 		return nil, err
 	}
 	if err := loadKind("characters", kindCharacter); err != nil {
+		return nil, err
+	}
+	if err := loadKind("lorebooks", kindLorebook); err != nil {
 		return nil, err
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -278,21 +315,18 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 		byKey[tpl.kind+":"+tpl.name] = tpl
 	}
 	var items []preparedItem
-	for _, name := range req.Universes {
-		name = strings.TrimSpace(name)
-		tpl, ok := byKey[kindUniverse+":"+name]
-		if !ok {
-			return TemplateImportResult{}, apperr.Validation("unknown universe template", name)
+	for _, chosen := range []struct {
+		kind  string
+		names []string
+	}{{kindUniverse, req.Universes}, {kindCharacter, req.Characters}, {kindLorebook, req.Lorebooks}} {
+		for _, name := range chosen.names {
+			name = strings.TrimSpace(name)
+			tpl, ok := byKey[chosen.kind+":"+name]
+			if !ok {
+				return TemplateImportResult{}, apperr.Validation("unknown "+chosen.kind+" template", name)
+			}
+			items = append(items, tpl.item(len(items)))
 		}
-		items = append(items, tpl.item(len(items)))
-	}
-	for _, name := range req.Characters {
-		name = strings.TrimSpace(name)
-		tpl, ok := byKey[kindCharacter+":"+name]
-		if !ok {
-			return TemplateImportResult{}, apperr.Validation("unknown character template", name)
-		}
-		items = append(items, tpl.item(len(items)))
 	}
 	result, err := s.runImport(ctx, items, mode)
 	if err != nil {

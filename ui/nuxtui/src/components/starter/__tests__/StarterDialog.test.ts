@@ -48,6 +48,8 @@ const catalog = (pending: boolean) => ({
     { name: 'beta', display_name: 'Beta', imported: false },
   ],
   characters: [{ name: 'me', display_name: 'Me', imported: false, persona: true }],
+  // Listed by the server, and no part of the guided start.
+  lorebooks: [{ name: 'sometimes', display_name: 'Sometimes', imported: false }],
   warnings: [],
   choice_pending: pending,
 });
@@ -231,7 +233,7 @@ describe('guided start', () => {
     expect(find('[data-starter-choice]')!.textContent).toContain('2 universes and 1 character');
     expect(find('[data-templates-item]')).toBeNull();
     await next();
-    expect(harness.library.templates.import).toHaveBeenCalledWith({ universes: ['alpha', 'beta'], characters: ['me'], mode: 'skip' });
+    expect(harness.library.templates.import).toHaveBeenCalledWith({ universes: ['alpha', 'beta'], characters: ['me'], lorebooks: [], mode: 'skip' });
     expect(find('[data-starter]')).toBeNull();
   });
 
@@ -240,7 +242,7 @@ describe('guided start', () => {
     await choose('none');
     expect(label()).toBe('Start with nothing');
     await next();
-    expect(harness.library.templates.import).toHaveBeenCalledWith({ universes: [], characters: [], mode: 'skip' });
+    expect(harness.library.templates.import).toHaveBeenCalledWith({ universes: [], characters: [], lorebooks: [], mode: 'skip' });
   });
 
   it('takes cards one by one, with what they are and bring along', async () => {
@@ -259,7 +261,7 @@ describe('guided start', () => {
     app.findAllComponents(UCheckbox)[1]!.vm.$emit('update:modelValue', true);
     await settle();
     await next();
-    expect(harness.library.templates.import).toHaveBeenCalledWith({ universes: ['beta'], characters: [], mode: 'skip' });
+    expect(harness.library.templates.import).toHaveBeenCalledWith({ universes: ['beta'], characters: [], lorebooks: [], mode: 'skip' });
   });
 
   it('closes when another window answers, and asks again after a reset', async () => {

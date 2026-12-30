@@ -269,6 +269,7 @@ No test functions.
 - TestImportPromptbookLorebookNamesAndEntries
 - TestImportValidationAndAtomicPreValidation
 - TestLinksThatAreNoCards
+- TestLorebookTemplate
 - TestMediaAssetPortArchiveRoundTripAndRollback
 - TestQuickReplyBundleRoundTrip
 - TestSillyTavernAtomicValidationNoWrites
@@ -1844,6 +1845,7 @@ No test functions.
 - TestSendIsAcceptedWhileTheTokenizerTableLoads
 - TestSharedEntryUndoUnderLaterReply
 - TestShippedCardsBringTheirPictures
+- TestShippedLorebooks
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback
 - TestSnapshotChatOpenAndClosedPaths

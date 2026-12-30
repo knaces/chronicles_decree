@@ -1928,6 +1928,7 @@ export function validateChatSettingsResult(values, { connections = [] } = {}) {
 const LORE_SPEC_KEYS = new Set([
   'enabled',
   'description',
+  'note',
   'compressed',
   'compressed_at',
   'compressed_model',

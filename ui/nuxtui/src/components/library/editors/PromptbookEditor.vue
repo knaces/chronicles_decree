@@ -4,6 +4,7 @@
 // version) over the shared drafts store + EditorShell, inline validation
 // including duplicate names, duplicate-name conflicts mapped to the name field
 // instead of Reload/Overwrite, and delete with revision CAS confirm.
+import TagReaders from '@/components/panels/TagReaders.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -228,7 +229,7 @@ function setMetadata(patch: MetadataPatch): void {
           <ScopeField data-promptbook-scope :scope="value.scope" @update="setScope" />
         </div>
 
-        <FormField label="Text" help="Sent as written to every chat that has this entry turned on." name="text" required>
+        <FormField label="Text" guide="ai-and-app" help="Sent as written to every chat that has this entry turned on." name="text" required>
           <UTextarea
             data-promptbook-text
             :model-value="value.text"
@@ -239,6 +240,7 @@ function setMetadata(patch: MetadataPatch): void {
             @update:model-value="setText"
           />
           <TokenCount :text="value.text" />
+          <TagReaders :text="value.text" />
         </FormField>
         <p
           v-if="fieldError('text')"

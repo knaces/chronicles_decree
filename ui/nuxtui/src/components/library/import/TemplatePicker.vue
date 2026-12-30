@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// The cards the app ships, by kind, with a tick each: what it is, what comes
-// along with it, and how the library's copy compares. The list is what the
-// server ships. Used by Library > Templates and by the first choice of a new
-// profile.
+// What the app ships, by kind, with a tick each: what it is, what comes along
+// with it, and how the library's copy compares. A lorebook also names its
+// entries, each with its note. The list is what the server ships. Used by
+// Library > Templates and, without lorebooks, by the first choice of a new profile.
+import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import FieldHelp from '@/components/container/FieldHelp.vue';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import type { TemplateItem } from '@/contracts/wire.generated';
 import { useLibraryStore } from '@/stores';
@@ -16,6 +18,8 @@ const library = useLibraryStore();
 const props = defineProps<{
   universes: TemplateItem[];
   characters: TemplateItem[];
+  /** Left out where lorebooks are not offered. */
+  lorebooks?: TemplateItem[];
   disabled?: boolean;
 }>();
 const selected = defineModel<TemplateSelection>({ required: true });
@@ -23,33 +27,38 @@ const selected = defineModel<TemplateSelection>({ required: true });
 const GROUPS = [
   { key: 'universes', kind: 'universe', title: 'Universes', label: 'Universe templates', empty: 'No universe templates.' },
   { key: 'characters', kind: 'character', title: 'Characters', label: 'Character templates', empty: 'No character templates.' },
+  { key: 'lorebooks', kind: 'lorebook', title: 'Lorebooks', label: 'Lorebook templates', empty: 'No lorebook templates.' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
+const groups = computed(() =>
+  GROUPS.filter((group) => props[group.key]).map((group) => ({ ...group, items: props[group.key] ?? [] })),
+);
+const names = (key: GroupKey): string[] => (props[key] ?? []).map((item) => item.name);
 
 function toggle(key: GroupKey, name: string, checked: unknown): void {
   if (props.disabled) return;
   selected.value = { ...selected.value, [key]: toggleSelectedName(selected.value[key], name, checked === true) };
 }
 
-const all = (key: GroupKey): boolean => props[key].every((item) => selected.value[key].includes(item.name));
+const all = (key: GroupKey): boolean => names(key).every((name) => selected.value[key].includes(name));
 
 function toggleAll(key: GroupKey): void {
-  selected.value = { ...selected.value, [key]: all(key) ? [] : props[key].map((item) => item.name) };
+  selected.value = { ...selected.value, [key]: all(key) ? [] : names(key) };
 }
 </script>
 
 <template>
   <section
-    v-for="group in GROUPS"
+    v-for="group in groups"
     :key="group.key"
     :data-templates-section="group.key"
     class="flex min-w-0 flex-col gap-1"
     :aria-label="group.label"
   >
     <div class="flex flex-wrap items-center gap-2">
-      <h3 class="text-sm font-semibold text-highlighted">{{ group.title }} ({{ props[group.key].length }})</h3>
+      <h3 class="text-sm font-semibold text-highlighted">{{ group.title }} ({{ group.items.length }})</h3>
       <UButton
-        v-if="props[group.key].length > 0"
+        v-if="group.items.length > 0"
         :data-templates-all="group.key"
         :label="all(group.key) ? 'Clear' : 'Select all'"
         :aria-label="`${all(group.key) ? 'Clear' : 'Select all'}: ${group.title}`"
@@ -61,16 +70,16 @@ function toggleAll(key: GroupKey): void {
         @click="toggleAll(group.key)"
       />
     </div>
-    <p v-if="props[group.key].length === 0" :data-templates-section-empty="group.key" class="text-xs text-muted">
+    <p v-if="group.items.length === 0" :data-templates-section-empty="group.key" class="text-xs text-muted">
       {{ group.empty }}
     </p>
     <ul v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-1">
       <li
-        v-for="item in props[group.key]"
+        v-for="item in group.items"
         :key="item.name"
         :data-templates-item="`${group.kind}:${item.name}`"
         :data-templates-imported="item.imported ? 'true' : 'false'"
-        class="flex min-w-0 items-start gap-2 rounded border border-default px-2 py-1"
+        class="flex min-w-0 flex-wrap items-start gap-2 rounded border border-default px-2 py-1"
       >
         <UCheckbox
           :data-templates-checkbox="`${group.kind}:${item.name}`"
@@ -103,7 +112,13 @@ function toggleAll(key: GroupKey): void {
             size="sm"
           />
         </span>
-        <EntityAvatar :src="library.templatePictureUrl(group.kind, item)" :name="item.display_name || item.name" class="size-10" />
+        <EntityAvatar v-if="group.kind !== 'lorebook'" :src="library.templatePictureUrl(group.kind, item)" :name="item.display_name || item.name" class="size-10" />
+        <ul v-if="item.entries?.length" data-templates-entries class="m-0 flex w-full list-none flex-wrap gap-x-3 gap-y-1 p-0 ps-6 text-xs text-toned">
+          <li v-for="entry in item.entries" :key="entry.name" class="flex min-w-0 items-center gap-1">
+            <span class="wrap-anywhere">{{ entry.name }}</span>
+            <FieldHelp v-if="entry.note" :label="entry.name" :text="entry.note" />
+          </li>
+        </ul>
       </li>
     </ul>
   </section>

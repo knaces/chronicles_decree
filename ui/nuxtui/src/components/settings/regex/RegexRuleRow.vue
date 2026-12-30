@@ -11,7 +11,7 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
-import RegexRuleSource from './RegexRuleSource.vue';
+import TagAskers from './TagAskers.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -19,6 +19,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import type { Rule } from '@/contracts/wire.generated';
+import { readTags } from '@/shared/reply-tags';
 import {
   OWN_TARGETS,
   REQUEST_BLOCK_GROUPS,
@@ -74,6 +75,7 @@ const errorText = computed(() => errors.value.map((issue) => issue.message).join
 const warningText = computed(() =>
   warnings.value.map((issue) => issue.message).join('; '),
 );
+const tags = computed(() => readTags(props.rule));
 const general = computed(() => props.rule.scope === 'general');
 const SCOPE_CHOICES = [
   { value: 'own', label: 'Its own' },
@@ -396,6 +398,7 @@ function onOlderThan(value: unknown): void {
         data-regex-row-response-fields
         class="flex min-w-0 flex-col gap-3"
       >
+        <TagAskers v-if="tags.length > 0" :tags="tags" />
         <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
           <FormField
             label="Starts at" help="Only marks where a streaming reply is held back; Find does the exact matching in the held part. Keep it loose, like <plan. Flag i counts here too. Set both or neither."
@@ -441,6 +444,7 @@ function onOlderThan(value: unknown): void {
         </div>
         <FormField
           label="Optional command"
+          guide="ai-and-app"
           name="command"
           help="$0 is the whole match, $1 or $name a capture. {{= expression }} is computed, /if <condition> :: /<command> runs one only when the condition holds, and ;; between commands runs several in order."
         >
@@ -455,7 +459,6 @@ function onOlderThan(value: unknown): void {
         </FormField>
       </div>
 
-      <RegexRuleSource :rule-id="props.rule.id" />
 
       <div v-if="!hasOwnRuleId(props.rule.id)" data-regex-row-no-id class="flex flex-wrap items-center gap-2 text-xs text-muted">
         This rule has no id, so a single chat cannot switch it off.

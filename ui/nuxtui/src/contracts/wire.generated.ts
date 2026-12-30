@@ -766,6 +766,7 @@ export const CharacterEntrySchema = z.looseObject({
   enabled: z.boolean().nullable().optional(),
   ignore_budget: z.boolean().nullable().optional(),
   match: MatchSpecSchema.nullable().optional(),
+  note: z.string().optional(),
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
@@ -784,6 +785,7 @@ export const CharacterEntryStrictSchema = z.strictObject({
   enabled: z.boolean().nullable().optional(),
   ignore_budget: z.boolean().nullable().optional(),
   match: MatchSpecStrictSchema.nullable().optional(),
+  note: z.string().optional(),
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
@@ -3960,11 +3962,18 @@ export const SystemConfigResponseSchema = z.looseObject({
 });
 export type SystemConfigResponse = z.infer<typeof SystemConfigResponseSchema>;
 
+export const TemplateEntrySchema = z.looseObject({
+  name: z.string(),
+  note: z.string().optional(),
+});
+export type TemplateEntry = z.infer<typeof TemplateEntrySchema>;
+
 export const TemplateItemSchema = z.looseObject({
   characters: z.number().int().optional(),
   description: z.string().optional(),
   display_name: z.string(),
   edited: z.boolean().optional(),
+  entries: z.array(TemplateEntrySchema).optional(),
   imported: z.boolean(),
   lore: z.number().int().optional(),
   name: z.string(),
@@ -3977,6 +3986,7 @@ export type TemplateItem = z.infer<typeof TemplateItemSchema>;
 
 export const TemplatesImportRequestSchema = z.looseObject({
   characters: z.array(z.string()),
+  lorebooks: z.array(z.string()),
   mode: z.string(),
   universes: z.array(z.string()),
 });
@@ -3984,6 +3994,7 @@ export type TemplatesImportRequest = z.infer<typeof TemplatesImportRequestSchema
 
 export const TemplatesImportRequestStrictSchema = z.strictObject({
   characters: z.array(z.string()),
+  lorebooks: z.array(z.string()),
   mode: z.string(),
   universes: z.array(z.string()),
 });
@@ -3999,6 +4010,7 @@ export type TemplatesImportResponse = z.infer<typeof TemplatesImportResponseSche
 export const TemplatesResponseSchema = z.looseObject({
   characters: z.array(TemplateItemSchema),
   choice_pending: z.boolean(),
+  lorebooks: z.array(TemplateItemSchema),
   universes: z.array(TemplateItemSchema),
   warnings: z.array(z.string()),
 });

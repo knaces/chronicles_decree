@@ -277,11 +277,17 @@ export function toggleSelectedName(
   return selected.filter((item) => item !== name);
 }
 
-/** Names of the shipped cards that are ticked, by kind. */
+/** Names of the shipped templates that are ticked, by kind. */
 export interface TemplateSelection {
   universes: string[];
   characters: string[];
+  lorebooks: string[];
 }
+
+export const NO_TEMPLATES: Readonly<TemplateSelection> = { universes: [], characters: [], lorebooks: [] };
+
+export const templateCount = (selection: TemplateSelection): number =>
+  selection.universes.length + selection.characters.length + selection.lorebooks.length;
 
 const counted = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
@@ -290,11 +296,12 @@ export function countOf(selection: TemplateSelection): string {
   const parts = [
     ...(selection.universes.length ? [counted(selection.universes.length, 'universe')] : []),
     ...(selection.characters.length ? [counted(selection.characters.length, 'character')] : []),
+    ...(selection.lorebooks.length ? [counted(selection.lorebooks.length, 'lorebook')] : []),
   ];
   return parts.join(' and ') || 'nothing';
 }
 
-/** What a shipped card is, in its own words. */
+/** What a shipped template is, in its own words. */
 export function templateText(item: TemplateItem): string {
   return item.description || (item.persona ? 'A blank character for you to play.' : '');
 }
@@ -309,12 +316,13 @@ export function templateBrings(item: TemplateItem): string {
   return parts.length ? `Includes ${parts.join(', ')}` : '';
 }
 
-export function buildTemplatesImportBody(
-  universes: readonly string[],
-  characters: readonly string[],
-  mode: ImportMode,
-): TemplatesImportRequestStrict {
-  return { universes: [...universes], characters: [...characters], mode };
+export function buildTemplatesImportBody(selection: TemplateSelection, mode: ImportMode): TemplatesImportRequestStrict {
+  return {
+    universes: [...selection.universes],
+    characters: [...selection.characters],
+    lorebooks: [...selection.lorebooks],
+    mode,
+  };
 }
 
 // --- SillyTavern ------------------------------------------------------------

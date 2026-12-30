@@ -10,16 +10,20 @@ import FieldHelp from '@/components/container/FieldHelp.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import { CHAT_SOURCE, onText, useLoreRows } from '@/composables/lore-rows';
 import type { LoreRow, LoreSource } from '@/composables/lore-rows';
+import { useShippedLorebooks } from '@/composables/shipped-lorebooks';
 import { icons } from '@/design/icons';
 import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
-import { useCollectionsStore } from '@/stores';
+import { useChatStore, useCollectionsStore } from '@/stores';
 import { ALL_ENTRIES, CHANGED_ENTRIES, entryMatchesSource, REMOVED_ENTRIES } from './lore-helpers';
+import AskedTwice from './AskedTwice.vue';
 import LorebookSwitch from './LorebookSwitch.vue';
 
 const props = defineProps<{ selected: string }>();
 const emit = defineEmits<{ select: [id: string] }>();
 
+const chat = useChatStore();
 const collections = useCollectionsStore();
+const shipped = useShippedLorebooks();
 const { rows, sources, attached, saving, attach, detach } = useLoreRows();
 
 interface Line {
@@ -50,13 +54,21 @@ const groups = computed(() => {
 });
 
 const choices = computed(() =>
-  (collections.lorebooks ?? [])
-    .filter((book) => !attached.value.includes(book.id))
-    .map((book) => ({ value: book.id, label: entityDisplayName(book) || book.id, description: creatorsNotes(book) })),
+  shipped.withShipped(
+    (collections.lorebooks ?? [])
+      .filter((book) => !attached.value.includes(book.id))
+      .map((book) => ({ value: book.id, label: entityDisplayName(book) || book.id, description: creatorsNotes(book) })),
+  ),
 );
+function onOpen(open: boolean): void {
+  if (!open) return;
+  void collections.ensureLoaded('lorebooks');
+  shipped.load();
+}
 async function pick(id: unknown): Promise<void> {
-  const book = choices.value.find(({ value }) => value === id);
-  if (book && (await attach(book.value, book.label))) emit('select', book.value);
+  const book = choices.value.flat().find(({ value }) => value === id);
+  const taken = book ? await shipped.take(book.value) : '';
+  if (book && taken && (await attach(taken, book.label))) emit('select', taken);
 }
 </script>
 
@@ -70,6 +82,7 @@ async function pick(id: unknown): Promise<void> {
       />
     </template>
     <template #rows>
+      <div class="px-2 pb-2 empty:hidden"><AskedTwice :chat-id="chat.activeChatId ?? ''" /></div>
       <section v-for="group in groups" :key="group.id" :data-lore-source-group="group.id" class="mb-3 min-w-0">
         <h3 v-if="group.title" class="m-0 px-2 pb-1 text-xs font-medium text-muted">{{ group.title }}</h3>
         <p v-if="group.lines.length === 0" class="m-0 px-2 py-1 text-sm text-dimmed">{{ group.empty }}</p>
@@ -117,7 +130,7 @@ async function pick(id: unknown): Promise<void> {
           v-if="group.id === 'attached'"
           :filter-fields="PICKER_FIELDS"
           data-lorebooks-attach
-          :model-value="undefined"
+          model-value=""
           :items="choices"
           value-key="value"
           search-input
@@ -128,7 +141,7 @@ async function pick(id: unknown): Promise<void> {
           variant="ghost"
           class="touch-target max-w-full"
           :ui="{ content: 'min-w-64' }"
-          @update:open="$event && void collections.ensureLoaded('lorebooks')"
+          @update:open="onOpen"
           @update:model-value="pick"
         >
           <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>

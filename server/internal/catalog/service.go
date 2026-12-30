@@ -109,7 +109,7 @@ func New(deps Deps) (*Service, error) {
 	if s.readLink == nil {
 		s.readLink = webfetch.NewFetcher().File
 	}
-	templates, err := loadTemplates(deps.DefaultsRoot, s.universes, s.characters)
+	templates, err := loadTemplates(deps.DefaultsRoot, s.universes, s.characters, s.lorebooks)
 	if err != nil {
 		return nil, err
 	}
@@ -146,22 +146,32 @@ type TemplateItem struct {
 	// library. Edited: the library entry differs from what came in.
 	Newer  bool `json:"newer,omitempty"`
 	Edited bool `json:"edited,omitempty"`
-	// Description: a universe's note, a character's description.
+	// Description: the note of a universe or lorebook, a character's description.
 	Description string `json:"description,omitempty"`
-	// What a universe brings along in its own card.
+	// What a universe brings along in its own card; Lore also counts the
+	// entries of a lorebook.
 	Scenarios  int `json:"scenarios,omitempty"`
 	Characters int `json:"characters,omitempty"`
 	Lore       int `json:"lore,omitempty"`
+	// Entries are those of a lorebook, with what each is for.
+	Entries []TemplateEntry `json:"entries,omitempty"`
 	// Persona: a character made to be played by the user.
 	Persona bool `json:"persona,omitempty"`
 	// Picture: the card brings pictures; the first one has its own route.
 	Picture bool `json:"picture,omitempty"`
 }
 
+// TemplateEntry is one entry of a shipped lorebook, for people.
+type TemplateEntry struct {
+	Name string `json:"name"`
+	Note string `json:"note,omitempty"`
+}
+
 // TemplateList is the template catalog list response.
 type TemplateList struct {
 	Universes  []TemplateItem `json:"universes"`
 	Characters []TemplateItem `json:"characters"`
+	Lorebooks  []TemplateItem `json:"lorebooks"`
 	Warnings   []string       `json:"warnings"`
 	// ChoicePending: the profile is new and nobody chose what it starts with.
 	ChoicePending bool `json:"choice_pending"`
@@ -171,6 +181,7 @@ type TemplateList struct {
 type TemplateImportRequest struct {
 	Universes  []string     `json:"universes"`
 	Characters []string     `json:"characters"`
+	Lorebooks  []string     `json:"lorebooks"`
 	Mode       library.Mode `json:"mode"`
 }
 

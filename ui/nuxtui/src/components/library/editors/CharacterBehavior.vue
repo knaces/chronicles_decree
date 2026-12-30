@@ -39,7 +39,7 @@ function updateData(change: (prev: SheetData) => SheetData): void {
       <InstructionSetsSection :data="data" :hints="CHARACTER_INSTRUCTION_HINTS" @update="updateData" />
     </FormSection>
     <FormSection title="Regex" :summary="rules ? ruleSetSummary(rules) : 'Not readable'" closed>
-      <CardRegexSection character :regex="data.regex" :issues="issues" @update="(regex) => updateData((prev) => withPart(prev, 'regex', regex))" />
+      <CardRegexSection character :card="{ data }" :issues="issues" @update="(regex) => updateData((prev) => withPart(prev, 'regex', regex))" />
     </FormSection>
     <FormSection title="Stored data" :summary="tables" closed>
       <CardStorageSection

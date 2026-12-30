@@ -1,0 +1,94 @@
+{
+  "name": "7MG_Occasional instructions",
+  "created_by": "System",
+  "version": "1.0.0",
+  "tags": ["Instructions"],
+  "note": "Instructions that join by chance or by a keyword, for one reply at a time. A standing instruction asks on every reply and the AI decides whether to follow it. These decide when, and then ask plainly. Switch off what you do not want, and set the chances to your taste. The note of each entry says what to change first.",
+  "entries": [
+    {
+      "key": "Picture of the moment",
+      "position": 0,
+      "spec": {
+        "enabled": false,
+        "description": "In this reply, include exactly one picture tag, on a line of its own after the paragraph it shows:\n<image>10 to 15 short visible details, separated by commas</image>\nShow what this reply is about, not an earlier moment. Name the details in this order: the main subject, which is a person by name and looks, or the place or thing itself; what happens; the surroundings; the light; the camera angle; the art style. The reader sees the finished picture instead of the tag, so do not mention it in the story.",
+        "transient": true,
+        "surfaces": ["user"],
+        "on_turn_count": 0,
+        "probability": 15,
+        "cooldown": 3,
+        "note": "Asks for a picture of what is happening, about once in ten replies. Off until you switch it on, because it needs two things: a picture connection, and the rule image_tag in Settings > Regex, which turns the <image> tag into a picture. Change the chance first. Do not use it together with the promptbook entry Image trigger, which asks on every reply."
+      }
+    },
+    {
+      "key": "Choices for the player",
+      "position": 1,
+      "spec": {
+        "description": "At the very end of this reply, offer {{user}} three short, clearly different things to do or say next, in this block:\n<choices>\nFirst option\nSecond option\nThird option\n</choices>\nWrite one option per line, as {{user}}'s own action or words, without numbers. The block is shown as buttons and is not part of the story.",
+        "transient": true,
+        "surfaces": ["user", "universe"],
+        "on_turn_count": 0,
+        "probability": 25,
+        "cooldown": 1,
+        "note": "Offers three answers as buttons now and then, about once in five replies. Needs nothing else: the app reads <choices> by itself. Change the chance first. For buttons under every reply, use the promptbook entry Choices instead, not both."
+      }
+    },
+    {
+      "key": "Something unexpected",
+      "position": 2,
+      "spec": {
+        "description": "In this reply, something happens that nobody in the scene planned for and that {{user}} has to react to. It may be small or large, welcome or not, but it fits the place and what came before. Show it happening. Do not explain it, do not resolve it, and leave the reaction to {{user}}.",
+        "transient": true,
+        "surfaces": ["user"],
+        "on_turn_count": 0,
+        "probability": 10,
+        "cooldown": 6,
+        "note": "Breaks up a scene that runs too smoothly, about once in sixteen replies. Needs nothing else. Change the cooldown first: it is the number of replies that are safe after one."
+      }
+    },
+    {
+      "key": "Time moves on",
+      "position": 3,
+      "spec": {
+        "description": "In this reply, let it show that time has passed since the scene began. One or two details are enough: the light, the weather, the sounds around, or how tired or hungry someone is. Weave them into what happens. Do not skip ahead and do not end the scene.",
+        "transient": true,
+        "surfaces": ["user"],
+        "on_turn_count": 0,
+        "probability": 10,
+        "cooldown": 6,
+        "note": "Keeps the world from standing still in a long scene, about once in sixteen replies. Needs nothing else. Change the chance first, or use a cadence if you want it regularly."
+      }
+    },
+    {
+      "key": "A loose end returns",
+      "position": 4,
+      "spec": {
+        "description": "In this reply, bring back one thing from earlier in the story that was left open: a promise, a question, an object, an injury, or somebody who was mentioned. Let it come up naturally, through what someone says, does or finds. Use only what really happened. If nothing was left open, ignore this.",
+        "transient": true,
+        "surfaces": ["user"],
+        "on_turn_count": 0,
+        "probability": 8,
+        "cooldown": 10,
+        "note": "Reminds the AI of what the story left open, about once in twenty replies. Needs nothing else, and is of little use in the first few messages. Change the cooldown first."
+      }
+    },
+    {
+      "key": "Risk has a price",
+      "position": 5,
+      "spec": {
+        "description": "{{user}} is trying something that can go wrong. Judge it by the situation, not by what {{user}} hopes for: it may work, work at a cost, or fail. Show the result and what it changes, and do not soften it. If what {{user}} did carries no real risk, ignore this.",
+        "transient": true,
+        "surfaces": ["user"],
+        "turn_type": "user",
+        "on_turn_count": 0,
+        "probability": 60,
+        "probability_gate": true,
+        "match": {
+          "match_turns": 1,
+          "match_token_window": 0,
+          "keyword": { "list": ["attack", "fight", "climb", "sneak", "steal", "escape", "threaten"] }
+        },
+        "note": "Keeps the AI from letting everything succeed. An example of two triggers together: the chance is rolled first, and then one of the keywords has to be in your newest message. Needs nothing else. Change the keywords first: use the words, and the language, you really write in."
+      }
+    }
+  ]
+}

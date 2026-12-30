@@ -2863,6 +2863,8 @@ async function main() {
     templates.status === 200 &&
       templates.body.universes.length >= 5 &&
       templates.body.characters.length >= 5 &&
+      templates.body.lorebooks.length >= 1 &&
+      templates.body.lorebooks.every((t) => t.entries.length === t.lore && t.entries.every((e) => e.name && e.note)) &&
       templates.body.warnings.length === 0 &&
       templates.body.universes.every((t) => t.name && t.display_name && typeof t.imported === 'boolean'),
   );
@@ -2884,6 +2886,15 @@ async function main() {
     'template list reflects imported state',
     templatesAfter.body.universes.some((u) => u.name === tplUniverse && u.imported === true) &&
       templatesAfter.body.characters.some((c) => c.name === tplCharacter && c.imported === true),
+  );
+  const tplLorebook = templates.body.lorebooks[0];
+  const tplLorebookImport = await request('POST', '/library/templates/import', {
+    body: { universes: [], characters: [], lorebooks: [tplLorebook.name], mode: 'skip' },
+  });
+  const tplBook = (await request('GET', '/lorebooks')).body.lorebooks.find((b) => b.name === tplLorebook.name);
+  check(
+    'POST /library/templates/import adds a shipped lorebook with its entries',
+    tplLorebookImport.status === 200 && tplLorebookImport.body.tally.added === 1 && tplBook?.size.entries === tplLorebook.lore,
   );
   const templatesBad = await request('POST', '/library/templates/import', { body: { universes: ['missing'], characters: [], mode: 'skip' } });
   expectError('POST /library/templates/import unknown template -> 400', templatesBad, 400, 'validation');

@@ -2,16 +2,18 @@
 // The regex rules of a universe card or a character (`data.regex`), in the list Settings >
 // Regex uses. A change replaces one list of the card; the rest of `regex`, and
 // any field of a rule the form does not show, stays as the card has it.
-import { computed } from 'vue';
+import { computed, provide } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import RegexRuleList from '@/components/settings/regex/RegexRuleList.vue';
 import { REGEX_SECTIONS, cardRuleSet, ruleSetSummary, withCardRules } from '@/components/settings/regex-core';
 import type { RegexValidationIssue } from '@/components/settings/regex-core';
+import { OPEN_CARD, type OpenCard } from '@/composables/tag-partners';
 
 const props = defineProps<{
-  regex: unknown;
+  /** The card as it is in the editor, saved or not. */
+  card: OpenCard;
   issues: readonly RegexValidationIssue[];
   saving?: boolean;
   character?: boolean;
@@ -23,7 +25,8 @@ const CHARACTER_HELP =
 const UNIVERSE_HELP =
   'Rules that come with this card and run in every chat with it, before your own rules in Settings. Each chat can switch a rule off in Chat settings.';
 
-const rules = computed(() => cardRuleSet(props.regex));
+const rules = computed(() => cardRuleSet(props.card.data.regex));
+provide(OPEN_CARD, () => props.card);
 </script>
 
 <template>
@@ -36,8 +39,8 @@ const rules = computed(() => cardRuleSet(props.regex));
           :issues="props.issues"
           :saving="props.saving"
           :character="props.character"
-          @change="(section, next) => emit('update', withCardRules(props.regex, section, next))"
-          @replace="(next) => emit('update', REGEX_SECTIONS.reduce((regex, section) => withCardRules(regex, section, next[section]), props.regex))"
+          @change="(section, next) => emit('update', withCardRules(props.card.data.regex, section, next))"
+          @replace="(next) => emit('update', REGEX_SECTIONS.reduce((regex, section) => withCardRules(regex, section, next[section]), props.card.data.regex))"
         />
         <UAlert
           v-else

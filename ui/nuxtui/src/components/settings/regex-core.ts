@@ -20,14 +20,6 @@ export const PROFILE_REGEX_DRAFT_ID = 'profile';
 
 export const REGEX_SECTIONS: readonly RegexSection[] = ['request', 'response', 'display'];
 
-/** Shipped rules whose match the AI writes because an instruction asks for it. */
-export const COT_RULE_ID = 'preplan_summary';
-/** The shipped promptbook entries that ask for a tag, by the rule that takes it out. */
-export const TRIGGER_ENTRIES: Readonly<Record<string, { id: string; label: string; tag: string }>> = {
-  image_tag: { id: 'image_trigger', label: 'Image trigger', tag: 'image' },
-  music_tag: { id: 'music_trigger', label: 'Music trigger', tag: 'music' },
-};
-
 /** Request-side message targets (server regex schema). */
 export const REQUEST_TARGET_OPTIONS: readonly string[] = [
   'user_message',

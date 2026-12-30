@@ -653,7 +653,7 @@ test('a rule leads to its instruction on the Prompts tab', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 760 });
   await login(page);
   await page.goto('/settings/regex?rule=preplan_summary');
-  await page.locator('[data-regex-row-source] a').first().click();
+  await page.locator('[data-tag-askers]').getByRole('link', { name: 'COT instruction' }).click();
   const field = page.locator('[data-profile-field="prompting.scene.cot_instruction"]');
   await expect(field.locator('textarea')).toBeFocused();
   await expect(field).toBeInViewport();

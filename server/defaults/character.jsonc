@@ -48,6 +48,7 @@ She says "twice is once, and once is never.">>> // [model]
             "spec": {
               "enabled": true,
               "description": "The map shows a tunnel under the mill.", // [required] [model]
+              "note": "Why this entry is here.", // [optional] [app] creator's notes about the entry
               "transient": false,      // true: placed near the end and worked out again each turn
               "priority": 1000,        // order among entries
               "ignore_budget": false,  // true: always sent, even when lore is over its share
