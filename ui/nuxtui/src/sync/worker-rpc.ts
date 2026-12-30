@@ -76,6 +76,8 @@ export interface SyncStatus {
   hasAccounts: boolean;
   setupAllowed: boolean;
   needsSetup: boolean;
+  /** The server has signed this browser in; the profile is still being read. */
+  opening: boolean;
   error: RpcErrorShape | null;
   online: boolean;
   updatedAt: number;
@@ -132,6 +134,7 @@ export const BOOTING_SYNC_STATUS: SyncStatus = {
   hasAccounts: false,
   setupAllowed: false,
   needsSetup: false,
+  opening: false,
   error: null,
   online: true,
   updatedAt: 0,

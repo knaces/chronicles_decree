@@ -16,6 +16,7 @@ const status: SyncStatus = {
   hasAccounts: true,
   setupAllowed: false,
   needsSetup: false,
+  opening: false,
   error: null,
   online: true,
   updatedAt: 0,
@@ -28,6 +29,7 @@ function makeCtx(): WorkerContext {
     getStatus: () => status,
     logout: async () => ({ left: null }),
     refreshAuth: async () => undefined,
+    openProfile: async () => undefined,
     openChat: async () => {
       throw new Error('openChat not stubbed');
     },

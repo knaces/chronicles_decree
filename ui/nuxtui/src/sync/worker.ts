@@ -1731,6 +1731,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   if (workerClosed || signal?.aborted) return;
   let account: Account | null = null;
   if (authStatus.authenticated) {
+    if (status.state === 'needs_setup' || status.state === 'anonymous') await setStatus({ opening: true });
     try {
       const res = await boundedRequest(
         'account.get',
@@ -1831,6 +1832,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
     hasAccounts: authStatus.has_accounts,
     setupAllowed: authStatus.setup_allowed,
     needsSetup,
+    opening: false,
     error: null,
     online: true,
   });
@@ -1925,6 +1927,11 @@ function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
         if (workerClosed || signal?.aborted || !next.rerun) break;
       }
       if (lastError !== null) throw lastError;
+      openTries = 0;
+    } catch (err) {
+      // A start has its own retries.
+      if (!signal) retryOpening();
+      throw err;
     } finally {
       if (authRefreshFlight === next) authRefreshFlight = null;
     }
@@ -1932,6 +1939,29 @@ function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
   next.promise = run();
   authRefreshFlight = next;
   return next.promise;
+}
+
+let openTries = 0;
+let openRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Signed in, but the profile did not load: ask again 1s, 2s, 4s, then 8s later. */
+function retryOpening(): void {
+  if (workerClosed || !status.opening || openRetryTimer !== null) return;
+  openRetryTimer = setTimeout(() => {
+    openRetryTimer = null;
+    if (status.opening) void refreshAuth({ rerun: true }).catch(() => undefined);
+  }, Math.min(1_000 * 2 ** openTries, 8_000));
+  openTries += 1;
+}
+
+/**
+ * After a sign-in that worked. What fails from here on is not the sign-in, so
+ * it is recorded and tried again instead of failing the caller.
+ */
+async function openProfile(): Promise<void> {
+  openTries = 0;
+  await setStatus({ opening: true });
+  await refreshAuth({ rerun: true }).catch(() => undefined);
 }
 
 function isActiveBootAttempt(attemptId: number, signal: AbortSignal): boolean {
@@ -2114,6 +2144,7 @@ const ctx: WorkerContext = {
   ready: async () => status,
   getStatus: () => status,
   refreshAuth,
+  openProfile,
   logout,
   openChat: async (chatId, { olderRows = false } = {}): Promise<void> => {
     const state = await resyncChat(chatId);
@@ -2324,6 +2355,7 @@ export {
   maybeReconcileDestructiveJob,
   reconciledJobChat,
   refreshAuth,
+  openProfile,
   retire,
   startJobBackground,
   stopAllJobTasks,

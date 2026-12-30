@@ -83,6 +83,7 @@ function workerStatus(epoch: string, updatedAt: number, state = 'authenticated')
     hasAccounts: true,
     setupAllowed: false,
     needsSetup: false,
+    opening: false,
     error: null,
     online: true,
     updatedAt,

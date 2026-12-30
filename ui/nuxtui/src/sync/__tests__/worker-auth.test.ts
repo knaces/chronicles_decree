@@ -340,6 +340,42 @@ describe('worker refreshAuth single-flight', () => {
   });
 });
 
+describe('worker openProfile after a sign-in', () => {
+  it('does not fail the sign-in when the profile is slow, and opens it by itself later', async () => {
+    let signedIn = false;
+    let accountCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/capabilities') return Promise.resolve(jsonResponse(CAPABILITIES));
+      if (url === '/auth/status') {
+        return Promise.resolve(
+          jsonResponse(signedIn ? AUTHENTICATED : authStatus({ has_accounts: false, setup_allowed: true })),
+        );
+      }
+      if (url === '/account') {
+        accountCalls++;
+        return accountCalls === 1
+          ? Promise.reject(new Error('stalled'))
+          : Promise.resolve(jsonResponse({ account: ACCOUNT }));
+      }
+      if (url.startsWith('/ui-state/events')) return Promise.resolve(openStreamResponse());
+      if (url.startsWith('/ui-state')) return Promise.resolve(uiStateReadResponse());
+      if (url.startsWith('/jobs')) return Promise.resolve(jsonResponse({ jobs: [] }));
+      return pendingAbort(init?.signal);
+    }));
+    await worker!.refreshAuth();
+    expect((await workerStatus())?.state).toBe('needs_setup');
+
+    signedIn = true;
+    await worker!.openProfile();
+    expect(await workerStatus()).toMatchObject({ state: 'needs_setup', opening: true, error: { code: 'network' } });
+
+    await vi.waitFor(async () => expect((await workerStatus())?.state).toBe('authenticated'), { timeout: 3_000 });
+    expect(await workerStatus()).toMatchObject({ opening: false, error: null });
+    expect(accountCalls).toBe(2);
+  });
+});
+
 describe('worker disposable local mirror reset', () => {
   function authFetch(handlers: {
     authenticated: () => boolean;

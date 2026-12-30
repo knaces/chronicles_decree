@@ -13,6 +13,7 @@ const reported: unknown[] = [];
 function makeCtx(): WorkerContext {
   return {
     refreshAuth: async () => undefined,
+    openProfile: async () => undefined,
     reportCleanupError: (error: unknown) => void reported.push(error),
   } as unknown as WorkerContext;
 }

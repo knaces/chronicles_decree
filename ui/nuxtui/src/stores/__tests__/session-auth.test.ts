@@ -316,6 +316,33 @@ async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 4; i++) await Promise.resolve();
 }
 
+describe('session store first setup', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    mocks.setup.mockReset();
+    mocks.status.mockReset();
+  });
+
+  it('goes on when the account exists already, and keeps a real refusal', async () => {
+    const session = useSessionStore();
+    const taken = { message: 'setup has already been completed', code: 'conflict', status: 409 };
+    mocks.setup.mockRejectedValueOnce(taken);
+    mocks.status.mockResolvedValueOnce({ has_accounts: true, authenticated: true });
+    await session.setup('admin', '');
+    expect(session.error).toBeNull();
+
+    mocks.setup.mockRejectedValueOnce({ message: 'the address is in use', code: 'conflict', status: 409 });
+    mocks.status.mockResolvedValueOnce({ has_accounts: false, authenticated: false });
+    await session.setup('admin', '');
+    expect(session.error?.message).toBe('the address is in use');
+
+    mocks.setup.mockRejectedValueOnce({ message: 'Network error: x', code: 'network', status: 0, network: true });
+    mocks.status.mockResolvedValueOnce({ has_accounts: true, authenticated: true });
+    await session.setup('admin', '');
+    expect(session.error).toBeNull();
+  });
+});
+
 describe('session store step-up prompt', () => {
   beforeEach(() => {
     setActivePinia(createPinia());

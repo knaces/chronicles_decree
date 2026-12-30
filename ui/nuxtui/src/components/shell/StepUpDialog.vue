@@ -10,7 +10,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { useStepUpAccountSwitch } from '@/composables/use-step-up-account';
 import { isInteractiveTarget, shortcutBlocked } from '@/app/hotkeys';
-import { throttleRetryMessage } from '@/stores/helpers';
+import { plainConnectionError, throttleRetryMessage } from '@/stores/helpers';
 import { useSessionStore } from '@/stores';
 
 const props = withDefaults(defineProps<{ open?: boolean }>(), { open: false });
@@ -34,7 +34,7 @@ const busy = computed(
 
 const displayError = computed(() => {
   const error = session.stepUpError;
-  if (error) return throttleRetryMessage(error) ?? error.message;
+  if (error) return throttleRetryMessage(error) ?? plainConnectionError(error);
   return accountSwitchError.value ?? null;
 });
 

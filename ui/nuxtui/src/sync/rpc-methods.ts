@@ -139,6 +139,8 @@ export interface WorkerContext {
    * after being recorded in status.error.
    */
   refreshAuth(opts?: { forceResync?: boolean; rerun?: boolean }): Promise<void>;
+  /** After a sign-in that worked: reads the profile, and keeps trying by itself when that fails. */
+  openProfile(): Promise<void>;
   /**
    * Send and keep what waits, end the session and empty this browser. Without
    * `force` it stays signed in when something would be lost, and says what.
@@ -614,20 +616,20 @@ const rpcMethodHandlers = {
       // `rerun`: a refresh already running may have asked before this change.
       'auth.login': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('auth.login', { body: reqBody(p) });
-        await ctx.refreshAuth({ rerun: true });
+        await ctx.openProfile();
         return session;
       },
       'auth.logout': async (p, ctx) => ctx.logout({ force: p.force === true }),
       'auth.setup': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('auth.setup', { body: reqBody(p) });
-        await ctx.refreshAuth({ rerun: true });
+        await ctx.openProfile();
         return session;
       },
       'auth.inviteAccept': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('invitations.accept', {
           body: reqBody(p),
         });
-        await ctx.refreshAuth({ rerun: true });
+        await ctx.openProfile();
         return session;
       },
       'auth.stepUp': async (p, ctx) => {

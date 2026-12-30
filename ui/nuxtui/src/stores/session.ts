@@ -147,6 +147,8 @@ export const useSessionStore = defineStore('session', () => {
   const hasAccounts = computed(() => syncStatus.value.hasAccounts);
   const setupAllowed = computed(() => syncStatus.value.setupAllowed);
   const needsSetup = computed(() => syncStatus.value.needsSetup);
+  /** Signed in; the profile is still being read, by itself again when that fails. */
+  const opening = computed(() => syncStatus.value.opening === true);
   /** First setup from another machine or a container port needs the logged code. */
   /** What the first setup asks about the server; null once an account exists. */
   const serverSetup = computed(() => authStatus.value?.server ?? null);
@@ -323,6 +325,11 @@ export const useSessionStore = defineStore('session', () => {
     return response;
   }
 
+  /** Ask for the status behind the page: the answer arrives as a status push, a failure is no news. */
+  function askAgain(): void {
+    void sync.auth.status().catch(() => undefined);
+  }
+
   /** Log in; on success nudges the outbox drain (pending intents from before auth). */
   async function login(username: string, password: string): Promise<Account | null> {
     responseAuthStatus.value = null;
@@ -360,6 +367,13 @@ export const useSessionStore = defineStore('session', () => {
     if (setupCode) body.setup_code = setupCode;
     if (Object.keys(settings).length > 0) body.settings = settings;
     const session = await runAuth(() => sync.auth.setup(body));
+    const failure = error.value;
+    if (!session && failure && (failure.status === 409 || !failure.status)) {
+      // The account may exist all the same: its answer was lost, or another
+      // window was first. Then the status leads on, and the failure is no news.
+      const now = await refreshStatus();
+      error.value = now?.has_accounts || opening.value ? null : failure;
+    }
     if (session) {
       cancelStepUp(true);
       sync.nudgeOutbox();
@@ -501,6 +515,7 @@ export const useSessionStore = defineStore('session', () => {
     hasAccounts,
     setupAllowed,
     needsSetup,
+    opening,
     setupCodeRequired,
     serverSetup,
     capabilities,
@@ -525,6 +540,7 @@ export const useSessionStore = defineStore('session', () => {
     bootstrap,
     onEnded,
     refreshStatus,
+    askAgain,
     login,
     logout,
     setup,

@@ -109,6 +109,8 @@ export function resolveAuthRedirect(
   }
   if (stepUpRoute) return session.stepUpRequired ? null : '/login';
   if (session.stepUpRequired) return withReturnPath('/step-up', fullPath);
+  // The first account exists, so there is nothing left to set up.
+  if (to.meta?.authMode === 'setup' && session.state === 'anonymous') return '/login';
   if (isPublic) return null;
   if (session.needsSetup || session.state === 'needs_setup') return '/setup';
   return withReturnPath('/login', fullPath);

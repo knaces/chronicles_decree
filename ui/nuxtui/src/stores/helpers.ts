@@ -210,6 +210,17 @@ export function resolveWorkerBootError(
   return null;
 }
 
+/** What the first pages say instead of the technical text of a failed connection. */
+export function plainConnectionError(error: UiError): string {
+  if (error.code === 'worker_unavailable') {
+    return 'This browser could not open the app. Close its other windows, then try again.';
+  }
+  if (error.network === true || error.code === 'boot_timeout' || error.code === 'timeout') {
+    return 'The server does not answer. Check that it is running, then try again.';
+  }
+  return error.message;
+}
+
 /** True for optimistic-concurrency conflicts (409 with current / conflict codes). */
 export function isConflictError(error: unknown): boolean {
   const ui = error && typeof error === 'object' && 'code' in error ? toUiError(error) : null;

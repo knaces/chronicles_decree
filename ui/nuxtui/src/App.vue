@@ -47,6 +47,7 @@ import {
   openShortcuts,
 } from '@/surfaces/openers';
 import { useChatWorkspaceStore, useSessionStore, useUiStateStore } from '@/stores';
+import { plainConnectionError } from '@/stores/helpers';
 
 const route = useRoute();
 const router = useRouter();
@@ -228,7 +229,7 @@ watch(showShell, (visible) => {
           color="error"
           variant="subtle"
           title="Unable to start Chronicles Decree"
-          :description="bootError.message"
+          :description="plainConnectionError(bootError)"
         />
         <p v-if="bootError.code" class="text-meta text-muted">
           Error code: {{ bootError.code }}

@@ -18,6 +18,7 @@ const status: SyncStatus = {
   hasAccounts: true,
   setupAllowed: false,
   needsSetup: false,
+  opening: false,
   error: null,
   online: true,
   updatedAt: 0,
@@ -41,6 +42,7 @@ function makeCtx(): {
     ready: async () => status,
     getStatus: () => status,
     refreshAuth,
+    openProfile: async () => undefined,
     logout: async () => ({ left: null }),
     openChat: async () => {
       throw new Error('openChat not stubbed');

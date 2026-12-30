@@ -31,6 +31,8 @@ vi.mock('@/stores', async () => {
     serverSetup: null as unknown,
     autoLogin: false,
     refreshStatus: vi.fn(async () => null),
+    askAgain: vi.fn(),
+    opening: false,
     clearError: vi.fn(() => {
       session.error = null;
     }),
@@ -121,6 +123,28 @@ describe('AuthView rendering', () => {
     expect(app.find('a[href="/setup"]').exists()).toBe(true);
     expect(app.find('[data-auth-different-account]').exists()).toBe(false);
     expect(button(app, 'Log in')).toBeDefined();
+  });
+
+  it('says that the app opens by itself while the profile is slow, without a technical text', async () => {
+    vi.useFakeTimers();
+    try {
+      const { app } = await mountAuth('/setup');
+      mocks.session.opening = true;
+      mocks.session.error = { message: 'account.get timed out after 6000ms', code: 'boot_timeout' };
+      await vi.advanceTimersByTimeAsync(600);
+      expect(app.get('[data-auth-opening]').text()).toContain('Your account is ready.');
+      expect(app.find('button[type="submit"]').exists()).toBe(false);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(app.find('[data-auth-opening-slow]').exists()).toBe(true);
+      expect(app.text()).not.toContain('account.get');
+      mocks.session.opening = false;
+      await vi.advanceTimersByTimeAsync(10);
+      expect(app.text()).toContain('The server does not answer.');
+    } finally {
+      vi.useRealTimers();
+      mocks.session.opening = false;
+      mocks.session.error = null;
+    }
   });
 
   it('says where to set a password instead of asking for one that does not exist', async () => {

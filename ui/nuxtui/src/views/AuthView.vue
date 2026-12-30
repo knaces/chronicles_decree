@@ -3,7 +3,8 @@
 // step-up) selected by route meta authMode; validation here is UX-only and the
 // server remains authoritative. Session state changes drive post-auth
 // navigation through the App shell watch.
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
+import { useEventListener } from '@vueuse/core';
 import { RouterLink, useRoute } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -11,13 +12,14 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UProgress from '@nuxt/ui/components/Progress.vue';
 import UMain from '@nuxt/ui/components/Main.vue';
 import { useStepUpAccountSwitch } from '@/composables/use-step-up-account';
 import { PASSWORD_MIN_LENGTH, passwordLengthError } from '@/stores/auth-modes';
 import ServerChoices from '@/components/server-setup/ServerChoices.vue';
 import { answersNow, settingsPatch, suggested } from '@/components/server-setup/server-setup';
 import type { ServerAnswers, ServerUse } from '@/components/server-setup/server-setup';
-import { throttleRetryMessage } from '@/stores/helpers';
+import { plainConnectionError, throttleRetryMessage } from '@/stores/helpers';
 import { useSessionStore } from '@/stores';
 
 type AuthMode = 'login' | 'setup' | 'invite' | 'step_up';
@@ -85,7 +87,33 @@ async function checkAgain(): Promise<void> {
   submitting.value = false;
 }
 
+/** Signed in, waiting for the profile: said only when it takes a moment. */
+const openingShown = ref(false);
+const openingSlow = ref(false);
+let openingTimers: ReturnType<typeof setTimeout>[] = [];
+watch(
+  () => session.opening,
+  (opening) => {
+    openingTimers.forEach(clearTimeout);
+    openingTimers = [];
+    openingShown.value = openingSlow.value = false;
+    if (!opening) return;
+    openingTimers = [
+      setTimeout(() => (openingShown.value = true), 500),
+      setTimeout(() => (openingSlow.value = true), 3_000),
+    ];
+  },
+  { immediate: true },
+);
+onScopeDispose(() => openingTimers.forEach(clearTimeout));
+
+// Another browser may have finished the setup meanwhile.
+useEventListener(window, 'focus', () => {
+  if (mode.value === 'setup' && !busy.value) session.askAgain();
+});
+
 const heading = computed(() => {
+  if (openingShown.value) return 'Opening the app';
   if (noPassword.value) return 'A password is needed here';
   if (mode.value === 'setup') return 'Set up Chronicles Decree';
   if (mode.value === 'invite') return 'Accept invitation';
@@ -136,12 +164,13 @@ const displayError = computed<string | null>(() => {
   if (accountSwitchError.value) return accountSwitchError.value;
   const error = mode.value === 'step_up' ? session.stepUpError : session.error;
   if (!error) return null;
-  return throttleRetryMessage(error) ?? error.message;
+  return throttleRetryMessage(error) ?? plainConnectionError(error);
 });
 
 const busy = computed(
   () =>
     submitting.value ||
+    session.opening ||
     accountSwitching.value ||
     session.loading ||
     session.stepUpBusy === true,
@@ -226,7 +255,19 @@ async function submit(): Promise<void> {
       <UCard :title="heading" :as="{ title: 'h1' }">
         <!-- AuthView owns mode validation and busy state; UForm owns presentation
              and the submit event, with no additional schema or state. -->
-        <div v-if="noPassword" data-auth-no-password class="flex flex-col gap-3 text-sm">
+        <div v-if="openingShown" data-auth-opening class="flex flex-col gap-3 text-sm" aria-live="polite">
+          <UProgress />
+          <p class="m-0">
+            {{ mode === 'setup' ? 'Your account is ready.' : 'You are logged in.' }} The app opens by itself in a moment.
+          </p>
+          <p v-if="openingSlow" data-auth-opening-slow class="m-0 text-muted">
+            This takes longer than usual.
+            <template v-if="answers?.reach === 'network'">
+              If your computer asks whether the app may use your network, answer that first.
+            </template>
+          </p>
+        </div>
+        <div v-else-if="noPassword" data-auth-no-password class="flex flex-col gap-3 text-sm">
           <p class="m-0">
             This app has no password, and without one it opens only on its own computer and in the home network. You came
             from somewhere else, or through an address the app does not know. To use it here:

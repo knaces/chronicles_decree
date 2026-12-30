@@ -60,6 +60,13 @@ describe('resolveAuthRedirect', () => {
     ).toEqual({ path: '/login', query: { redirect: '/?new=1' } });
   });
 
+  it('leaves the setup for the login once an account exists', () => {
+    const setup = { path: '/setup', fullPath: '/setup', meta: { public: true, authMode: 'setup' } };
+    expect(resolveAuthRedirect(setup, { ...READY, state: 'anonymous' })).toBe('/login');
+    expect(resolveAuthRedirect(setup, { ...READY, state: 'needs_setup', needsSetup: true })).toBeNull();
+    expect(resolveAuthRedirect(setup, AUTHED)).toBe('/');
+  });
+
   it('routes to setup when the server needs first-account setup', () => {
     expect(resolveAuthRedirect(PRIVATE_ROUTE, { ...READY, state: 'needs_setup' })).toBe('/setup');
     expect(resolveAuthRedirect(PRIVATE_ROUTE, { ...READY, needsSetup: true })).toBe('/setup');
