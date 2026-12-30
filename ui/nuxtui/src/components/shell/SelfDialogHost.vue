@@ -6,13 +6,16 @@
 // closes only the topmost dialog); the palette mounts last while its ephemeral
 // open flag is set (App closes it on route change / leaving the shell). Popout
 // windows render the same surface bodies through the route host instead.
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { commandPaletteOpen } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
+import { guideDialogOpen } from '@/guide/state';
 import ProblemReportDialog from '@/components/overlays/ProblemReportDialog.vue';
 import { useGuidedStore, useMediaStore } from '@/stores';
 import { useProblemReportStore } from '@/stores/problemReport';
+
+const GuideDialog = defineAsyncComponent(() => import('@/components/guide/GuideDialog.vue'));
 
 const media = useMediaStore();
 const guided = useGuidedStore();
@@ -71,6 +74,7 @@ const paletteContext = computed<SurfaceContext | null>(() => {
       surface-id="app.command-palette"
       :context="paletteContext"
     />
+    <GuideDialog v-if="guideDialogOpen" />
     <ProblemReportDialog v-if="report.target" />
   </span>
 </template>

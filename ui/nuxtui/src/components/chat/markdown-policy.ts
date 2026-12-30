@@ -63,6 +63,11 @@ export const markdownParserPlugins: NonNullable<MarkdownProps['plugins']> = [
   }),
 ];
 
+/** For texts that ship with the app: their links also name places in it (`app:`). */
+export const ownTextPlugins: NonNullable<MarkdownProps['plugins']> = [
+  security({ allowDataImages: false, blockedTags: BLOCKED_TAGS }),
+];
+
 function createCaretNode(): ElementNode {
   return [
     'span',

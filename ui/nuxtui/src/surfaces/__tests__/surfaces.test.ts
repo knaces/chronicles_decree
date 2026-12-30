@@ -72,6 +72,7 @@ const EXPECTED_IDS = [
   'character.view',
   'library.import',
   'connection.editor',
+  'app.guide',
   'app.command-palette',
   'app.shortcuts',
   'app.restore-windows',
@@ -152,6 +153,7 @@ describe('surface registry', () => {
       'chat.connection',
       'chat.state',
       'chat.context',
+      'app.guide',
     ]);
   });
 
@@ -167,6 +169,7 @@ describe('surface registry', () => {
       ['chat.media', icons.image],
       ['chat.state', icons.info],
       ['chat.context', icons.list],
+      ['app.guide', icons.circleHelp],
     ]);
     for (const def of panelSurfaces()) {
       expect(def.icon, def.id).toBe(expected.get(def.id));

@@ -118,6 +118,7 @@ function menuPages(isAdmin: boolean): MenuDestinationDef[] {
 export type MenuActionId =
   | 'new-chat'
   | 'command-palette'
+  | 'guide'
   | 'help-shortcuts'
   | 'guided-start'
   | 'restore-windows'
@@ -148,11 +149,18 @@ export const MENU_ACTIONS: readonly MenuActionDef[] = Object.freeze([
     icon: icons.command,
   },
   {
-    id: 'help-shortcuts',
-    label: 'Help & shortcuts',
-    description: 'Keyboard shortcuts help',
-    keywords: 'help keyboard shortcuts keys',
+    id: 'guide',
+    label: 'Help / Guide',
+    description: 'How to do things, and what the words mean',
+    keywords: 'help guide manual how glossary terms explain tutorial readme',
     icon: icons.circleHelp,
+  },
+  {
+    id: 'help-shortcuts',
+    label: 'Keyboard shortcuts',
+    description: 'Every shortcut of the app',
+    keywords: 'help keyboard shortcuts keys',
+    icon: icons.command,
   },
   {
     id: 'guided-start',
@@ -207,7 +215,7 @@ export function buildTopBarNavItems(currentPath: string, isAdmin = false): TopBa
  * with the active destination for `currentPath` flagged exactly as in
  * `buildTopBarNavItems` (`active` + `aria-current="page"`).
  * The hamburger is the only collapsed menu; registry actions (New chat,
- * command palette, Help & shortcuts, Restore windows, sign in/out) stay
+ * command palette, Keyboard shortcuts, Restore windows, sign in/out) stay
  * reachable through the command palette and hotkeys, never a second menu.
  */
 export function buildDestinationMenuItems(currentPath: string, isAdmin = false): TopBarMenuItem[] {

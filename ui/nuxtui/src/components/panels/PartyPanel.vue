@@ -688,6 +688,7 @@ onMounted(() => {
           <PanelEmpty
             v-if="draftParty.members.length === 0"
             data-party-empty
+            guide="party"
             class="order-last col-span-full"
             :icon="icons.users"
             title="Party"

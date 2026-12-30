@@ -13,6 +13,7 @@ import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { TopBarMenuItem } from '@/components/container/types';
 import { icons } from '@/design/icons';
 import { getMenuAction } from '@/app/menus';
+import { openGuide } from '@/guide/state';
 import { initials } from '@/shared/initials';
 import { useLogoutStore, useSessionStore } from '@/stores';
 import { derivedAuthSummary, logoutAvailable } from '@/stores/auth-modes';
@@ -62,6 +63,8 @@ const items = computed<TopBarMenuItem[]>(() => {
   } else {
     out.push({ type: 'label', label: 'Not logged in' }, { type: 'separator' });
   }
+  const guide = getMenuAction('guide');
+  if (guide) out.push({ label: guide.label, icon: guide.icon, onSelect: () => openGuide() });
   const signIn = getMenuAction('sign-in');
   const signOutAction = getMenuAction('sign-out');
   if (!session.authenticated && signIn) {

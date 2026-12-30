@@ -90,6 +90,7 @@ describe('ProfileMenu', () => {
       'alice',
       'Single user - login required',
       'Account settings',
+      'Help / Guide',
       'Log out',
     ]);
 
@@ -118,6 +119,7 @@ describe('ProfileMenu', () => {
       'alice',
       'Single user - auto-login at home',
       'Account settings',
+      'Help / Guide',
       "Clear this browser's data",
     ]);
     expect(labels(items)).not.toContain('Log out');
@@ -133,7 +135,7 @@ describe('ProfileMenu', () => {
     await flushPromises();
 
     const items = menuItems(app);
-    expect(labels(items)).toEqual(['Not logged in', 'Log in']);
+    expect(labels(items)).toEqual(['Not logged in', 'Help / Guide', 'Log in']);
 
     items.find((item) => item.label === 'Log in')!.onSelect?.();
     expect(mocks.push).toHaveBeenCalledWith('/login');

@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import GuideButton from '@/components/container/GuideButton.vue';
 import ReportButton from '@/components/overlays/ReportButton.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
@@ -232,6 +233,7 @@ onBeforeUnmount(() => {
           :loading="chat.resyncing"
           @click="refresh"
         />
+        <GuideButton guide="reply-fails" label="What can I do?" />
         <ReportButton
           v-if="jobError.jobId"
           :target="{ chat_id: chat.activeChatId ?? undefined, job_id: jobError.jobId, problem: jobError.message }"
@@ -359,6 +361,7 @@ onBeforeUnmount(() => {
           :disabled="failedBusySeq !== null"
           @click="discardFailed(row.seq)"
         />
+        <GuideButton guide="reply-fails" label="What can I do?" />
         <ReportButton
           :target="{
             chat_id: chat.activeChatId ?? undefined,

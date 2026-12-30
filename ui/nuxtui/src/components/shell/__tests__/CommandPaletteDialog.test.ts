@@ -269,7 +269,7 @@ describe('CommandPaletteDialog registry-derived groups', () => {
     expect(chatItems.some((text) => text.includes('Quiet Harbor'))).toBe(true);
     const actionItems = groups.get('Actions') ?? [];
     expect(actionItems.some((text) => text.includes('New chat'))).toBe(true);
-    expect(actionItems.some((text) => text.includes('Help & shortcuts'))).toBe(true);
+    expect(actionItems.some((text) => text.includes('Keyboard shortcuts'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Activity'))).toBe(false);
     expect(actionItems.some((text) => text.includes('Guided start'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Restore windows'))).toBe(true);
@@ -371,7 +371,7 @@ describe('CommandPaletteDialog selection', () => {
     expect(overlayState.value?.surfaceId).toBe('chats.new');
 
     await mountPalette();
-    await clickItem('Actions', 'Help & shortcuts');
+    await clickItem('Actions', 'Keyboard shortcuts');
     expect(overlayState.value?.surfaceId).toBe('app.shortcuts');
 
     await mountPalette();

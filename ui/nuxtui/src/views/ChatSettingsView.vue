@@ -5,9 +5,11 @@ import { useRoute } from 'vue-router';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import ChatSettingsDialog from '@/components/settings/ChatSettingsDialog.vue';
 import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
+import { useWantedField } from '@/composables/wanted-field';
 import ChatOwnPage from './ChatOwnPage.vue';
 
 const route = useRoute();
+useWantedField();
 const context = computed(() => ({
   surfaceId: 'chat.settings',
   chatId: String(route.params.id ?? ''),

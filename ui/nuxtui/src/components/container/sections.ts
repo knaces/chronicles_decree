@@ -31,6 +31,8 @@ export interface SectionField {
 
 /** The field a link leads to: its section opens, and the field takes the focus. */
 export const wantedField = ref('');
+/** The section a link leads to, by its name or title: it opens and comes into view. */
+export const wantedSection = ref('');
 
 interface SectionContext {
   fields: Map<symbol, SectionField>;

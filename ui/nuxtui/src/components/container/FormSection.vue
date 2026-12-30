@@ -9,7 +9,7 @@
 // sizes the card in a wrapping row of cards; without it the card takes the full
 // width and only the height of its content, in a row as in a column. Attributes
 // go to the card root. `help` explains the whole section beside its title.
-import { computed, useId } from 'vue';
+import { computed, onMounted, useId, useTemplateRef, watch } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
@@ -17,7 +17,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import { icons } from '@/design/icons';
 import FieldHelp from './FieldHelp.vue';
 import InTurn from './InTurn.vue';
-import { useSection } from './sections';
+import { reveal, sectionOpened } from './reveal';
+import { useSection, wantedSection } from './sections';
 
 const props = withDefaults(
   defineProps<{
@@ -51,6 +52,23 @@ const section = useSection({
 });
 const { open, error } = section;
 defineExpose({ show: () => section.setOpen(true) });
+
+const card = useTemplateRef<{ $el?: unknown }>('card');
+onMounted(() =>
+  watch(
+    wantedSection,
+    async (wanted) => {
+      if (!wanted || (wanted !== props.name && wanted !== props.title)) return;
+      wantedSection.value = '';
+      section.setOpen(true);
+      const root = card.value?.$el;
+      if (!(root instanceof HTMLElement)) return;
+      await sectionOpened(root);
+      reveal(root);
+    },
+    { immediate: true },
+  ),
+);
 const summary = computed(() => props.summary || section.summary.value);
 const changed = computed(() => props.changed || section.changed.value);
 
@@ -71,6 +89,7 @@ const body = computed(() => {
 
 <template>
   <UCard
+    ref="card"
     as="section"
     class="w-full min-w-0 max-w-full shrink-0"
     :class="open ? '' : 'self-start divide-y-0'"

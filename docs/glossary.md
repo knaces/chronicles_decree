@@ -1,5 +1,7 @@
 # Glossary
 
+The words of the code and the design pages. The words players see are explained in the [in-app guide](../ui/nuxtui/src/guide/en/glossary.md).
+
 | Term | Meaning |
 |---|---|
 | Universe | Scope-agnostic instruction anchor (micro to macro: single NPC/event up to world simulation): instruction sets, post-instructions, scenarios (with greetings), optional lorebook/regex/tags, bundled characters, gallery. Core composable primitive. |

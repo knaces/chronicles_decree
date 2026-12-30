@@ -207,7 +207,7 @@ export function openSurfaceWindow(
   const url = buildPopoutUrl(surfaceId, ctx, baseUrl());
   const spot = spotFor(surfaceId, ctx);
   const features = ['popup=yes', ...Object.entries(spot).map(([key, value]) => `${key}=${value}`)];
-  const opened = window.open(url, name, features.join(','));
+  const opened = window.open(url, name, def.browserTab ? undefined : features.join(','));
   if (!opened) return { ok: false, reason: 'blocked' };
   noteOpenedAt(opened, spot);
   tracked.set(name, opened);

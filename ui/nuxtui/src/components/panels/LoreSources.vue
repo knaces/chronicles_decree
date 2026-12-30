@@ -64,6 +64,7 @@ async function pick(id: unknown): Promise<void> {
   <ListPane data-lore-sources title="Lorebooks" full-width>
     <template #actions>
       <FieldHelp
+        guide="lorebooks#where-can-lore-come-from"
         label="Lorebooks"
         text="Every chat has a lorebook of its own, for facts that only matter in this story. The chat also uses the lorebooks of its universe, of the characters in the party and those you attach from your library. Whatever you change, switch or remove here counts for this chat only. The switch of a line turns the whole lorebook off, with its starred entries."
       />

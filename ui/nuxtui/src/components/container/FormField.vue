@@ -16,11 +16,13 @@ const props = withDefaults(
     label?: string;
     groupLabel?: string | undefined;
     help?: string;
+    /** Topic of the guide, offered with the help. */
+    guide?: string;
     note?: string;
     error?: string | boolean;
     ui?: Record<string, string>;
   }>(),
-  { label: undefined, groupLabel: undefined, help: undefined, note: undefined, error: undefined, ui: () => ({}) },
+  { label: undefined, groupLabel: undefined, help: undefined, guide: undefined, note: undefined, error: undefined, ui: () => ({}) },
 );
 
 useSectionField(() => ({ error: Boolean(props.error) }));
@@ -42,7 +44,7 @@ const theme = (): Record<string, string> => ({
   <UFormField v-bind="$attrs" :label="props.label" :help="props.error ? undefined : props.help" :error="props.error" :ui="theme()">
     <template v-if="props.help || $slots.hint" #hint>
       <span class="inline-flex items-center gap-1">
-        <FieldHelp v-if="props.help" :text="props.help" :label="props.label" />
+        <FieldHelp v-if="props.help" :text="props.help" :label="props.label" :guide="props.guide" />
         <slot name="hint" />
       </span>
     </template>

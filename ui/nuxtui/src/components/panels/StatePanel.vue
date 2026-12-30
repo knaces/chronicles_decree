@@ -108,6 +108,7 @@ function menu(section: StateSection): DropdownMenuItem[][] {
     <PanelEmpty
       v-else-if="empty && !chat.extensionsError"
       data-state-empty
+      guide="tracked-values"
       :icon="icons.info"
       :title="only ? 'Nothing here right now' : 'State'"
       :text="

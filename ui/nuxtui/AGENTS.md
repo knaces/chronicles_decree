@@ -22,6 +22,7 @@ Primary Nuxt UI project for Chronicles Decree (theme id `nuxtui`, served at `/`)
 - [docs/design-system.md](docs/design-system.md) - Nuxt UI + Tailwind v4 visual/interaction system, tokens, component rules.
 - [docs/design-rules.md](docs/design-rules.md) - general UI practice rules (fluid layout, hierarchy/grouping, state persistence, low-latency interaction).
 - [docs/blueprint.md](docs/blueprint.md) - implementation architecture: stack, layers, sync host, tooling/tests.
+- [docs/guide.md](docs/guide.md) - the in-app guide: topics, links into the app, where it opens. A change to a screen a topic describes updates the topic.
 - [docs/compression.md](docs/compression.md) - browser ONNX compression runtime: worker protocol, model manifest, health, parity gate.
 
 - **Planning gate (before implementation):** inspect [docs/nuxtui.md](docs/nuxtui.md) (A-H) / [docs/nuxtui-i-z.md](docs/nuxtui-i-z.md) and the installed component declarations/source. Every planned UI surface or interaction must explicitly list relevant Nuxt UI components/composables by name, the props/slots/behavior to use, the existing app components to reuse/remove, and any proven gap requiring custom code. A generic "use Nuxt UI" instruction or component catalog link does not satisfy this gate. Recheck candidates before implementing each scoped slice.

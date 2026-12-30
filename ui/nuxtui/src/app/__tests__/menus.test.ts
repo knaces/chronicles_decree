@@ -62,6 +62,7 @@ describe('menu action registry', () => {
     expect(MENU_ACTIONS.map((action) => action.id)).toEqual([
       'new-chat',
       'command-palette',
+      'guide',
       'help-shortcuts',
       'guided-start',
       'restore-windows',

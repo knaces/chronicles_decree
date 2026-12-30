@@ -40,6 +40,7 @@ export function stateDisplayInstanceKey(chatId: string, display?: string): strin
 
 /** Host-agnostic placeholder loader for declared-only surfaces (auth.step-up). */
 const placeholderSurface = () => import('@/components/surfaces/SurfacePlaceholder.vue');
+const guidePanel = () => import('@/components/guide/GuidePanel.vue');
 const newChatDialog = () => import('@/components/chat/NewChatDialog.vue');
 const chatSettingsForm = () => import('@/components/settings/ChatSettingsDialog.vue');
 const chatSearchPanel = () => import('@/components/panels/SearchPanel.vue');
@@ -290,6 +291,19 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     defaultHost: 'page',
     instanceKey: contextInstanceKey,
     load: connectionEditorHost,
+  },
+  {
+    // In the app it is also the body of GuideDialog, on top of what is open.
+    // `tab` is the topic it opens on.
+    id: 'app.guide',
+    title: () => 'Guide',
+    contexts: ['profile', 'chat'],
+    hosts: ['panel', 'window'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    browserTab: true,
+    icon: icons.circleHelp,
+    load: guidePanel,
   },
   {
     id: 'app.command-palette',

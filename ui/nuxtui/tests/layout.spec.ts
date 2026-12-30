@@ -278,6 +278,7 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
       await page.getByRole('menuitem', { name: 'Commands help', exact: true }).click();
     },
   ],
+  GuideDialog: ['/chat/c1', (page) => call(page, '/src/guide/state.ts', 'openGuide', 'lorebooks')],
   LibraryCreateDialog: ['/library/characters', (page) => page.getByRole('button', { name: /^New / }).first().click()],
   LorebookBookDialog: ['/library/lorebooks/lb1', (page) => page.locator('[data-lorebook-book-edit]').click()],
   MemberChangeDialog: [

@@ -42,6 +42,8 @@ export interface SurfaceDefinition {
   icon?: IconRef;
   /** Size of its own window until the person changes it; the browser's usual size without it. */
   windowSize?: { width: number; height: number };
+  /** Opens as a tab of the browser instead of a window of its own. */
+  browserTab?: boolean;
   /** Lazy body module; the default export is the Vue component. */
   load: () => Promise<unknown>;
   /**

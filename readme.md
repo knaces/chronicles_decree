@@ -14,6 +14,8 @@ Chronicles Decree is a chat app for long stories and roleplay with language mode
 - **Your screen, your layout.** Chats, panels and editors open side by side or in windows of their own, also on another monitor, and stay in sync.
 - **Yours.** Everything is stored locally, and the app has no telemetry. It works for one person without a password, or for several with accounts.
 
+New here? The app has a guide: profile menu > **Help / Guide**, also [readable here](ui/nuxtui/src/guide/en/README.md).
+
 Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-remote-access) | [How it works](#how-it-works) | [For developers](#for-developers) | [License](#license)
 
 ---
@@ -182,6 +184,7 @@ Each project keeps its own design docs in its own folder. Every page says what i
 | The interface: behavior, layout, look, sync | [functional-spec](ui/nuxtui/docs/functional-spec.md), [connections-page](ui/nuxtui/docs/connections-page.md), [design-rules](ui/nuxtui/docs/design-rules.md), [information-architecture](ui/nuxtui/docs/information-architecture.md), [surface-composition](ui/nuxtui/docs/surface-composition.md), [design-system](ui/nuxtui/docs/design-system.md), [blueprint](ui/nuxtui/docs/blueprint.md) |
 | The compression companion | [companion/README.md](companion/README.md) |
 | What is planned or open | [docs/plans/PLAN.md](docs/plans/PLAN.md), [docs/plans/backlog.md](docs/plans/backlog.md) |
+| **How to do things**, for players: the guide of the app (profile menu > Help / Guide) | [guide](ui/nuxtui/src/guide/en/README.md) |
 | Terms, folder layout | [docs/glossary.md](docs/glossary.md), [docs/layout.md](docs/layout.md) |
 | Generated lists (routes, database, defaults, tests) and card examples | [docs/generated/](docs/generated/) |
 

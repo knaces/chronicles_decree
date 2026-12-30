@@ -1,5 +1,8 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { saidByBrowser, stubBrowserVoices, stubRecognition } from './browser-speech-stub';
 import { expect, test } from '@playwright/test';
+import { slug } from '../src/guide/content';
+import { parseGuideLink } from '../src/guide/links';
 import type { Locator } from '@playwright/test';
 import {
   FIRST_TEXT,
@@ -2893,4 +2896,91 @@ test('the tag menu counts records and shows grouped tags under one name', async 
   await expect(dialog.locator('[data-tag-menu-tag="fantasy"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-tag-filter-label]')).toHaveText('Tags');
+});
+
+test('every link of the guide leads to its place in the app', async ({ page }) => {
+  const folder = 'src/guide/en';
+  const links = new Map<string, [topic: string, part: string | undefined]>();
+  for (const file of readdirSync(folder).filter((name) => name.endsWith('.md'))) {
+    for (const [index, text] of readFileSync(`${folder}/${file}`, 'utf8').split(/^## /m).entries()) {
+      const part = index > 0 ? slug(text.split('\n')[0]!) : undefined;
+      for (const [, href] of text.matchAll(/\]\((app:[^)]+)\)/g)) links.set(href!, [file.replace('.md', ''), part]);
+    }
+  }
+  expect(links.size).toBeGreaterThan(20);
+
+  // From one place to the next without loading the page again; what opens a dialog comes last.
+  await login(page);
+  await openChat(page, 'c1');
+  const inOrder = [...links].sort(([a], [b]) => Number(a.startsWith('app:do/')) - Number(b.startsWith('app:do/')));
+  for (const [href, [topic, part]] of inOrder) {
+    await test.step(href, async () => {
+      await page.evaluate(
+        async ([file, id, at]) => ((await import(/* @vite-ignore */ file!)) as typeof import('../src/guide/state')).openGuide(id, at),
+        ['/src/guide/state.ts', topic, part] as const,
+      );
+      await page.locator(`[data-guide-jump][data-href="${href}"]:visible`).first().click();
+      await expect(page.locator('[data-guide]')).toHaveCount(0);
+
+      const jump = parseGuideLink(href);
+      if (jump?.kind !== 'jump') throw new Error(`${href} is no link to a place`);
+      const { jump: to } = jump;
+      if (to.kind === 'do') {
+        await expect(page.locator('[data-starter], [data-new-chat-form]')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-starter], [data-new-chat-form]')).toHaveCount(0);
+        return;
+      }
+      let section = to.kind === 'panel' ? to.section : undefined;
+      if (to.kind === 'panel') {
+        await expect(page.locator(`[data-panel-tab-id="${to.surface}"] button[aria-pressed="true"]`)).toBeVisible();
+      } else {
+        const address = new URL(to.kind === 'page' ? to.path : `/chat/c1/${to.page}`, 'http://app');
+        await expect(page).toHaveURL((url) => url.pathname === address.pathname);
+        section = address.searchParams.get('section') ?? undefined;
+        const tab = address.searchParams.get('tab');
+        if (tab) await expect(page.getByRole('tab', { selected: true }).filter({ hasText: new RegExp(tab, 'i') })).toBeVisible();
+      }
+      if (section) {
+        const card = page.locator('[data-form-section]').filter({ has: page.getByRole('heading', { name: section }) });
+        const named = page.locator(`[data-form-section="${section}"]`).or(card).first();
+        await expect(named).toHaveAttribute('data-open', 'true');
+        await expect(named).toBeInViewport();
+      }
+    });
+  }
+});
+
+test('the guide: search, a term in place, beside the chat, and an unsaved form is kept', async ({ page }) => {
+  await login(page);
+  await page.locator('[data-profile-trigger]').click();
+  await page.getByRole('menuitem', { name: 'Help / Guide' }).click();
+  const guide = page.locator('[data-guide]');
+  await guide.locator('[data-guide-search]').fill('cooldown');
+  await guide.locator('[data-guide-hit]').first().click();
+  await expect(guide.locator('[data-guide-part][data-open="true"]')).toBeVisible();
+  await guide.locator('[data-guide-term]:visible').first().click();
+  await expect(page.locator('[data-guide-term-text]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-guide-term-text]')).toHaveCount(0);
+  await expect(guide).toBeVisible();
+
+  await openChat(page, 'c1');
+  await page.evaluate(() => import('/src/guide/state.ts' as string).then((state) => state.openGuide('party')));
+  await page.locator('[data-guide-beside]').click();
+  await expect(page.locator('[data-panel-side] [data-guide-article="party"]')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // A page with something unsaved asks before a link of the guide leaves it.
+  await page.goto('/library/characters/ch1');
+  const name = page.getByRole('textbox', { name: /^Name/ }).first();
+  await name.fill('Changed and not saved');
+  await page.evaluate(() => import('/src/guide/state.ts' as string).then((state) => state.openGuide('backup')));
+  await page.locator('[data-guide-jump][data-href="app:/server/backup"]:visible').first().click();
+  await expect(page).toHaveURL(/\/library\/characters\/ch1$/);
+  await expect(page.getByRole('dialog').filter({ hasText: /unsaved/i })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-guide-article="backup"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveValue('Changed and not saved');
 });

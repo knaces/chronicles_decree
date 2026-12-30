@@ -23,6 +23,7 @@ import {
   libraryKindForEntityKind,
   normalizeLibraryEntityKind,
 } from '@/components/library/library-helpers';
+import { openGuide } from '@/guide/state';
 import { chatLorebooksPath, chatSettingsPath } from './chat-route';
 import { CONNECTIONS_LIST_PATH } from '@/components/chat/connection-helpers';
 
@@ -116,6 +117,11 @@ export function applyDockIntent(
 
   if (surfaceId === 'chat.lorebooks') {
     if (ctx.chatId) runtime.pushPath(chatLorebooksPath(ctx.chatId, ctx.extra?.entry));
+    return;
+  }
+
+  if (surfaceId === 'app.guide' && !ctx.chatId) {
+    openGuide();
     return;
   }
 

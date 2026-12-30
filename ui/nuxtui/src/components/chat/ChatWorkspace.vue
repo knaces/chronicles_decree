@@ -27,6 +27,7 @@ import StaleBanner from '@/components/chat/StaleBanner.vue';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { useChatPanelDrawer, restoreClosedDrawerFocus } from '@/components/chat/chat-panel-drawer';
 import { useChatSearch } from '@/composables/chat-search';
+import { useWantedPanel } from '@/composables/wanted-field';
 import { panelTabFor, useChatWorkspacePanels } from '@/composables/chatWorkspace';
 import { useHotkeys } from '@/composables/hotkeys';
 import { provideViewDisplay } from '@/composables/view-display';
@@ -47,6 +48,7 @@ provideViewAvatars();
 provideViewExpressions();
 provideInternetPictures();
 provideViewDisplay();
+useWantedPanel();
 const workspace = useChatWorkspaceStore();
 /** How much page color lies between a background picture and the text. */
 const veil = ref(0);

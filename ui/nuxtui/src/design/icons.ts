@@ -86,6 +86,7 @@ export const icons = {
   pinOff: 'i-lucide-pin-off',
   history: 'i-lucide-history',
   scrollText: 'i-lucide-scroll-text',
+  gauge: 'i-lucide-gauge',
   circleDashed: 'i-lucide-circle-dashed',
   arrowDown: 'i-lucide-arrow-down',
   chevronsDown: 'i-lucide-chevrons-down',

@@ -29,6 +29,7 @@ const ownOff = computed(
     <div class="flex min-h-7 flex-wrap items-center gap-1.5">
       <h2 id="lore-starred-heading" class="m-0 text-sm font-semibold text-highlighted">Starred</h2>
       <FieldHelp
+        guide="lorebooks"
         label="Starred"
         text="Lorebook entries with a star, here for quick access, in the order the AI reads them. Add note makes a new one that the AI reads on every turn, outside the lore budget; Advanced changes that. A star changes nothing about an entry: take it away and the entry stays in the lorebook."
       />

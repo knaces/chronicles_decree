@@ -528,7 +528,7 @@ function isPanelDrawerDialog(dialog: HTMLElement): boolean {
  * the rail toggles pass `exceptPanelDrawer: true` so those toggles can close
  * the drawer they opened.
  */
-function openDialogElements(options: ModalDialogOptions = {}): HTMLElement[] {
+export function openDialogElements(options: ModalDialogOptions = {}): HTMLElement[] {
   if (typeof document === 'undefined') return [];
   const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
   const open: HTMLElement[] = [];

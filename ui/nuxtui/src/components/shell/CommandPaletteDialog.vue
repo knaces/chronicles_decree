@@ -27,6 +27,7 @@ import { SETTINGS_TABS } from '@/app/guards';
 import type { SettingsTab } from '@/app/guards';
 import { MENU_ACTIONS, destinationsFor } from '@/app/menus';
 import type { MenuActionDef } from '@/app/menus';
+import { openGuide } from '@/guide/state';
 import {
   closeCommandPalette,
   commandPaletteOpen,
@@ -248,6 +249,8 @@ function actionItem(action: MenuActionDef): CommandPaletteItem | null {
       return null;
     case 'new-chat':
       return { ...base, onSelect: () => run(() => openNewChat()) };
+    case 'guide':
+      return { ...base, onSelect: () => run(() => openGuide()) };
     case 'help-shortcuts':
       return { ...base, onSelect: () => run(() => openShortcuts()) };
     case 'guided-start':

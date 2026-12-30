@@ -64,6 +64,7 @@ const KNOWN_PANEL_SURFACES = new Set([
   ...DEFAULT_TABS.right,
   STATE_SURFACE,
   'chat.context',
+  'app.guide',
 ]);
 /** Scope of the layout the user keeps as the start of new chats. */
 const OWN_DEFAULT_SCOPE = 'ui';

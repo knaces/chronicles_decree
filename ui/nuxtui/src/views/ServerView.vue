@@ -10,6 +10,7 @@ import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import ContainerTabs from '@/components/container/ContainerTabs.vue';
 import { provideTabActions } from '@/components/container/tab-actions';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
+import { useWantedField } from '@/composables/wanted-field';
 import { lazyTab } from '@/components/settings/lazy-tab';
 import { DEFAULT_SERVER_TAB, SERVER_TABS, normalizeServerTab } from '@/app/guards';
 import type { ServerTab } from '@/app/guards';
@@ -59,6 +60,7 @@ const tabs = SERVER_TABS.map((id) => ({ id, label: TABS[id].label }));
 const route = useRoute();
 const router = useRouter();
 provideTabActions();
+useWantedField();
 const activeTab = computed<ServerTab>(
   () => normalizeServerTab(route.params.tab) ?? DEFAULT_SERVER_TAB,
 );

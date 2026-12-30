@@ -6,11 +6,13 @@
 // (HTML/component plugins off; security plugin on; text rendered by Vue, no
 // v-html). Table + caret behavior and prose CSS live here.
 import { computed, defineComponent, h } from 'vue';
+import type { Component } from 'vue';
 import { Markdown } from '@comark/vue';
 import {
   markdownEffects,
   markdownParserOptions,
   markdownParserPlugins,
+  ownTextPlugins,
 } from './markdown-policy';
 import ProseCodeBlock from './ProseCodeBlock.vue';
 import ProseImage from './ProseImage.vue';
@@ -21,8 +23,10 @@ const props = withDefaults(
     text: string;
     streaming?: boolean;
     macros?: ViewMacros;
+    /** The app's own text: quotes are no speech, and its links are drawn by this. */
+    ownLinks?: Component;
   }>(),
-  { streaming: false, macros: undefined },
+  { streaming: false, macros: undefined, ownLinks: undefined },
 );
 
 // Keeps native table semantics while allowing wide tables to scroll
@@ -38,10 +42,15 @@ const MarkdownTable = defineComponent({
   },
 });
 
-const markdownComponents = { table: MarkdownTable, pre: ProseCodeBlock, img: ProseImage };
+const markdownComponents = computed(() => ({
+  table: MarkdownTable,
+  pre: ProseCodeBlock,
+  img: ProseImage,
+  ...(props.ownLinks && { a: props.ownLinks }),
+}));
 const effects = computed(() => [
   ...(props.macros && props.text.includes('{{') ? [macroEffect(props.macros)] : []),
-  speechEffect,
+  ...(props.ownLinks ? [] : [speechEffect]),
   ...markdownEffects,
 ]);
 const hasContent = computed(() => (props.text ?? '').trim().length > 0);
@@ -59,7 +68,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
         :value="props.text"
         :streaming="props.streaming"
         :options="markdownParserOptions"
-        :plugins="markdownParserPlugins"
+        :plugins="props.ownLinks ? ownTextPlugins : markdownParserPlugins"
         :components="markdownComponents"
         :effects="effects"
       />
@@ -176,7 +185,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   margin-top: 0.25rem;
 }
 
-.markdown-prose :deep(.comark-content li > * + *) {
+.markdown-prose :deep(.comark-content li > * + :not(button)) {
   margin-top: 0.25rem;
 }
 

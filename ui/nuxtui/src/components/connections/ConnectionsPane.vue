@@ -14,6 +14,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import GuideButton from '@/components/container/GuideButton.vue';
 import { shortTemperature } from '@/components/chat/connection-helpers';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
@@ -425,7 +426,9 @@ function retry(): void {
         description="No connections yet."
         variant="naked"
         size="sm"
-      />
+      >
+        <template #actions><GuideButton guide="first-chat" label="How do I start?" /></template>
+      </UEmpty>
       <p
         v-else-if="!loadError && total > 0 && shown === 0"
         data-connections-filter-empty="connection"

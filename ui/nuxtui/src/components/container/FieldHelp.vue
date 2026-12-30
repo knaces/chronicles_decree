@@ -2,13 +2,14 @@
 // The one explanation next to a label: a small (?), or another icon where the
 // text is about a state, that opens on hover, tap,
 // Enter or Space, and closes with Escape. Explanations live here, not as
-// paragraphs under every control.
+// paragraphs under every control. `guide` adds the way to the guide's topic.
 import { ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import { icons } from '@/design/icons';
+import GuideButton from './GuideButton.vue';
 
-const props = withDefaults(defineProps<{ text: string; label?: string; icon?: string }>(), { label: '', icon: icons.help });
+const props = withDefaults(defineProps<{ text: string; label?: string; icon?: string; guide?: string | undefined }>(), { label: '', icon: icons.help, guide: undefined });
 
 const open = ref(false);
 // A click keeps it open after the pointer leaves; hovering alone does not.
@@ -61,6 +62,7 @@ function onOpen(next: boolean): void {
       >
         {{ props.text }}
       </p>
+      <GuideButton v-if="props.guide" :guide="props.guide" class="mx-1 mb-1" @click="onOpen(false)" />
     </template>
   </UPopover>
 </template>

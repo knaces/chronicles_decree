@@ -17,6 +17,8 @@ import { routeLayout } from '@/app/guards';
 import { useChatRoute } from '@/app/chat-route';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { buildDestinationMenuItems, buildTopBarNavItems } from '@/app/menus';
+import { useAskedAction } from '@/app/guide-jump';
+import { closeGuide } from '@/guide/state';
 import { useOpenInAppHandler } from '@/app/open-in-app';
 import { pendingPath } from '@/app/pending-route';
 import { useWindowIntentHandler } from '@/app/window-intents';
@@ -104,6 +106,8 @@ const showShell = computed(
   () => session.authenticated && layoutKind.value === 'shell' && !awaitingAuthRedirect.value,
 );
 
+useAskedAction(router, () => showShell.value);
+
 /** The clicked destination is marked before its page is there. */
 const markedPath = computed(() => pendingPath.value ?? route.path);
 const navItems = computed(() => buildTopBarNavItems(markedPath.value, session.isAdmin));
@@ -179,10 +183,13 @@ watch(
   () => route.fullPath,
   () => {
     closeCommandPalette();
+    closeGuide();
   },
 );
 watch(showShell, (visible) => {
-  if (!visible) closeCommandPalette();
+  if (visible) return;
+  closeCommandPalette();
+  closeGuide();
 });
 </script>
 

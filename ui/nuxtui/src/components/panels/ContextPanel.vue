@@ -171,6 +171,7 @@ function loadPayload(): void {
         <PanelEmpty
           v-else-if="!contextPreview"
           data-context-empty
+          guide="context"
           :icon="icons.list"
           title="Context"
           text="Here you see what the next prompt is made of and how full it is."

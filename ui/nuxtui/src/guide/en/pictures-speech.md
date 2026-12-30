@@ -1,0 +1,37 @@
+<!-- icon: image -->
+<!-- words: image, picture, generate, stable diffusion, comfyui, automatic1111, forge, swarmui, voice, tts, read aloud, speak, microphone, dictation, expression, avatar, background -->
+# Pictures and speech
+
+**Pictures**
+
+1. Add a [connection](app:/connections/connections) with the type for images.
+2. Choose it as the default for pictures under [Connections > Defaults](app:/connections/defaults).
+3. Type `/image` in a chat. Alone it draws the scene, and with words it draws those.
+
+**Speech** works at once with the voices of your browser: press the speaker icon on a reply.
+
+## Pictures by themselves
+
+Under [Connections > Images](app:/connections/images) you set how new chats do it: a picture every so many replies, and a limit so it does not get expensive. For the chat you are in, use [its image settings](app:chat/settings?tab=images).
+
+## With a program on my own computer
+
+Automatic1111, Forge, SD.Next, ComfyUI, SwarmUI and KoboldCpp work. Pick the program as **Provider** of the connection. Automatic1111 and Forge have to be started with `--api`.
+
+## Characters look different every time
+
+Fill in **Appearance** of the [character](app:/library/characters). It goes into every picture that shows them. Some models can also take the avatar as an example: the connection then has a switch for it.
+
+## All pictures of a chat
+
+They are in the [Gallery](app:panel/chat.media).
+
+## Better voices
+
+Add a connection with the type for speech, and choose it under [Connections > Defaults](app:/connections/defaults). Each character and universe can have a voice of its own.
+
+Whether everything is read or only the text in quotes is set under [Settings > New chats](app:/settings/new-chats?section=Reading%20aloud), and for one chat in [its speech settings](app:chat/settings?tab=speech).
+
+## Speak instead of typing
+
+Press the microphone in the message box. The browser writes down what you say, and it may use its maker's service for that. Not every browser can do it, and on another device it needs a secure address (HTTPS): see [Server > Other devices](app:/server/devices).

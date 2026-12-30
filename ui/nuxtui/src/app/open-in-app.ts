@@ -26,6 +26,7 @@ export function useOpenInApp(): (to: RouteLocationRaw) => Promise<void> {
     }
     const app = window.opener as Window | null;
     if (!app || app.closed) {
+      if (window.open(router.resolve(to).href, '_blank')) return;
       toast.add({
         title: 'The window this one belongs to is closed',
         description: 'Open the app again to go there.',

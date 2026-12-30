@@ -1255,6 +1255,7 @@ const deleteMessage = computed(() => {
               name="context_size"
               required
               :help="contextSizeHelp"
+              guide="context"
               :note="contextSizeNote"
               :error="fieldError('context_size') || undefined"
             >
