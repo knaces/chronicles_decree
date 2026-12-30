@@ -38,6 +38,7 @@
 | SillyTavern group greetings | `group_only_greetings` become ordinary greetings, with a warning (`server/internal/sillytavern/map.go`). Decide whether a greeting can be limited to chats with a party. |
 | Docker server follow-ups | The compose file and guide are built ([guide](../../packaging/container/README.md)). Not built: a published image, so a server can pull it instead of building it (waits on the user's OK for a pre-release); Node.js in the image, for compression and lore matching by meaning on the server; an ARM image (low priority: the user's server is x86-64). |
 | Linux service file | `systemd-analyze verify` was never run on the installed unit. |
+| Restoring a backup with several users | Low priority (the user's idea). Once an admin starts a restore, everyone else is signed out. While it runs, they land on a small static page that says the server is restoring a backup, refreshes itself, and leads to the login when it is done. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
