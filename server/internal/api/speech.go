@@ -124,6 +124,8 @@ type SpeechResult struct {
 	Audio      []byte
 	URL        string
 	ResponseID string
+	// ContentType is what the provider called Audio.
+	ContentType string
 }
 
 // speechJobProtocol is a protocol that answers some speech models with a ticket
@@ -257,5 +259,5 @@ func (c *Client) GenerateSpeech(ctx context.Context, protocol Protocol, ep Endpo
 	case len(data) > maxSpeechBytes:
 		return none, &UpstreamError{Message: "provider returned too much audio for one part", Type: "parse"}
 	}
-	return SpeechResult{Audio: data, ResponseID: res.Header.Get("X-Generation-Id")}, nil
+	return SpeechResult{Audio: data, ResponseID: res.Header.Get("X-Generation-Id"), ContentType: kind}, nil
 }

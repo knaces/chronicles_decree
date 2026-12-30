@@ -69,12 +69,7 @@ func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte
 	if err := json.Unmarshal(raw, &opts); err != nil {
 		return nil, apperr.Internal(fmt.Errorf("provider: decode speech options: %w", err))
 	}
-	// Gemini's voices at NanoGPT give WAV and refuse any other format.
-	format := "mp3"
-	if target.apiRow.Protocol == api.ProtocolNanoGPT && strings.Contains(strings.ToLower(conn.Model), "gemini") {
-		format = "wav"
-	}
-	typed := map[string]any{"input": req.Text, "response_format": format}
+	typed := map[string]any{"input": req.Text, "response_format": speechFormat(target, conn.Model)}
 	if voice := imageStringOverride(req.Voice, opts.Voice); voice != "" {
 		typed["voice"] = voice
 	}
@@ -92,6 +87,9 @@ func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte
 	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, apiReq)
 	spoken, err := m.client.GenerateSpeech(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	data, id := spoken.Audio, spoken.ResponseID
+	if err == nil && typed["response_format"] == "pcm" {
+		data = wavFromPCM(data, spoken.ContentType)
+	}
 	if err == nil && spoken.URL != "" {
 		data, err = fetchResultURL(ctx, "speech", spoken.URL, maxSpeechResultBytes, upstreamBaseAllowsLocalResult(target.apiRow))
 	}
