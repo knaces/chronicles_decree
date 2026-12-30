@@ -125,7 +125,4 @@ The host `my-computer` in an API base URL (`http://my-computer:11434/v1`) means 
 
 ## Client identity
 
-Every request names itself with the `chronicles-decree` user agent. Calls to
-opencode.ai also carry `x-opencode-session`, a hash that is stable per chat,
-which the host requires for routing and prompt caching. A header configured on
-the API or connection wins over both.
+Every request names itself with the `chronicles-decree` user agent. Calls to opencode.ai also carry `x-opencode-session`, a hash that is stable per chat, which the host requires for routing and prompt caching. A header configured on the API or connection wins over both.
