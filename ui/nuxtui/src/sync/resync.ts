@@ -29,6 +29,7 @@ import {
   jobChatKey,
   jobMembersKey,
   jobCursorKey,
+  mirroredRow,
   mirrorTables,
 } from './db';
 import type { ChatDoc, ImageDoc, JobDoc, RowDoc } from './db';
@@ -139,7 +140,8 @@ export async function replaceChatFromSnapshot(
         })
         .map((row) => [chatId, row.id] as [string, string]);
       if (staleRowKeys.length > 0) await db.rows.bulkDelete(staleRowKeys);
-      if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs);
+      const known = new Map(existingRows.map((row) => [row.id, row]));
+      if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs.map((row) => mirroredRow(row, known.get(row.id))));
 
       const existingImages = await db.images.filter((image) => image.chatId === chatId).toArray();
       const staleImageKeys = existingImages

@@ -532,6 +532,13 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'textarea',
   },
   {
+    path: 'speech.auto',
+    tab: 'new-chats',
+    section: 'Reading aloud',
+    label: 'Read new replies aloud',
+    control: 'boolean',
+  },
+  {
     path: 'speech.read',
     tab: 'new-chats',
     section: 'Reading aloud',

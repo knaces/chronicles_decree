@@ -279,7 +279,7 @@ export const useChatStore = defineStore('chat', () => {
   const settings = computed<ChatSettings | null>(() => chat.value?.settings ?? null);
   /** Equal members without a narrator (`stores/partyRun.ts` runs it). */
   const isPartyChat = computed(() => isPartyChatType(settings.value?.values));
-  const rows = computed<Row[]>(() => rowsObs.value ?? []);
+  const rows = computed<RowDoc[]>(() => rowsObs.value ?? []);
   const images = computed<ImageRow[]>(() => withoutOrphanedImages(imagesObs.value ?? [], rows.value));
   const liveDocs = computed<LiveDoc[]>(() => liveObs.value ?? []);
   const chatJobs = computed<JobDoc[]>(() => jobsObs.value ?? []);

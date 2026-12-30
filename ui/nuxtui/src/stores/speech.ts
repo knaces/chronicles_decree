@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
-import { firstValueFrom } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { sync } from '@/sync';
 import type { ActionProgress } from '@/sync';
@@ -15,13 +14,12 @@ import { useChatRowUiStore } from './chatRowUi';
 import { useSettingsStore } from './settings';
 import { useSoundStore } from './sound';
 import type { SoundStatus, Speaker } from './sound';
-import { useUiStateStore } from './uiState';
 
-// Reading messages aloud, one at a time per window. The server makes the audio
-// in parts through the ordinary action queue; this window follows its own
-// request in the mirror and plays the parts in order as they arrive. Without a
-// speech connection a voice of the browser reads the text, and the server is not
-// asked for anything.
+// Reading messages aloud, one at a time. The server makes the audio in parts
+// through the ordinary action queue; this window follows its own request in the
+// mirror and plays the parts in order as they arrive. Without a speech connection
+// a voice of the browser reads the text, and the server is not asked for
+// anything. Which new replies are read by themselves is up to `autoRead.ts`.
 
 export interface SpeechState {
   chatId: string;
@@ -29,15 +27,25 @@ export interface SpeechState {
   status: SoundStatus;
 }
 
+/** How a reading came to its end. `changed`: the message has other words now, or is gone. */
+export type ReadingEnd = 'heard' | 'failed' | 'stopped' | 'changed';
+
+/** For a reading nobody pressed a button for. */
+export interface AutoReading {
+  /** Texts of the first parts, heard before the reply was continued. */
+  skip: readonly string[];
+  /** `heard` are the texts of the parts that were read, with the skipped ones. */
+  done(end: ReadingEnd, heard: string[]): void;
+}
+
 interface Reading extends Speaker {
   chatId: string;
   rowId: string;
-  /** Go on with the rest of the turn's replies. */
-  wholeTurn: boolean;
+  auto?: AutoReading;
   messageKey?: string;
   watching?: Subscription;
-  /** Audio ids, or texts for a voice of the browser. */
-  parts: Map<number, string | SpokenPart>;
+  /** With the id of its audio, or for a voice of the browser. */
+  parts: Map<number, SpokenPart & { audioId?: string }>;
   /** Next part to play. */
   part: number;
   sounding: boolean;
@@ -62,7 +70,6 @@ export const useSpeechStore = defineStore('speech', () => {
   const rowUi = useChatRowUiStore();
   const sound = useSoundStore();
   const settings = useSettingsStore();
-  const uiState = useUiStateStore();
   const browserVoices = useBrowserVoicesStore();
 
   const current = shallowRef<SpeechState | null>(null);
@@ -93,44 +100,44 @@ export const useSpeechStore = defineStore('speech', () => {
     return typeof inherited === 'string' ? inherited.trim() : '';
   }
 
+  /** New replies of the open chat are read by themselves. */
+  const auto = computed(() => {
+    const own = chatSettingValue(chat.settings, 'speech.auto');
+    return (typeof own === 'boolean' ? own : getByPath(settings.effectiveValues, 'speech.auto')) === true;
+  });
+
   function setStatus(run: Reading, status: SpeechState['status']): void {
     current.value = { chatId: run.chatId, rowId: run.rowId, status };
   }
 
-  function replyAfter(rowId: string): string | undefined {
-    const at = chat.rows.findIndex((row) => row.id === rowId);
-    if (at < 0) return undefined;
-    const turn = chat.rows[at]?.turn_ordinal;
-    return chat.rows.slice(at + 1).find((row) => row.turn_ordinal === turn && row.role !== 'user')?.id;
-  }
-
   function advance(run: Reading): void {
     if (reading !== run || run.sounding) return;
-    const id = run.parts.get(run.part);
-    if (id) {
+    const skip = run.auto?.skip ?? [];
+    while (run.part < skip.length && run.parts.get(run.part)?.text === skip[run.part]) run.part += 1;
+    const part = run.parts.get(run.part);
+    if (part) {
       run.sounding = true;
-      if (typeof id !== 'string') sound.say(run, id);
-      else sound.play(run, routePath('chats.audio.bytes', { id: run.chatId, audioID: id }));
+      if (part.audioId === undefined) sound.say(run, part);
+      else sound.play(run, routePath('chats.audio.bytes', { id: run.chatId, audioID: part.audioId }));
     } else if (run.complete) {
-      const following = run.wholeTurn ? replyAfter(run.rowId) : undefined;
-      end(run);
-      if (following) start(run.chatId, following, true);
+      end(run, 'heard');
     } else {
       setStatus(run, 'loading');
     }
   }
 
-  function end(run: Reading): void {
+  function end(run: Reading, how: ReadingEnd): void {
     run.watching?.unsubscribe();
     if (reading !== run) return;
     reading = null;
     current.value = null;
     run.sounding = false;
     sound.release(run);
+    run.auto?.done(how, Array.from({ length: run.part }, (_, i) => run.parts.get(i)?.text ?? ''));
   }
 
   function fail(run: Reading, message: string): void {
-    end(run);
+    end(run, 'failed');
     rowUi.setInlineError(run.chatId, run.rowId, message);
     // A sound that cannot play needs no further parts.
     if (!run.complete) cancel(run);
@@ -145,7 +152,9 @@ export const useSpeechStore = defineStore('speech', () => {
   function follow(run: Reading, { row, job }: ActionProgress): void {
     if (reading !== run) return;
     for (const artifact of job?.artifacts ?? []) {
-      if (artifact.kind === 'audio') run.parts.set(artifact.row.part, artifact.row.id);
+      if (artifact.kind !== 'audio') continue;
+      const { part, text, id } = artifact.row;
+      run.parts.set(part, { text, voice: '', audioId: id });
     }
     if (row?.state === 'failed') {
       run.complete = true;
@@ -162,7 +171,7 @@ export const useSpeechStore = defineStore('speech', () => {
         fail(run, result.error || 'Could not make the audio for this message.');
         return;
       }
-      if (row && result?.kind === 'done' && run.parts.size === 0 && !run.wholeTurn) {
+      if (row && result?.kind === 'done' && run.parts.size === 0 && !run.auto) {
         noteEmpty(run);
       }
     }
@@ -199,31 +208,16 @@ export const useSpeechStore = defineStore('speech', () => {
     });
     run.parts = new Map(parts.entries());
     run.complete = true;
-    if (parts.length === 0 && !run.wholeTurn) noteEmpty(run);
+    if (parts.length === 0 && !run.auto) noteEmpty(run);
     advance(run);
   }
 
-  function startByBrowser(run: Reading): void {
-    const ofRun = (row: { id: string }): boolean => row.id === run.rowId;
-    // At once, inside the click: some browsers only then let a page speak.
-    if (!run.wholeTurn) readByBrowser(run, chat.rows.find(ofRun));
-    // A reply that just ended may not have reached this window's view yet.
-    else {
-      firstValueFrom(sync.observeChatRows(run.chatId)).then(
-        (rows) => readByBrowser(run, rows.find(ofRun)),
-        (err: unknown) => {
-          if (reading === run) fail(run, toUiError(err).message);
-        },
-      );
-    }
-  }
-
-  function start(chatId: string, rowId: string, wholeTurn = false): void {
+  function start(chatId: string, rowId: string, auto?: AutoReading): void {
     stop();
     const run: Reading = {
       chatId,
       rowId,
-      wholeTurn,
+      auto,
       parts: new Map(),
       part: 0,
       sounding: false,
@@ -242,7 +236,8 @@ export const useSpeechStore = defineStore('speech', () => {
     rowUi.clearInlineError(chatId, rowId);
     setStatus(run, 'loading');
     if (!connected.value) {
-      startByBrowser(run);
+      // At once, inside the click: some browsers only then let a page speak.
+      readByBrowser(run, chat.rows.find((row) => row.id === rowId));
       return;
     }
     sync.speakRow(chatId, rowId).then(
@@ -263,43 +258,36 @@ export const useSpeechStore = defineStore('speech', () => {
 
   /** Read one message of the open chat, instead of whatever is being read. */
   function play(rowId: string): void {
-    if (chat.activeChatId) start(chat.activeChatId, rowId);
+    if (chat.activeChatId && sound.allowed(() => play(rowId))) start(chat.activeChatId, rowId);
   }
 
-  function stop(): void {
+  /** Read a new reply of the open chat by itself. */
+  function readNew(rowId: string, auto: AutoReading): void {
+    if (chat.activeChatId && !sound.muted) start(chat.activeChatId, rowId, auto);
+  }
+
+  function halt(how: ReadingEnd): void {
     const run = reading;
     if (!run) return;
-    end(run);
+    end(run, how);
     if (!run.complete) cancel(run);
   }
+  const stop = (): void => halt('stopped');
 
   // The controls are on the chat's messages: leaving it ends the reading.
   watch(() => chat.activeChatId, stop);
-
-  // --- Reading new replies ----------------------------------------------------
-
-  let waiting: Subscription | undefined;
-
+  // Nobody goes on with words that are gone: another version, an edit, a deletion.
   watch(
-    () => chat.lastReplyRequest,
-    (request) => {
-      waiting?.unsubscribe();
-      if (!request || !available.value || !uiState.prefs.readReplies) return;
-      waiting = sync.observeAction(request.messageKey).subscribe(({ row }) => {
-        if (row && row.state !== 'done') return;
-        waiting?.unsubscribe();
-        const result = row?.result as { kind?: string; outcome?: { row_id?: unknown } | null } | null | undefined;
-        const rowId = result?.outcome?.row_id;
-        if (result?.kind !== 'done' || typeof rowId !== 'string') return;
-        if (chat.activeChatId === request.chatId) start(request.chatId, rowId, true);
-      });
+    () => {
+      const at = current.value;
+      return at && ([at.rowId, chat.rows.find((row) => row.id === at.rowId)?.text] as const);
+    },
+    (now, before) => {
+      if (now && before && now[0] === before[0] && now[1] !== before[1]) halt('changed');
     },
   );
 
-  onScopeDispose(() => {
-    waiting?.unsubscribe();
-    stop();
-  });
+  onScopeDispose(stop);
 
-  return { current, available, play, resume: sound.resume, stop };
+  return { current, available, connected, auto, play, readNew, resume: sound.resume, stop };
 });

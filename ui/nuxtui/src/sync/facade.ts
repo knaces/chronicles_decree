@@ -279,7 +279,10 @@ import type { ProfileLeftOut } from './left-out';
 import type { RecordKind } from './records';
 import {
   partyRunKey,
+  holdPartyForVoice,
+  partyVoiceKey,
   pausePartyRun,
+  releasePartyVoice,
   skipPartyGap,
   resumePartyRun,
   startPartyRun,
@@ -636,6 +639,10 @@ const partyRunApi = {
   pause: pausePartyRun,
   skipGap: skipPartyGap,
   watch: watchPartyChat,
+  holdForVoice: holdPartyForVoice,
+  releaseVoice: releasePartyVoice,
+  /** Until when a voice holds the break. */
+  observeVoice: (chatId: string): Observable<number | undefined> => observeMeta<number>(partyVoiceKey(chatId)),
 };
 
 // --- Document runs (local-only) ---------------------------------------------

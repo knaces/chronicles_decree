@@ -31,6 +31,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Auto select follows the tags of the universe: "narrative" or "free-form party". With both or neither it starts as Narrative. You can always change it in the New chat window.',
   'chat.internet_pictures':
     'For pictures in messages and greetings that are not part of the app. Loading one tells its address that you read it. Ask shows the address first; a chat you already have keeps its own choice.',
+  'speech.auto':
+    'New chats start with this. Each new reply is read as soon as it is written, in the order of the story; older ones never are. With a paid speech service every reply costs. The voices of your browser are free.',
   'speech.read':
     'Everything, or only the text in quotes.',
   'speech.narrator_voice':

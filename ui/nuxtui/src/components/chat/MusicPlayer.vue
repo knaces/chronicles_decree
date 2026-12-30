@@ -23,6 +23,7 @@ const asked = computed(() => music.now?.play.toLowerCase() ?? '');
 const isAsked = (mood: string): boolean => asked.value.split(',').some((word) => word.trim() === mood.toLowerCase());
 
 const STATUS: Partial<Record<typeof music.status, string>> = {
+  muted: 'All sound is muted. Press play to turn it on.',
   paused: 'Paused',
   blocked: 'Press play: the browser waits for a press before it makes a sound.',
   elsewhere: 'Plays in another window. Press play to hear it here.',

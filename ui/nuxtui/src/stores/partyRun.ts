@@ -14,6 +14,8 @@ export type PartyRunView =
   | { state: 'writing'; memberId: string; name: string; pausing: boolean }
   | { state: 'choosing' }
   | { state: 'held'; memberId: string; name: string }
+  /** The next one waits until the voice has read the reply. */
+  | { state: 'voice'; memberId: string; name: string }
   | { state: 'gap'; memberId: string; name: string; seconds: number; done: number }
   | { state: 'paused'; reason: NonNullable<PartyRun['paused']>; memberId: string; name: string; error: string | null; seconds: number }
   /** Nobody can write by themselves. */
@@ -26,6 +28,9 @@ export const usePartyRunStore = defineStore('partyRun', () => {
   watch(chatId, (id) => chatId$.next(id), { immediate: true });
   const runObs = useObservable(
     chatId$.pipe(switchMap((id) => (id ? sync.partyRun.observe(id) : of(undefined)))),
+  );
+  const voiceUntil = useObservable(
+    chatId$.pipe(switchMap((id) => (id ? sync.partyRun.observeVoice(id) : of(undefined)))),
   );
   const run = computed<PartyRun | null>(() => (chatId.value && runObs.value) || null);
   const brakes = computed<PartyBrakes>(() => partyBrakes(chat.settings?.values));
@@ -62,6 +67,7 @@ export const usePartyRunStore = defineStore('partyRun', () => {
     if (at.paused !== null) return { state: 'paused', reason: at.paused, memberId, name, error: at.error, seconds: left };
     if (!at.next) return { state: 'choosing' };
     if (chat.draftText.trim() !== '') return { state: 'held', memberId, name };
+    if (!at.go && (voiceUntil.value ?? 0) > now.value) return { state: 'voice', memberId, name };
     const end = gapEnd(at, brakes.value.readingSpeed, at.next.afterRowId);
     if (end === null || !at.gap || end <= now.value) return { state: 'choosing' };
     const length = Math.max(1, readingMs(at.gap.words, brakes.value.readingSpeed));

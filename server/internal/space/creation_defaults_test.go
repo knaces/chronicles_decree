@@ -28,7 +28,7 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 	apiID := seedProviderAPIInternal(t, sp)
 	conn := createConnectionInternal(t, sp, apiID, "main", 8192)
 	patchProfileInternal(t, sp, map[string]any{
-		"image.width": 640, "speech.read": "dialogue", "expressions.mode": "off",
+		"image.width": 640, "speech.read": "dialogue", "speech.auto": true, "expressions.mode": "off",
 		"chat.internet_pictures": "never",
 		"scroll.lore.percent":    30, "scroll.lore.tokens": 900, "scroll.recall.max_tokens": 500,
 		"scroll.examples.mode": "periodic", "scroll.examples.turns": 40,
@@ -38,7 +38,7 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	patchProfileInternal(t, sp, map[string]any{
-		"image.width": 512, "speech.read": "all", "expressions.mode": "model",
+		"image.width": 512, "speech.read": "all", "speech.auto": false, "expressions.mode": "model",
 		"chat.internet_pictures": "always",
 		"scroll.lore.percent":    0, "scroll.lore.tokens": 0, "scroll.recall.max_tokens": 0,
 		"scroll.lore.append_percent": 3, "scroll.examples.mode": "always", "scroll.examples.turns": 0,
@@ -65,6 +65,9 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 		}
 		if got := own.Values["image.width"]; got != float64(width) {
 			t.Fatalf("%s: width %v", stage, got)
+		}
+		if got := own.Values["speech.auto"]; got != true {
+			t.Fatalf("%s: auto-read %v", stage, got)
 		}
 		if got := own.Values["chat.internet_pictures"]; got != "never" {
 			t.Fatalf("%s: internet pictures %v", stage, got)

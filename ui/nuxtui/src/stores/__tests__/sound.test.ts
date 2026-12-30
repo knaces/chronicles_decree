@@ -65,6 +65,36 @@ beforeEach(() => {
   });
 });
 
+describe('mute', () => {
+  it('ends the sound, makes no new one, and a press while muted can undo it', async () => {
+    const sound = useSoundStore();
+    const first = sound.previewVoice(sky);
+    await flush();
+    sound.muted = true;
+    expect(await first).toEqual({ ok: true, value: false });
+    expect(mocks.stopAction).toHaveBeenLastCalledWith(null, 'p1');
+
+    expect(await sound.previewVoice(sky)).toEqual({ ok: true, value: false });
+    expect(mocks.previewVoice).toHaveBeenCalledTimes(1);
+    expect(sound.refused).not.toBeNull();
+    sound.unmuteAndPlay();
+    expect(sound.muted).toBe(false);
+    expect(sound.refused).toBeNull();
+    expect(mocks.previewVoice).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets one window speak at a time', async () => {
+    const sound = useSoundStore();
+    void sound.previewVoice(sky);
+    await flush();
+    expect(sound.speaking).toBe(true);
+    const other = new BroadcastChannel('chronicles-voice');
+    other.postMessage('speaks');
+    await vi.waitFor(() => expect(sound.speaking).toBe(false));
+    other.close();
+  });
+});
+
 describe('voice previews', () => {
   it('pays once for a voice and plays it again from memory', async () => {
     const sound = useSoundStore();

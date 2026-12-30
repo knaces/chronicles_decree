@@ -18,6 +18,7 @@ import (
 
 const (
 	speechSettingConnectionID  = "speech.connection_id"
+	speechSettingAuto          = "speech.auto" // only the client reads it
 	speechSettingRead          = "speech.read"
 	speechSettingNarratorVoice = "speech.narrator_voice"
 )
@@ -26,6 +27,7 @@ const (
 func speechSettingKeys() []chat.SettingKey {
 	return []chat.SettingKey{
 		{Key: speechSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true, KeepsPrompt: true},
+		{Key: speechSettingAuto, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
 		{Key: speechSettingRead, Parse: func(raw json.RawMessage) (any, error) {
 			value, err := chat.ParseStringSetting(raw)
 			if err == nil && value != speech.ReadAll && value != speech.ReadDialogue {

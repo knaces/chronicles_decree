@@ -55,6 +55,8 @@ const status = computed(() => {
       return 'Choosing who is next';
     case 'held':
       return `${at.name} waits while you write`;
+    case 'voice':
+      return `${at.name} is next, after the voice`;
     case 'gap':
       return `${at.name} is next in ${at.seconds} s`;
     case 'paused':
@@ -116,10 +118,10 @@ onBeforeUnmount(() => {
       <span class="sr-only" role="status">{{ announced }}</span>
       <div class="flex shrink-0 items-center gap-1">
         <UButton
-          v-if="view.state === 'gap'"
+          v-if="view.state === 'gap' || view.state === 'voice'"
           data-party-run-now
           label="Now"
-          title="Skip the break"
+          :title="view.state === 'voice' ? 'Do not wait for the voice' : 'Skip the break'"
           size="xs"
           color="neutral"
           variant="ghost"

@@ -70,6 +70,7 @@ var chatSettingDefaults = map[string]string{
 	imageSettingSteps:                   imageSettingSteps,
 	imageSettingCfg:                     imageSettingCfg,
 	speechSettingConnectionID:           speechSettingConnectionID,
+	speechSettingAuto:                   speechSettingAuto,
 	speechSettingRead:                   speechSettingRead,
 	speechSettingNarratorVoice:          speechSettingNarratorVoice,
 	settingExpressionMode:               settingExpressionMode,

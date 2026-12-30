@@ -2,7 +2,7 @@
 // Presentational shell for the slim persistent top bar: a plain brand
 // label/link (no menu role), the primary destination nav in the #menu slot
 // default (inline links at md+, a single hamburger dropdown below md), the
-// #chat slot, and the right cluster slots (`theme`, `status`, `profile`).
+// #chat slot, and the right cluster slots (`sound`, `theme`, `status`, `profile`).
 // Owners pass nav descriptors; this layer imports no stores/router/app.
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -138,6 +138,7 @@ const pageName = computed(() => props.navItems?.find((item) => item.active)?.lab
 
     <template #right>
       <div data-app-top-bar-right class="ms-auto flex shrink-0 items-center gap-1">
+        <slot name="sound" />
         <slot name="theme" />
         <slot name="status" />
         <slot name="profile" />

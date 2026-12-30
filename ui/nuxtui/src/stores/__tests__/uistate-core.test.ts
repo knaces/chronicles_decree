@@ -26,7 +26,6 @@ describe('UI-state defaults', () => {
       customCss: '',
       savedLooks: {},
       confirmStop: true,
-      readReplies: false,
       rebuildHint: true,
       historyFilters: {},
       quickReplySend: 'send',

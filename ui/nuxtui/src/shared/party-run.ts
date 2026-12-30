@@ -180,6 +180,11 @@ export function gapEnd(run: PartyRun, speed: number, newestRowId: string | null)
   return run.gap.from + readingMs(run.gap.words, speed);
 }
 
+/** The reply was heard to its end: nothing of its break is left to wait for. */
+export function heardRun(run: PartyRun, rowId: string): PartyRun {
+  return run.gap?.rowId === rowId ? { ...run, gap: { ...run.gap, from: 0, words: 0 } } : run;
+}
+
 /** What is left of a break the user stopped, in ms. */
 export function stoppedMs({ gap }: PartyRun, speed: number): number {
   return gap?.stoppedAt === undefined ? 0 : Math.max(0, gap.from + readingMs(gap.words, speed) - gap.stoppedAt);
@@ -197,6 +202,8 @@ export interface PartyScene {
   /** The user has text in the message box. */
   typing: boolean;
   watched: boolean;
+  /** Until when a voice that reads the replies aloud holds the break, unless it says so again. */
+  voiceUntil?: number;
 }
 
 export type PartyStep =
@@ -233,6 +240,7 @@ export function partyStep(scene: PartyScene, now: number): PartyStep {
   if (brakes.waitForMe && run.count >= 1) return pause('your_turn');
   if (run.count >= brakes.replyLimit) return pause('limit');
   if (scene.typing || !scene.watched) return WAIT;
+  if (!run.go && scene.voiceUntil !== undefined && scene.voiceUntil > now) return { do: 'wait', until: scene.voiceUntil };
   const until = gapEnd(run, brakes.readingSpeed, newest.rowId);
   if (until !== null && until > now) return { do: 'wait', until };
   return { do: 'ask', next: run.next };

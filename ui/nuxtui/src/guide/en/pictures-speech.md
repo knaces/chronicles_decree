@@ -1,5 +1,5 @@
 <!-- icon: image -->
-<!-- words: image, picture, generate, stable diffusion, comfyui, automatic1111, forge, swarmui, voice, tts, read aloud, speak, microphone, dictation, expression, avatar, background -->
+<!-- words: image, picture, generate, stable diffusion, comfyui, automatic1111, forge, swarmui, voice, tts, read aloud, speak, auto read, autoplay, mute, silence, sound, quiet, microphone, dictation, expression, avatar, background -->
 # Pictures and speech
 
 **Pictures**
@@ -8,7 +8,7 @@
 2. Choose it as the default for pictures under [Connections > Defaults](app:/connections/defaults).
 3. Type `/image` in a chat. Alone it draws the scene, and with words it draws those.
 
-**Speech** works at once with the voices of your browser: press the speaker icon on a reply.
+**Speech** works at once with the voices of your browser: press the speaker icon on a reply. To silence voices and music everywhere, press the speaker at the top right.
 
 ## Pictures by themselves
 
@@ -25,6 +25,18 @@ Fill in **Appearance** of the [character](app:/library/characters). It goes into
 ## All pictures of a chat
 
 They are in the [Gallery](app:panel/chat.media).
+
+## Read new replies by themselves
+
+Switch on **Read new replies aloud** in [the sound settings](app:chat/settings?tab=sound) of the chat, or in the menu of the message box. For chats you start later it is under [Settings > New chats](app:/settings/new-chats?section=Reading%20aloud). With a speech connection every reply costs; the voices of your browser are free.
+
+- Only replies written while the chat is open are read, one after the other.
+- Sending a message, asking for another version or leaving the chat stops the voice. After **Stop** it goes on with the next new reply.
+- In a [free-form party](glossary.md#party) the next one waits until the voice is done.
+
+## No sound at all
+
+The speaker at the top right mutes everything in this browser: voices, samples and [music](music.md). It stays that way until you press it again. While it is muted no voice is made by itself, so none is paid. New music for the story is still made if you switched that on.
 
 ## Better voices
 

@@ -375,6 +375,7 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | reword.connection_id | string | yes | - |
 | reword.instruction | string | yes | - |
 | speech | object | yes | additionalProperties: false |
+| speech.auto | boolean | yes | - |
 | speech.connection_id | string | yes | - |
 | speech.narrator_voice | string | yes | - |
 | speech.read | string | yes | enum: ["all", "dialogue"] |
@@ -526,6 +527,7 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | prompting.universe.reactions | "" |
 | reword.connection_id | "" |
 | reword.instruction | "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Write every narrated sentence anew in plain, vivid, specific words, and vary the rhythm.\n\nTake out stock phrases, such as a shiver down the spine, a held breath, a lump in the throat, a voice barely above a whisper, a smirk, sparkling eyes, or tension in the air. Leave them out, or say plainly what the person does. Do not swap one for a similar phrase.\n\nCopy these exactly: lines of speech in quotation marks, names, numbers, line breaks, the asterisks around actions, and anything inside brackets, tags, tables, or code.\n\nKeep every event, fact, and object, in the same order, and the language, tense, point of view, and rough length. Do not add events, places, objects, or weather. Do not comment, answer, or continue the story.\n\nWrite only the rewritten text." |
+| speech.auto | false |
 | speech.connection_id | "" |
 | speech.narrator_voice | "" |
 | speech.read | "all" |
@@ -701,7 +703,7 @@ Catalog hash: `910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d`
 | party | 28 | party.chat.reading_speed, party.chat.world, party.chat.world_triggers, party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
 | prompting | 28 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.background, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.music.moods, prompting.music.style, prompting.party.chat_answer, prompting.party.chat_leave, prompting.party.chat_pass, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.narrator, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | reword | 28 | reword.connection_id, reword.instruction |
-| speech | 28 | speech.connection_id, speech.narrator_voice, speech.read |
+| speech | 28 | speech.auto, speech.connection_id, speech.narrator_voice, speech.read |
 | usage | 28 | usage.details_days |
 | vectors | 28 | vectors.connection_id |
 | scroll | 9 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.examples.mode, scroll.examples.turns, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |

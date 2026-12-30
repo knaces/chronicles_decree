@@ -2,6 +2,7 @@
 // Chat settings Sound tab: how messages of this chat are read aloud, and its music.
 import { computed, inject } from 'vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { useVoiceSource } from '@/composables/use-voice-source';
@@ -39,6 +40,7 @@ const emit = defineEmits<{
 }>();
 
 const connectionDef = chatSettingDef('speech.connection_id') as ChatSettingDef;
+const autoDef = chatSettingDef('speech.auto') as ChatSettingDef;
 const readDef = chatSettingDef('speech.read') as ChatSettingDef;
 const voiceDef = chatSettingDef('speech.narrator_voice') as ChatSettingDef;
 
@@ -53,6 +55,10 @@ const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
 function text(key: string): string {
   return formatTextInput(hasOverride(key, props.draft) ? props.draft[key] : defaults.value(key)).trim();
 }
+
+const auto = computed(
+  () => (hasOverride(autoDef.key, props.draft) ? props.draft[autoDef.key] : defaults.value(autoDef.key)) === true,
+);
 
 const { byBrowser, hasService } = useVoiceSource(() => text(connectionDef.key));
 
@@ -93,6 +99,19 @@ function setText(key: string, value: unknown): void {
     <section aria-labelledby="chat-settings-speech-heading" class="flex flex-col gap-3">
       <h3 id="chat-settings-speech-heading" class="text-sm font-semibold text-highlighted">Reading aloud</h3>
       <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-x-4 gap-y-3">
+        <ChatSettingsField
+          :def="autoDef"
+          :override="hasOverride(autoDef.key, props.draft)"
+          :error="props.errors[autoDef.key]"
+          @clear="emit('clear-value', autoDef.key)"
+        >
+          <USwitch
+            :data-setting-input="autoDef.key"
+            :aria-label="autoDef.label"
+            :model-value="auto"
+            @update:model-value="(value) => emit('set-value', autoDef.key, Boolean(value))"
+          />
+        </ChatSettingsField>
         <ChatSettingsField
           v-for="{ def, items } in speechSelects"
           :key="def.key"

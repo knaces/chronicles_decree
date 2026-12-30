@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORLD_ID, askPayload, idleRun, lineText, partyBrakes, partyStep, pausedRun, picked, readingMs, readingWords, resumedRun, runningRun, whyNobody } from '../party-run';
+import { WORLD_ID, askPayload, heardRun, idleRun, lineText, partyBrakes, partyStep, pausedRun, picked, readingMs, readingWords, resumedRun, runningRun, whyNobody } from '../party-run';
 import type { PartyBrakes, PartyNext, PartyPause, PartyRun, PartyScene } from '../party-run';
 
 const LONG = Array.from({ length: 120 }, () => 'word').join(' '); // half a minute to read
@@ -14,6 +14,7 @@ function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000, firstWordsMs =
   const at = {
     typing: false,
     watched: true,
+    voiceUntil: undefined as number | undefined,
     says: (): string => LONG,
     next: (): string => (rows.at(-1)!.by === 'a' ? 'b' : 'a'),
     run: () => run,
@@ -44,6 +45,7 @@ function room(brakes: Partial<PartyBrakes> = {}, writeMs = 2_000, firstWordsMs =
           asked: run.asked ? { state: doneAt <= now ? 'replied' : 'open' } : null,
           typing: at.typing,
           watched: at.watched,
+          voiceUntil: at.voiceUntil,
         };
         const step = partyStep(scene, now);
         if (step.do === 'save') run = step.run;
@@ -91,6 +93,33 @@ describe('a party chat', () => {
     const slow = room({}, 60_000, 10_000);
     slow.pass(200_000);
     expect(slow.starts[1]!.at - slow.starts[0]!.at).toBe(60_000);
+  });
+
+  it('waits for a voice instead of the reading time, however long either is', () => {
+    const chat = room({ readingSpeed: 0 });
+    chat.voiceUntil = Infinity;
+    chat.pass(100_000);
+    expect(chat.starts).toHaveLength(1);
+    chat.act(heardRun(chat.run(), chat.rows.at(-1)!.id));
+    chat.voiceUntil = undefined;
+    chat.pass(1_000);
+    expect(chat.starts).toHaveLength(2);
+
+    // Heard before the reading time is over: the rest of it does not count.
+    const slow = room({ readingSpeed: 120 });
+    slow.pass(10_000);
+    slow.act(heardRun(slow.run(), slow.rows.at(-1)!.id));
+    slow.pass(1_000);
+    expect(slow.starts).toHaveLength(2);
+    expect(heardRun(slow.run(), 'older')).toBe(slow.run());
+
+    // "Now" does not wait for the voice.
+    const now = room();
+    now.voiceUntil = Infinity;
+    now.pass(10_000);
+    now.act({ go: true });
+    now.pass(1_000);
+    expect(now.starts).toHaveLength(2);
   });
 
   it('stops the clock on pause and goes on with what is left', () => {

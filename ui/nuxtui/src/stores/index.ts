@@ -12,6 +12,7 @@ export { useChatStore } from './chat';
 export { usePartyRunStore } from './partyRun';
 export type { PartyRunView } from './partyRun';
 export { useSpeechStore } from './speech';
+export { useAutoReadStore } from './autoRead';
 export { useVectorsStore } from './vectors';
 export { useMessageDraftStore } from './messageDraft';
 export { useTokenCountsStore } from './tokenCounts';

@@ -363,6 +363,14 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     connectionKind: 'tts',
   },
   {
+    key: 'speech.auto',
+    copied: true,
+    section: 'sound',
+    type: 'bool',
+    label: 'Read new replies aloud',
+    hint: 'Each new reply is read as soon as it is written, in the order of the story; older ones never are. With a paid speech service every reply costs. The voices of your browser are free.',
+  },
+  {
     key: 'speech.read',
     copied: true,
     section: 'sound',

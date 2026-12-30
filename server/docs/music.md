@@ -43,7 +43,7 @@ The client plays; the server only says which tracks fit.
 - Loud tracks are turned down to an even level; quiet ones are never turned up.
 - A voice that reads goes first: music drops to a quarter and comes back.
 - One window plays. Where the browser wants a press before sound, any press starts it.
-- Volume and pause belong to this browser.
+- Volume and pause belong to this browser. Muting all sound pauses the music; it goes on where it was.
 
 ## Archives
 

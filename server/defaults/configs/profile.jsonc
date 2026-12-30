@@ -106,6 +106,7 @@
         "properties": {
           // Reading replies aloud (speech.md).
           "connection_id": { "type": "string" },
+          "auto": { "type": "boolean" },
           "read": { "type": "string", "enum": ["all", "dialogue"] },
           "narrator_voice": { "type": "string" }
         }
@@ -562,6 +563,8 @@
     },
     "speech": {
       "connection_id": "",
+      // Read each new reply by itself; with a paid service every reply costs.
+      "auto": false,
       // all = the whole reply; dialogue = only quoted text.
       "read": "all",
       // Voice for text outside quotes; empty = the speaker's voice.

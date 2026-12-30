@@ -38,6 +38,7 @@ import {
   useCollectionsStore,
   useMessageDraftStore,
   useSettingsStore,
+  useAutoReadStore,
   useMusicStore,
   useSpeechStore,
   useUiStateStore,
@@ -109,6 +110,7 @@ const settings = useSettingsStore();
 const uiState = useUiStateStore();
 const speech = useSpeechStore();
 const music = useMusicStore();
+useAutoReadStore(); // lives where the messages show
 const messageDraft = useMessageDraftStore();
 const collections = useCollectionsStore();
 const router = useRouter();
@@ -1266,9 +1268,9 @@ const overflowItems = computed<TopBarMenuItem[]>(() => {
     ...(speech.available
       ? [
           {
-            label: `Read new replies aloud: ${uiState.prefs.readReplies ? 'On' : 'Off'}`,
+            label: `Read new replies aloud: ${speech.auto ? 'On' : 'Off'}`,
             onSelect: () => {
-              void uiState.setPref('readReplies', !uiState.prefs.readReplies);
+              void chat.updateSettings({ 'speech.auto': !speech.auto });
             },
           },
         ]

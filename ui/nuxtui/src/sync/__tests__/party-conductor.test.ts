@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PartyRun } from '../../shared/party-run';
 import { clearAllTables, db, getMeta, setMeta } from '../db';
-import { createPartyConductor, partyRunKey, pausePartyRun, startPartyRun, watchPartyChat } from '../party-conductor';
+import { createPartyConductor, holdPartyForVoice, partyRunKey, releasePartyVoice, pausePartyRun, startPartyRun, watchPartyChat } from '../party-conductor';
 import type { PartyConductor } from '../party-conductor';
 import { makeChat, makeRow, makeSettings } from './fixtures';
 
@@ -56,6 +56,18 @@ it('queues one reply at a time up to the limit', async () => {
     { member_ids: ['b'], after_row_id: 'r1' },
     { member_ids: ['a'], after_row_id: 'r2' },
   ]);
+});
+
+it('lets nobody write ahead of a voice that reads', async () => {
+  await conductor.start();
+  await startPartyRun('c1');
+  await vi.waitFor(async () => expect(await asked()).toHaveLength(1));
+  await holdPartyForVoice('c1');
+  await answer();
+  await vi.waitFor(async () => expect((await run())?.next?.afterRowId).toBe('r1'));
+  expect(await asked()).toHaveLength(1);
+  await releasePartyVoice('c1', 'r1');
+  await vi.waitFor(async () => expect(await asked()).toHaveLength(2));
 });
 
 it('starts nobody after a pause while a reply is written', async () => {

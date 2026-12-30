@@ -16,6 +16,7 @@ import {
   jobCursorKey,
   jobMembersKey,
   jobKindForOperation,
+  mirroredRow,
 } from './db';
 import { noteChatChange } from './chat-changes';
 import type {
@@ -27,7 +28,6 @@ import type {
   LiveArtifactDoc,
   LiveDoc,
   LiveStageDoc,
-  RowDoc,
   StageState,
 } from './db';
 
@@ -552,7 +552,7 @@ const FollowUpActionSchema = z.object({
 export type FollowUpAction = z.infer<typeof FollowUpActionSchema>;
 
 export type StreamEffect =
-  | { type: 'commit-rows'; rows: ChatRow[]; stageId?: string | null; shownAt?: number }
+  | { type: 'commit-rows'; rows: ChatRow[]; stageId?: string | null; shownAt?: number; replayed?: boolean }
   | { type: 'upsert-image'; row: ChatImageResponse }
   | { type: 'delete-image'; id: string }
   | { type: 'follow-action'; action: FollowUpAction }
@@ -919,7 +919,7 @@ export function applyStreamEvent(
       next.committedRows = [...committedById.values()];
       next.committedRowIds = [...committedById.keys()];
       if (next.committedRows.length > 0) {
-        effects.push({ type: 'commit-rows', rows: next.committedRows, stageId: null });
+        effects.push({ type: 'commit-rows', rows: next.committedRows, stageId: null, replayed: true });
       }
       next.cursors.job = event.last_seq;
       next.throttled = undefined;
@@ -1265,8 +1265,17 @@ export class StreamSession {
             if (!chatId) {
               throw new StreamProtocolError('commit event without chat association', jobId);
             }
-            const { shownAt } = effect;
-            const rowDocs: RowDoc[] = effect.rows.map((row) => ({ ...row, chatId, ...(shownAt ? { shownAt } : {}) }));
+            // A stage writes a reply; a rewording replaces one. Any other commit
+            // repeats a message with something beside its text changed.
+            const writes = Boolean(effect.stageId) || state.kind === 'reword';
+            const before = await db.rows.bulkGet(effect.rows.map((row) => [chatId, row.id] as [string, string]));
+            const rowDocs = effect.rows.map((row, i) =>
+              mirroredRow(
+                { ...row, chatId },
+                before[i],
+                writes || (effect.replayed && before[i]?.text !== row.text) ? { at: now, shownAt: effect.shownAt } : undefined,
+              ),
+            );
             await db.rows.bulkPut(rowDocs);
             // Keep the chat summary fresh (list ordering / last activity).
             const maxUpdatedAt = Math.max(...effect.rows.map((row) => row.updated_at));
@@ -1287,6 +1296,8 @@ export class StreamSession {
           await db.images.put(imageDoc);
         } else if (effect.type === 'delete-image') {
           if (chatId) await db.images.delete([chatId, effect.id]);
+        } else if (effect.type === 'follow-action' && effect.action.type === 'reword' && chatId) {
+          await db.rows.update([chatId, String(effect.action.payload.row_id)], { rewording: true });
         }
       }
 

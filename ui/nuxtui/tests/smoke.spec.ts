@@ -2400,6 +2400,42 @@ test('without a speech connection the voices of the browser read, picked per car
   expect(asked).toEqual([]);
 });
 
+test('new replies are read by themselves, and one button in the top bar mutes all sound', async ({ page }) => {
+  await stubBrowserVoices(page);
+  await login(page);
+  await openChat(page, 'c1');
+  await openChatSettings(page);
+  await page.getByRole('tab', { name: 'Sound' }).click();
+  await page.getByRole('switch', { name: /Read new replies aloud/ }).click();
+  await expect(page.getByRole('dialog').locator('[data-auto-save]')).toHaveAttribute('data-state', 'saved');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  expect(await saidByBrowser(page)).toEqual([]);
+
+  const box = page.locator('[data-composer-textarea]');
+  const reading = page.locator('[data-reading="playing"]');
+  await box.fill('I knock.');
+  await page.locator('[data-composer-primary]').click();
+  await expect(reading).toBeVisible();
+
+  const mute = page.locator('[data-mute]');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-reading]')).toHaveCount(0);
+  const said = await saidByBrowser(page);
+  await box.fill('I knock again.');
+  await page.locator('[data-composer-primary]').click();
+  await expect(page.getByText('I knock again.').first()).toBeVisible();
+  await expect(page.locator('[data-composer-stop]')).toHaveCount(0);
+  await page.waitForTimeout(600);
+  expect(await saidByBrowser(page)).toEqual(said);
+
+  await page.getByRole('button', { name: 'Read aloud' }).last().click();
+  await page.getByRole('button', { name: 'Unmute and play' }).click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await expect(reading).toBeVisible();
+});
+
 test('dictation adds to the message box and leaves sending to the user', async ({ page }) => {
   await stubRecognition(page, 'and a lantern');
   await login(page);

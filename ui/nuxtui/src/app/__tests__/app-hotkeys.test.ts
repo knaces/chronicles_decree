@@ -77,6 +77,7 @@ vi.mock('@/stores', async () => {
     useSessionStore: () => session, useLogoutStore: () => ({ listenToPeers: () => undefined, forget: () => undefined, limit: 0, question: null }),
     useHealthStore: () => ({ connection: 'ok' }),
     useChatWorkspaceStore: () => workspace,
+    useSoundStore: () => ({ muted: false }),
     useUiStateStore: () => ui,
     useConnectionsStore: () => connections,
   };

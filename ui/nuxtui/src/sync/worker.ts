@@ -524,12 +524,19 @@ function followActions(result: ApplyStreamResult, chatId: string | null): void {
   for (const effect of result.effects) {
     if (effect.type !== 'follow-action' || !chatId || followedActions.has(effect.action.idempotency_key)) continue;
     followedActions.add(effect.action.idempotency_key);
-    void followAction(chatId, effect.action).catch((err: unknown) => setStatus({ error: errorToShape(err) }));
+    const { action } = effect;
+    void followAction(chatId, action)
+      .then((jobId) => (action.type === 'reword' && jobId ? jobTasks.get(jobId)?.promise : undefined))
+      .catch((err: unknown) => setStatus({ error: errorToShape(err) }))
+      .finally(() => {
+        // Whatever became of it, nobody waits for other words any more.
+        if (action.type === 'reword') void db.rows.update([chatId, String(action.payload.row_id)], { rewording: undefined });
+      });
   }
 }
 
 /** Posting the action again replays it: its stream names the job once it runs. */
-async function followAction(chatId: string, action: FollowUpAction): Promise<void> {
+async function followAction(chatId: string, action: FollowUpAction): Promise<string | undefined> {
   const controller = new AbortController();
   const settled = createDeferred<undefined>();
   activeStreamAborts.set(controller, { chatId, promise: settled.promise });
@@ -542,17 +549,19 @@ async function followAction(chatId: string, action: FollowUpAction): Promise<voi
     );
     if (submission.kind === 'accepted') {
       if (submission.action.job_id) startJobBackground(submission.action.job_id, chatId);
-      return;
+      return submission.action.job_id;
     }
     for await (const frame of submission.connection.frames) {
       const event = parseStreamFrame(frame)?.event;
       const jobId = event ? extractEventJobId(event) : null;
       if (!jobId) continue;
       startJobBackground(jobId, chatId);
-      return;
+      return jobId;
     }
+    return undefined;
   } catch (err) {
     if (!controller.signal.aborted) throw err;
+    return undefined;
   } finally {
     controller.abort();
     activeStreamAborts.delete(controller);

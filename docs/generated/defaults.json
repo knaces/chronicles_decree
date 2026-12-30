@@ -1453,6 +1453,9 @@
           "speech": {
             "additionalProperties": false,
             "properties": {
+              "auto": {
+                "type": "boolean"
+              },
               "connection_id": {
                 "type": "string"
               },
@@ -1963,6 +1966,7 @@
           "instruction": "Rewrite the text inside \u003creply\u003e, a passage of an interactive story, as better prose. Write every narrated sentence anew in plain, vivid, specific words, and vary the rhythm.\n\nTake out stock phrases, such as a shiver down the spine, a held breath, a lump in the throat, a voice barely above a whisper, a smirk, sparkling eyes, or tension in the air. Leave them out, or say plainly what the person does. Do not swap one for a similar phrase.\n\nCopy these exactly: lines of speech in quotation marks, names, numbers, line breaks, the asterisks around actions, and anything inside brackets, tags, tables, or code.\n\nKeep every event, fact, and object, in the same order, and the language, tense, point of view, and rough length. Do not add events, places, objects, or weather. Do not comment, answer, or continue the story.\n\nWrite only the rewritten text."
         },
         "speech": {
+          "auto": false,
           "connection_id": "",
           "narrator_voice": "",
           "read": "all"
@@ -4318,6 +4322,9 @@
       "speech": {
         "additionalProperties": false,
         "properties": {
+          "auto": {
+            "type": "boolean"
+          },
           "connection_id": {
             "type": "string"
           },
@@ -4867,6 +4874,7 @@
       "turn_grouping": "full_round"
     },
     "speech": {
+      "auto": false,
       "connection_id": "",
       "narrator_voice": "",
       "read": "all"
@@ -6375,6 +6383,7 @@
       "id": "speech",
       "version": "28",
       "values": {
+        "auto": false,
         "connection_id": "",
         "narrator_voice": "",
         "read": "all"
@@ -6382,6 +6391,9 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "auto": {
+            "type": "boolean"
+          },
           "connection_id": {
             "type": "string"
           },

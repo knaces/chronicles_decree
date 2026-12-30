@@ -54,8 +54,6 @@ export interface PrefsState {
   /** Named looks, by id. */
   savedLooks: SavedLooks;
   confirmStop: boolean;
-  /** Read each new reply aloud in the window that asked for it. */
-  readReplies: boolean;
   /** Say so on the context bar when a chat's prompt is rebuilt unusually often. */
   rebuildHint: boolean;
   historyFilters: HistoryFilters;
@@ -93,7 +91,6 @@ export const PREF_KEYS = [
   'customCss',
   'savedLooks',
   'confirmStop',
-  'readReplies',
   'rebuildHint',
   'historyFilters',
   'quickReplySend',
@@ -119,7 +116,6 @@ export const DEFAULT_PREFS: PrefsState = {
   customCss: '',
   savedLooks: {},
   confirmStop: true,
-  readReplies: false,
   rebuildHint: true,
   historyFilters: {},
   quickReplySend: 'send',
@@ -220,7 +216,6 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
       typeof rowValues.customCss === 'string' ? rowValues.customCss.slice(0, CUSTOM_CSS_MAX) : '',
     savedLooks: parseSavedLooks(rowValues.savedLooks),
     confirmStop: DEFAULT_PREFS.confirmStop,
-    readReplies: DEFAULT_PREFS.readReplies,
     rebuildHint: DEFAULT_PREFS.rebuildHint,
     historyFilters: {},
     quickReplySend: DEFAULT_PREFS.quickReplySend,
@@ -253,7 +248,6 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   if (theme === 'light' || theme === 'dark' || theme === 'system') out.theme = theme;
   if (isLook(rowValues.look)) out.look = rowValues.look;
   if (typeof rowValues.confirmStop === 'boolean') out.confirmStop = rowValues.confirmStop;
-  if (typeof rowValues.readReplies === 'boolean') out.readReplies = rowValues.readReplies;
   if (typeof rowValues.rebuildHint === 'boolean') out.rebuildHint = rowValues.rebuildHint;
   if (typeof rowValues.tourSeen === 'boolean') out.tourSeen = rowValues.tourSeen;
   if (rowValues.quickReplySend === 'insert' || rowValues.quickReplySend === 'send') {

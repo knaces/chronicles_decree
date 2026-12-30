@@ -598,6 +598,7 @@ describe('pure stream reducer', () => {
       type: 'commit-rows',
       rows: [committed],
       stageId: null,
+      replayed: true,
     });
 
     // Reapplying the same snapshot is idempotent.

@@ -1,25 +1,22 @@
 import { nextTick, reactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia';
+import { Subject } from 'rxjs';
 
 const mocks = vi.hoisted(() => ({
   chat: {} as any,
   connection: { id: 's1', type: 'tts' } as any,
-  prefs: { readReplies: false },
   actions: new Map<string, any>(),
   speakRow: vi.fn(),
   stopAction: vi.fn(async () => undefined),
   discardFailed: vi.fn(async () => true),
   setInlineError: vi.fn(),
-  storedRows: [] as any[],
   profile: {} as Record<string, unknown>,
   loaded: true,
 }));
 
 vi.mock('@/sync', async () => ({
   sync: {
-    observeChatRows: () => new BehaviorSubject(mocks.storedRows),
     speakRow: mocks.speakRow,
     stopAction: mocks.stopAction,
     discardFailed: mocks.discardFailed,
@@ -38,9 +35,9 @@ vi.mock('../settings', () => ({
     effectiveValues: mocks.profile,
   }),
 }));
-vi.mock('../uiState', () => ({ useUiStateStore: () => ({ prefs: mocks.prefs }) }));
 
 import { useBrowserVoicesStore } from '../browserVoices';
+import { useSoundStore } from '../sound';
 import { useSpeechStore } from '../speech';
 import { FakeSynthesis, stubSynthesis } from './speech-synthesis-stub';
 
@@ -87,9 +84,7 @@ beforeEach(() => {
   FakeAudio.refuse = null;
   mocks.loaded = true;
   mocks.profile = {};
-  mocks.storedRows = [];
   mocks.actions.clear();
-  mocks.prefs.readReplies = false;
   mocks.connection = { id: 's1', type: 'tts' };
   mocks.speakRow.mockImplementation(async (_chat: string, row: string) => ({ messageKey: `say:${row}` }));
   mocks.chat = reactive({
@@ -99,10 +94,16 @@ beforeEach(() => {
     rows: [
       { id: 'u1', role: 'user', turn_ordinal: 1 },
       { id: 'r1', role: 'assistant', turn_ordinal: 1 },
-      { id: 'r2', role: 'assistant', turn_ordinal: 1 },
+      { id: 'r2', role: 'assistant', turn_ordinal: 1, text: 'The rain stops.' },
       { id: 'r3', role: 'assistant', turn_ordinal: 2 },
     ],
   });
+});
+
+// A window that is closed hears nothing from the others.
+afterEach(() => {
+  disposePinia(getActivePinia()!);
+  vi.unstubAllGlobals();
 });
 
 describe('speech store', () => {
@@ -180,32 +181,52 @@ describe('speech store', () => {
     expect(mocks.setInlineError.mock.lastCall?.[2]).toContain('nothing to read');
   });
 
-  it('reads the replies this window asked for, and no other turn', async () => {
-    mocks.prefs.readReplies = true;
+  it('ends when the message gets other words or is gone', async () => {
     const speech = useSpeechStore();
-    mocks.chat.lastReplyRequest = { chatId: 'c1', messageKey: 'send:1' };
+    speech.play('r1');
     await nextTick();
-    subject('send:1').next({ row: { state: 'inflight' } });
-    expect(mocks.speakRow).not.toHaveBeenCalled();
-    subject('send:1').next({ row: { state: 'done', result: { kind: 'done', outcome: { row_id: 'r1' } } } });
-    await flush();
-    for (const row of ['r1', 'r2']) {
-      subject(`say:${row}`).next({
-        row: { state: 'done', result: { kind: 'done' } },
-        job: { artifacts: [audio(0, 1)] },
-      });
-      await flush();
-      await ended();
-    }
-    expect(mocks.speakRow.mock.calls).toEqual([['c1', 'r1'], ['c1', 'r2']]);
+    mocks.chat.rows[1].text = 'Another version.';
+    await nextTick();
+    expect(speech.current).toBeNull();
+    speech.play('r2');
+    await nextTick();
+    mocks.chat.rows = mocks.chat.rows.filter((row: any) => row.id !== 'r2');
+    await nextTick();
     expect(speech.current).toBeNull();
   });
 
-  it('stays quiet while the switch is off', async () => {
-    useSpeechStore();
-    mocks.chat.lastReplyRequest = { chatId: 'c1', messageKey: 'send:1' };
-    await nextTick();
-    expect(mocks.actions.size).toBe(0);
+  it('passes over what was heard before, and tells how a new reply ended', async () => {
+    const done = vi.fn();
+    const speech = useSpeechStore();
+    speech.readNew('r1', { skip: ['One.'], done });
+    await flush();
+    const part = (n: number, text: string) => ({ ...audio(n), row: { ...audio(n).row, text } });
+    subject('say:r1').next({ row: { state: 'done', result: { kind: 'done' } }, job: { artifacts: [part(0, 'One.'), part(1, 'Two.')] } });
+    await flush();
+    expect(FakeAudio.played).toEqual(['a1']);
+    await ended();
+    expect(done).toHaveBeenCalledWith('heard', ['One.', 'Two.']);
+  });
+
+  it('asks before it sounds while muted', () => {
+    const sound = useSoundStore();
+    const speech = useSpeechStore();
+    sound.muted = true;
+    speech.play('r1');
+    speech.readNew('r1', { skip: [], done: vi.fn() });
+    expect(mocks.speakRow).not.toHaveBeenCalled();
+    sound.unmuteAndPlay();
+    expect(mocks.speakRow).toHaveBeenCalledTimes(1);
+  });
+
+  it('knows the switch of the chat, else of the profile', () => {
+    const speech = useSpeechStore();
+    expect(speech.auto).toBe(false);
+    mocks.profile = { speech: { auto: true } };
+    setActivePinia(createPinia());
+    expect(useSpeechStore().auto).toBe(true);
+    mocks.chat.settings = { values: { 'speech.auto': false } };
+    expect(useSpeechStore().auto).toBe(false);
   });
 });
 
@@ -222,7 +243,6 @@ describe('reading by a voice of the browser', () => {
 
   afterEach(() => {
     useBrowserVoicesStore().$dispose();
-    vi.unstubAllGlobals();
   });
 
   it('is offered once it is known that no connection is set and there are voices', () => {
@@ -308,20 +328,5 @@ describe('reading by a voice of the browser', () => {
     speech.play('r3');
     expect(mocks.setInlineError.mock.lastCall?.[2]).toContain('nothing to read');
     expect(speech.current).toBeNull();
-  });
-
-  it('reads new replies from what was stored, not from an older view', async () => {
-    mocks.prefs.readReplies = true;
-    mocks.storedRows = [{ id: 'r1', role: 'assistant', text: 'New one.' }, { id: 'r2', role: 'assistant', text: 'Reaction.' }];
-    useSpeechStore();
-    mocks.chat.lastReplyRequest = { chatId: 'c1', messageKey: 'send:1' };
-    await nextTick();
-    subject('send:1').next({ row: { state: 'done', result: { kind: 'done', outcome: { row_id: 'r1' } } } });
-    await flush();
-    synth.end();
-    await flush();
-    synth.end();
-    expect(synth.said.map(([text]) => text)).toEqual(['New one.', 'Reaction.']);
-    expect(mocks.speakRow).not.toHaveBeenCalled();
   });
 });

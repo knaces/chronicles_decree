@@ -75,6 +75,8 @@ export const icons = {
   music: 'i-lucide-music',
   skipBack: 'i-lucide-skip-back',
   skipForward: 'i-lucide-skip-forward',
+  soundOn: 'i-lucide-volume-2',
+  soundOff: 'i-lucide-volume-off',
   readAloud: 'i-lucide-volume-2',
   stopReading: 'i-lucide-volume-x',
   onStage: 'i-lucide-drama',

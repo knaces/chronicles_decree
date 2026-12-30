@@ -23,7 +23,7 @@ vi.mock('../library', () => ({
 }));
 vi.mock('../sound', async () => {
   const { reactive } = await import('vue');
-  mocks.sound = reactive({ previewing: null, claim: vi.fn(), release: vi.fn(), play: vi.fn() });
+  mocks.sound = reactive({ muted: false, allowed: vi.fn(() => !mocks.sound.muted), previewing: null, claim: vi.fn(), release: vi.fn(), play: vi.fn() });
   return { useSoundStore: () => mocks.sound };
 });
 vi.mock('../speech', async () => {
@@ -80,6 +80,7 @@ beforeEach(() => {
   vi.stubGlobal('BroadcastChannel', undefined);
   mocks.record = new BehaviorSubject(undefined);
   mocks.speech.current = null;
+  mocks.sound.muted = false;
 });
 
 describe('music of a chat', () => {
@@ -132,6 +133,24 @@ describe('music of a chat', () => {
     expect(music.status).toBe('paused');
     expect(playing()).toEqual([]);
     music.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(playing()).toEqual(['music/music/c']);
+  });
+
+  it('waits where it is while all sound is muted', async () => {
+    const music = useMusicStore();
+    await show(['c']);
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.sound.muted = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(music.status).toBe('muted');
+    expect(playing()).toEqual([]);
+    music.toggle();
+    expect(mocks.sound.allowed).toHaveBeenCalled();
+    expect(playing()).toEqual([]);
+    mocks.sound.muted = false;
+    await nextTick();
     await vi.advanceTimersByTimeAsync(0);
     expect(playing()).toEqual(['music/music/c']);
   });

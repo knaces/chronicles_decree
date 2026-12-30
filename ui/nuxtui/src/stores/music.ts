@@ -42,7 +42,7 @@ interface Deck {
 }
 
 /** `elsewhere`: another window plays. `blocked`: the browser waits for a press. */
-export type MusicStatus = 'silent' | 'playing' | 'paused' | 'blocked' | 'elsewhere';
+export type MusicStatus = 'silent' | 'muted' | 'playing' | 'paused' | 'blocked' | 'elsewhere';
 
 type PeerMessage = { type: 'play'; at: number; from: string } | { type: 'free' };
 
@@ -331,7 +331,7 @@ export const useMusicStore = defineStore('music', () => {
   }
 
   const held = computed(
-    () => paused.value || elsewhere.value || listening.value !== null || (reading.value && !volumeWorks.value),
+    () => sound.muted || paused.value || elsewhere.value || listening.value !== null || (reading.value && !volumeWorks.value),
   );
 
   /** Bring the decks to what the chat asks for. */
@@ -365,6 +365,7 @@ export const useMusicStore = defineStore('music', () => {
 
   const status = computed<MusicStatus>(() => {
     if (!current.value) return 'silent';
+    if (sound.muted) return 'muted';
     if (elsewhere.value) return 'elsewhere';
     if (paused.value) return 'paused';
     return blocked.value ? 'blocked' : 'playing';
@@ -377,6 +378,7 @@ export const useMusicStore = defineStore('music', () => {
 
   /** The one button: pause, or play here. */
   function toggle(): void {
+    if (!sound.allowed(toggle)) return;
     if (status.value === 'playing') paused.value = true;
     else {
       playHere();
@@ -465,7 +467,7 @@ export const useMusicStore = defineStore('music', () => {
     const same = listening.value === trackId;
     stopListening();
     listenError.value = null;
-    if (same) return;
+    if (same || !sound.allowed(() => listen(kind, ownerId, trackId))) return;
     const run: Speaker = {
       show: () => undefined,
       ended: stopListening,

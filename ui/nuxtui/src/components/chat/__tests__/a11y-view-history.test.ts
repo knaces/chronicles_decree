@@ -610,6 +610,7 @@ vi.mock('@/stores', async () => {
     useChatStore: () => chat,
     useChatsStore: () => chats,
     useChatWorkspaceStore: () => workspace,
+    useSoundStore: () => ({ muted: false }),
     useUiStateStore: () => ui,
     useAvatarsStore: () => ({ urlFor: () => '' }),
     useConnectionsStore: () => connections,

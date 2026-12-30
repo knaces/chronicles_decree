@@ -62,6 +62,7 @@ const ALL_KEYS = [
   'image.steps',
   'image.cfg',
   'speech.connection_id',
+  'speech.auto',
   'speech.read',
   'speech.narrator_voice',
   'music.mode',
@@ -119,6 +120,7 @@ describe('chat-settings-helpers registry', () => {
     ]);
     expect(chatTabKeys('sound')).toEqual([
       'speech.connection_id',
+      'speech.auto',
       'speech.read',
       'speech.narrator_voice',
       'music.mode',

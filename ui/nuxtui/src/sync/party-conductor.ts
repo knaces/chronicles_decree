@@ -7,6 +7,7 @@ import { isSideJobKind } from '../shared/jobs';
 import {
   PARTY_UNWATCHED_MS,
   askPayload,
+  heardRun,
   idleRun,
   isPartyChat,
   nextPicks,
@@ -29,9 +30,11 @@ import type { OutboxRow } from './outbox';
 
 const RUN_PREFIX = 'partyRun:';
 const WATCH_PREFIX = 'partyWatched:';
+const VOICE_PREFIX = 'partyVoice:';
 
 export const partyRunKey = (chatId: string): string => `${RUN_PREFIX}${chatId}`;
 const watchedKey = (chatId: string): string => `${WATCH_PREFIX}${chatId}`;
+export const partyVoiceKey = (chatId: string): string => `${VOICE_PREFIX}${chatId}`;
 
 // --- What windows do ---------------------------------------------------------
 
@@ -80,8 +83,21 @@ export const repickPartyNext = (chatId: string): Promise<void> =>
 export const watchPartyChat = (chatId: string): Promise<void> =>
   setMeta(watchedKey(chatId), Date.now());
 
+/** A voice reads this chat aloud: the break lasts until it is done. Said again every PARTY_WATCH_MS. */
+export const holdPartyForVoice = (chatId: string): Promise<void> =>
+  setMeta(partyVoiceKey(chatId), Date.now() + PARTY_UNWATCHED_MS);
+
+/** The voice is done. `heard` is the message it read to the end; without one the reading time counts again. */
+export const releasePartyVoice = (chatId: string, heard: string | null): Promise<void> =>
+  db.transaction('rw', db.meta, async () => {
+    await db.meta.delete(partyVoiceKey(chatId));
+    const run = await getMeta<PartyRun>(partyRunKey(chatId));
+    const next = run && heard ? heardRun(run, heard) : run;
+    if (next && next !== run) await setMeta(partyRunKey(chatId), next);
+  });
+
 /** What a deleted chat leaves behind in the meta table. */
-export const partyMetaKeys = (chatId: string): string[] => [partyRunKey(chatId), watchedKey(chatId)];
+export const partyMetaKeys = (chatId: string): string[] => [partyRunKey(chatId), watchedKey(chatId), partyVoiceKey(chatId)];
 
 // --- What the worker does ----------------------------------------------------
 
@@ -130,6 +146,7 @@ async function readScene(chatId: string, now: number): Promise<PartyScene | null
     asked: run.asked ? askedState(turn.find((row) => row.messageKey === run.asked?.key)) : null,
     typing: ((await db.drafts.get(`chat:${chatId}`))?.text ?? '').trim() !== '',
     watched: now - ((await getMeta<number>(watchedKey(chatId))) ?? 0) < PARTY_UNWATCHED_MS,
+    voiceUntil: await getMeta<number>(partyVoiceKey(chatId)),
   };
 }
 

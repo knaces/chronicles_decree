@@ -37,6 +37,8 @@ import TerminalToasts from '@/components/shell/TerminalToasts.vue';
 import ReturnToChat from '@/components/shell/ReturnToChat.vue';
 import ProfileMenu from '@/components/shell/ProfileMenu.vue';
 import ThemeToggle from '@/components/shell/ThemeToggle.vue';
+import MuteButton from '@/components/shell/MuteButton.vue';
+import SoundNotices from '@/components/shell/SoundNotices.vue';
 import StatusPopover from '@/components/shell/StatusPopover.vue';
 import { useUnloadGuard } from '@/composables/drafts';
 import { useHotkeys } from '@/composables/hotkeys';
@@ -274,6 +276,7 @@ watch(showShell, (visible) => {
         </template>
         <template v-if="chatRoute" #chat><ChatMainBar /></template>
         <template v-else-if="route.name !== 'chats'" #chat><ReturnToChat /></template>
+        <template #sound><MuteButton /></template>
         <template #theme><ThemeToggle :reading-width="chatRoute !== null" /></template>
         <!-- A chat shows its own activity, so only trouble is news there. -->
         <template #status>
@@ -339,5 +342,6 @@ watch(showShell, (visible) => {
     <DraftGuardHost />
     <LogoutHost />
     <TerminalToasts />
+    <SoundNotices />
   </UApp>
 </template>

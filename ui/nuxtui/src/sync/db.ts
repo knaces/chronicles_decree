@@ -43,7 +43,33 @@ export type RowDoc = ChatRow & {
   chatId: string;
   /** When the first words appeared here (ms); unknown for a reply nobody watched. */
   shownAt?: number;
+  /**
+   * When this version was written while the app looked on (ms). Edits, swipes
+   * back to an older version and history that is read again never set it.
+   */
+  writtenAt?: number;
+  /** A rule has this reply reworded: its last words are still to come. */
+  rewording?: boolean;
 };
+
+/** The copy to keep of a message from the server; the same text keeps what is known of it here. */
+export function mirroredRow(
+  row: RowDoc,
+  before: RowDoc | undefined,
+  written?: { at: number; shownAt?: number },
+): RowDoc {
+  const { shownAt, writtenAt, rewording }: Partial<RowDoc> = written
+    ? { shownAt: written.shownAt, ...(row.role === 'user' ? {} : { writtenAt: written.at }) }
+    : before?.text === row.text
+      ? before
+      : {};
+  return {
+    ...row,
+    ...(shownAt ? { shownAt } : {}),
+    ...(writtenAt ? { writtenAt } : {}),
+    ...(rewording ? { rewording } : {}),
+  };
+}
 
 export type ImageDoc = ChatImageResponse & {
   chatId: string;
@@ -85,6 +111,7 @@ export interface AudioPartRow {
   row_id: string;
   part: number;
   parts: number;
+  text: string;
 }
 
 /** A finished draft of the user's next message. */
