@@ -32,6 +32,7 @@ A document is one more source of the guided lorebook step, beside read pages, pa
 - **Joining:** one entry per subject: the same name, or two entries that each list the other's name as a keyword. A text is appended when it says something new.
 - **Draft:** the result is an ordinary lorebook draft, reviewed and saved like any other; nothing is saved before that.
 - **Stop and resume:** the run is kept in the browser until its draft is added or discarded. A stop, a failure or a reload keeps every finished part; the part that was in flight is read again. A part whose answer hit the output limit is cut in two on retry. Closing the dialog does not stop the run; the app must stay open.
+- **Several windows:** every write of a run names the stored revision it is made from (`putDocumentRun`, `deleteDocumentRun` of the UI's sync facade) and is refused when another window wrote or deleted the run since. The refused window takes over the stored run, or drops its copy when the run is gone, and stops reading; a draft typed into there stays as an ordinary draft. Only one window reads a run where the browser has locks (HTTPS or localhost).
 - **Cost:** an estimate from the token count and, when the connection's price is known, the price, shown before the start.
 
 ## Flow

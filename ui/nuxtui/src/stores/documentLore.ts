@@ -24,7 +24,8 @@ import { useTokenCountsStore } from './tokenCounts';
 // guided request in the app's queue, and what they give is joined into one
 // lorebook draft; web search adds a last part of its own. The run is kept in
 // this browser until that draft is added or discarded, so a stop or a reload
-// loses no finished part.
+// loses no finished part. A window whose copy is older than the stored run
+// takes the stored one over, or drops its copy when the run is gone.
 
 export const DOCUMENT_KIND = 'document';
 export const DEFAULT_PART_TOKENS = 6000;
@@ -83,6 +84,8 @@ export interface DocumentEstimate {
   included: boolean;
 }
 
+const READ_ELSEWHERE = 'Another window is reading this document.';
+
 /** Shorter text, a scan and a search have nothing worth cutting. */
 const canSplit = (part: DocumentPart): boolean => part.text.length > 400;
 
@@ -100,7 +103,8 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
   const active = ref<{ key: string; label: string; stopping: boolean } | null>(null);
   const reading = ref(false);
   const readError = ref<string | null>(null);
-  const loaded = new Set<string>();
+  /** The stored revision each copy here is from; none for a run not stored yet. */
+  const revisions = new Map<string, string>();
   /** The draft card of each run that has one in this window. */
   const draftIds = shallowReactive(new Map<string, string>());
 
@@ -108,35 +112,76 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
   const run = computed<DocumentRun | null>(() => runs.value[key.value] ?? null);
   const running = computed(() => active.value !== null && active.value.key === key.value);
 
-  async function save(at: string): Promise<void> {
-    const current = runs.value[at];
-    // Plain JSON: a reactive object cannot be stored.
-    if (current) await sync.putDocumentRun(at, JSON.parse(JSON.stringify(current)));
+  /** Reads and writes go one after another, so each knows the revision before it. */
+  let turn: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const result = turn.then(work);
+    turn = result.catch(() => {});
+    return result;
   }
 
-  function set(at: string, next: DocumentRun): void {
-    runs.value = { ...runs.value, [at]: next };
-    void save(at);
-  }
-
-  function remove(at: string): void {
+  function forget(at: string): void {
     const next = { ...runs.value };
     delete next[at];
     runs.value = next;
     draftIds.delete(at);
-    void sync.deleteDocumentRun(at);
   }
 
-  /** Bring back a run of this record from an earlier visit. */
+  /** Follow what another window did to the run; call it in turn. */
+  async function takeStored(at: string): Promise<void> {
+    const stored = await sync.getDocumentRun(at);
+    const copy = runs.value[at];
+    if (copy && stored?.revision === revisions.get(at)) return;
+    const card = guided.drafts.find((request) => request.id === draftIds.get(at));
+    forget(at);
+    // A card with text of its own stays, as a draft without a run.
+    if (card && card.draftJson === copy?.draftJson) guided.dismissRequest(card.id);
+    revisions.delete(at);
+    if (!stored) return;
+    revisions.set(at, stored.revision);
+    runs.value = { ...runs.value, [at]: stored.data as unknown as DocumentRun };
+    showDraft(at);
+  }
+
+  /** False when `current` is no longer the run: removed, or changed by another window. */
+  function save(at: string, current: DocumentRun): Promise<boolean> {
+    return inTurn(async () => {
+      if (runs.value[at] !== current) return false;
+      // Plain JSON: a reactive object cannot be stored.
+      const data = JSON.parse(JSON.stringify(current));
+      const revision = await sync.putDocumentRun(at, data, revisions.get(at));
+      if (revision !== null) {
+        revisions.set(at, revision);
+        return true;
+      }
+      if (runs.value[at] !== current) return false;
+      // What was typed into the card here stays in it.
+      draftIds.delete(at);
+      await takeStored(at);
+      const now = runs.value[at];
+      if (now && !now.draftJson && active.value?.key === at) now.stopped = READ_ELSEWHERE;
+      return false;
+    });
+  }
+
+  function set(at: string, next: DocumentRun): void {
+    runs.value = { ...runs.value, [at]: next };
+    void save(at, runs.value[at]);
+  }
+
+  function remove(at: string): void {
+    forget(at);
+    void inTurn(async () => {
+      if (await sync.deleteDocumentRun(at, revisions.get(at))) revisions.delete(at);
+      else await takeStored(at);
+    });
+  }
+
+  /** Bring back a run of this record from an earlier visit or another window. */
   async function load(): Promise<void> {
     const at = key.value;
-    if (!at || loaded.has(at)) {
-      showDraft(at);
-      return;
-    }
-    loaded.add(at);
-    const stored = (await sync.getDocumentRun(at)) as DocumentRun | null;
-    if (stored && !runs.value[at]) runs.value = { ...runs.value, [at]: stored };
+    if (!at) return;
+    await inTurn(() => takeStored(at));
     showDraft(at);
   }
 
@@ -158,7 +203,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         if (!draft) remove(at);
         else if (current && !draft.draftError && draft.draftJson !== current.draftJson) {
           current.draftJson = draft.draftJson;
-          void save(at);
+          void save(at, current);
         }
       }
     },
@@ -248,6 +293,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
       const connectionId = guided.activeConnectionId;
       const { count } = await tokenCounts.count(read.text, connectionId || null);
       const at = documentKey(host);
+      await inTurn(() => takeStored(at));
       const before = runs.value[at];
       if (before && before.parts.length > 0) {
         readError.value = 'Reading has started. Remove the documents and their draft to begin again.';
@@ -259,7 +305,6 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         added.emptyPages = read.emptyPages ?? 0;
         if (read.scans?.length) added.scans = read.scans;
       }
-      loaded.add(at);
       set(at, {
         host: { ...host },
         name: before?.name ?? file.name.replace(/\.[^.]+$/, ''),
@@ -387,7 +432,11 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     };
   }
 
-  /** Only one window works on a run at a time; false when another one does. */
+  /**
+   * Only one window works on a run at a time; false when another one does.
+   * Browsers have no locks over plain HTTP: there the window whose save is
+   * refused stops.
+   */
   async function alone(at: string, work: () => Promise<void>): Promise<boolean> {
     const locks = globalThis.navigator?.locks;
     if (!locks) {
@@ -407,8 +456,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     try {
       const mine = await alone(at, async () => {
         // Another window may have read on since this one loaded the run.
-        const stored = (await sync.getDocumentRun(at)) as DocumentRun | null;
-        if (stored && stored.parts.length > 0) runs.value = { ...runs.value, [at]: stored };
+        await inTurn(() => takeStored(at));
         const current = runs.value[at];
         if (!current) return;
         if (current.draftJson && current.parts.every((part) => part.state === 'done')) return showDraft(at);
@@ -421,12 +469,12 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         try {
           await work(at);
         } finally {
-          await save(at);
+          await save(at, current);
         }
       });
       // Shown here only: the run is the other window's to write.
       const current = runs.value[at];
-      if (!mine && current) current.stopped = 'Another window is reading this document.';
+      if (!mine && current) current.stopped = READ_ELSEWHERE;
     } finally {
       active.value = null;
     }
@@ -483,10 +531,10 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         // A provider that refuses or cannot be reached would refuse the rest too.
         if (!outcome.badResult) {
           current.stopped = part.error;
-          return save(at);
+          return;
         }
       }
-      await save(at);
+      if (!(await save(at, current))) return;
     }
     if (state.stopping) {
       current.stopped = 'Stopped. Finished parts are kept.';
@@ -502,7 +550,8 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     const merged = mergeEntries(entriesOf(current));
     if (merged.length === 0) {
       current.stopped = 'Nothing in this material made an entry.';
-      return save(at);
+      await save(at, current);
+      return;
     }
     const long = shorten ? merged.filter((entry) => entry.pieces > 1) : [];
     const size = partLength(current.files, current.partTokens);
@@ -533,8 +582,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     }
     delete current.stopped;
     current.draftJson = JSON.stringify(documentArtifact(current.name, merged), null, 2);
-    await save(at);
-    showDraft(at);
+    if (await save(at, current)) showDraft(at);
   }
 
   /** Stop after what is written so far; the part in flight is cancelled. */

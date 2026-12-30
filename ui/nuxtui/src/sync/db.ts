@@ -149,6 +149,8 @@ export interface DraftDoc {
 /** A document being turned into lorebook entries; this browser only. */
 export interface DocumentRunDoc {
   key: string;
+  /** New with every write; a window changes only the one it knows. */
+  revision: string;
   data: JsonValue;
   updatedAt: number;
 }

@@ -197,6 +197,7 @@ import type {
 } from '../contracts/wire.generated';
 import type {
   ChatDoc,
+  DocumentRunDoc,
   DraftDoc,
   ExtensionDoc,
   ImageDoc,
@@ -626,16 +627,31 @@ const partyRunApi = {
 
 // --- Document runs (local-only) ---------------------------------------------
 
-async function getDocumentRun(key: string): Promise<JsonValue | null> {
-  return (await db.documentRuns.get(key))?.data ?? null;
+// Every window has a copy of a run, so a change names the revision it is made
+// from and is refused when another window wrote or deleted the run since.
+
+async function getDocumentRun(key: string): Promise<DocumentRunDoc | null> {
+  return (await db.documentRuns.get(key)) ?? null;
 }
 
-async function putDocumentRun(key: string, data: JsonValue): Promise<void> {
-  await db.documentRuns.put({ key, data, updatedAt: Date.now() });
+/** The new revision; null when refused. `from` is undefined for a new run. */
+async function putDocumentRun(key: string, data: JsonValue, from?: string): Promise<string | null> {
+  return db.transaction('rw', db.documentRuns, async () => {
+    if ((await db.documentRuns.get(key))?.revision !== from) return null;
+    const revision = randomToken();
+    await db.documentRuns.put({ key, revision, data, updatedAt: Date.now() });
+    return revision;
+  });
 }
 
-async function deleteDocumentRun(key: string): Promise<void> {
-  await db.documentRuns.delete(key);
+/** False when refused; a run that is gone already counts as deleted. */
+async function deleteDocumentRun(key: string, from?: string): Promise<boolean> {
+  return db.transaction('rw', db.documentRuns, async () => {
+    const stored = await db.documentRuns.get(key);
+    if (stored && stored.revision !== from) return false;
+    await db.documentRuns.delete(key);
+    return true;
+  });
 }
 
 // --- UI-state (optimistic local + outbox nudge) -----------------------------
