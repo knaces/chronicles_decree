@@ -849,6 +849,7 @@ No test functions.
 - TestDefaultRouteModulesRegisterWithoutDuplicates
 - TestDeletingAChatStopsItsImageCall
 - TestDeletingAChatStopsItsSpeech
+- TestDeletingSpokenAudio
 - TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
 - TestDraftBesideAReply
 - TestDraftWritesTheUsersNextMessageOutsideTheChat

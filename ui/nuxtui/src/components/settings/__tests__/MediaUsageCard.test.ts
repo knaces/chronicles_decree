@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ account: null as any }));
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
-  mocks.account = reactive({ media: null as any, mediaLoading: false, mediaError: null as any, loadMedia: vi.fn() });
+  mocks.account = reactive({ media: null as any, mediaLoading: false, mediaError: null as any, loadMedia: vi.fn(), deleteAudio: vi.fn() });
   return {
     useAccountStore: () => mocks.account,
     useChatsStore: () => ({ init: vi.fn(), get: (id: string) => (id === 'c1' ? { id, name: 'Harbor' } : undefined) }),
@@ -49,6 +49,7 @@ async function mountCard() {
 beforeEach(() => {
   mocks.account.mediaError = null;
   mocks.account.loadMedia.mockClear();
+  mocks.account.deleteAudio.mockReset().mockResolvedValue({ ok: true, value: { bytes: MB } });
   mocks.account.media = {
     bytes: 6 * MB,
     limit_bytes: 0,
@@ -58,6 +59,7 @@ beforeEach(() => {
       { kind: 'images', id: 'c1', bytes: 3 * MB },
       { kind: 'audio', id: 'c1', bytes: MB },
     ],
+    audio: [{ kind: 'audio', id: 'c1', bytes: MB }],
   };
 });
 
@@ -84,6 +86,45 @@ describe('MediaUsageCard', () => {
     expect(wrapper.find('[data-account-media-reached]').text()).toContain('Chats go on');
   });
 
+  async function confirmText(button: string) {
+    const wrapper = await mountCard();
+    await wrapper.find(button).trigger('click');
+    await flushPromises();
+    return document.body.querySelector('[role="alertdialog"], [role="dialog"]')!;
+  }
+
+  function press(dialog: Element, label: string) {
+    [...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)!.click();
+    return flushPromises();
+  }
+
+  it('deletes the spoken audio of one chat after saying what that frees and costs', async () => {
+    const dialog = await confirmText('[data-audio-of="c1"] button');
+    expect(dialog.textContent).toContain('the spoken audio of "Harbor" and frees 1.00 MB');
+    expect(dialog.textContent).toContain('costs again with a paid voice');
+    expect(mocks.account.deleteAudio).not.toHaveBeenCalled();
+    await press(dialog, 'Delete audio');
+    expect(mocks.account.deleteAudio).toHaveBeenCalledWith('c1');
+    expect(document.body.textContent).not.toContain('This deletes');
+  });
+
+  it('deletes that of all chats, and keeps the question open when it fails', async () => {
+    mocks.account.deleteAudio.mockResolvedValue({ ok: false, error: { message: 'offline' } });
+    const dialog = await confirmText('[data-account-audio-delete-all]');
+    expect(dialog.textContent).toContain('the spoken audio of all chats and frees 1.00 MB');
+    await press(dialog, 'Delete audio');
+    expect(mocks.account.deleteAudio).toHaveBeenCalledWith(undefined);
+    expect(dialog.textContent).toContain('offline');
+  });
+
+  it('names five chats with audio until asked for all', async () => {
+    mocks.account.media.audio = Array.from({ length: 7 }, (_, i) => ({ kind: 'audio', id: `a${i}`, bytes: MB }));
+    const wrapper = await mountCard();
+    expect(wrapper.findAll('[data-audio-of]')).toHaveLength(5);
+    await wrapper.find('[data-account-audio-more]').trigger('click');
+    expect(wrapper.findAll('[data-audio-of]')).toHaveLength(7);
+  });
+
   it('shows a failure and an empty profile', async () => {
     mocks.account.media = null;
     mocks.account.mediaError = { message: 'offline' };
@@ -92,9 +133,10 @@ describe('MediaUsageCard', () => {
     expect(failed.find('[data-account-media-error]').text()).toContain('offline');
     failed.unmount();
     mocks.account.mediaError = null;
-    mocks.account.media = { bytes: 0, limit_bytes: 0, kinds: {}, largest: [] };
+    mocks.account.media = { bytes: 0, limit_bytes: 0, kinds: {}, largest: [], audio: [] };
     const empty = await mountCard();
     expect(empty.find('[data-account-media-total]').text()).toBe('0 B used');
+    expect(empty.find('[data-account-audio]').exists()).toBe(false);
     expect(empty.find('[data-account-media-largest]').exists()).toBe(false);
   });
 });

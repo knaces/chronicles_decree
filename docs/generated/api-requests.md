@@ -82,10 +82,30 @@ Type: `AccountMediaResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `audio` | Audio | `[]MediaOwnerSize` | yes | nested shape: MediaOwnerSize |
 | `bytes` | Bytes | `int64` | yes | - |
 | `kinds` | Kinds | `map[string]int64` | yes | - |
 | `largest` | Largest | `[]MediaOwnerSize` | yes | nested shape: MediaOwnerSize |
 | `limit_bytes` | LimitBytes | `int64` | yes | - |
+
+## DELETE /account/media/audio
+
+- Access: `session`
+- Summary: Delete the spoken audio of all chats of the current profile
+- Request type: `NoRequest`
+- Response type: `AudioDeleteResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `AudioDeleteResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `bytes` | Bytes | `int64` | yes | - |
 
 ## POST /account/password
 
@@ -2119,6 +2139,25 @@ Type: `ActionResponse`
 | `terminal_at` | TerminalAt | `int64` | no | - |
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+## DELETE /chats/{id}/audio
+
+- Access: `session`
+- Summary: Delete the spoken audio of a chat; reading a message again makes it anew
+- Request type: `NoRequest`
+- Response type: `AudioDeleteResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `AudioDeleteResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `bytes` | Bytes | `int64` | yes | - |
 
 ## GET /chats/{id}/audio/{audioID}/bytes
 

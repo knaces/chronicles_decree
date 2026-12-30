@@ -60,6 +60,9 @@ type Manager struct {
 	deps     Deps
 	mu       sync.Mutex
 	previews []preview // newest last
+	// saving is held while a file and its line are saved, and alone while audio
+	// is deleted, so no line stays whose file went.
+	saving sync.RWMutex
 }
 
 // NewManager builds a speech manager.
@@ -184,6 +187,8 @@ func (m *Manager) speak(ctx context.Context, job *generation.JobHandle, chatID, 
 	if err != nil {
 		return out, err
 	}
+	m.saving.RLock()
+	defer m.saving.RUnlock()
 	if err := m.deps.Store.WriteAdmitted(ctx, path, data); err != nil {
 		return out, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/media"
 )
 
 // largestMedia is how many owners GET /account/media names.
@@ -18,6 +19,8 @@ type AccountMediaResponse struct {
 	Kinds map[string]int64 `json:"kinds"`
 	// Largest are the chats and cards that take the most, largest first.
 	Largest []MediaOwnerSize `json:"largest"`
+	// Audio are all chats with spoken audio, largest first.
+	Audio []MediaOwnerSize `json:"audio"`
 }
 
 // MediaOwnerSize is what one kind of media takes in one chat or card.
@@ -40,12 +43,18 @@ func (h *handlers) accountMedia(c *Call, _ NoRequest) (AccountMediaResponse, err
 	if err != nil {
 		return AccountMediaResponse{}, err
 	}
-	out := AccountMediaResponse{Bytes: used.Total(), LimitBytes: limit, Kinds: map[string]int64{}, Largest: []MediaOwnerSize{}}
+	out := AccountMediaResponse{Bytes: used.Total(), LimitBytes: limit, Kinds: map[string]int64{}, Largest: []MediaOwnerSize{}, Audio: []MediaOwnerSize{}}
 	for owner, bytes := range used {
 		out.Kinds[owner.Kind] += bytes
 	}
-	for _, o := range used.Largest(largestMedia) {
-		out.Largest = append(out.Largest, MediaOwnerSize{Kind: o.Kind, ID: o.ID, Bytes: o.Bytes})
+	for i, o := range used.Largest(len(used)) {
+		size := MediaOwnerSize{Kind: o.Kind, ID: o.ID, Bytes: o.Bytes}
+		if i < largestMedia {
+			out.Largest = append(out.Largest, size)
+		}
+		if o.Kind == media.AudioKind {
+			out.Audio = append(out.Audio, size)
+		}
 	}
 	return out, nil
 }

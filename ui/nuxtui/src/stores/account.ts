@@ -5,6 +5,7 @@ import type {
   Account,
   AccountMediaResponse,
   AccountSessionsResponse,
+  AudioDeleteResponse,
   ChangePasswordRequestStrict,
   ClearPasswordRequestStrict,
   ProfileFilePreview,
@@ -46,6 +47,13 @@ export const useAccountStore = defineStore('account', () => {
   /** Load GET /account/media once unless `force`; single-flight. */
   function loadMedia(force = false): Promise<void> {
     return mediaLoader.load(force);
+  }
+
+  /** Delete the spoken audio of one chat, or of all without an id. */
+  async function deleteAudio(chatId?: string): Promise<StoreResult<AudioDeleteResponse>> {
+    const result = await runStoreMutation(() => sync.account.deleteAudio(chatId));
+    if (result.ok) await loadMedia(true);
+    return result;
   }
 
   /**
@@ -170,6 +178,7 @@ export const useAccountStore = defineStore('account', () => {
     loadSessions,
     loadMedia,
     // actions
+    deleteAudio,
     changePassword,
     setIdleLogout,
     clearPassword,

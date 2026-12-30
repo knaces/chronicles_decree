@@ -4,6 +4,7 @@ import type {
   AccountResponse,
   AccountSessionsResponse,
   AdminAuditResponse,
+  AudioDeleteResponse,
   Book,
   BookSize,
   BundleImportResponse,
@@ -666,6 +667,12 @@ const rpcMethodHandlers = {
       },
       'account.uis': async () => requestRoute<UIsResponse>('account.uis'),
       'account.media': () => requestRoute<AccountMediaResponse>('account.media'),
+      'account.media.deleteAudio': (p) => {
+        const id = optString(p, 'id');
+        return id
+          ? requestRoute<AudioDeleteResponse>('chats.audio.delete', { params: { id } })
+          : requestRoute<AudioDeleteResponse>('account.media.deleteAudio');
+      },
       'account.password.change': async (p, ctx) => {
         const res = await requestRoute('account.password.change', { body: reqBody(p) });
         await ctx.refreshAuth({ rerun: true });

@@ -148,6 +148,52 @@ func TestSpeechReadsARowAloudAndKeepsTheAudio(t *testing.T) {
 	}
 }
 
+// Deleting audio frees its space, for one chat or all, and nothing else: the
+// message stays and can be read again.
+func TestDeletingSpokenAudio(t *testing.T) {
+	f := newSpeechFixture(t)
+	chats, rows := []string{}, []string{}
+	for _, name := range []string{"one", "two", "three"} {
+		chatID := f.newChat(t, name)
+		row := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Hello."})
+		f.speak(t, chatID, row.ID, "a-"+name)
+		chats, rows = append(chats, chatID), append(rows, row.ID)
+	}
+	const size = int64(len("ID3 sound"))
+	audio := func() []httpapi.MediaOwnerSize { t.Helper(); return f.media(t).Audio }
+	remove := func(path string, want int64) {
+		t.Helper()
+		resp := f.h.jsonReq(t, f.client, http.MethodDelete, path, nil)
+		resp.expect(t, http.StatusOK)
+		var got httpapi.AudioDeleteResponse
+		resp.decode(t, &got)
+		if got.Bytes != want {
+			t.Fatalf("%s freed %d, want %d", path, got.Bytes, want)
+		}
+	}
+	if got := audio(); len(got) != 3 || got[0].Bytes != size {
+		t.Fatalf("audio = %+v", got)
+	}
+	remove("/chats/"+chats[0]+"/audio", size)
+	remove("/chats/"+chats[0]+"/audio", 0)
+	if got := audio(); len(got) != 2 {
+		t.Fatalf("audio after one chat = %+v", got)
+	}
+	f.h.jsonReq(t, f.client, http.MethodDelete, "/chats/nope/audio", nil).expect(t, http.StatusNotFound)
+
+	again, asked := f.speak(t, chats[0], rows[0], "again")
+	if len(asked) != 1 || len(again) != 1 || f.audioStatus(t, chats[0], again[0].ID) != http.StatusOK {
+		t.Fatalf("read again: asked %+v, parts %+v", asked, again)
+	}
+	remove("/account/media/audio", 3*size)
+	if got := audio(); len(got) != 0 {
+		t.Fatalf("audio after all = %+v", got)
+	}
+	if f.audioStatus(t, chats[0], again[0].ID) != http.StatusNotFound {
+		t.Fatal("deleted audio is still served")
+	}
+}
+
 func TestSpeechVoiceFollowsTheSpeaker(t *testing.T) {
 	f := newSpeechFixture(t)
 	sheet, err := f.sp.Characters.Create(f.ctx, character.SheetInput{Name: "Ana", Data: character.SheetData{Voice: "ana"}})

@@ -8,14 +8,43 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
-// RegisterSpeechRoutes registers audio delivery. Audio is made by the actions
+// RegisterSpeechRoutes registers audio delivery and deletion. Audio is made by the actions
 // "speech" and "speech.preview", whose jobs announce it.
 func RegisterSpeechRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/chats/{id}/audio/{audioID}/bytes",
 		"Stream one spoken part; supports Range", AccessSession, h.chatAudioBytes)
+	Register[NoRequest, AudioDeleteResponse](reg, http.MethodDelete, "/chats/{id}/audio",
+		"Delete the spoken audio of a chat; reading a message again makes it anew", AccessSession, h.deleteChatAudio)
+	Register[NoRequest, AudioDeleteResponse](reg, http.MethodDelete, "/account/media/audio",
+		"Delete the spoken audio of all chats of the current profile", AccessSession, h.deleteAllAudio)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/speech/previews/{audioID}/bytes",
 		"Stream one recent voice preview; supports Range", AccessSession, h.speechPreviewBytes)
+}
+
+// AudioDeleteResponse says how much space deleted audio took.
+type AudioDeleteResponse struct {
+	Bytes int64 `json:"bytes"`
+}
+
+func (h *handlers) deleteChatAudio(c *Call, _ NoRequest) (AudioDeleteResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return AudioDeleteResponse{}, err
+	}
+	return deleteAudio(c, chatID)
+}
+
+func (h *handlers) deleteAllAudio(c *Call, _ NoRequest) (AudioDeleteResponse, error) {
+	return deleteAudio(c, "")
+}
+
+func deleteAudio(c *Call, chatID string) (AudioDeleteResponse, error) {
+	if c.Space == nil || c.Space.Speech == nil {
+		return AudioDeleteResponse{}, apperr.NotConfigured("httpapi: speech manager is not configured")
+	}
+	freed, err := c.Space.Speech.DeleteAudio(c.Context, chatID)
+	return AudioDeleteResponse{Bytes: freed}, err
 }
 
 func (h *handlers) chatAudioBytes(c *Call, _ NoRequest) error {

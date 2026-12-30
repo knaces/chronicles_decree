@@ -71,6 +71,23 @@
       }
     },
     {
+      "method": "DELETE",
+      "path": "/account/media/audio",
+      "access": "session",
+      "summary": "Delete the spoken audio of all chats of the current profile",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AudioDeleteResponse",
+        "shape": "AudioDeleteResponse"
+      }
+    },
+    {
       "method": "POST",
       "path": "/account/password",
       "access": "session",
@@ -1581,6 +1598,23 @@
         "kind": "json",
         "type": "ActionResponse",
         "shape": "ActionResponse"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/chats/{id}/audio",
+      "access": "session",
+      "summary": "Delete the spoken audio of a chat; reading a message again makes it anew",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AudioDeleteResponse",
+        "shape": "AudioDeleteResponse"
       }
     },
     {
@@ -5152,6 +5186,15 @@
       "empty": false,
       "fields": [
         {
+          "json": "audio",
+          "go": "Audio",
+          "type": "[]MediaOwnerSize",
+          "required": true,
+          "nested": [
+            "MediaOwnerSize"
+          ]
+        },
+        {
           "json": "bytes",
           "go": "Bytes",
           "type": "int64",
@@ -5627,6 +5670,19 @@
           "json": "stage",
           "go": "Stage",
           "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "AudioDeleteResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "bytes",
+          "go": "Bytes",
+          "type": "int64",
           "required": true,
           "nested": []
         }

@@ -10,6 +10,7 @@ import type {
   AccountStatsResponse,
   AccountUsageResponse,
   AdminLoadResponse,
+  AudioDeleteResponse,
   SignOutAccountResponse,
   AccountSessionsResponse,
   AdminAuditEvent,
@@ -1590,6 +1591,8 @@ const accountApi = {
   setUi: (ui: string): Promise<Account> => rpc('account.ui', { body: { ui } }),
   /** What the media files of the profile take, and its limit. */
   media: (): Promise<AccountMediaResponse> => rpc('account.media'),
+  /** Delete the spoken audio of one chat, or of all without an id. */
+  deleteAudio: (id?: string): Promise<AudioDeleteResponse> => rpc('account.media.deleteAudio', id ? { id } : {}),
   /** When someone last used any window of this browser (ms). */
   observeLastActive: (): Observable<number | undefined> => observeMeta<number>(META_LAST_ACTIVE),
   noteActivity: (): Promise<void> => setMeta(META_LAST_ACTIVE, Date.now()),

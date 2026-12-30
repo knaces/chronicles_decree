@@ -21,6 +21,7 @@
 - `chat_audio` holds one line per spoken part, keyed by the hash of connection, model, options, voice, and text. Playing a row again, or after swiping back to an earlier variant, asks the provider for nothing.
 - Bytes are at `audio/<chatID>/<audioID>.<ext>` in the media store; the type is sniffed from the bytes and anything that is not playable audio is a provider error.
 - Audio of a deleted row is not served from that moment. Its file goes with the next speech job of the chat or with the chat itself (audio of rows a running regenerate may put back stays), as does audio of a row whose text, voice, or connection changed.
+- `DELETE /chats/{id}/audio` and `DELETE /account/media/audio` (all chats) remove the lines and files and answer with the bytes freed. A reading under way goes on and keeps the parts it makes from then on.
 - A branch starts without audio; exports carry none.
 
 ## Ownership

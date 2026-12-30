@@ -22,6 +22,9 @@ func DetectAudioMIME(data []byte) (mime, ext string, ok bool) {
 	return "", "", false
 }
 
+// AudioKind is the Owner.Kind of spoken audio; the ID is the chat.
+const AudioKind = "audio"
+
 // ChatAudioRelPath builds the store-relative path for one spoken part:
 // audio/<chatID>/<audioID>.<ext>. ext comes from DetectAudioMIME.
 func ChatAudioRelPath(chatID, audioID, ext string) (string, error) {
@@ -30,5 +33,5 @@ func ChatAudioRelPath(chatID, audioID, ext string) (string, error) {
 			return "", err
 		}
 	}
-	return "audio/" + chatID + "/" + audioID + "." + ext, nil
+	return AudioKind + "/" + chatID + "/" + audioID + "." + ext, nil
 }

@@ -6,6 +6,7 @@ export const RPC_METHOD_IDS = [
   'account.get',
   'account.idleLogout',
   'account.media',
+  'account.media.deleteAudio',
   'account.password.change',
   'account.password.clear',
   'account.sessions.list',

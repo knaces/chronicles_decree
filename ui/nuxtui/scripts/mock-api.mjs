@@ -2046,18 +2046,36 @@ handlers['account.ui'] = (ctx) => {
 const MOCK_MEDIA = { images: 31_457_280, audio: 5_242_880, 'gallery/universe': 15_728_640 };
 const mockMediaBytes = Object.values(MOCK_MEDIA).reduce((sum, bytes) => sum + bytes, 0);
 
+/** The first chat holds the spoken audio, until it is deleted. */
+function mockAudio() {
+  const chat = Object.values(state.chats)[0];
+  return chat && !chat._audioDeleted ? [{ kind: 'audio', id: chat.id, bytes: MOCK_MEDIA.audio }] : [];
+}
+
+function deleteMockAudio(id) {
+  const gone = mockAudio().filter((owner) => id === undefined || owner.id === id);
+  for (const owner of gone) state.chats[owner.id]._audioDeleted = true;
+  return ok({ bytes: gone.reduce((sum, owner) => sum + owner.bytes, 0) });
+}
+
+handlers['account.media.deleteAudio'] = () => deleteMockAudio();
+handlers['chats.audio.delete'] = (ctx) => deleteMockAudio(requireChat(ctx.params.id).id);
+
 handlers['account.media'] = (ctx) => {
+  const audio = mockAudio();
+  const { audio: audioBytes, ...others } = MOCK_MEDIA;
   const chat = Object.values(state.chats)[0];
   const universe = state.universes?.[0];
   return ok({
-    bytes: mockMediaBytes,
+    bytes: mockMediaBytes - (audio.length > 0 ? 0 : audioBytes),
     limit_bytes: ctx.auth.account.media_limit_bytes ?? 0,
-    kinds: MOCK_MEDIA,
+    kinds: audio.length > 0 ? MOCK_MEDIA : others,
     largest: [
       ...(chat ? [{ kind: 'images', id: chat.id, bytes: MOCK_MEDIA.images }] : []),
       ...(universe ? [{ kind: 'gallery/universe', id: universe.id, bytes: MOCK_MEDIA['gallery/universe'] }] : []),
-      ...(chat ? [{ kind: 'audio', id: chat.id, bytes: MOCK_MEDIA.audio }] : []),
+      ...audio,
     ],
+    audio,
   });
 };
 

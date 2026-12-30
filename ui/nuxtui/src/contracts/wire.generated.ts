@@ -137,6 +137,7 @@ export const MediaOwnerSizeSchema = z.looseObject({
 export type MediaOwnerSize = z.infer<typeof MediaOwnerSizeSchema>;
 
 export const AccountMediaResponseSchema = z.looseObject({
+  audio: z.array(MediaOwnerSizeSchema),
   bytes: z.number().int(),
   kinds: z.record(z.string(), z.number().int()),
   largest: z.array(MediaOwnerSizeSchema),
@@ -327,6 +328,11 @@ export const AttemptErrorResponseSchema = z.looseObject({
   stage: z.string(),
 });
 export type AttemptErrorResponse = z.infer<typeof AttemptErrorResponseSchema>;
+
+export const AudioDeleteResponseSchema = z.looseObject({
+  bytes: z.number().int(),
+});
+export type AudioDeleteResponse = z.infer<typeof AudioDeleteResponseSchema>;
 
 export const ServerSetupSchema = z.looseObject({
   companion_command: z.string(),

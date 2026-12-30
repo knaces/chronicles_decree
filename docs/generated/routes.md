@@ -10,6 +10,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/account/activity` | session | Report that someone uses a window of this session |
 | PUT | `/account/idle-logout` | session | Set after how many minutes without activity the account's sessions end (0 off) |
 | GET | `/account/media` | session | What the media files of the current profile take, by kind and by the largest owners, and its limit |
+| DELETE | `/account/media/audio` | session | Delete the spoken audio of all chats of the current profile |
 | POST | `/account/password` | session | Change the current account password and revoke all session families |
 | POST | `/account/password/clear` | session | Clear the current account password when it is the only account |
 | GET | `/account/sessions` | session | List the current account's session families |
@@ -99,6 +100,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}` | session | Get one chat registry row |
 | PUT | `/chats/{id}` | session | Rename a chat with revision CAS |
 | POST | `/chats/{id}/actions` | session | Submit a chat owner action (202 JSON or SSE with Accept: text/event-stream) |
+| DELETE | `/chats/{id}/audio` | session | Delete the spoken audio of a chat; reading a message again makes it anew |
 | GET | `/chats/{id}/audio/{audioID}/bytes` | session | Stream one spoken part; supports Range |
 | POST | `/chats/{id}/branch` | session | Create a new chat branching rows through a row |
 | POST | `/chats/{id}/cache/intent` | session | Report one window's cache-warm activity intent for a chat |

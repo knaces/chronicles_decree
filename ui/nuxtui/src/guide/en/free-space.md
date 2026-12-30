@@ -6,6 +6,7 @@
 
 - **Pictures of a chat**: delete them in its [Gallery](app:panel/chat.media).
 - **Pictures of a card**: delete them in its gallery in the [Library](app:/library/universes).
+- **Spoken audio**: in the list **Spoken audio** there, for one chat or with **Delete all**. The messages stay. Reading one aloud again makes new audio, which costs again with a paid voice.
 - **A whole chat**: **Delete chat** in the menu beside its name. That also deletes its spoken audio.
 
 The space is free at once.

@@ -7,7 +7,7 @@
 - **One number per account:** `account.media_limit_bytes`, 0 = no limit. `media.new_profile_limit_bytes` of the [system config](configuration.md) is copied into each account an administrator adds; changing it never touches existing accounts, and the account of the first setup has no limit.
 - **What counts:** every file of the profile's media store (`users/<id>/media`): pictures and backgrounds of chats, spoken audio, galleries and avatars. The databases (chats, lore, cards, settings) neither count nor stop: text is never refused.
 - **What does not count:** the server's shared folder (it belongs to nobody), backups, speech previews and uploaded documents (never stored).
-- **What an administrator sees:** the total and the limit of each account. The profile itself also sees the kinds and its largest chats and cards (`GET /account/media`).
+- **What an administrator sees:** the total and the limit of each account. The profile itself also sees the kinds and its largest chats and cards, and every chat with spoken audio (`GET /account/media`).
 
 ## The check
 
