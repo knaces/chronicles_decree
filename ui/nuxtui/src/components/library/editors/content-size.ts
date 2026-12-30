@@ -101,6 +101,7 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
   add(off.length, () =>
     part('instructions-off', `${plural(off.length, 'instruction')} not on by default`, 'instructions', texts(off)),
   );
+  add(data.example?.trim() ? 1 : 0, () => part('example', 'Example, leaves with the oldest turns', 'overview', [data.example ?? '']));
   add(scenarios.length, () => part('scenarios', plural(scenarios.length, 'scenario'), 'scenarios'));
   add(greetings, () => part('greetings', plural(greetings, 'greeting'), 'scenarios'));
   add(characters.length, () =>
@@ -117,7 +118,6 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
     always: [
       part('instructions', 'Instructions', 'instructions', texts(instructions)),
       part('post', 'Post instructions', 'instructions', texts(post)),
-      part('example', 'Example', 'overview', [data.example ?? '']),
       part('lore-always', `Lore on every turn (${always.length})`, 'lorebook', always),
     ].filter((item) => item.texts.length > 0),
     scenarios: scenarios.map((scenario) => ({

@@ -42,6 +42,7 @@ const CHAT_NOTES: Record<string, string | undefined> = {
   'Lore budget':
     'New chats start with the limits for all lore, and a chat you already have keeps its own. The rest counts for every chat.',
   Recall: 'New chats start with this. A chat you already have keeps its own.',
+  'Example messages': 'New chats start with this. A chat you already have keeps its own.',
 };
 </script>
 

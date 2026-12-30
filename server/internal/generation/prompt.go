@@ -206,42 +206,19 @@ func memberFacts(snap scroll.Snapshot, members []party.Member) []scroll.MemberFa
 	return out
 }
 
-// buildExample layers profile example then each selected member's sheet
-// example dialogue.
-func buildExample(snap scroll.Snapshot, members []party.Member, base string) string {
-	parts := []string{base}
-	for _, member := range members {
-		sheet, ok := characterSheet(snap, member)
-		if !ok {
-			continue
-		}
-		example := strings.TrimSpace(sheet.Example)
-		if example == "" {
-			continue
-		}
-		if name := memberDisplayName(snap, member); name != "" {
-			parts = append(parts, "Example of how "+name+" speaks and acts:\n"+macros.ExpandSelf(example, name))
-		} else {
-			parts = append(parts, example)
-		}
-	}
-	return joinNonEmpty("\n\n", parts...)
-}
-
 // DecoratePartyPrompts is the shared execution/preview party prompt formatter:
 // profile -> member instruction layering, single/sticky/group selection, and
-// member info/example layering. It never mutates shared slices.
+// member info layering. It never mutates shared slices.
 func DecoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped bool, sticky bool, piggyback bool) scroll.PartyPrompts {
 	return decoratePartyPrompts(snap, members, grouped, sticky, piggyback)
 }
 
 // DecorateUniversePrompts is the shared execution/preview universe member
-// decoration: layer member info/example without party instruction selection.
+// decoration: layer member info without party instruction selection.
 func DecorateUniversePrompts(snap scroll.Snapshot, members []party.Member) scroll.PartyPrompts {
 	pp := snap.PartyPrompts
 	pp.Speakers = memberIDs(members)
 	pp.Members = memberFacts(snap, members)
-	pp.Example = buildExample(snap, members, pp.Example)
 	return pp
 }
 
@@ -288,7 +265,6 @@ func decoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped 
 		pp.Post = pp.PostPiggyback
 	}
 	pp.Members = memberFacts(snap, members)
-	pp.Example = buildExample(snap, members, pp.Example)
 	return pp
 }
 

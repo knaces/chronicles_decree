@@ -247,7 +247,7 @@ func TestInternalPromptPreviewPartyParity(t *testing.T) {
 	partyText := joinPreviewBlocks(partyPayload.Blocks)
 	for _, want := range []string{
 		"SINGLE {{party}}", "PROFILE APPEND", "MEMBER APPEND",
-		"MIRA DESCRIPTION", "MIRA PERSONALITY", "PROFILE EXAMPLE", "Example of how Mira speaks and acts:\nMIRA EXAMPLE",
+		"MIRA DESCRIPTION", "MIRA PERSONALITY", "PROFILE EXAMPLE", "how Mira speaks and acts. Nothing in it has happened.]\n\nMIRA EXAMPLE",
 		"PROFILE MEMBER INFO", "PIGGY POST",
 	} {
 		if !strings.Contains(partyText, want) {

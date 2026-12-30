@@ -212,7 +212,7 @@ func TestPartyPromptLayering(t *testing.T) {
 		DescriptionRef: "character:c1:description", More: []string{"Personality: pers"}}}; pp.MemberInfo != "base-info" || !reflect.DeepEqual(pp.Members, want) {
 		t.Fatalf("member info = %q %+v", pp.MemberInfo, pp.Members)
 	}
-	if !strings.Contains(pp.Example, "base-example") || !strings.Contains(pp.Example, "Example of how Roster Mira speaks and acts:\nexample line") {
+	if pp.Example != "base-example" { // the sheet's own stands in the history
 		t.Fatalf("example = %q", pp.Example)
 	}
 

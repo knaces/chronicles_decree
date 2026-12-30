@@ -184,6 +184,16 @@ func (s *chatSim) pull(main Main, profile ProfileKind, scope string) {
 			s.fail("forced %s missing", m.Entry.Name)
 		}
 	}
+	// One copy of each example after a rebuild, always one with ExampleAlways.
+	for _, name := range []string{"<world>", "<mira>"} {
+		n := strings.Count(text.String(), name)
+		if p.Rebuilt && n > 1 {
+			s.fail("rebuilt with %d copies of %s", n, name)
+		}
+		if name == "<world>" && s.snap.Scroll.Examples.Mode == ExampleAlways && profile != ProfilePartyShort && n != 1 {
+			s.fail("%d copies of an example that always stands", n)
+		}
+	}
 	// no hole
 	turns := []string{}
 	for _, b := range all {
@@ -235,6 +245,13 @@ func TestRandomChatsKeepPromptRules(t *testing.T) {
 		if r.Intn(2) == 0 {
 			s.snap.Scroll.RecallTokens = 700
 		}
+		if seed%2 == 0 {
+			s.snap.Scroll.Examples = ExampleSettings{Mode: []ExampleMode{ExampleOnce, ExampleAlways, ExamplePeriodic}[seed/2%3], Turns: int(seed / 6 % 2 * 9)}
+			s.snap.Card = &Card{Name: "World", Example: "<world>"}
+			s.snap.Characters = map[string]CharacterSheet{"mira": {ID: "mira", Name: "Mira", Example: "<mira>"}}
+			s.snap.Party = PartyRoster{Members: []PartyMember{{ID: "1", Name: "Mira", CharacterID: "mira"}}}
+			s.snap.PartyPrompts.Speakers = []string{"1"}
+		}
 		for i := 0; i < r.Intn(8); i++ {
 			s.snap.ChatLore = append(s.snap.ChatLore, s.newEntry())
 		}
@@ -254,6 +271,10 @@ func TestRandomChatsKeepPromptRules(t *testing.T) {
 				rep := s.add("assistant")
 				if r.Intn(3) == 0 {
 					s.pull(Main{Kind: MainTurnRefs, TurnIDs: []string{rep}}, []ProfileKind{ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty}[r.Intn(3)], "party:a")
+					if s.snap.Card != nil {
+						s.add("assistant")
+						s.snap.Rows[len(s.snap.Rows)-1].Member = "1"
+					}
 				}
 			case op < 8: // regenerate
 				n := len(s.snap.Rows)

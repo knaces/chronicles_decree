@@ -183,6 +183,8 @@ const SCROLL_PATHS = [
   'scroll.lore.append_tokens',
   'scroll.lore.transient_percent',
   'scroll.recall.max_tokens',
+  'scroll.examples.mode',
+  'scroll.examples.turns',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
   'scroll.connection.budget.cot',
@@ -232,13 +234,13 @@ describe('profile field defs', () => {
     expect(defaults).toHaveLength(73);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
-    expect(scroll).toHaveLength(26);
+    expect(scroll).toHaveLength(28);
     expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(73 + 12 + 23 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(73 + 12 + 23 + 28 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -1173,6 +1175,7 @@ describe('scroll and compression config forms', () => {
           },
         },
         recall: { max_tokens: 70000 },
+        examples: { mode: 'sometimes', turns: -1 },
       },
     };
     const scrollIssues = validateProfileTab('scroll', {

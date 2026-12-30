@@ -1447,8 +1447,10 @@ No test functions.
 
 ## internal/scroll
 
+- TestAChangedExampleReplacesTheSentOne
 - TestAMemberWithItsOwnPrefixCatchesUp
 - TestAPrefixUsedByTheStoryIsNotGone
+- TestAReturningMemberGetsItsExampleAgain
 - TestAdvancedSharesFractionRule
 - TestAnInstructionWithheldFromThePartySplitsThePrefix
 - TestAppendAndTransientGrowthForcesRebuildOrError
@@ -1478,6 +1480,9 @@ No test functions.
 - TestEditDuringSendReachesNextSend
 - TestEditedLoreIsSentAsUpdate
 - TestEntryIsolationAcrossScopesAndProfiles
+- TestExampleModesOverALongChat
+- TestExamplesStandBeforeTheFirstReply
+- TestExamplesWhereEveryMessageIsATurn
 - TestExplicitZeroBudgetSettings
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
 - TestExtensionContributorVolatileAndTrimmed
@@ -1521,6 +1526,7 @@ No test functions.
 - TestPayloadLoreActivationReportsBakedAndTransient
 - TestPayloadLoreActivationReportsDroppedAndDeferredAppends
 - TestPendingBakedLoreTransientAndSurfaceEdges
+- TestPicturePromptsHaveNoExamples
 - TestPlaceholderLimits
 - TestPlaceholdersFillTheTailOnly
 - TestPlanBudgetAdvancedExplicitAndFallback

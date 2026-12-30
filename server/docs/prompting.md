@@ -10,7 +10,7 @@ Order of the main reply (`scene`):
 
 | Part | Holds | Changes |
 |---|---|---|
-| 1. Instructions | card instructions, example, promptbook, scenario, who the user is, party cast | when edited |
+| 1. Instructions | card instructions, promptbook, scenario, who the user is, party cast | when edited |
 | 2. Baked lore | lore that triggered at the last rebuild | at a rebuild |
 | 3. Older history | summary, then compressed turns, then whole turns | at a rebuild |
 | 4. Recent turns | the newest turns, with lore and recalled quotes placed where they triggered | grows every turn |

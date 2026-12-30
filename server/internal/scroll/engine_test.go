@@ -323,7 +323,6 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 
 	staticWant := [][2]string{
 		{string(SourceCardInstruction), string(SectionStatic)},
-		{string(SourceCardExample), string(SectionStatic)},
 		{string(SourceUserSupplement), string(SectionStatic)},
 		{string(SourceScenarioInstruction), string(SectionStatic)},
 		{string(SourceChatDefine), string(SectionStatic)},
@@ -331,6 +330,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 		{string(SourceLorebookBaked), string(SectionStatic)},
 	}
 	scrollWant := [][2]string{
+		{string(SourceCardExample), string(SectionScroll)},
 		{string(SourceChatTurn), string(SectionScroll)},
 		{string(SourceChatTurn), string(SectionScroll)},
 	}
@@ -365,7 +365,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 	if got := scene.Blocks[0].Text; got != "Card rules CYOA" {
 		t.Fatalf("self macro = %q", got)
 	}
-	if got := scene.Blocks[6].Text; !strings.Contains(got, "# References") || !strings.Contains(got, "Lore text.") {
+	if got := scene.Blocks[5].Text; !strings.Contains(got, "# References") || !strings.Contains(got, "Lore text.") {
 		t.Fatalf("baked lore block = %q", got)
 	}
 
@@ -452,6 +452,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 	uShortWant := [][2]string{
 		{string(SourceLorebookBaked), string(SectionStatic)},
 		{string(SourceCharacterInfo), string(SectionVolatile)},
+		{string(SourceCardExample), string(SectionVolatile)},
 	}
 	uShortWant = append(append(uShortWant, shortTurns...), mainWant,
 		[2]string{string(SourceActionWriter), string(SectionVolatile)})

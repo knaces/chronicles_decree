@@ -4,7 +4,7 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
+Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 
 ## Catalogs
 
@@ -12,7 +12,7 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 |---|---|---|---|
 | app | 10 | application | configs/app.jsonc |
 | profile | 28 | profile | configs/profile.jsonc |
-| scroll | 8 | profile | configs/scroll.jsonc |
+| scroll | 9 | profile | configs/scroll.jsonc |
 | cache | 4 | reference | configs/cache.jsonc |
 
 ## Catalog: app
@@ -489,7 +489,7 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 
 ## Catalog: scroll
 
-- Version: 8
+- Version: 9
 - Scope: profile
 - Source: configs/scroll.jsonc
 
@@ -545,6 +545,9 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 | scroll.connection.cache.previous_response_id | string | yes | enum: ["auto", "on", "off"] |
 | scroll.connection.cache.prompt_cache_key | string | yes | enum: ["auto", "on", "off"] |
 | scroll.connection.cache.ttl_secs | integer | yes | minimum: 0 |
+| scroll.examples | object | yes | additionalProperties: false |
+| scroll.examples.mode | string | yes | enum: ["once", "always", "periodic"] |
+| scroll.examples.turns | integer | yes | minimum: 0 |
 | scroll.lore | object | yes | additionalProperties: false |
 | scroll.lore.allow_overage | boolean | yes | - |
 | scroll.lore.append_percent | integer | yes | minimum: 0, maximum: 100 |
@@ -575,6 +578,8 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 | scroll.connection.cache.previous_response_id | "auto" |
 | scroll.connection.cache.prompt_cache_key | "auto" |
 | scroll.connection.cache.ttl_secs | 86400 |
+| scroll.examples.mode | "once" |
+| scroll.examples.turns | 0 |
 | scroll.lore.allow_overage | false |
 | scroll.lore.append_percent | 15 |
 | scroll.lore.append_tokens | 0 |
@@ -653,7 +658,7 @@ Catalog hash: `9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22`
 | speech | 28 | speech.connection_id, speech.narrator_voice, speech.read |
 | usage | 28 | usage.details_days |
 | vectors | 28 | vectors.connection_id |
-| scroll | 8 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
+| scroll | 9 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.examples.mode, scroll.examples.turns, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
 
 ## Defines
 

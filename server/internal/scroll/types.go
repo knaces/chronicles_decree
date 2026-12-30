@@ -219,8 +219,8 @@ type PromptbookEntry struct {
 // DescriptionEntry/ExtraLore are normalized G5 insertion entries built
 // through the shared lore variant defaults. DescriptionEntry also carries
 // Appearance and Personality, so its triggers count for all three; both go to
-// further calls their scope names (ScopedTexts). Example is party generation
-// only and has its own block.
+// further calls their scope names (ScopedTexts). Example has its own block in
+// the history (styleExamples).
 type CharacterSheet struct {
 	ID               string       `json:"id"`
 	Name             string       `json:"name"`
@@ -386,11 +386,12 @@ type LoreSettings struct {
 
 // ScrollSettings is the profile-level scroll configuration.
 type ScrollSettings struct {
-	TurnGrouping      Grouping     `json:"turn_grouping"`
-	PartyTurnGrouping Grouping     `json:"party_turn_grouping"`
-	Lore              LoreSettings `json:"lore"`
-	RecallTokens      int          `json:"recall_tokens,omitempty"` // cap for recalled old passages; 0 is off
-	Promptbook        []string     `json:"promptbook,omitempty"`
+	TurnGrouping      Grouping        `json:"turn_grouping"`
+	PartyTurnGrouping Grouping        `json:"party_turn_grouping"`
+	Lore              LoreSettings    `json:"lore"`
+	RecallTokens      int             `json:"recall_tokens,omitempty"` // cap for recalled old passages; 0 is off
+	Examples          ExampleSettings `json:"examples"`
+	Promptbook        []string        `json:"promptbook,omitempty"`
 }
 
 // SpeakerExpressions are the feelings one speaker has pictures for. MemberID is

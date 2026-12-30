@@ -8,6 +8,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/scroll"
 )
 
 func patchProfileInternal(t *testing.T, sp *Space, patch map[string]any) {
@@ -30,6 +31,7 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 		"image.width": 640, "speech.read": "dialogue", "expressions.mode": "off",
 		"chat.internet_pictures": "never",
 		"scroll.lore.percent":    30, "scroll.lore.tokens": 900, "scroll.recall.max_tokens": 500,
+		"scroll.examples.mode": "periodic", "scroll.examples.turns": 40,
 	})
 	made, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Made", ConnectionID: conn.ID})
 	if err != nil {
@@ -39,9 +41,9 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 		"image.width": 512, "speech.read": "all", "expressions.mode": "model",
 		"chat.internet_pictures": "always",
 		"scroll.lore.percent":    0, "scroll.lore.tokens": 0, "scroll.recall.max_tokens": 0,
-		"scroll.lore.append_percent": 3,
+		"scroll.lore.append_percent": 3, "scroll.examples.mode": "always", "scroll.examples.turns": 0,
 	})
-	check := func(stage string, width, percent, tokens, recall int) {
+	check := func(stage string, width, percent, tokens, recall int, examples scroll.ExampleSettings) {
 		t.Helper()
 		snap, err := sp.promptSource.Snapshot(ctx, made.ID)
 		if err != nil {
@@ -50,6 +52,9 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 		lore := snap.Scroll.Lore
 		if lore.Percent != percent || lore.Tokens != tokens || snap.Scroll.RecallTokens != recall {
 			t.Fatalf("%s: lore %d%%/%d, recall %d", stage, lore.Percent, lore.Tokens, snap.Scroll.RecallTokens)
+		}
+		if snap.Scroll.Examples != examples {
+			t.Fatalf("%s: examples %+v", stage, snap.Scroll.Examples)
 		}
 		if lore.AppendPercent != 3 { // nobody tunes it per chat, so it stays with the profile
 			t.Fatalf("%s: append percent %d", stage, lore.AppendPercent)
@@ -65,7 +70,7 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 			t.Fatalf("%s: internet pictures %v", stage, got)
 		}
 	}
-	check("after new defaults", 640, 30, 900, 500)
+	check("after new defaults", 640, 30, 900, 500, scroll.ExampleSettings{Mode: scroll.ExamplePeriodic, Turns: 40})
 
 	own, err := sp.Chat.GetSettings(ctx, made.ID)
 	if err != nil {
@@ -73,10 +78,11 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 	}
 	if _, err := sp.Chat.PatchSettings(ctx, made.ID, own.Revision, nil, []string{
 		"image.width", "scroll.lore.percent", "scroll.lore.tokens", "scroll.recall.max_tokens",
+		"scroll.examples.mode", "scroll.examples.turns",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	check("after taking them over", 512, 0, 0, 0)
+	check("after taking them over", 512, 0, 0, 0, scroll.ExampleSettings{Mode: scroll.ExampleAlways})
 }
 
 func TestConnectionHoldsThePromptBudgetItWasMadeWith(t *testing.T) {

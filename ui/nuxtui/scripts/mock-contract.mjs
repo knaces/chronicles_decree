@@ -1760,6 +1760,8 @@ export const CHAT_SETTING_SPECS = new Map([
   ['scroll.lore.percent', { type: 'int', min: 0, max: 80 }],
   ['scroll.lore.tokens', { type: 'int', min: 0, max: 64000 }],
   ['scroll.recall.max_tokens', { type: 'int', min: 0, max: 64000 }],
+  ['scroll.examples.mode', { type: 'string', values: ['once', 'always', 'periodic'] }],
+  ['scroll.examples.turns', { type: 'int', min: 0 }],
   ['history.main_turns', { type: 'int', min: 1 }],
   ['history.older_turns', { type: 'int', min: 1 }],
   ['history.main_images', { type: 'int', min: 1 }],
@@ -1797,6 +1799,8 @@ export const CHAT_SETTING_DEFAULTS = new Map([
     'scroll.lore.percent',
     'scroll.lore.tokens',
     'scroll.recall.max_tokens',
+    'scroll.examples.mode',
+    'scroll.examples.turns',
   ].map((key) => [key, key]),
 ]);
 

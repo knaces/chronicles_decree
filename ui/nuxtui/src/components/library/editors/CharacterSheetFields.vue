@@ -138,7 +138,7 @@ function setLorebook(entries: LoreEntry[]): void {
         <FormField
           label="Example dialogue"
           name="example"
-          help="A few lines in their voice. Sent only when the AI plays them as a party member."
+          help="A few lines in their voice. Sent before their first reply when the AI plays them as a party member; Settings > Scroll says how long it stays."
         >
           <UTextarea
             data-character-example

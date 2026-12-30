@@ -74,6 +74,8 @@ var chatSettingDefaults = map[string]string{
 	scrollSettingLorePercent:            scrollSettingLorePercent,
 	scrollSettingLoreTokens:             scrollSettingLoreTokens,
 	scrollSettingRecallTokens:           scrollSettingRecallTokens,
+	scrollSettingExampleMode:            scrollSettingExampleMode,
+	scrollSettingExampleTurns:           scrollSettingExampleTurns,
 }
 
 func profileSettingDefaults(profile *config.ProfileConfig, defs *defaults.Manager) func(context.Context) (map[string]any, error) {

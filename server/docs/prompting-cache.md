@@ -4,14 +4,14 @@
 
 ## Shapes
 
-- **Surface** = audience slice of scoped blocks: `user`, `party`, `universe` (`promptscope`). Static blocks (card instruction sets, promptbook instructions and post instructions, scoped lore) are filtered by surface scope; card example, chat define, party cast, action writer, and unscoped lore stay on every surface. Image textgen reads the user surface (scenario instruction as user); scenario scope is removed.
+- **Surface** = audience slice of scoped blocks: `user`, `party`, `universe` (`promptscope`). Static blocks (card instruction sets, promptbook instructions and post instructions, scoped lore) are filtered by surface scope; chat define, party cast, action writer, and unscoped lore stay on every surface. Image textgen reads the user surface (scenario instruction as user); scenario scope is removed.
 - **Grouping** = history allocator mode: `full_round` (user + following replies) or `party_rows` (party rows grouped). A greeting is a singleton boundary and never joins the current turn.
 - **Profile** = payload shape owning exact block order, trim/hash boundaries, and cache hints:
 
 | Profile | Surface | Grouping | Prefix rule | Used by |
 |---|---|---|---|---|
 | `scene` | user | full_round | hashes the payload's static + scroll prefix | main reply, preview |
-| `party-piggyback` | party | chat default | reuses the party-surface payload prefix as `BasePrefixHash`; party instructions, member info/example, wrappers, main are volatile | party call sharing the chat's provider identity with specialization off |
+| `party-piggyback` | party | chat default | reuses the party-surface payload prefix as `BasePrefixHash`; party instructions, profile example, member info, wrappers, main are volatile | party call sharing the chat's provider identity with specialization off |
 | `party-short` | party | party_rows | hashes its own leading prefix blocks (`HashPrefix`); universe instructions excluded | specialized party format/connection/window cap |
 | `universe-party` | universe | chat default | reuses the universe-surface payload prefix; the reacting members' facts and results are volatile | universe reaction sharing the chat's identity |
 | `universe-short` | universe | party_rows | own leading prefix hash (lore prefix) | specialized universe reaction |

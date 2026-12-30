@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "9560be43df30c69a3162e08c464797627fd965f07b40c12bb6a3a837b80e2d22",
+  "catalog_hash": "247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a",
   "catalogs": [
     {
       "id": "app",
@@ -1777,7 +1777,7 @@
     },
     {
       "id": "scroll",
-      "version": "8",
+      "version": "9",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -2058,6 +2058,24 @@
                 },
                 "type": "object"
               },
+              "examples": {
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "once",
+                      "always",
+                      "periodic"
+                    ],
+                    "type": "string"
+                  },
+                  "turns": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
               "lore": {
                 "additionalProperties": false,
                 "properties": {
@@ -2144,6 +2162,10 @@
               "prompt_cache_key": "auto",
               "ttl_secs": 86400
             }
+          },
+          "examples": {
+            "mode": "once",
+            "turns": 0
           },
           "lore": {
             "allow_overage": false,
@@ -3920,6 +3942,24 @@
             },
             "type": "object"
           },
+          "examples": {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "enum": [
+                  "once",
+                  "always",
+                  "periodic"
+                ],
+                "type": "string"
+              },
+              "turns": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "lore": {
             "additionalProperties": false,
             "properties": {
@@ -4439,6 +4479,10 @@
           "prompt_cache_key": "auto",
           "ttl_secs": 86400
         }
+      },
+      "examples": {
+        "mode": "once",
+        "turns": 0
       },
       "lore": {
         "allow_overage": false,
@@ -5851,7 +5895,7 @@
     },
     {
       "id": "scroll",
-      "version": "8",
+      "version": "9",
       "values": {
         "connection": {
           "budget": {
@@ -5872,6 +5916,10 @@
             "prompt_cache_key": "auto",
             "ttl_secs": 86400
           }
+        },
+        "examples": {
+          "mode": "once",
+          "turns": 0
         },
         "lore": {
           "allow_overage": false,
@@ -6158,6 +6206,24 @@
                   }
                 },
                 "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "examples": {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "enum": [
+                  "once",
+                  "always",
+                  "periodic"
+                ],
+                "type": "string"
+              },
+              "turns": {
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "type": "object"

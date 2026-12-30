@@ -732,11 +732,13 @@ func chatStyle(settings map[string]any) promptscope.Style {
 	return promptscope.Narrative
 }
 
-// Lore room and recall belong to the chat; the profile only starts new chats.
+// Lore room, recall and the example messages belong to the chat; the profile only starts new chats.
 const (
 	scrollSettingLorePercent  = "scroll.lore.percent"
 	scrollSettingLoreTokens   = "scroll.lore.tokens"
 	scrollSettingRecallTokens = "scroll.recall.max_tokens"
+	scrollSettingExampleMode  = "scroll.examples.mode"
+	scrollSettingExampleTurns = "scroll.examples.turns"
 )
 
 func scrollSettingKeys() []chat.SettingKey {
@@ -754,6 +756,14 @@ func scrollSettingKeys() []chat.SettingKey {
 		{Key: scrollSettingLorePercent, Parse: max(80, "must be at most 80")},
 		{Key: scrollSettingLoreTokens, Parse: max(64000, "must be at most 64000")},
 		{Key: scrollSettingRecallTokens, Parse: max(64000, "must be at most 64000")},
+		{Key: scrollSettingExampleMode, Parse: func(raw json.RawMessage) (any, error) {
+			value, err := chat.ParseStringSetting(raw)
+			if mode, _ := value.(string); err == nil && !scroll.ValidExampleMode(mode) {
+				err = errors.New("must be once, always, or periodic")
+			}
+			return value, err
+		}},
+		{Key: scrollSettingExampleTurns, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
 	}
 }
 
@@ -792,6 +802,15 @@ func scrollSettingsFromEffective(values, own map[string]any) scroll.ScrollSettin
 	out.Lore.Configured = configured
 	if v, ok := scrollInt(values, own, scrollSettingRecallTokens); ok {
 		out.RecallTokens = v
+	}
+	mode, ok := own[scrollSettingExampleMode].(string)
+	if !ok {
+		raw, _ := config.GetPath(values, scrollSettingExampleMode)
+		mode, _ = raw.(string)
+	}
+	out.Examples.Mode = scroll.ExampleMode(mode)
+	if v, ok := scrollInt(values, own, scrollSettingExampleTurns); ok {
+		out.Examples.Turns = v
 	}
 	return out
 }

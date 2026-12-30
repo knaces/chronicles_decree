@@ -175,6 +175,10 @@ export const PROFILE_HELP: Record<string, string> = {
     'Part of the lore budget for transient entries, which are sent anew at the end every turn. Not a hard limit.',
   'scroll.recall.max_tokens':
     'Quotes old turns that left the prompt when a new message touches on them. 0 is off; 1000 is a sensible start.',
+  'scroll.examples.mode':
+    'Once sends an example before the first reply it is for and lets it leave with the oldest turns; from then on the earlier replies set the style. Always keeps one copy. Periodic lets it leave and repeats it later.',
+  'scroll.examples.turns':
+    'Used by Periodic only. Automatic (0) waits until one whole context size of story has passed since the last copy.',
   'scroll.connection.budget.mode':
     'Simple needs one choice. Advanced starts from the values worked out for the context size and lets you change each. What you set in Advanced is kept but not used while Simple is on.',
   'scroll.connection.budget.preset':

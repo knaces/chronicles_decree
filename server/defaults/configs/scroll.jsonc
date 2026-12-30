@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "8",
+  "version": "9",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -33,6 +33,14 @@
             "additionalProperties": false,
             "properties": {
               "max_tokens": { "type": "integer", "minimum": 0, "maximum": 64000 }
+            }
+          },
+          "examples": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "type": "string", "enum": ["once", "always", "periodic"] },
+              "turns": { "type": "integer", "minimum": 0 }
             }
           },
           "connection": {
@@ -155,6 +163,12 @@
       // Quotes old turns that left the prompt; 0 is off.
       "recall": {
         "max_tokens": 0
+      },
+      // Example messages of cards. turns is for periodic: 0 waits until one
+      // context size of story has passed since the last copy.
+      "examples": {
+        "mode": "once",
+        "turns": 0
       },
       "connection": {
         "budget": {

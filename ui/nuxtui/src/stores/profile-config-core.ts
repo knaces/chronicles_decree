@@ -346,6 +346,13 @@ export const EXPRESSION_MODE_OPTIONS = [
   { label: 'Off (by hand only)', value: 'off' },
 ];
 
+/** How long a card's example messages stay in the prompt. */
+export const EXAMPLE_MODE_OPTIONS = [
+  { label: 'Once', value: 'once' },
+  { label: 'Always', value: 'always' },
+  { label: 'Periodic', value: 'periodic' },
+];
+
 /** Limits on how far one reply may move the scene, from least to most. */
 export const SCENE_ADVANCE_OPTIONS = [
   { label: 'None', value: 'none' },
@@ -1127,6 +1134,24 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     picks: [{ label: 'Off', value: 0 }, ...tokenPicks([1000, 2000, 4000, 8000])],
     min: 0,
     max: 64000,
+  },
+  {
+    path: 'scroll.examples.mode',
+    tab: 'scroll',
+    section: 'Example messages',
+    label: 'Example messages',
+    groupLabel: 'Keep in the prompt',
+    control: 'select',
+    options: EXAMPLE_MODE_OPTIONS,
+  },
+  {
+    path: 'scroll.examples.turns',
+    tab: 'scroll',
+    section: 'Example messages',
+    label: 'Periodic: repeat after, turns',
+    control: 'integer',
+    picks: [{ label: 'Automatic', value: 0 }],
+    min: 0,
   },
   {
     path: 'scroll.connection.budget.mode',

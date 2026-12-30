@@ -93,6 +93,8 @@ const SCROLL_FIELDS = [
   'scroll.lore.append_tokens',
   'scroll.lore.transient_percent',
   'scroll.recall.max_tokens',
+  'scroll.examples.mode',
+  'scroll.examples.turns',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
   'scroll.connection.cache.ttl_secs',

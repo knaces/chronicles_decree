@@ -375,6 +375,7 @@ describe('ChatSettingsDialog', () => {
       'history.main_turns': 4,
       'image.style': 'ink',
       'regex.disabled': ['r1'],
+      'scroll.examples.mode': 'periodic',
     };
     resetMocks({ chatSettings: makeSettings(2, values) });
     const wrapper = mountDialog();
@@ -433,6 +434,7 @@ describe('ChatSettingsDialog', () => {
       settingsValues: {
         'history.main_turns': 512,
         'actions.toggles.db': true,
+        'scroll.examples.mode': 'periodic',
       },
     });
     const wrapper = mountDialog();
@@ -444,7 +446,8 @@ describe('ChatSettingsDialog', () => {
       if (def.key === 'regex.disabled') continue;
       const node = setting(wrapper, def.key);
       expect(node.exists(), `field ${def.key}`).toBe(true);
-      const overridden = node.attributes('data-setting-override') === 'true';
+      // A value the chat copied when it was made is not marked as changed.
+      const overridden = !def.copied && node.attributes('data-setting-override') === 'true';
       expect(node.find('[data-setting-state]').exists(), `state ${def.key}`).toBe(overridden);
       expect(node.find('[data-setting-clear]').exists(), `clear ${def.key}`).toBe(overridden);
       expect(node.find('[data-slot="label"]').text()).toBe(def.label);
@@ -852,6 +855,21 @@ describe('ChatSettingsDialog', () => {
     expect(wrapper.find('[data-connection-facts]').text()).toContain('4 turns (from the context size)');
     await wrapper.find('[data-connection-edit]').trigger('click');
     expect(openInApp).toHaveBeenCalledWith(CONNECTIONS_LIST_PATH);
+  });
+
+  it('asks for the turns between examples only when they repeat', async () => {
+    resetMocks({ settingsValues: { 'scroll.examples.mode': 'once', 'scroll.examples.turns': 0 } });
+    const wrapper = mountDialog();
+    await flushPromises();
+    expect(setting(wrapper, 'scroll.examples.mode').exists()).toBe(true);
+    expect(setting(wrapper, 'scroll.examples.turns').exists()).toBe(false);
+  });
+
+  it('offers the automatic distance for examples that repeat', async () => {
+    resetMocks({ settingsValues: { 'scroll.examples.mode': 'periodic', 'scroll.examples.turns': 0 } });
+    const wrapper = mountDialog();
+    await flushPromises();
+    expect(setting(wrapper, 'scroll.examples.turns').find('[data-number-pick="0"]').text()).toBe('Automatic');
   });
 
   it('says what 0 means and which of the two lore limits counts', async () => {

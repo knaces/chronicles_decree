@@ -31,6 +31,7 @@ export const SCROLL_SETTING_SECTIONS = [
   'Turn grouping',
   'Lore budget',
   'Recall',
+  'Example messages',
   'Context split',
   'Prompt cache',
 ] as const;

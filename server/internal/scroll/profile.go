@@ -223,7 +223,9 @@ func appendMainBlocks(blocks []Block, main []Block) []Block {
 			continue
 		}
 		block.Section = SectionVolatile
-		block.Source = SourceTransientTurn
+		if block.Source != SourceCardExample {
+			block.Source = SourceTransientTurn
+		}
 		block.Text = text
 		if block.Name == "" {
 			block.Name = "main"

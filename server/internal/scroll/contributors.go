@@ -118,9 +118,6 @@ func resolvePromptbookEntries(snap Snapshot) []PromptbookEntry {
 	return out
 }
 
-// cardExampleHeader keeps the example from reading as an established event.
-const cardExampleHeader = "# Example of the expected style (not part of the story)\n\n"
-
 func cardSelf(snap Snapshot) string {
 	if snap.Card == nil {
 		return ""
@@ -201,8 +198,8 @@ func tailInstructions(snap Snapshot, profile ProfileKind, surface promptscope.Su
 }
 
 // surfaceStatic lists the static contributors of one surface: card
-// instructions -> card example -> characters' instructions (story only) ->
-// promptbook instructions -> scenario instruction -> chat define -> party cast.
+// instructions -> characters' instructions (story only) -> promptbook
+// instructions -> scenario instruction -> chat define -> party cast.
 func surfaceStatic(snap Snapshot, surface promptscope.Surface, count func(string) int) []Block {
 	var out []Block
 	self := cardSelf(snap)
@@ -217,10 +214,6 @@ func surfaceStatic(snap Snapshot, surface promptscope.Surface, count func(string
 			}
 			text := macros.ExpandSelf(ins.Text, self)
 			out = addStaticBlock(out, SectionStatic, SourceCardInstruction, ins.Name, "system", text, ins.Scope, count)
-		}
-		example := strings.TrimSpace(macros.ExpandSelf(snap.Card.Example, self))
-		if example != "" {
-			out = addStaticBlock(out, SectionStatic, SourceCardExample, "example", "system", cardExampleHeader+example, nil, count)
 		}
 	}
 
@@ -971,7 +964,7 @@ func universeProfileBlocks(snap Snapshot, surface promptscope.Surface, count fun
 }
 
 // profileIncludesStaticPrefix reports whether the profile places the static
-// prefix (card instructions/example/promptbook/scenario/chat define/cast).
+// prefix (card instructions/promptbook/scenario/chat define/cast).
 func profileIncludesStaticPrefix(profile ProfileKind) bool {
 	switch profile.Normalized() {
 	case ProfileScene, ProfilePartyPiggyback, ProfileUniverseParty, ProfileDraft:

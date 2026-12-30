@@ -15,6 +15,8 @@ type ResolvedMain struct {
 	CT      int
 	MRTEnd  int
 	Blocks  []Block
+
+	examples examplePlan
 }
 
 func normalizeMainKind(kind MainKind) MainKind {

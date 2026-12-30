@@ -35,10 +35,13 @@ type entryState struct {
 	// staleReason says why a dirty or unbuilt entry has to rebuild.
 	staleReason BuildReason
 
-	staticBlocks  []Block   // instructions..party cast + baked lore last
-	scrollHistory []Block   // summary head, compressed middle, verbatim turns
-	summaryRows   []headRow // rows inside the summary head
-	loreAppends   []Block   // living lore and recalled turns, each anchored after the row it followed when it triggered
+	staticBlocks    []Block        // instructions..party cast + baked lore last
+	scrollHistory   []Block        // summary head, compressed middle, verbatim turns, examples among them
+	examples        []styleExample // as the prompt was built with
+	exampleSettings ExampleSettings
+	examplesGone    map[exampleSpot]bool // left out because a newer copy stands further on
+	summaryRows     []headRow            // rows inside the summary head
+	loreAppends     []Block              // living lore and recalled turns, each anchored after the row it followed when it triggered
 
 	loreBakedEntries     []lore.Entry
 	loreBakedTags        map[string]bool
@@ -864,6 +867,8 @@ func (e *ScrollEngine) pullEntry(
 	snap.state = newPromptState(snap.Extensions, planMain.History)
 	snap.rolls = &rollTape{rand: e.rand}
 	renderRules := RuntimeRenderRules(snap, profile)
+	planMain.examples = planExamples(snap, profile, grouping, mcw, planMain, count)
+	planMain.examples.addToMain(&planMain, snap.Rows, count)
 	rawMainTokens := tokensOfBlocks(planMain.Blocks)
 	planMain.Blocks = measureBlockTokens(planMain.Blocks, renderRules, count)
 	planMain.CT += tokensOfBlocks(planMain.Blocks) - rawMainTokens
@@ -887,7 +892,8 @@ func (e *ScrollEngine) pullEntry(
 		// snapshot is not in that pull. A card edit that left the instructions
 		// alone, such as one to its lorebook, keeps what was sent.
 		if entry.ruleRevision != snap.RequestRuleRevision ||
-			!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) {
+			!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) ||
+			!sameExamples(entry.examples, planMain.examples.examples) || entry.exampleSettings != snap.Scroll.Examples {
 			rebuildFor(BuildSettings)
 		}
 		// The chat may have moved to another connection of the same model, or
@@ -1190,6 +1196,10 @@ func (e *ScrollEngine) rebuildEntry(
 	loreTrimWarning := ""
 	crossed := initialRecent
 	var alloc historyAllocation
+	var scrollBlocks []Block
+	exampleRoom := 0
+	examplesGone := planMain.examples.superseded(snap.Rows)
+	examples := planMain.examples.without(examplesGone, snap.Rows)
 	extTokens := tokensOfBlocks(extTrimmed.Blocks)
 	for {
 		recentTok := recentRoundsTokens(planMain.Groups, mrtEnd, crossed, count)
@@ -1216,7 +1226,17 @@ func (e *ScrollEngine) rebuildEntry(
 		alloc = allocateHistory(planMain, count, mcw, cfgLoop, instruct, loreTokens, sel.Ceiling, overage)
 		hardTotal := hardBlocksTotal(alloc.Report.Hard)
 		if alloc.Report.HardError == "" && hardTotal <= mcw {
-			break
+			// Which examples go along shows once the history is divided; their
+			// room comes out of it.
+			start := alloc.VolatileStartIndex
+			scrollBlocks = examples.inScroll(alloc.ScrollBlocks, snap.Scroll.Examples.Mode, start, snap.Rows, count)
+			more := exampleTokens(scrollBlocks) + tokensOfBlocks(examples.after(start, count)) - exampleRoom
+			if more <= 0 {
+				break
+			}
+			exampleRoom += more
+			instructBase += more
+			continue
 		}
 		if crossed > floorGroups {
 			crossed--
@@ -1259,7 +1279,10 @@ func (e *ScrollEngine) rebuildEntry(
 	report.LoreDropped = append([]string(nil), sel.Dropped...)
 
 	entry.staticBlocks = staticBlocks
-	entry.scrollHistory = alloc.ScrollBlocks
+	entry.scrollHistory = scrollBlocks
+	entry.examples = planMain.examples.examples
+	entry.exampleSettings = snap.Scroll.Examples
+	entry.examplesGone = examplesGone
 	entry.summaryRows = alloc.SummaryRows
 	entry.loreAppends = nil
 	entry.loreAppendNames = nil
@@ -1675,7 +1698,7 @@ func (e *entryState) loreBlocksForShort() []Block {
 func (e *entryState) shortHistoryBlocks(volatileTurns []Block) []Block {
 	out := make([]Block, 0, len(e.scrollHistory)+len(volatileTurns))
 	for _, b := range e.scrollHistory {
-		if b.Source == SourceSummaryHead || b.Source == SourceChatTurn {
+		if b.Source == SourceSummaryHead || b.Source == SourceChatTurn || b.Source == SourceCardExample {
 			out = append(out, b)
 		}
 	}
@@ -1683,8 +1706,8 @@ func (e *entryState) shortHistoryBlocks(volatileTurns []Block) []Block {
 }
 
 // buildVolatileTurnBlocks returns the turns after the scroll section with the
-// living appends at their anchors. An append anchored to a row this request
-// strips follows the last turn.
+// living appends at their anchors and the examples before their rows. An append
+// anchored to a row this request strips follows the last turn.
 func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile ProfileKind, count func(string) int) []Block {
 	history := planMain.History
 	start := entry.volatileStartIndex
@@ -1692,6 +1715,7 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile P
 		start = len(history)
 	}
 	rows := history[start:]
+	examples := planMain.examples.without(entry.examplesGone, history)
 	var appends []Block
 	if profileIncludesLore(profile) {
 		appends = entry.loreAppends
@@ -1708,7 +1732,8 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile P
 		}
 	}
 	place("")
-	for _, row := range rows {
+	for i, row := range rows {
+		out = append(out, examples.before(start+i, count)...)
 		tok := countText(count, row.Text)
 		out = append(out, Block{
 			Section: SectionVolatile, Source: SourceChatTurn,
@@ -1717,7 +1742,7 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile P
 		})
 		place(row.ID)
 	}
-	return append(out, appends...)
+	return append(append(out, appends...), examples.after(len(history), count)...)
 }
 
 func minimalLeadingPlan(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) ProfilePlan {
@@ -1989,7 +2014,7 @@ func (e *ScrollEngine) buildPayload(
 	budgetCopy := entry.report
 	budgetCopy.Hints = append([]BudgetHint(nil), entry.report.Hints...)
 	allWarnings := mergeWarnings(hintMessages(budgetCopy.Hints), entry.report.Warnings, entry.loreWarnings,
-		entry.transientWarnings, appendWarning, extWarn, stateWarnings(snap.state, entry.staticBlocks), payload.Warnings)
+		entry.transientWarnings, appendWarning, extWarn, stateWarnings(snap.state, slices.Concat(entry.staticBlocks, exampleBlocks(entry.examples))), payload.Warnings)
 	budgetCopy.Warnings = allWarnings
 	budgetCopy.HardError = ""
 	budgetCopy.LoreCeiling = entry.loreBudget
@@ -1998,7 +2023,8 @@ func (e *ScrollEngine) buildPayload(
 		return slices.Contains(entry.loreAppendNames, name)
 	})
 	budgetCopy.LoreDropped = loreDropped
-	budgetCopy.Hard.Instructions = hardWithoutExt + tokensOfBlocks(keptExt.Blocks)
+	budgetCopy.Hard.Instructions = hardWithoutExt + tokensOfBlocks(keptExt.Blocks) +
+		exampleTokens(prefix) + exampleTokens(volatileTurns)
 	if profileIncludesLore(profile) {
 		budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends)
 	} else {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Chat settings General tab, in groups that sit side by side where they fit:
-// name and connection, lore and recall, records and pictures. The connection
+// name and connection, lore and recall, example messages, records and pictures. The connection
 // applies at once and what it holds is only shown; the rest is the draft of
 // ChatSettingsDialog.
 import { computed, inject } from 'vue';
@@ -51,9 +51,11 @@ const emit = defineEmits<{
   'edit-connection': [];
 }>();
 
-const contextDefs = chatTabDefs('general').filter((def) => def.type === 'int');
+const isExample = (key: string): boolean => key.startsWith('scroll.examples.');
+const exampleDefs = chatTabDefs('general').filter((def) => isExample(def.key));
+const contextDefs = chatTabDefs('general').filter((def) => def.type === 'int' && !isExample(def.key));
 const boolDefs = chatTabDefs('general').filter((def) => def.type === 'bool');
-const choiceDefs = chatTabDefs('general').filter((def) => def.choices);
+const choiceDefs = chatTabDefs('general').filter((def) => def.choices && !isExample(def.key));
 
 const connectionFacts = computed(() => {
   const now = props.connection;
@@ -66,6 +68,11 @@ const connectionFacts = computed(() => {
 });
 
 const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
+/** The number of turns counts for Periodic only. */
+const shownExampleDefs = computed(() => {
+  const mode = props.draft['scroll.examples.mode'] ?? defaults.value('scroll.examples.mode');
+  return exampleDefs.filter((def) => def.choices || mode === 'periodic');
+});
 /** How the two lore fields work together, with the numbers of this chat. */
 const loreLimit = computed(() => {
   const held = (key: string): number => Number(props.draft[key] ?? defaults.value(key)) || 0;
@@ -156,6 +163,38 @@ function overrideFor(key: string): boolean {
         @set-value="(value) => setValue(def.key, value)"
         @clear="clearValue(def.key)"
       />
+    </FormSection>
+    <FormSection title="Example messages" name="chat-settings-examples" form :fields="2">
+      <template v-for="def in shownExampleDefs" :key="def.key">
+        <ChatSettingsField
+          v-if="def.choices"
+          data-form-cell
+          :def="def"
+          :override="overrideFor(def.key)"
+          :error="props.errors[def.key]"
+          @clear="clearValue(def.key)"
+        >
+          <USelect
+            :data-setting-input="def.key"
+            :model-value="(props.draft[def.key] as string | undefined) ?? undefined"
+            :items="[...def.choices]"
+            :placeholder="props.inherited(def.key)"
+            class="w-full"
+            @update:model-value="(value) => setValue(def.key, value)"
+          />
+        </ChatSettingsField>
+        <ChatSettingsNumberField
+          v-else
+          data-form-cell
+          :def="def"
+          :draft-value="props.draft[def.key]"
+          :override="overrideFor(def.key)"
+          :error="props.errors[def.key]"
+          :placeholder="props.inherited(def.key)"
+          @set-value="(value) => setValue(def.key, value)"
+          @clear="clearValue(def.key)"
+        />
+      </template>
     </FormSection>
     <FormSection title="Records and pictures" name="chat-settings-records" form :fields="2">
       <ChatSettingsField

@@ -309,7 +309,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "10", "profile": "28", "scroll": "8", "cache": "4"}[cat.ID]
+		wantVersion := map[string]string{"app": "10", "profile": "28", "scroll": "9", "cache": "4"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -522,7 +522,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		}
 		wantVersion := "28"
 		if u.ID == "scroll" {
-			wantVersion = "8"
+			wantVersion = "9"
 		}
 		if u.Version != wantVersion {
 			t.Errorf("unit %q version = %q, want %s", u.ID, u.Version, wantVersion)

@@ -213,6 +213,7 @@ export interface BlockVM {
 // Sources whose block name is an internal tag, so the label stands in for both.
 const SOURCE_LABELS: Record<string, string> = {
   'chat-recall': 'Recalled old turns',
+  'card-example': 'Example messages',
   'cot-instruction': 'COT instruction',
 };
 

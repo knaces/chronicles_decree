@@ -12,6 +12,7 @@ describe('scroll/compression form sections', () => {
       'Turn grouping',
       'Lore budget',
       'Recall',
+      'Example messages',
       'Context split',
       'Prompt cache',
     ]);

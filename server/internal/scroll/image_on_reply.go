@@ -51,9 +51,14 @@ func (e *ScrollEngine) ImagePromptOnReply(ctx context.Context, source PromptSour
 	if len(tail) == 0 {
 		return ImageOnReply{}, false, nil
 	}
+	history := ResolvedMain{History: rows}
+	history.examples = planExamples(res.snap, res.profile, res.grouping, res.mcw, history, res.count)
+	if !sameExamples(entry.examples, history.examples.examples) || entry.exampleSettings != res.snap.Scroll.Examples {
+		return ImageOnReply{}, false, nil
+	}
 	blocks := entry.cacheablePrefixBlocks()
 	sent := len(blocks) // the last reply sent its user message after other text
-	for _, block := range markCacheBreak(buildVolatileTurnBlocks(entry, ResolvedMain{History: rows}, res.profile, res.count)) {
+	for _, block := range markCacheBreak(buildVolatileTurnBlocks(entry, history, res.profile, res.count)) {
 		if block.Source == SourceChatTurn && strings.EqualFold(block.Role, "user") {
 			sent = len(blocks)
 		}

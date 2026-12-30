@@ -602,7 +602,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             </FieldGroup>
           </div>
 
-          <FormField label="Example" help="A sample of how replies should read. Every chat with this card gets it." name="example">
+          <FormField label="Example" help="A sample of how replies should read. Sent at the start of a chat, as a style and not as something that happened; Settings > Scroll says how long it stays." name="example">
             <UTextarea
               data-universe-example
               :model-value="value.data.example ?? ''"

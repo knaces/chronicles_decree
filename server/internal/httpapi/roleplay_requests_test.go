@@ -202,7 +202,7 @@ func TestRequestsOfEveryCall(t *testing.T) {
 				}
 			}
 			for i, prompt := range sent {
-				for _, part := range []string{"INSTR-ALL Walk World Tester", "CARD-EXAMPLE", "SCENARIO-ONE", "SCENPOST-ONE", "LORE-ALWAYS", "LORE-HARBOR",
+				for _, part := range []string{"INSTR-ALL Walk World Tester", "CARD-EXAMPLE", "EX-Mira", "EX-Tom", "SCENARIO-ONE", "SCENPOST-ONE", "LORE-ALWAYS", "LORE-HARBOR",
 					"LORE-CHAINED", "LORE-MOON", "POST-ALL", "INSTR-" + tc.scopes[i], "POST-" + tc.scopes[i]} {
 					if n := strings.Count(prompt, part); n != 1 {
 						t.Errorf("call %d has %s %d times", i, part, n)

@@ -13,7 +13,7 @@ import { scopeFitsStyle } from '@/shared/instruction-scope';
 import type { JsonObject, JsonValue } from '@/contracts/common';
 import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
 import { connectionTypeWord } from '@/stores/connections-core';
-import { INTERNET_PICTURE_OPTIONS, SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
+import { EXAMPLE_MODE_OPTIONS, INTERNET_PICTURE_OPTIONS, SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { hasOwnRuleId } from './regex-core';
 import { ownedId } from '@/composables/chat-characters';
@@ -113,6 +113,25 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     picks: tokenPicks([1000, 2000, 4000, 8000]),
     min: 0,
     max: 64000,
+  },
+  {
+    key: 'scroll.examples.mode',
+    copied: true,
+    section: 'general',
+    type: 'string',
+    label: 'Example messages',
+    hint: 'How long the examples of the universe and of party members stay in the prompt.',
+    choices: EXAMPLE_MODE_OPTIONS,
+  },
+  {
+    key: 'scroll.examples.turns',
+    copied: true,
+    section: 'general',
+    type: 'int',
+    label: 'Repeat after, turns',
+    hint: 'Automatic waits until one whole context size of story has passed.',
+    zero: 'Automatic',
+    min: 0,
   },
   {
     key: 'actions.toggles.db',
