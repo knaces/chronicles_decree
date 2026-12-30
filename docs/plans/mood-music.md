@@ -1,6 +1,6 @@
 # Mood music
 
-**Purpose.** Quiet music behind a chat that follows the mood of the story. It is the sound version of [backgrounds](../../server/docs/backgrounds.md): the user presets tracks, and a permission says whether the AI may choose among them, may also have new ones made, or neither. Nothing here is built.
+**Purpose.** Quiet music behind a chat that follows the mood of the story. It is the sound version of [backgrounds](../../server/docs/backgrounds.md): the user presets tracks, and a permission says whether the AI may choose among them, may also have new ones made, or neither. Stage 0 is built.
 
 **Rule: side work never holds up the story.** Music takes the path of pictures: the model writes a command and goes on, the reply is committed, the work runs as a job of its own, and the result shows up when it is there. No tool call, no waiting for a result ([actions](../../server/docs/actions.md#invariants)).
 
@@ -12,7 +12,7 @@
 | Universe editor, Gallery | A `Music` section under the pictures: upload, play, id, tags, note, order. Later `Make a track`. |
 | Library | `Music`: the user's own tracks for every chat, in the same gallery component. |
 | Settings > New chats, and Chat settings (the Speech tab becomes `Sound`) | One closed group `Music`: who chooses, the connection, and the limits of generated tracks. |
-| Settings > Prompts | The line the AI gets, the list of moods, and the general sound of generated tracks. |
+| Settings > Prompts | The list of moods and the general sound of generated tracks. |
 | Connections | The type `music`, and its place under Defaults. Only once tracks can be made. |
 
 **Who chooses** is one setting, `music.mode`, held by the chat and copied from the profile when the chat is made. It is the on switch too, so there is no second one:
@@ -43,12 +43,14 @@ Switching music on in the player starts with `me`. What the user picks by hand h
 - The same mood again changes nothing: the track goes on. A mood without a track also changes nothing.
 - Under `off` and `me`, rules and tags are ignored; the tag is still stripped.
 
-## What the AI is told, and what it costs
+## How the AI learns of it
 
-- One line in the volatile tail beside the expression writer, only in `choose` and `create`, only in the main reply of the story, and only when there is something to choose:
-  `Music now: calm. When the mood of the scene clearly changes, end the reply with <music>mood</music>, one of: calm, tense, battle, sad.`
-- About 40 to 60 tokens of input per reply (estimate) and about 10 of output when the mood changes. The tail is rebuilt every turn anyway, so the cached prefix is untouched. `off` and `me` cost nothing.
-- In `create` the list holds the profile's moods (`prompting.music.moods`, each a name and a sound text, shipped: calm, cheerful, romantic, sad, mysterious, tense, dark, battle, triumphant) as well as those with tracks, and the tag may add a few words about the sound: `<music>tense, slow drums</music>`. A name outside the list makes nothing. A closed list is the first guard against near-duplicates: "tense", "uneasy" and "nervous" cannot become three tracks.
+**As with pictures, nothing is told by itself.** The shipped response rule turns `<music>mood</music>` into `/music mood` and hides it, as `image_tag` does for `<image>`. The model uses the tag only when something asks for it:
+
+- a card brings its own optional rules or instructions, or
+- the user adds the shipped promptbook entry `Music trigger`, next to `Image trigger`.
+
+The entry holds the instruction and the list of moods, filled in when it is sent: those that have tracks and, in `create`, the profile's moods (`prompting.music.moods`, each a name and a sound text, shipped: calm, cheerful, romantic, sad, mysterious, tense, dark, battle, triumphant). About 60 tokens, only in chats that have it. In `create` the tag may add a few words about the sound: `<music>tense, slow drums</music>`. A name outside the list makes nothing. A closed list is the first guard against near-duplicates: "tense", "uneasy" and "nervous" cannot become three tracks.
 
 ## Making a track
 
@@ -59,11 +61,11 @@ Switching music on in the player starts with `me`. What the user picks by hand h
 
 ### One gate for pictures and music
 
-Pictures already have every limit but one. The gate leaves `internal/images/limit.go` for a small package that decides for both; pictures and music only say what they ask for and what was made before. What is asked for by hand never passes through it.
+Pictures already have every limit but one. The rule is `internal/autolimit`; pictures and music only say what they ask for and what was made before. What is asked for by hand never passes through it.
 
 | Limit | Pictures today | Music | Default |
 |---|---|---|---|
-| How many of one name | A place has one picture for good, unless `/scene ... new` | Tracks per mood: with that many for this universe, a request plays one of them. Higher gives variety, one more each time the mood comes back. | 1; empty = no limit |
+| How many of one name | `image.scenes_per_place` | Tracks per mood: with that many for this universe, a request plays one of them. Higher gives variety, one more each time the mood comes back. | 1; empty = no limit |
 | Turns between two | `image.auto_rest`, shown as "Rest in turns" | the same | 0 |
 | At most x in y turns | `image.auto_max`, `image.auto_turns` | the same | no limit |
 | Each speaker alone | `image.auto_per_speaker` | not used: music belongs to the story | - |
@@ -71,11 +73,9 @@ Pictures already have every limit but one. The gate leaves `internal/images/limi
 | In a day | `daily_max` of the connection | the same; `image_day` becomes a count per connection of any type | no limit |
 | The same one is already being made | dropped, for places | dropped, for moods | always |
 
-- **The only new limit is "how many of one name".** Backgrounds get it too, as pictures per place: with 1 they work as today, with 3 a tavern visited often gets up to three views. Pictures of a moment (`<image>`, every Nth reply) have no name to count by, so it does not apply to them.
+- **The only new limit is "how many of one name".** Backgrounds have it as [views of a place](../../server/docs/backgrounds.md#making-a-picture). Pictures of a moment (`<image>`, every Nth reply) have no name to count by, so it does not apply to them.
 - **Without room** is the one difference: a picture waits, since it shows where the story is; a request for music is dropped, since the mood comes back. The gate answers "no room" and the asker decides.
 - The settings stay separate values (`image.*`, `music.*`), because a track and a picture differ in price and use. Both hold the same block of fields, and one form component draws it. The picture settings stay where they are.
-
-The gate and pictures per place are useful for pictures alone and can be built first.
 
 ## Connection type `music`
 
@@ -105,7 +105,7 @@ Measured on 2026-12-30 with KoboldCpp 1.127.1 on an RTX 4060 Laptop (8 GB), chat
 | Graphics memory | 2.3 to 2.7 GB at rest, 5.8 GB at the peak, 7.7 GB when the planner loads. It fits, because KoboldCpp keeps the models outside until they are used. The chat is as fast afterwards. |
 | Longest track | 7 minutes by KoboldCpp's code; not tried, it would block the chat for about 6 minutes |
 
-The figures others give are far better: 10 to 18 seconds for 2 minutes on such a card ([makers' estimate](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/ace_step_musicians_guide.md)). KoboldCpp's own figure with Low VRAM is close to ours (11 seconds for 10, on an RTX 3090), and without it the peak is 11 GB there, too much for 8. Plan with the measured ones. Online services take typically 30 seconds to 3 minutes ([OpenClaw](https://docs.openclaw.ai/tools/music-generation)), without holding up the chat; not measured here.
+The figures others give are far better: 10 to 18 seconds for 2 minutes on such a card ([makers' estimate](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/ace_step_musicians_guide.md)). KoboldCpp's own figure with Low VRAM is close to ours (11 seconds for 10, on an RTX 3090), and without it the peak is 11 GB there, too much for 8. Plan with the measured ones. Lighter files (planner 0.6B, turbo Q4) should free 2 to 3 GB and save about a fifth of the time, by published figures; not measured here. Online services take typically 30 seconds to 3 minutes ([OpenClaw](https://docs.openclaw.ai/tools/music-generation)), without holding up the chat; not measured here.
 
 So, by the rule at the top:
 
@@ -136,10 +136,10 @@ Thirteen tracks of 60 seconds, one per mood and some variants. KoboldCpp's speec
 
 ## Stages
 
-0. **One gate.** The shared limits, and pictures per place. No music yet.
+0. **One gate.** The shared limits, and pictures per place. Built.
 1. **Own tracks, by hand.** Sounds in galleries, the user's music, archives, the player, `/music`, modes `off` and `me`.
-2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its line, mode `choose`.
-3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp, `Make a track`, the style texts.
+2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its promptbook entry, mode `choose`.
+3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp as equals (online is the way most people without a strong card will take), `Make a track`, the style texts.
 4. **Made during a chat.** Mode `create` and its limits.
 5. **More services.** ComfyUI, then OpenRouter after a real call.
 

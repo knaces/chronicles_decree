@@ -143,6 +143,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'The universe and each party member get a limit of their own. Off counts the whole chat.',
   'image.scene_backgrounds':
     'When a card names a place that has no picture yet, with a text call and an image. The limit counts them too. They show behind the messages once that is on in Settings > Appearance > Pictures.',
+  'image.scenes_per_place':
+    'With more than one, each return to a place adds a view until there are this many, and they take turns (0 = no limit).',
   'image.max_tokens':
     'For the text model that describes the scene. Raise it when a thinking model returns nothing.',
   'image.max_turns':

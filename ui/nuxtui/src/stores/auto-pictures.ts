@@ -8,6 +8,7 @@ export const AUTO_PICTURE_KEYS = [
   'image.auto_turns',
   'image.auto_rest',
   'image.auto_per_speaker',
+  'image.scenes_per_place',
 ] as const;
 
 const count = (n: number, one: string): string => (n === 1 ? `1 ${one}` : `${n} ${one}s`);

@@ -52,16 +52,22 @@ func samePlace(a, b []string) bool {
 	return len(a) > 0 && len(b) > 0 && float64(lore.SharedTerms(a, b)+lore.SharedTerms(b, a)) >= 0.75*float64(len(a)+len(b))
 }
 
-// FindPlace finds a picture of a place among those of the card itself and of
-// the chat, however the place is worded. The words after the first comma, and
-// the time of day or weather, only choose between several pictures of it. Of
-// equal ones the newest of the chat wins.
-func FindPlace(galleries []Gallery, text string) (Picture, string, bool) {
+// View is a picture of a place, with the text to store for it.
+type View struct {
+	Picture
+	Ref string
+}
+
+// FindPlace finds the pictures of a place among those of the card itself and of
+// the chat, however the place is worded: those that fit best, and how many there
+// are in all. The words after the first comma, and the time of day or weather,
+// only choose between several pictures of it. Of equal ones the newest of the
+// chat is first.
+func FindPlace(galleries []Gallery, text string) (best []View, total int) {
 	name, extra, _ := strings.Cut(text, ",")
 	where, when := placeWords(name)
 	moreWhere, moreWhen := placeWords(extra)
 	when = append(append(when, moreWhere...), moreWhen...)
-	var best fit
 	most := -1
 	for _, gallery := range galleries {
 		if gallery.Character {
@@ -78,13 +84,22 @@ func FindPlace(galleries []Gallery, text string) (Picture, string, bool) {
 				found = found || samePlace(where, tagWhere)
 				tags = append(append(tags, tagWhere...), tagWhen...)
 			}
-			if score := lore.SharedTerms(when, tags); found && (score > most || score == most && gallery.Kind == KindChat) {
-				most = score
-				best = fit{Picture: Picture{EntityKind: gallery.Kind, EntityID: gallery.ID, MediaID: asset.ID}, ref: ref(gallery, asset)}
+			if !found {
+				continue
+			}
+			total++
+			view := View{Picture: Picture{EntityKind: gallery.Kind, EntityID: gallery.ID, MediaID: asset.ID}, Ref: ref(gallery, asset)}
+			switch score := lore.SharedTerms(when, tags); {
+			case score > most:
+				most, best = score, []View{view}
+			case score == most && gallery.Kind == KindChat:
+				best = append([]View{view}, best...)
+			case score == most:
+				best = append(best, view)
 			}
 		}
 	}
-	return best.Picture, best.ref, most >= 0
+	return best, total
 }
 
 // SamePlace reports whether two descriptions name one place.

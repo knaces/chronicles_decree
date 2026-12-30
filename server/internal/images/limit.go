@@ -7,32 +7,17 @@ import (
 	"encoding/json"
 	"strings"
 
+	"chronicles-decree/server/internal/autolimit"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/storage"
 )
 
-// AutoLimit bounds the pictures nobody asked for by hand: at most Max in Every
-// turns, and none in the Rest turns that follow one (0 = no such bound).
+// AutoLimit bounds the pictures nobody asked for by hand; PerName counts the
+// pictures of one place.
 type AutoLimit struct {
-	Max   int
-	Every int
-	Rest  int
+	autolimit.Limit
 	// PerSpeaker counts the universe and each party member on its own.
 	PerSpeaker bool
-}
-
-// allows reports whether a picture fits now, given the turns the earlier ones
-// were made in.
-func (l AutoLimit) allows(made []int, now int) bool {
-	inWindow := 0
-	for _, turn := range made {
-		if since := now - turn; since > 0 && since <= l.Rest {
-			return false
-		} else if since < max(l.Every, 1) {
-			inWindow++
-		}
-	}
-	return l.Max <= 0 || inWindow < l.Max
 }
 
 // lane is what counts together: the whole chat, or one speaker.
@@ -55,6 +40,12 @@ type autoState struct {
 }
 
 func (s *autoState) now() int { return s.turns[len(s.turns)-1] }
+
+// room reports whether the limit has room for a picture of row i now.
+func (s *autoState) room(i int) bool {
+	limit := s.settings.AutoLimit
+	return limit.Allows(s.made[limit.lane(s.rows[i])], s.now())
+}
 
 func (s *autoState) add(rowID string, turn int) {
 	i, ok := s.index[rowID]
@@ -197,8 +188,7 @@ func (m *Manager) askPicture(ctx context.Context, chatID string, s *autoState, r
 	if !ok {
 		return nil, nil
 	}
-	limit := s.settings.AutoLimit
-	if !limit.allows(s.made[limit.lane(s.rows[i])], s.now()) {
+	if !s.room(i) {
 		return nil, m.deps.Chat.SetHeldPicture(ctx, chatID, replyRowID, &ask)
 	}
 	return m.payload(ctx, chatID, s, i, ask)
@@ -223,7 +213,7 @@ func (m *Manager) releaseHeld(ctx context.Context, chatID string, s *autoState) 
 			continue
 		}
 		seen[lane] = true
-		if held.EveryN && s.settings.AutoEvery <= 0 || held.Background && !s.settings.SceneBackgrounds || !limit.allows(s.made[lane], s.now()) {
+		if held.EveryN && s.settings.AutoEvery <= 0 || held.Background && !s.settings.SceneBackgrounds || !limit.Allows(s.made[lane], s.now()) {
 			continue
 		}
 		payload, err := m.payload(ctx, chatID, s, i, *held)

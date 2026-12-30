@@ -71,6 +71,7 @@ const IMAGE_FIELDS = [
   'image.auto_rest',
   'image.auto_per_speaker',
   'image.scene_backgrounds',
+  'image.scenes_per_place',
   'image.max_tokens',
   'image.max_turns',
   'image.width',

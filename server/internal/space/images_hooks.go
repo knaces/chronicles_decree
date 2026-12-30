@@ -35,6 +35,7 @@ const (
 	imageSettingAutoRest         = "image.auto_rest"
 	imageSettingAutoPerSpeaker   = "image.auto_per_speaker"
 	imageSettingSceneBackgrounds = "image.scene_backgrounds"
+	imageSettingScenesPerPlace   = "image.scenes_per_place"
 	imageSettingMaxTokens        = "image.max_tokens"
 	imageSettingMaxTurns         = "image.max_turns"
 	imageSettingWidth            = "image.width"
@@ -73,6 +74,7 @@ func imageSettingKeys() []chat.SettingKey {
 		{Key: imageSettingAutoRest, Parse: chat.ParseIntSetting(0, "must be 0 or more"), KeepsPrompt: true},
 		{Key: imageSettingAutoPerSpeaker, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
 		{Key: imageSettingSceneBackgrounds, Parse: chat.ParseBoolSetting, KeepsPrompt: true},
+		{Key: imageSettingScenesPerPlace, Parse: chat.ParseIntSetting(0, "must be 0 or more"), KeepsPrompt: true},
 		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1"), KeepsPrompt: true},
@@ -180,6 +182,7 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 	limit := func(values func(key string) any) {
 		for key, target := range map[string]*int{
 			imageSettingAutoMax: &out.AutoLimit.Max, imageSettingAutoTurns: &out.AutoLimit.Every, imageSettingAutoRest: &out.AutoLimit.Rest,
+			imageSettingScenesPerPlace: &out.AutoLimit.PerName,
 		} {
 			if n, ok := vals.IntValue(values(key)); ok {
 				*target = n // 0 switches a bound of the profile off for this chat

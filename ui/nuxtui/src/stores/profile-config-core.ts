@@ -974,6 +974,15 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'boolean',
   },
   {
+    path: 'image.scenes_per_place',
+    tab: 'images',
+    section: 'Image defaults',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Backgrounds per place',
+    control: 'integer',
+    min: 0,
+  },
+  {
     path: 'image.max_tokens',
     tab: 'images',
     section: 'Image defaults',

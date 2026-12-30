@@ -11,6 +11,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/api` | internal/apperr |
 | `internal/apperr` | - |
 | `internal/auth` | internal/apperr, internal/storage |
+| `internal/autolimit` | - |
 | `internal/backup` | internal/apperr, internal/auth, internal/publiclink, internal/storage |
 | `internal/bundle` | internal/apperr, internal/defaults |
 | `internal/cachekeep` | - |
@@ -33,7 +34,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/homeaccess` | internal/apperr, internal/secrets, internal/storage |
 | `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/chatgpt, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/homeaccess, internal/images, internal/library, internal/lore, internal/lorebook, internal/media, internal/modelinfo, internal/online, internal/party, internal/pictures, internal/profilefile, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/report, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values, internal/webfetch |
 | `internal/identity` | internal/apperr |
-| `internal/images` | internal/api, internal/apperr, internal/bundle, internal/chat, internal/generation, internal/library, internal/lore, internal/macros, internal/media, internal/pictures, internal/promptscope, internal/provider, internal/scroll, internal/storage, internal/universe, internal/values |
+| `internal/images` | internal/api, internal/apperr, internal/autolimit, internal/bundle, internal/chat, internal/generation, internal/library, internal/lore, internal/macros, internal/media, internal/pictures, internal/promptscope, internal/provider, internal/scroll, internal/storage, internal/universe, internal/values |
 | `internal/jsonschema` | - |
 | `internal/library` | internal/apperr, internal/storage |
 | `internal/lore` | internal/apperr, internal/library, internal/promptscope |

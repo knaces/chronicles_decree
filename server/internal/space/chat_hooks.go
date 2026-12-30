@@ -61,6 +61,7 @@ var chatSettingDefaults = map[string]string{
 	imageSettingAutoRest:                imageSettingAutoRest,
 	imageSettingAutoPerSpeaker:          imageSettingAutoPerSpeaker,
 	imageSettingSceneBackgrounds:        imageSettingSceneBackgrounds,
+	imageSettingScenesPerPlace:          imageSettingScenesPerPlace,
 	imageSettingMaxTokens:               imageSettingMaxTokens,
 	imageSettingMaxTurns:                imageSettingMaxTurns,
 	imageSettingWidth:                   imageSettingWidth,

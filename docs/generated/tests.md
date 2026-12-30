@@ -164,6 +164,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestTokenEnvelope
 - TestUpdateAccountLockoutGuards
 
+## internal/autolimit
+
+- TestAllows
+- TestAllowsName
+
 ## internal/backup
 
 - TestApplyPendingDonePhaseCleanup
@@ -1070,7 +1075,6 @@ No test functions.
 - TestAdmissionSnapshotFreezesSettingsBetweenSubmitAndRun
 - TestAnchorDefaultsAndExplicit
 - TestAnchorDefaultsNoBoundaryRowsIsNull
-- TestAutoLimitAllows
 - TestBranchHookCopiesMediaRollsBackAndDeleteChat
 - TestBranchHookErrorCompensatesDestinationDir
 - TestBranchWithMissingImageFile

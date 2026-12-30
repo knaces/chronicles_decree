@@ -19,6 +19,9 @@ type SceneRequest struct {
 	Tags []string
 	// ByHand is set when the user asked: no setting or limit applies.
 	ByHand bool
+	// Have is how many pictures of the place there are already. A rule gets
+	// another while the limit has room for this name; it does not wait for it.
+	Have int
 	// New makes one even while another of the place is being made.
 	New bool
 }
@@ -40,6 +43,9 @@ func (m *Manager) AskScene(ctx context.Context, req SceneRequest) (payload json.
 	}
 	i, ok := s.index[req.RowID]
 	if !ok || !req.ByHand && !s.settings.SceneBackgrounds {
+		return nil, SceneOff, nil
+	}
+	if req.Have > 0 && !req.ByHand && !(s.settings.AutoLimit.AllowsName(req.Have) && s.room(i)) {
 		return nil, SceneOff, nil
 	}
 	if !req.New && len(req.Tags) > 0 {

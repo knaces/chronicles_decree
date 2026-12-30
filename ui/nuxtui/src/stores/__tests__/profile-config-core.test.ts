@@ -164,6 +164,7 @@ const IMAGE_PATHS = [
   'image.auto_rest',
   'image.auto_per_speaker',
   'image.scene_backgrounds',
+  'image.scenes_per_place',
   'image.max_tokens',
   'image.max_turns',
   'image.width',
@@ -249,14 +250,14 @@ describe('profile field defs', () => {
     expect(newChats).toHaveLength(13);
     expect(prompts).toHaveLength(55);
     expect(queue).toHaveLength(12);
-    expect(images).toHaveLength(23);
+    expect(images).toHaveLength(24);
     expect(scroll).toHaveLength(28);
     expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(77 + 12 + 23 + 28 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(77 + 12 + 24 + 28 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

@@ -63,6 +63,9 @@ func TestFindPlace(t *testing.T) {
 			{ID: "d", ShortID: "harbor-2", Tags: []string{"harbor"}},
 		}),
 	}
+	if best, total := FindPlace(galleries, "tavern, night"); len(best) != 1 || total != 2 {
+		t.Errorf("tavern at night: %d fit best of %d, want 1 of 2", len(best), total)
+	}
 	for text, want := range map[string]string{
 		"the old tavern at night": "tavern-2",
 		"tavern, day":             "tavern-1",
@@ -72,7 +75,12 @@ func TestFindPlace(t *testing.T) {
 		"bath":                    "",
 		"":                        "",
 	} {
-		if _, got, _ := FindPlace(galleries, text); got != want {
+		best, _ := FindPlace(galleries, text)
+		got := ""
+		if len(best) > 0 {
+			got = best[0].Ref
+		}
+		if got != want {
 			t.Errorf("%q = %q, want %q", text, got, want)
 		}
 	}

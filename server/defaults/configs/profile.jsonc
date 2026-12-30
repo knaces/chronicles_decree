@@ -91,6 +91,7 @@
           "auto_rest": { "type": "integer", "minimum": 0 },
           "auto_per_speaker": { "type": "boolean" },
           "scene_backgrounds": { "type": "boolean" },
+          "scenes_per_place": { "type": "integer", "minimum": 0 },
           "max_tokens": { "type": "integer", "minimum": 1 },
           "max_turns": { "type": "integer", "minimum": 1 },
           "width": { "type": "integer", "minimum": 1 },
@@ -509,6 +510,9 @@
       // A place that a reply names (/scene) gets a background made for it; the
       // limit above counts it too. Off only shows pictures that exist.
       "scene_backgrounds": false,
+      // Backgrounds made of one place (0 = no limit). With more than one, each
+      // return to it adds a view until there are this many, and they take turns.
+      "scenes_per_place": 1,
       "max_tokens": 4000,
       "max_turns": 8,
       "width": 1024,

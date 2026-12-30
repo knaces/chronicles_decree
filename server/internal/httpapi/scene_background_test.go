@@ -101,14 +101,35 @@ func TestSceneBackgrounds(t *testing.T) {
 	shown("chat, forest-road-1")
 	places(2)
 
+	// With more views per place, a return adds one, staying does not, and once
+	// there are enough they take turns.
+	f.patchSettings(t, chatID, map[string]any{"image.scenes_per_place": 2})
+	f.say(t, chatID, "4", "At the inn once more.")
+	f.queueTexts("the taproom by day")
+	rule("/scene inn")
+	places(3)
+	shown("chat, inn-1")
+	f.say(t, chatID, "5", "Still there.")
+	rule("/scene inn")
+	places(3)
+	shown("chat, inn-1")
+	f.patchSettings(t, chatID, map[string]any{"image.scenes_per_place": 1})
+	f.say(t, chatID, "6", "On the road.")
+	rule("/scene forest road")
+	f.patchSettings(t, chatID, map[string]any{"image.scenes_per_place": 2})
+	f.say(t, chatID, "7", "The inn.")
+	rule("/scene inn")
+	places(3)
+	shown("chat, the-old-inn-1")
+
 	// By hand it works without the setting, and "new" makes another.
 	f.patchSettings(t, chatID, map[string]any{"image.scene_backgrounds": false, "image.auto_rest": 5})
 	f.queueTexts("another road")
 	f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{"text": "/scene forest road new"}).expect(t, http.StatusOK)
-	places(3)
+	places(4)
 	shown("chat, forest-road-2")
 	f.queueTexts("where they are")
 	f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{"text": "/scene"}).expect(t, http.StatusOK)
-	places(4)
+	places(5)
 	shown("chat, picture-1")
 }

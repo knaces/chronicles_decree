@@ -805,6 +805,10 @@
               "scene_backgrounds": {
                 "type": "boolean"
               },
+              "scenes_per_place": {
+                "minimum": 0,
+                "type": "integer"
+              },
               "steps": {
                 "minimum": 1,
                 "type": "integer"
@@ -1635,6 +1639,7 @@
           "max_tokens": 4000,
           "max_turns": 8,
           "scene_backgrounds": false,
+          "scenes_per_place": 1,
           "steps": 28,
           "text_connection_id": "",
           "width": 1024
@@ -3164,6 +3169,10 @@
           "scene_backgrounds": {
             "type": "boolean"
           },
+          "scenes_per_place": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "steps": {
             "minimum": 1,
             "type": "integer"
@@ -4349,6 +4358,7 @@
       "max_tokens": 4000,
       "max_turns": 8,
       "scene_backgrounds": false,
+      "scenes_per_place": 1,
       "steps": 28,
       "text_connection_id": "",
       "width": 1024
@@ -5148,6 +5158,7 @@
         "max_tokens": 4000,
         "max_turns": 8,
         "scene_backgrounds": false,
+        "scenes_per_place": 1,
         "steps": 28,
         "text_connection_id": "",
         "width": 1024
@@ -5195,6 +5206,10 @@
           },
           "scene_backgrounds": {
             "type": "boolean"
+          },
+          "scenes_per_place": {
+            "minimum": 0,
+            "type": "integer"
           },
           "steps": {
             "minimum": 1,

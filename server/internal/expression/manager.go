@@ -33,6 +33,9 @@ type Deps struct {
 	// Galleries are those a reply can take a picture from by id or tag.
 	Galleries func(ctx context.Context, chatID string) ([]pictures.Gallery, error)
 	Settings  func(ctx context.Context, chatID string) (Settings, error)
+	// ViewsPerPlace is how many pictures of one place the chat may make by
+	// itself (0 = no limit).
+	ViewsPerPlace func(ctx context.Context, chatID string) (int, error)
 	// MakeScene has a background made for a place without a picture.
 	MakeScene func(ctx context.Context, req images.SceneRequest) (commands.Result, error)
 }
