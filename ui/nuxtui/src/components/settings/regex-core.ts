@@ -29,7 +29,6 @@ export const IMAGE_TRIGGER_ID = 'image_trigger';
 /** Request-side message targets (server regex schema). */
 export const REQUEST_TARGET_OPTIONS: readonly string[] = [
   'user_message',
-  'party_message',
   'party_generation_request',
 ];
 
@@ -57,7 +56,6 @@ export const TARGET_OPTIONS: Readonly<Record<RegexSection, readonly string[]>> =
  * request target means the whole prompt of that call, not one message in it. */
 const TARGET_LABELS: Readonly<Record<string, string>> = {
   user_message: 'Main reply: prompt to the AI',
-  party_message: 'Party message (no prompt uses it)',
   party_generation_request: 'Party replies and reactions: prompt to the AI',
   to_user_response: 'Main reply, as the AI writes it',
   to_party_response: 'Party reply, as the AI writes it',
@@ -101,6 +99,18 @@ export function ruleScopePatch(section: RegexSection, targets: readonly string[]
 }
 
 const KNOWN_TARGETS = new Set(Object.values(TARGET_OPTIONS).flat());
+
+/** Names no message any more. Cards and files may still list it: it is kept as
+ * written and not shown, and the server accepts it. */
+const RETIRED_TARGET = 'party_message';
+const isRetired = (target: unknown): boolean => typeof target === 'string' && target.trim() === RETIRED_TARGET;
+
+/** The targets of a rule that name a message. */
+export function ruleTargets(rule: Rule): string[] {
+  const targets: unknown = rule.targets;
+  if (!Array.isArray(targets)) return [];
+  return targets.filter((target): target is string => typeof target === 'string' && !isRetired(target));
+}
 
 export type RegexRuleSort = 'order' | 'name';
 
@@ -184,7 +194,7 @@ export function toRulePayload(section: RegexSection, rule: Rule): RuleStrict {
           source.targets
             .filter((target): target is string => typeof target === 'string')
             .map((target) => target.trim())
-            .filter((target) => target.length > 0 && allowedTargets.includes(target)),
+            .filter((target) => allowedTargets.includes(target) || (section === 'request' && isRetired(target))),
         ),
       )
     : [];
@@ -475,12 +485,15 @@ export function validateRegexDraft(
         }
       }
 
-      const rawTargets = Array.isArray(rule.targets) ? rule.targets : [];
+      const allTargets: unknown[] = Array.isArray(rule.targets) ? rule.targets : [];
+      const rawTargets = allTargets.filter((target) => !isRetired(target));
       const targetStrings = rawTargets.filter(
         (target): target is string => typeof target === 'string',
       );
       const trimmedTargets = targetStrings.map((target) => target.trim());
-      if (rawTargets.length === 0) {
+      if (rawTargets.length === 0 && allTargets.length > 0) {
+        warning('targets', 'This rule never runs: choose where it applies');
+      } else if (rawTargets.length === 0) {
         error('targets', 'At least one target is required');
       } else {
         const unknown =

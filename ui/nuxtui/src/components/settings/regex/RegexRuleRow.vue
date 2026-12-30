@@ -27,6 +27,7 @@ import {
   newRuleId,
   regexRulePreview,
   ruleScopePatch,
+  ruleTargets,
   targetLabel,
 } from '../regex-core';
 import type { RegexSection, RegexValidationIssue } from '../regex-core';
@@ -61,11 +62,7 @@ const name = computed(() => {
   return raw.length > 0 ? raw : props.rule.id || 'Untitled rule';
 });
 const enabled = computed(() => props.rule.enabled !== false);
-const targets = computed<string[]>(() =>
-  Array.isArray(props.rule.targets)
-    ? props.rule.targets.filter((target): target is string => typeof target === 'string')
-    : [],
-);
+const targets = computed<string[]>(() => ruleTargets(props.rule));
 const preview = computed(() => regexRulePreview(props.rule));
 const errors = computed(() =>
   props.issues.filter((issue) => issue.severity === 'error'),

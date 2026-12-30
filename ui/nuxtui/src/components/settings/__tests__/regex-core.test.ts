@@ -20,6 +20,7 @@ import {
   newRuleId,
   normalizeRuleSet,
   regexPatternError,
+  ruleTargets,
   regexRuleMatches,
   regexRulePreview,
   regexValidationErrors,
@@ -63,7 +64,6 @@ describe('regex-core constants and normalization', () => {
     expect(PROFILE_REGEX_DRAFT_ID).toBe('profile');
     expect(REQUEST_TARGET_OPTIONS).toEqual([
       'user_message',
-      'party_message',
       'party_generation_request',
     ]);
     expect(RESPONSE_TARGET_OPTIONS).toEqual([
@@ -154,7 +154,7 @@ describe('regex-core payloads and conflict snapshots', () => {
           instruction: true,
           history: true,
           older_than: 2,
-          targets: ['party_message', 'to_party_generation'],
+          targets: ['user_message', 'to_party_generation'],
         }),
       ],
     });
@@ -267,7 +267,7 @@ describe('regex-core card rules', () => {
 describe('regex-core search, sort, preview, and pattern checks', () => {
   const rules = [
     { id: 'r1', name: 'Zeta strip', find: 'foo(\\d+)', replace: '', note: 'remove tags', flags: 'im', targets: ['user_message'] },
-    { id: 'r2', name: 'alpha clean', find: '\\s+$', replace: 'cut', note: 'spaces cleanup', flags: '', targets: ['party_message'] },
+    { id: 'r2', name: 'alpha clean', find: '\\s+$', replace: 'cut', note: 'spaces cleanup', flags: '', targets: ['party_generation_request'] },
     { id: 'r3', name: 'Beta', find: 'bar', replace: '', note: '', flags: 'i', targets: ['to_user_response'] },
   ] as unknown as Rule[];
 
@@ -278,7 +278,7 @@ describe('regex-core search, sort, preview, and pattern checks', () => {
     expect(filterRegexRules(rules, 'SPACES cut').map((rule) => rule.id)).toEqual(['r2']);
     expect(filterRegexRules(rules, 'to_user_response').map((rule) => rule.id)).toEqual(['r3']);
     expect(filterRegexRules(rules, 'im').map((rule) => rule.id)).toEqual(['r1']);
-    expect(filterRegexRules(rules, 'party_message spaces').map((rule) => rule.id)).toEqual(['r2']);
+    expect(filterRegexRules(rules, 'party_generation_request spaces').map((rule) => rule.id)).toEqual(['r2']);
     expect(filterRegexRules(rules, 'missing').map((rule) => rule.id)).toEqual([]);
     expect(regexRuleMatches(rules[0] as Rule, 'tags')).toBe(true);
     expect(regexRuleMatches(rules[0] as Rule, 'missing')).toBe(false);
@@ -304,10 +304,26 @@ describe('regex-core search, sort, preview, and pattern checks', () => {
     expect(regexPatternError('(', '')).not.toBeNull();
     expect(regexPatternError('foo', 'z')).not.toBeNull();
     expect(regexPatternError('foo', 'U')).toBeNull();
-    expect(targetsSide(['user_message', 'party_message'])).toBe('request');
+    expect(targetsSide(['user_message', 'party_generation_request'])).toBe('request');
     expect(targetsSide(['to_user_response', 'to_party_response'])).toBe('response');
     expect(targetsSide(['user_message', 'to_user_response'])).toBe('mixed');
     expect(targetsSide([])).toBeNull();
+  });
+});
+
+describe('a rule that lists the retired party_message', () => {
+  const rule = (targets: string[]) => ({ id: 'r', name: 'Old', find: 'a', replace: '', history: true, targets }) as unknown as Rule;
+
+  it('is no error, keeps what is written, and shows only the targets that name a message', () => {
+    const mixed = rule(['user_message', 'party_message']);
+    expect(validateRegexDraft({ request: [mixed] })).toEqual([]);
+    expect(ruleTargets(mixed)).toEqual(['user_message']);
+    expect(toRuleSetPayload({ request: [mixed] }).request?.[0]?.targets).toEqual(['user_message', 'party_message']);
+  });
+
+  it('warns without blocking when no other target is left', () => {
+    const issues = validateRegexDraft({ request: [rule(['party_message'])] });
+    expect(issues.map((issue) => [issue.field, issue.severity])).toEqual([['targets', 'warning']]);
   });
 });
 

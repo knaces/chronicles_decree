@@ -100,7 +100,7 @@
               "id": "hide_asides",     // [optional] lets a chat switch the rule off
               "name": "hide asides",   // [optional] label
               "note": "Older ((asides)) are not sent.", // [optional]
-              "targets": ["user_message", "party_message", "party_generation_request"], // [required]
+              "targets": ["user_message", "party_generation_request"], // [required]
               "find": "\\(\\(.*?\\)\\)", // [required] pattern (Go RE2: no lookaround)
               "replace": "",             // empty removes the match; $0 keeps it, $1 or $name inserts a capture
               "flags": "s",              // i, m, s, U

@@ -763,7 +763,6 @@ export function schemaPatchError(schema, patch, clear, storedValues = null) {
 
 const REQUEST_TARGETS = new Map([
   ['user_message', 'request'],
-  ['party_message', 'request'],
   ['party_generation_request', 'request'],
 ]);
 const RESPONSE_TARGETS = new Map([

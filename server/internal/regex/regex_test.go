@@ -59,7 +59,7 @@ func TestTargetsSelectMessages(t *testing.T) {
 	engine, errs := regex.Compile([]regex.Rule{
 		{Name: "party", Find: "x", Replace: "y", Targets: []string{regex.TargetToPartyResponse}},
 		{Name: "generation", Find: "x", Replace: "z", Targets: []string{regex.TargetToPartyGeneration}},
-		{Name: "party-request", Find: "q", Replace: "r", Targets: []string{regex.TargetPartyMessage}, Lore: true},
+		{Name: "party-request", Find: "q", Replace: "r", Targets: []string{regex.TargetPartyGenerationRequest}, Lore: true},
 	})
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
@@ -76,11 +76,28 @@ func TestTargetsSelectMessages(t *testing.T) {
 	if got := engine.ApplyRequest("q", regex.TargetUserMessage, regex.GroupLore, 0); got != "q" {
 		t.Fatalf("user request = %q", got)
 	}
-	if got := engine.ApplyRequest("q", regex.TargetPartyMessage, regex.GroupLore, 0); got != "r" {
+	if got := engine.ApplyRequest("q", regex.TargetPartyGenerationRequest, regex.GroupLore, 0); got != "r" {
 		t.Fatalf("party request = %q", got)
 	}
-	if got := engine.ApplyRequest("q", regex.TargetPartyGenerationRequest, regex.GroupLore, 0); got != "q" {
-		t.Fatalf("party generation request = %q", got)
+}
+
+// TestRetiredTargetIsAccepted pins that a card listing party_message still
+// loads, and that its other targets work.
+func TestRetiredTargetIsAccepted(t *testing.T) {
+	t.Parallel()
+	set := regex.RuleSet{Request: []regex.Rule{
+		{Name: "mixed", Find: "a", Replace: "b", Targets: []string{"user_message", "party_message"}, History: true},
+		{Name: "alone", Find: "b", Replace: "c", Targets: []string{"party_message"}, History: true},
+	}}
+	engine, errs := regex.CompileSet(set, "", "")
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	if got := engine.ApplyRequest("a", regex.TargetUserMessage, regex.GroupHistory, 0); got != "b" {
+		t.Fatalf("user request = %q", got)
+	}
+	if got := engine.ApplyRequest("a", regex.TargetPartyGenerationRequest, regex.GroupHistory, 0); got != "a" {
+		t.Fatalf("party request = %q", got)
 	}
 }
 
@@ -183,7 +200,7 @@ func TestRequestGroupsAndHistory(t *testing.T) {
 		t.Fatalf("instruction age 7 = %q", got)
 	}
 	// Another target never sees user_message rules.
-	if got := engine.ApplyRequest("I", regex.TargetPartyMessage, regex.GroupInstruction, 0); got != "I" {
+	if got := engine.ApplyRequest("I", regex.TargetPartyGenerationRequest, regex.GroupInstruction, 0); got != "I" {
 		t.Fatalf("wrong target = %q", got)
 	}
 	// Unknown group is ignored.

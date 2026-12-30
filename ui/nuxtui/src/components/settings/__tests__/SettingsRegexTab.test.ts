@@ -126,7 +126,7 @@ describe('SettingsRegexTab', () => {
               find: 'foo',
               flags: 'i',
               note: 'remove tags',
-              targets: ['user_message', 'party_message'],
+              targets: ['user_message', 'party_generation_request'],
             }),
           ],
           response: [makeResponseRule('res-1', { name: 'Beta', find: 'bar' })],
@@ -159,7 +159,7 @@ describe('SettingsRegexTab', () => {
     // The switch is in the list itself, without opening the rule.
     expect(reqRow.findComponent(USwitch).text()).toBe('On');
     const chips = reqRow.findAll('[data-regex-target-chip]').map((node) => node.attributes('title'));
-    expect(chips).toEqual(['user_message', 'party_message']);
+    expect(chips).toEqual(['user_message', 'party_generation_request']);
     expect(reqRow.find('[data-regex-target-chip]').text().trim()).toBe('Main reply: prompt to the AI');
     expect(reqRow.find('[data-regex-preview]').text()).toBe('/foo/i - remove tags');
     expect(reqRow.find('[data-regex-row-editor]').exists()).toBe(false);
@@ -187,7 +187,7 @@ describe('SettingsRegexTab', () => {
           request: [
             makeRequestRule('r1', { name: 'Zeta strip', find: 'foo(\\d+)', note: 'remove tags' }),
             makeRequestRule('r2', { name: 'alpha clean', find: '\\s+$', note: 'trim spaces' }),
-            makeRequestRule('r3', { name: 'Beta', find: 'bar', targets: ['party_message'] }),
+            makeRequestRule('r3', { name: 'Beta', find: 'bar', targets: ['party_generation_request'] }),
           ],
         },
         2,
@@ -312,15 +312,15 @@ describe('SettingsRegexTab', () => {
     // Targets are restricted to the section side.
     const targets = edit.findComponent(USelectMenu) as any;
     expect(targets.exists()).toBe(true);
-    await targets.vm.$emit('update:modelValue', ['party_generation_request', 'party_message']);
+    await targets.vm.$emit('update:modelValue', ['party_generation_request', 'user_message']);
     await settleRegex();
     expect(drafts().value.request[0].targets).toEqual([
       'party_generation_request',
-      'party_message',
+      'user_message',
     ]);
     expect(reqRow.findAll('[data-regex-target-chip]').map((node) => node.attributes('title'))).toEqual([
       'party_generation_request',
-      'party_message',
+      'user_message',
     ]);
 
     const enabledSwitch = reqRow.findComponent(USwitch) as any;

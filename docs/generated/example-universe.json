@@ -182,7 +182,6 @@
               "scenario": false,
               "targets": [
                 "user_message",
-                "party_message",
                 "party_generation_request"
               ]
             }

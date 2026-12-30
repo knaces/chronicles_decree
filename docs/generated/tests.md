@@ -1439,6 +1439,7 @@ No test functions.
 - TestResponseBoundaryRestrictsFinalPassAndCommands
 - TestResponseCommandUsesPreReplaceText
 - TestResponseStreamPartialBoundary
+- TestRetiredTargetIsAccepted
 - TestRuleLabels
 - TestRuleSetMergeAndDisabled
 - TestTargetsSelectMessages

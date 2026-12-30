@@ -31,8 +31,11 @@ const (
 const (
 	// Request targets.
 	TargetUserMessage            = "user_message"
-	TargetPartyMessage           = "party_message"
 	TargetPartyGenerationRequest = "party_generation_request"
+
+	// targetRetired names no message any more. Cards and files may still list
+	// it: it is accepted and never matches.
+	targetRetired = "party_message"
 
 	// Response targets.
 	TargetToUserResponse    = "to_user_response"
@@ -107,7 +110,7 @@ func (s RuleSet) WithoutDisabled(disabled []string) RuleSet {
 // TargetSection reports the section a target belongs to ("" when unknown).
 func TargetSection(target string) string {
 	switch strings.TrimSpace(target) {
-	case TargetUserMessage, TargetPartyMessage, TargetPartyGenerationRequest:
+	case TargetUserMessage, TargetPartyGenerationRequest, targetRetired:
 		return SectionRequest
 	case TargetToUserResponse, TargetToPartyResponse, TargetToPartyGeneration:
 		return SectionResponse
