@@ -297,11 +297,11 @@ func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoi
 	}
 	// A local program may tell the loaded context size beside its model list.
 	// Without an answer the size stays the user's to set.
-	if local, ok := protocol.(loadedContextProtocol); ok {
-		if body, _, err := c.getList(ctx, protocol, ep, auth, headers, local.contextPath()); err == nil {
-			if size := local.parseContext(body); size > 0 {
-				for i := range models {
-					models[i].ContextWindow = int64(size)
+	if local, ok := protocol.(loadedContextProtocol); ok && !typed {
+		if base, err := endpointBase(protocol, ep); err == nil {
+			if path := local.contextPath(base); path != "" {
+				if body, _, err := c.getList(ctx, protocol, ep, auth, headers, path); err == nil {
+					local.applyContext(body, models)
 				}
 			}
 		}
@@ -310,8 +310,10 @@ func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoi
 }
 
 type loadedContextProtocol interface {
-	contextPath() string
-	parseContext(body []byte) int
+	// contextPath is where to ask, a path below base or a full address; empty
+	// does not ask.
+	contextPath(base string) string
+	applyContext(body []byte, models []Model)
 }
 
 // GenerateImage performs one non-streaming image generation request. Kind

@@ -63,16 +63,18 @@ func (p *koboldProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEve
 }
 
 // contextPath answers with the context size KoboldCpp was started with.
-func (p *koboldProtocol) contextPath() string { return "/api/extra/true_max_context_length" }
+func (p *koboldProtocol) contextPath(string) string { return "/api/extra/true_max_context_length" }
 
-func (p *koboldProtocol) parseContext(body []byte) int {
+func (p *koboldProtocol) applyContext(body []byte, models []Model) {
 	var envelope struct {
-		Value int `json:"value"`
+		Value int64 `json:"value"`
 	}
-	if json.Unmarshal(body, &envelope) != nil || envelope.Value < 0 {
-		return 0
+	if json.Unmarshal(body, &envelope) != nil || envelope.Value <= 0 {
+		return
 	}
-	return envelope.Value
+	for i := range models {
+		models[i].ContextWindow = envelope.Value
+	}
 }
 
 func parseKoboldModel(body []byte) (string, error) {
