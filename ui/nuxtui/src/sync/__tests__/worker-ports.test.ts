@@ -295,7 +295,7 @@ describe('worker port protocol', () => {
         return Promise.resolve(jsonResponse({ account: ACCOUNT }));
       }
       if (url === '/ui-state/read') {
-        uiReadCalls++;
+        if (JSON.parse(String(init?.body)).ui === 'nuxtui') uiReadCalls++;
         return Promise.resolve(uiStateReadResponse());
       }
       if (url === '/ui-state/events') {

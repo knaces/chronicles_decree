@@ -17,14 +17,19 @@ const MINUTE = 60_000;
 
 let db: typeof import('../db');
 let worker: typeof import('../worker');
-let kept: { chats: Record<string, string> } | null;
+/** Drafts on the server by the browser they were typed in. */
+let kept: Record<string, { value: { chats: Record<string, string> }; updated_at: number }>;
 let calls: string[];
 /** Whether the server takes drafts. */
 let keeps: boolean;
+/** Whether the server gives them back. */
+let gives: boolean;
 
-function row(): Record<string, unknown> {
-  return { ui: 'nuxtui-kept', namespace: 'chat', key: 'drafts', scope: 'ui', bytes: 1, value: kept, revision: 1, schema_version: 1, updated_at: 1 };
+function row(key: string): Record<string, unknown> {
+  return { ui: 'nuxtui-kept', namespace: 'chat', key, scope: 'ui', bytes: 1, revision: 1, schema_version: 1, ...kept[key] };
 }
+
+const keptChats = (): unknown[] => Object.values(kept).map(({ value }) => value.chats);
 
 async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input);
@@ -39,17 +44,19 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   }
   if (url === '/account') return jsonResponse({ account: ACCOUNT });
   if (url === '/ui-state/read') {
-    return jsonResponse({ ui: 'nuxtui', rows: [], limits: { bytes_per_profile: 1, bytes_per_ui: 1, row_bytes: 1, rows_per_ui: 1 } });
+    const { ui } = JSON.parse(String(init?.body));
+    if (ui === 'nuxtui-kept' && !gives) return jsonResponse({ code: 'internal', error: 'broken' }, 500);
+    const rows = ui === 'nuxtui-kept' ? Object.keys(kept).map(row) : [];
+    return jsonResponse({ ui, rows, limits: { bytes_per_profile: 1, bytes_per_ui: 1, row_bytes: 1, rows_per_ui: 1 } });
   }
   if (url.startsWith('/ui-state/nuxtui-kept/')) {
+    const key = decodeURIComponent(url.split('?')[0].split('/').pop()!);
     if (method === 'PUT') {
       if (!keeps) return jsonResponse({ code: 'internal', error: 'no room' }, 500);
-      kept = JSON.parse(String(init?.body)).value;
-      return jsonResponse(row());
+      kept[key] = { value: JSON.parse(String(init?.body)).value, updated_at: Date.now() };
+      return jsonResponse(row(key));
     }
-    if (method === 'DELETE') kept = null;
-    else if (!kept) return jsonResponse({ code: 'not_found', error: 'not found' }, 404);
-    else return jsonResponse(row());
+    if (method === 'DELETE') delete kept[key];
     return jsonResponse({});
   }
   if (url === '/ui-state/events') {
@@ -71,8 +78,9 @@ async function reopened(): Promise<typeof import('../db')> {
 }
 
 beforeEach(async () => {
-  kept = null;
+  kept = {};
   keeps = true;
+  gives = true;
   calls = [];
   vi.stubGlobal('fetch', vi.fn(serve));
   await start();
@@ -90,17 +98,53 @@ describe('logging out', () => {
     await db.db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'half a thought', updatedAt: 1 });
     expect(await worker.logout({ force: false })).toEqual({ left: null });
     await worker.retire();
-    expect(kept).toEqual({ chats: { c1: 'half a thought' } });
+    expect(keptChats()).toEqual([{ c1: 'half a thought' }]);
     expect(calls).toContain('POST /auth/logout');
     const after = await reopened();
-    for (const table of after.db.tables) expect(await table.count(), table.name).toBe(0);
+    // The browser's own name is all that stays.
+    expect((await after.db.meta.toArray()).map(({ key }) => key)).toEqual([after.META_BROWSER_ID]);
+    for (const table of after.db.tables) if (table.name !== 'meta') expect(await table.count(), table.name).toBe(0);
   });
 
+  /** Type into c1 and log out, then start the worker of the next login. */
+  async function leaveWith(text: string): Promise<void> {
+    await worker.refreshAuth();
+    await db.db.drafts.put({ key: 'chat:c1', chatId: 'c1', text, updatedAt: 1 });
+    expect(await worker.logout({ force: false })).toEqual({ left: null });
+    await worker.retire();
+    await start();
+  }
+
   it('gives the drafts back at the next login and keeps no copy', async () => {
-    kept = { chats: { c1: 'half a thought' } };
+    await leaveWith('half a thought');
     await worker.refreshAuth();
     expect((await db.db.drafts.get('chat:c1'))?.text).toBe('half a thought');
-    expect(kept).toBeNull();
+    expect(kept).toEqual({});
+  });
+
+  it('leaves the drafts of another browser alone, until they are old', async () => {
+    const day = 24 * 60 * MINUTE;
+    kept = {
+      other: { value: { chats: { c1: 'typed on the phone' } }, updated_at: Date.now() - 29 * day },
+      gone: { value: { chats: { c1: 'typed long ago' } }, updated_at: Date.now() - 31 * day },
+    };
+    await leaveWith('half a thought');
+    expect(kept.other.value).toEqual({ chats: { c1: 'typed on the phone' } });
+    await worker.refreshAuth();
+    expect((await db.db.drafts.get('chat:c1'))?.text).toBe('half a thought');
+    expect(Object.keys(kept)).toEqual(['other']);
+  });
+
+  it('asks again for drafts that could not be read, and replaces them by no later log out', async () => {
+    await leaveWith('half a thought');
+    gives = false;
+    await worker.refreshAuth();
+    expect(await db.db.drafts.count()).toBe(0);
+    await db.db.drafts.put({ key: 'chat:c2', chatId: 'c2', text: 'another one', updatedAt: 1 });
+    expect(await worker.logout({ force: false })).toEqual({ left: { unsent: 0, drafts: 1, documents: 0 } });
+    gives = true;
+    expect(await worker.logout({ force: false })).toEqual({ left: null });
+    expect(keptChats()).toEqual([{ c1: 'half a thought', c2: 'another one' }]);
   });
 
   it('stays logged in and says what would be lost, until told to go on', async () => {
@@ -133,8 +177,10 @@ describe('logging out after inactivity', () => {
     await db.setMeta(db.META_LAST_ACTIVE, Date.now() - 16 * MINUTE);
     await worker.checkIdle();
     expect(calls).toContain('POST /auth/logout?reason=inactive');
-    expect(kept).toEqual({ chats: { c1: 'half a thought' } });
+    expect(keptChats()).toEqual([{ c1: 'half a thought' }]);
     const after = await reopened();
-    for (const table of after.db.tables) expect(await table.count(), table.name).toBe(0);
+    // The browser's own name is all that stays.
+    expect((await after.db.meta.toArray()).map(({ key }) => key)).toEqual([after.META_BROWSER_ID]);
+    for (const table of after.db.tables) if (table.name !== 'meta') expect(await table.count(), table.name).toBe(0);
   });
 });

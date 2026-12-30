@@ -23,6 +23,8 @@ import {
   META_LAST_VIEWED,
   META_MIRROR_SESSION,
   META_RESTORE_ID,
+  META_BROWSER_ID,
+  META_KEPT_DRAFTS_DUE,
   META_WORKER_HEARTBEAT,
   clearAllTables,
   db,
@@ -1359,7 +1361,7 @@ function retire(reason?: LogoutReason): Promise<void> {
     stopAllJobTasks();
     outboxShutdown.abort();
     await Promise.race([Promise.allSettled(pending), abortableDelay(5_000)]);
-    if (loggedOut) await clearAllTables().catch(() => undefined);
+    if (loggedOut) await clearAllTables([META_BROWSER_ID]).catch(() => undefined);
     db.close();
     for (const port of [...ports]) {
       sendToPort(port, { kind: 'retired', ...(loggedOut && { loggedOut }) });
@@ -1763,7 +1765,6 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   // the new authenticated status or overwrite the persisted identity first.
   const switchedAccount = prev.state === 'authenticated' && prev.account?.id !== statusAccount?.id;
   let mirrorReset = false;
-  let emptyBrowser = false;
   if (authenticated && statusAccount) {
     const mirrorAccount = await getMeta<Account>(META_ACCOUNT);
     if (workerClosed || signal?.aborted) return;
@@ -1782,7 +1783,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
       if (workerClosed || signal?.aborted) return;
       await resetLocalMirror({ keepUnsent: !otherAccount, restored });
       mirrorReset = true;
-      emptyBrowser = otherAccount;
+      if (otherAccount) await setMeta(META_KEPT_DRAFTS_DUE, true);
       if (idleLimitMs(statusAccount) > 0) await setMeta(META_LAST_ACTIVE, Date.now());
     }
     if (workerClosed || signal?.aborted) return;
@@ -1854,7 +1855,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
     if (workerClosed || signal?.aborted) return;
     await setMeta(META_UI_STATE_HYDRATED, Date.now());
     if (workerClosed || signal?.aborted) return;
-    if (emptyBrowser) {
+    if (await getMeta<boolean>(META_KEPT_DRAFTS_DUE)) {
       await boundedRequest('kept drafts', restoreKeptDrafts, signal).catch((err: unknown) =>
         console.warn(`[sync] kept drafts not read: ${errorMessage(err)}`),
       );

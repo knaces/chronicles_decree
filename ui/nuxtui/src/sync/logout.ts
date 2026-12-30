@@ -2,13 +2,14 @@
 // person typed, and know when nobody used the app for longer than the profile
 // allows. The worker owns the order; windows only record activity.
 import type { JsonObject } from '../contracts/common';
-import type { Account, UIStateRow } from '../contracts/wire.generated';
+import type { Account, UIStateReadResponse, UIStateRow } from '../contracts/wire.generated';
+import { randomToken } from '../shared/ids';
 import { isPlainJsonObject } from '../shared/json';
 import { idleLimitMs } from '../shared/idle';
-import { META_ACCOUNT, META_LAST_ACTIVE, db, getMeta } from './db';
+import { META_ACCOUNT, META_BROWSER_ID, META_KEPT_DRAFTS_DUE, META_LAST_ACTIVE, db, getMeta, setMeta } from './db';
 import type { OutboxRow } from './outbox';
 import { joinDraft } from './outbox';
-import { ApiError, requestRoute } from './transport';
+import { requestRoute } from './transport';
 
 /** Work that logging out would lose. */
 export interface LogoutLeftovers {
@@ -22,9 +23,19 @@ export interface LogoutLeftovers {
 
 /**
  * Drafts wait on the server under a UI id of their own, so no signed-in window
- * takes them for its settings.
+ * takes them for its settings. Each browser has a row of its own, so a log out
+ * on another device cannot replace it, and gets back only what was typed in it.
  */
-const KEPT_DRAFTS = { ui: 'nuxtui-kept', namespace: 'chat', key: 'drafts' } as const;
+const KEPT_DRAFTS = { ui: 'nuxtui-kept', namespace: 'chat' } as const;
+
+/** A browser that nobody signed in to for as long as a sign-in lasts has no use for its drafts. */
+const KEPT_DRAFTS_MS = 30 * 24 * 60 * 60_000;
+
+async function keptDraftsRow(): Promise<{ ui: string; namespace: string; key: string }> {
+  let id = await getMeta<string>(META_BROWSER_ID);
+  if (!id) await setMeta(META_BROWSER_ID, (id = randomToken()));
+  return { ...KEPT_DRAFTS, key: id };
+}
 
 /** Whether the server never got this row and still could. */
 function isUnsent(row: OutboxRow): boolean {
@@ -44,33 +55,35 @@ export async function leftovers(): Promise<LogoutLeftovers> {
 
 /** Put the typed text of every chat on the server; returns how many were kept. */
 export async function keepDrafts(signal?: AbortSignal): Promise<number> {
+  // Not read since the last log out: they would be replaced below.
+  if (await getMeta<boolean>(META_KEPT_DRAFTS_DUE)) await restoreKeptDrafts(signal);
   const drafts = (await db.drafts.toArray()).filter((draft) => draft.text.trim() !== '');
   if (drafts.length === 0) return 0;
   const chats: JsonObject = Object.fromEntries(drafts.map((draft) => [draft.chatId, draft.text]));
   await requestRoute<UIStateRow>('uiState.rowPut', {
-    params: KEPT_DRAFTS,
+    params: await keptDraftsRow(),
     body: { value: { chats }, revision: 0, schema_version: 1, overwrite: true },
     signal,
   });
   return drafts.length;
 }
 
-/** Take the kept drafts back; nothing stays on the server. */
+/** Take this browser's kept drafts back; nothing of them stays on the server. */
 export async function forgetKeptDrafts(signal?: AbortSignal): Promise<void> {
-  await requestRoute('uiState.rowDelete', { params: KEPT_DRAFTS, body: {}, signal });
+  await requestRoute('uiState.rowDelete', { params: await keptDraftsRow(), body: {}, signal });
 }
 
 /** After a sign-in into an empty browser: the drafts go back to their chats. */
 export async function restoreKeptDrafts(signal?: AbortSignal): Promise<void> {
-  let row: UIStateRow;
-  try {
-    row = await requestRoute<UIStateRow>('uiState.rowGet', { params: KEPT_DRAFTS, signal });
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return;
-    throw err;
-  }
-  const chats = isPlainJsonObject(row.value) && isPlainJsonObject(row.value.chats) ? row.value.chats : {};
-  await db.transaction('rw', db.drafts, async () => {
+  const { key: own } = await keptDraftsRow();
+  const { rows } = await requestRoute<UIStateReadResponse>('uiState.read', {
+    body: { ui: KEPT_DRAFTS.ui, select: { [KEPT_DRAFTS.namespace]: [] } },
+    signal,
+  });
+  const row = rows.find(({ key }) => key === own);
+  const chats = isPlainJsonObject(row?.value) && isPlainJsonObject(row.value.chats) ? row.value.chats : {};
+  await db.transaction('rw', db.drafts, db.meta, async () => {
+    await db.meta.delete(META_KEPT_DRAFTS_DUE);
     for (const [chatId, text] of Object.entries(chats)) {
       if (typeof text !== 'string' || text === '') continue;
       const key = `chat:${chatId}`;
@@ -78,7 +91,10 @@ export async function restoreKeptDrafts(signal?: AbortSignal): Promise<void> {
       await db.drafts.put({ key, chatId, text: joinDraft(typed, text), updatedAt: Date.now() });
     }
   });
-  await forgetKeptDrafts(signal);
+  const done = rows.filter(({ key, updated_at }) => key === own || Date.now() - updated_at > KEPT_DRAFTS_MS);
+  for (const { key } of done) {
+    await requestRoute('uiState.rowDelete', { params: { ...KEPT_DRAFTS, key }, body: {}, signal });
+  }
 }
 
 /**

@@ -250,6 +250,10 @@ export const META_WORKER_HEARTBEAT = 'worker_heartbeat';
 export const META_LAST_VIEWED = 'last_viewed';
 /** When someone last used a window (ms), kept only while a time limit needs it. */
 export const META_LAST_ACTIVE = 'last_active';
+/** Random name of this browser, kept by a log out; it only finds the drafts left here. */
+export const META_BROWSER_ID = 'browser:id';
+/** Set until the drafts kept at a log out were read back. */
+export const META_KEPT_DRAFTS_DUE = 'drafts:due';
 /** Why the last worker start failed; kept after recovery for diagnosis. */
 export const META_LAST_BOOT_ERROR = 'sync:last_boot_error';
 export const META_UI_STATE_CURSOR = 'uiState:cursor';
@@ -333,9 +337,9 @@ export async function clearMirrorDataTables(): Promise<void> {
   ]);
 }
 
-/** Clear every table and meta row (tests; profile reset uses `resetLocalMirror`). */
-export async function clearAllTables(): Promise<void> {
+/** Clear every table and meta row, for a log out; a profile reset uses `resetLocalMirror`. */
+export async function clearAllTables(keepMeta: readonly string[] = []): Promise<void> {
   await db.transaction('rw', mirrorTables(), async () => {
-    await Promise.all([db.meta.clear(), clearMirrorDataTables()]);
+    await Promise.all([db.meta.where('key').noneOf(keepMeta).delete(), clearMirrorDataTables()]);
   });
 }
