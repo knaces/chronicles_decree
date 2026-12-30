@@ -614,6 +614,7 @@ No test functions.
 
 - TestDetect
 - TestPicturesAndNames
+- TestSceneIsNotMadeTwiceWhenItFinishesMeanwhile
 
 ## internal/extensions
 
@@ -1119,6 +1120,7 @@ No test functions.
 - TestRegenerateInPlace
 - TestRegenerateInPlaceOfRowDeletedMeanwhile
 - TestRowsThroughReply
+- TestSceneInTheMakingFindsOneThatStartsMeanwhile
 - TestSetAnchorImageRow
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
 - TestTargetLockVariantGroupRegenerateAndImage

@@ -12,8 +12,8 @@ import (
 )
 
 // ExecuteScene handles /scene: it shows a picture of the place behind the chat,
-// and has one made when there is none. Looking and making are one step, so two
-// rules cannot make the same place twice.
+// and has one made when there is none. It looks for a picture being made before
+// it looks for finished ones, so one that finishes meanwhile is not made twice.
 func (m *Manager) ExecuteScene(ctx context.Context, cmd commands.SceneCommand, inv commands.Invocation) (commands.Result, error) {
 	chatID := inv.Meta.ChatID
 	row, err := m.reply(ctx, chatID, cmd.RowID)
@@ -21,7 +21,11 @@ func (m *Manager) ExecuteScene(ctx context.Context, cmd commands.SceneCommand, i
 		return commands.Result{}, err
 	}
 	byHand := inv.Meta.Context == commands.ContextComposer
+	making := ""
 	if len(cmd.Tags) > 0 && !cmd.New {
+		if making, err = m.deps.SceneInTheMaking(ctx, chatID, cmd.Tags[0]); err != nil {
+			return commands.Result{}, err
+		}
 		galleries, err := m.deps.Galleries(ctx, chatID)
 		if err != nil {
 			return commands.Result{}, err
@@ -37,7 +41,7 @@ func (m *Manager) ExecuteScene(ctx context.Context, cmd commands.SceneCommand, i
 			}
 			if arrived && !byHand {
 				// The one chosen shows until another view is there.
-				if _, err := m.deps.MakeScene(ctx, images.SceneRequest{ChatID: chatID, RowID: row.ID, Tags: cmd.Tags, Have: total}); err != nil {
+				if _, err := m.deps.MakeScene(ctx, images.SceneRequest{ChatID: chatID, RowID: row.ID, Tags: cmd.Tags, Have: total, Making: making}); err != nil {
 					return commands.Result{}, err
 				}
 			}
@@ -48,7 +52,7 @@ func (m *Manager) ExecuteScene(ctx context.Context, cmd commands.SceneCommand, i
 		}
 	}
 	return m.deps.MakeScene(ctx, images.SceneRequest{
-		ChatID: chatID, RowID: row.ID, Tags: cmd.Tags, New: cmd.New, ByHand: byHand,
+		ChatID: chatID, RowID: row.ID, Tags: cmd.Tags, Making: making, ByHand: byHand,
 	})
 }
 

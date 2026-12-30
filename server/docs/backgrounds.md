@@ -27,7 +27,7 @@ A rule whose search finds nothing changes nothing.
 - The picture goes through the normal scene path ([images-media](images-media.md)): the text model writes the description, with `prompting.image.background` in place of the focus, and the picture style is added. It is as large as the pictures of the chat and never taller than wide, without the looks or avatars of characters, and saved in the chat with the place and the rest as tags, so the next visit finds it.
 - By a rule it happens only while the chat has `image.scene_backgrounds` on (off by default, copied from the profile). It shares the limit of automatic pictures; while there is no room, the newest request waits. By hand it always works and is not limited.
 - **Views of a place** (`image.scenes_per_place`, 1; 0 = no limit): with more than one, a rule that brings the story back to a place shows a view it has and makes another, until there are that many. Views that fit equally well take turns, and the one that shows stays while the story does. Without room in the limit no view waits.
-- A place already being made is not made twice.
+- A place whose picture is still being made waits for that one. `/scene` looks for it in the order a picture goes (queued, being made, finished), so one that moves on meanwhile is never made and paid for twice.
 
 ## Display
 

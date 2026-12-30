@@ -22,8 +22,10 @@ type SceneRequest struct {
 	// Have is how many pictures of the place there are already. A rule gets
 	// another while the limit has room for this name; it does not wait for it.
 	Have int
-	// New makes one even while another of the place is being made.
-	New bool
+	// Making is the picture of the place that SceneInTheMaking found; the reply
+	// waits for that one. Whoever asks looks for it before looking for finished
+	// ones: a picture may finish in between, and then one of the two looks sees it.
+	Making string
 }
 
 // Outcomes of AskScene.
@@ -48,14 +50,8 @@ func (m *Manager) AskScene(ctx context.Context, req SceneRequest) (payload json.
 	if req.Have > 0 && !req.ByHand && !(s.settings.AutoLimit.AllowsName(req.Have) && s.room(i)) {
 		return nil, SceneOff, nil
 	}
-	if !req.New && len(req.Tags) > 0 {
-		id, err := m.sceneInTheMaking(ctx, req.ChatID, req.Tags[0])
-		if err != nil {
-			return nil, "", err
-		}
-		if id != "" {
-			return nil, SceneMaking, m.deps.Chat.AwaitRowBackground(ctx, req.ChatID, req.RowID, id)
-		}
+	if req.Making != "" {
+		return nil, SceneMaking, m.deps.Chat.AwaitRowBackground(ctx, req.ChatID, req.RowID, req.Making)
 	}
 	ask := chat.HeldPicture{Mode: "scene", Background: true, Tags: req.Tags}
 	if req.ByHand {
@@ -86,8 +82,21 @@ func (m *Manager) scenePayload(ctx context.Context, chatID string, s *autoState,
 	return raw, m.deps.Chat.AwaitRowBackground(ctx, chatID, s.rows[i].ID, out["id"].(string))
 }
 
-// sceneInTheMaking finds a background of the place that is queued or being made.
-func (m *Manager) sceneInTheMaking(ctx context.Context, chatID, place string) (string, error) {
+// SceneInTheMaking finds a background of the place that is queued or being made,
+// or "". It looks in the order a picture goes, so one that starts meanwhile is
+// still found.
+func (m *Manager) SceneInTheMaking(ctx context.Context, chatID, place string) (string, error) {
+	if m.deps.QueuedImages != nil {
+		queued, err := m.deps.QueuedImages(ctx, chatID)
+		if err != nil {
+			return "", err
+		}
+		for _, p := range queued {
+			if p.Background && len(p.Tags) > 0 && pictures.SamePlace(p.Tags[0], place) {
+				return p.ID, nil
+			}
+		}
+	}
 	var running []Image
 	err := m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) (err error) {
 		running, err = queryImagesTx(ctx, tx, ` WHERE background = 1 AND status IN ('queued', 'generating')`)
@@ -101,16 +110,7 @@ func (m *Manager) sceneInTheMaking(ctx context.Context, chatID, place string) (s
 			return img.ID, nil
 		}
 	}
-	if m.deps.QueuedImages == nil {
-		return "", nil
-	}
-	queued, err := m.deps.QueuedImages(ctx, chatID)
-	for _, p := range queued {
-		if p.Background && len(p.Tags) > 0 && pictures.SamePlace(p.Tags[0], place) {
-			return p.ID, nil
-		}
-	}
-	return "", err
+	return "", nil
 }
 
 func turnOf(rows []chat.Row) string {

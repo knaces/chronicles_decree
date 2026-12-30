@@ -36,6 +36,8 @@ type Deps struct {
 	// ViewsPerPlace is how many pictures of one place the chat may make by
 	// itself (0 = no limit).
 	ViewsPerPlace func(ctx context.Context, chatID string) (int, error)
+	// SceneInTheMaking finds a picture of a place that is not finished yet, or "".
+	SceneInTheMaking func(ctx context.Context, chatID, place string) (string, error)
 	// MakeScene has a background made for a place without a picture.
 	MakeScene func(ctx context.Context, req images.SceneRequest) (commands.Result, error)
 }

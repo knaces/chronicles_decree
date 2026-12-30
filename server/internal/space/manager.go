@@ -511,6 +511,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 			settings, err := imageSettings.EffectiveImageSettings(ctx, chatID)
 			return settings.AutoLimit.PerName, err
 		},
+		SceneInTheMaking: imagesMgr.SceneInTheMaking,
 		MakeScene: func(ctx context.Context, req images.SceneRequest) (commands.Result, error) {
 			payload, outcome, err := imagesMgr.AskScene(ctx, req)
 			if err != nil {
