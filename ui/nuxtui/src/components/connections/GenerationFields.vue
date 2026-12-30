@@ -2,24 +2,23 @@
 // Generation settings of a chat connection. An empty field stores nothing and
 // is not sent. Only what the model takes shows, everything when that is not
 // known; a setting the model does not take stays while it is set, with a note
-// that it is not sent (the server leaves it out).
+// that it is not sent (the server leaves it out). Request reasoning always shows.
+// Seed and stop sequences are under Advanced (SeedStopFields).
 import { computed } from 'vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
-import TagListInput from '@/components/library/editors/TagListInput.vue';
 import GenerationNumber from './GenerationNumber.vue';
 import {
   EFFORTS,
   EFFORT_HELP,
   PENALTIES,
+  REQUEST_REASONING_HELP,
   SAMPLING,
-  SEED,
-  SHOW_THINKING_HELP,
-  STOP_HELP,
   effortLabel,
   generationSummary,
+  settingNote,
   showsSetting,
   takes,
 } from './generation-settings';
@@ -45,20 +44,13 @@ const sampling = computed(() =>
 const penalties = computed(() => PENALTIES.filter(({ key }) => shows(key)));
 const summary = computed(() => generationSummary(props.options));
 
-function note(key: string): string {
-  const { options } = props;
-  if (options[key] === undefined) return '';
-  if (!takes(props.known, key)) return `Kept, but not sent: ${props.model || 'this model'} does not take it.`;
-  const extra = options.extra_params as Record<string, unknown> | undefined;
-  if (extra && key in extra) return 'Not used: extra_params under Extra options sets it too.';
-  if (props.protocol === 'anthropic') {
-    if (key === 'temperature' && Number(options[key]) > 1) return 'Claude takes at most 1, so 1 is sent.';
-    if (key === 'top_p' && options.temperature !== undefined) {
-      return 'Not sent while Temperature is set: Claude takes one of the two.';
-    }
-  }
-  return '';
-}
+const note = (key: string): string => settingNote(props, key);
+const requestNote = computed(
+  () => note('include_reasoning') || (takes(props.known, 'include_reasoning') ? '' : "Not in the provider's list for this model, so it would not be sent."),
+);
+const help = computed(
+  () => `An empty field is not sent, so the provider's own default applies.\n\n${props.known ? 'Only what this model takes is shown.' : 'What this model takes is not known, so everything is shown.'}`,
+);
 
 // --- Reasoning -----------------------------------------------------------------
 
@@ -75,30 +67,65 @@ const effortItems = computed(() => {
       : [{ label: `${effortLabel(set)} (not one of this model's)`, value: set }]),
   ];
 });
-const THINKING_ITEMS = [
+const REQUEST_ITEMS = [
   { label: 'Provider default', value: 'default' },
-  { label: 'Request it', value: 'on' },
-  { label: 'Leave it out', value: 'off' },
+  { label: 'Yes', value: 'on' },
+  { label: 'No', value: 'off' },
 ];
-const thinking = computed(() => {
+const requested = computed(() => {
   const asked = props.options.include_reasoning;
   return typeof asked === 'boolean' ? (asked ? 'on' : 'off') : 'default';
 });
-const stop = computed(() => (Array.isArray(props.options.stop) ? props.options.stop.map(String) : []));
 </script>
 
 <template>
   <FormSection
     title="Generation settings"
     data-connection-generation
+    :help="help"
     :summary="summary"
     body-class="flex min-w-0 flex-wrap items-stretch gap-3"
   >
-    <p class="m-0 basis-full text-xs text-muted">
-      An empty field is not sent, so the provider's own default applies.
-      <template v-if="known">Only what this model takes is shown.</template>
-      <template v-else>What this model takes is not known, so everything is shown.</template>
-    </p>
+    <!-- A row of its own, so it always stands above Sampling. -->
+    <div class="min-w-0 basis-full">
+      <FieldGroup
+        title="Reasoning"
+        :fields="shows('reasoning_effort') ? 2 : 1"
+      >
+        <FormField
+          v-if="shows('reasoning_effort')"
+          label="Reasoning effort"
+          group-label="Effort"
+          name="reasoning_effort"
+          :help="EFFORT_HELP"
+          :note="note('reasoning_effort')"
+        >
+          <USelect
+            data-connection-reasoning-effort
+            :items="effortItems"
+            :model-value="effort"
+            aria-label="Reasoning effort"
+            class="w-full"
+            @update:model-value="(next) => emit('set', 'reasoning_effort', next === 'default' ? null : String(next))"
+          />
+        </FormField>
+        <FormField
+          label="Request reasoning"
+          name="include_reasoning"
+          :help="REQUEST_REASONING_HELP"
+          :note="requestNote"
+        >
+          <USelect
+            data-connection-include-reasoning
+            :items="REQUEST_ITEMS"
+            :model-value="requested"
+            aria-label="Request reasoning"
+            class="w-full"
+            @update:model-value="(next) => emit('set', 'include_reasoning', next === 'default' ? null : next === 'on')"
+          />
+        </FormField>
+      </FieldGroup>
+    </div>
     <FieldGroup v-if="sampling.length" title="Sampling" :fields="sampling.flat().length">
       <div class="col-span-full flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
         <div
@@ -129,69 +156,6 @@ const stop = computed(() => (Array.isArray(props.options.stop) ? props.options.s
         :note="note(setting.key)"
         @update:model-value="(next) => emit('set', setting.key, next)"
       />
-    </FieldGroup>
-    <FieldGroup
-      v-if="shows('reasoning_effort') || shows('include_reasoning')"
-      title="Reasoning"
-      :fields="Number(shows('reasoning_effort')) + Number(shows('include_reasoning'))"
-    >
-      <FormField
-        v-if="shows('reasoning_effort')"
-        label="Reasoning effort"
-        group-label="Effort"
-        name="reasoning_effort"
-        :help="EFFORT_HELP"
-        :note="note('reasoning_effort')"
-      >
-        <USelect
-          data-connection-reasoning-effort
-          :items="effortItems"
-          :model-value="effort"
-          aria-label="Reasoning effort"
-          class="w-full"
-          @update:model-value="(next) => emit('set', 'reasoning_effort', next === 'default' ? null : String(next))"
-        />
-      </FormField>
-      <FormField
-        v-if="shows('include_reasoning')"
-        label="Thinking text"
-        name="include_reasoning"
-        :help="SHOW_THINKING_HELP"
-        :note="note('include_reasoning')"
-      >
-        <USelect
-          data-connection-include-reasoning
-          :items="THINKING_ITEMS"
-          :model-value="thinking"
-          aria-label="Thinking text"
-          class="w-full"
-          @update:model-value="(next) => emit('set', 'include_reasoning', next === 'default' ? null : next === 'on')"
-        />
-      </FormField>
-    </FieldGroup>
-    <FieldGroup
-      v-if="shows('seed') || shows('stop')"
-      title="Seed and stopping"
-      :fields="Number(shows('seed')) + Number(shows('stop'))"
-      cell="line"
-    >
-      <GenerationNumber
-        v-if="shows('seed')"
-        :setting="SEED"
-        :model-value="options.seed"
-        :note="note('seed')"
-        @update:model-value="(next) => emit('set', 'seed', next)"
-      />
-      <FormField v-if="shows('stop')" label="Stop sequences" name="stop" :help="STOP_HELP" :note="note('stop')">
-        <TagListInput
-          exact
-          data-connection-stop
-          :model-value="stop"
-          placeholder="None"
-          aria-label="Stop sequences"
-          @update:model-value="(next) => emit('set', 'stop', next.length > 0 ? next : null)"
-        />
-      </FormField>
     </FieldGroup>
   </FormSection>
 </template>

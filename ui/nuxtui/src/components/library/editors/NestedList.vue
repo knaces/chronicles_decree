@@ -9,6 +9,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
+import FieldHelp from '@/components/container/FieldHelp.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import InTurn from '@/components/container/InTurn.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
@@ -26,7 +27,8 @@ const props = withDefaults(
     /** One item in words: "greeting". */
     noun: string;
     listKey?: string;
-    hint?: string;
+    /** What such items are, behind a question mark beside the title. */
+    help?: string;
     empty?: string;
     disabled?: boolean;
     /** The items have no order of their own, so none can be moved. */
@@ -42,7 +44,7 @@ const props = withDefaults(
     /** Items that just arrived from elsewhere: opened, and one scrolled to. */
     landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
-  { landed: null, listKey: '', hint: '', empty: '', summaryOf: undefined, textOf: undefined },
+  { landed: null, listKey: '', help: '', empty: '', summaryOf: undefined, textOf: undefined },
 );
 const emit = defineEmits<{
   add: [];
@@ -142,10 +144,10 @@ function remove(index: number): void {
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <span class="text-sm font-semibold text-highlighted">{{ props.title }}</span>
         <UBadge :label="String(props.items.length)" color="neutral" variant="soft" size="sm" data-nested-list-count />
+        <FieldHelp v-if="props.help" :text="props.help" :label="props.title" />
         <span class="flex-1" />
         <SectionToggles />
       </div>
-      <p v-if="props.hint" class="m-0 text-xs text-muted">{{ props.hint }}</p>
       <p v-if="props.items.length === 0" v-bind="hook('empty', props.listKey)" class="m-0 text-sm text-muted">
         {{ props.empty || `No ${props.title.toLowerCase()} yet.` }}
       </p>

@@ -12,6 +12,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
+import FieldHelp from '@/components/container/FieldHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
@@ -33,6 +34,7 @@ import TestAction from './TestAction.vue';
 import PictureFields from './PictureFields.vue';
 import { pictureFieldKeys } from './picture-options';
 import GenerationFields from './GenerationFields.vue';
+import SeedStopFields from './SeedStopFields.vue';
 import HeaderRows from './HeaderRows.vue';
 import UpstreamFields from './UpstreamFields.vue';
 import { GENERATION_KEYS, takes } from './generation-settings';
@@ -241,7 +243,7 @@ const budget = useConnectionBudgetForm({
 });
 const budgetSource = computed(() =>
   budget.form.isDefault
-    ? 'Same as the default in Settings > Scroll. Later changes there do not reach it.'
+    ? 'Same as the default in Settings > Scroll.'
     : 'Differs from the default in Settings > Scroll.',
 );
 // What a service does with its cache differs, so a connection can set it apart
@@ -407,6 +409,10 @@ const PDF_INPUT_ITEMS = [
   { label: 'On', value: 'on' },
   { label: 'Off', value: 'off' },
 ];
+// Closed, Advanced says that one of these is set.
+const advancedSet = computed(
+  () => value.value?.type === 'chat' && ['pdf_input', 'seed', 'stop'].some((key) => value.value?.options[key] !== undefined),
+);
 const pdfInput = computed(() => asText(value.value?.options.pdf_input) || 'auto');
 const reasoningEfforts = computed(
   () => chosenModel.value?.reasoning_efforts ?? savedModel(value.value)?.reasoning_efforts ?? [],
@@ -1236,32 +1242,7 @@ const deleteMessage = computed(() => {
                 @update:model-value="(next) => setOption('max_tokens', next)"
               />
             </FormField>
-            <FormField
-              v-if="value.type === 'chat'"
-              label="PDF files"
-              name="pdf_input"
-              help="Whether scanned PDF pages can be sent to this model as they are, in guided lorebooks. Automatic goes by the provider and the model list: OpenRouter takes them, elsewhere the model list says, and local models do not."
-            >
-              <USelect
-                data-connection-pdf-input
-                :items="PDF_INPUT_ITEMS"
-                :model-value="pdfInput"
-                aria-label="PDF files"
-                class="w-full max-w-56"
-                @update:model-value="(next) => setOption('pdf_input', next === 'auto' ? null : String(next))"
-              />
-            </FormField>
           </FormSection>
-
-          <GenerationFields
-            v-if="value.type === 'chat'"
-            :options="value.options"
-            :known="modelSettings"
-            :efforts="reasoningEfforts"
-            :model="value.model"
-            :protocol="apiProtocol(value.api_id)"
-            @set="setOption"
-          />
 
           <FormSection
             v-if="!noContext"
@@ -1328,7 +1309,10 @@ const deleteMessage = computed(() => {
                 data-connection-budget-source
                 class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted"
               >
-                <span>{{ budgetSource }}</span>
+                <span class="inline-flex items-center gap-1">
+                  {{ budgetSource }}
+                  <FieldHelp label="where these sizes come from" text="Later changes to the default do not reach this connection. Lore and recall sizes belong to the chat." />
+                </span>
                 <UButton
                   v-if="!budget.form.isDefault"
                   data-connection-budget-clear
@@ -1340,10 +1324,19 @@ const deleteMessage = computed(() => {
                   class="touch-target"
                   @click="budget.form.useDefaults()"
                 />
-                <span>Lore and recall sizes belong to the chat.</span>
               </div>
             </ScrollBudgetFields>
           </FormSection>
+
+          <GenerationFields
+            v-if="value.type === 'chat'"
+            :options="value.options"
+            :known="modelSettings"
+            :efforts="reasoningEfforts"
+            :model="value.model"
+            :protocol="apiProtocol(value.api_id)"
+            @set="setOption"
+          />
 
           <PictureFields
             v-if="isImage"
@@ -1488,7 +1481,8 @@ const deleteMessage = computed(() => {
             title="Advanced"
             data-connection-advanced
             closed
-            :summary="value.type === 'chat' ? 'Parallel requests, tokenizer, caching, party prompts' : 'Parallel requests'"
+            :changed="advancedSet"
+            :summary="value.type === 'chat' ? 'Parallel requests, tokenizer, PDF files, seed, stop sequences, caching, party prompts' : 'Parallel requests'"
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3"
           >
             <FormField
@@ -1516,7 +1510,10 @@ const deleteMessage = computed(() => {
               </template>
             </FormField>
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-sm font-medium text-highlighted">Effective concurrency</span>
+              <span class="inline-flex items-center gap-1 text-sm font-medium text-highlighted">
+                Effective concurrency
+                <FieldHelp label="Effective concurrency" text="The lower of this limit and the one of the API." />
+              </span>
               <p
                 data-connection-effective-concurrency
                 :data-value="effectiveValue"
@@ -1524,9 +1521,6 @@ const deleteMessage = computed(() => {
                 class="text-sm text-default"
               >
                 {{ effectiveConf.label }}
-              </p>
-              <p class="text-xs text-muted">
-                The lower of this limit and the one of the API.
               </p>
             </div>
 
@@ -1550,11 +1544,35 @@ const deleteMessage = computed(() => {
                 </p>
               </template>
             </FormField>
+            <FormField
+              v-if="value.type === 'chat'"
+              label="PDF files"
+              name="pdf_input"
+              help="Whether scanned PDF pages can be sent to this model as they are, in guided lorebooks. Automatic goes by the provider and the model list: OpenRouter takes them, elsewhere the model list says, and local models do not."
+            >
+              <USelect
+                data-connection-pdf-input
+                :items="PDF_INPUT_ITEMS"
+                :model-value="pdfInput"
+                aria-label="PDF files"
+                class="w-full max-w-56"
+                @update:model-value="(next) => setOption('pdf_input', next === 'auto' ? null : String(next))"
+              />
+            </FormField>
+            <SeedStopFields
+              v-if="value.type === 'chat'"
+              :options="value.options"
+              :known="modelSettings"
+              :model="value.model"
+              :protocol="apiProtocol(value.api_id)"
+              class="col-span-full"
+              @set="setOption"
+            />
             <FieldGroup
               v-if="value.type === 'chat'"
               title="Caching"
               :fields="2 + cacheDefs.length"
-              :hint="cacheHint"
+              :help="cacheHint"
               class="col-span-full"
               data-connection-cache-fields
             >
@@ -1713,14 +1731,16 @@ const deleteMessage = computed(() => {
             body-class="flex min-w-0 flex-col gap-3"
           >
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-sm font-medium text-highlighted">Cache identity</span>
+              <span class="inline-flex items-center gap-1 text-sm font-medium text-highlighted">
+                Cache identity
+                <FieldHelp label="Cache identity" text="Connections with the same identity share the provider's prompt cache." />
+              </span>
               <p
                 data-connection-cache-identity
                 class="break-all font-mono text-sm text-default"
               >
                 {{ cacheIdentityText }}
               </p>
-              <p class="text-xs text-muted">Connections with the same identity share the provider's prompt cache.</p>
             </div>
             <div data-connection-role-stars class="flex min-w-0 flex-col gap-1">
               <span class="text-sm font-medium text-highlighted">Default roles</span>

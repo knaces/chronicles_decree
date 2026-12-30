@@ -24,7 +24,7 @@ const props = withDefaults(
     /** Tells lists of one form apart. */
     listKey: string;
     title?: string;
-    hint?: string;
+    help?: string;
     emptyText?: string;
     guided?: boolean;
     /** Chats know these entries by id, so a renamed one keeps its first name as id. */
@@ -33,7 +33,7 @@ const props = withDefaults(
     ofCharacter?: boolean;
     landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
-  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false, ids: false, ofCharacter: false, landed: null },
+  { title: 'Entries', help: '', emptyText: 'No entries yet.', guided: false, ids: false, ofCharacter: false, landed: null },
 );
 const emit = defineEmits<{ 'update:modelValue': [entries: EmbeddedLoreEntry[]]; guided: [] }>();
 
@@ -82,7 +82,7 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
     noun="entry"
     :list-key="listKey"
     :title="title"
-    :hint="hint"
+    :help="help"
     :empty="emptyText"
     :items="entries"
     :guided="guided"

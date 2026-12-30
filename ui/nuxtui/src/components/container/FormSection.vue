@@ -8,13 +8,14 @@
 // as many settings sit on one row as fit. `fields` (the group's field count)
 // sizes the card in a wrapping row of cards; without it the card takes the full
 // width and only the height of its content, in a row as in a column. Attributes
-// go to the card root.
+// go to the card root. `help` explains the whole section beside its title.
 import { computed, useId } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { icons } from '@/design/icons';
+import FieldHelp from './FieldHelp.vue';
 import InTurn from './InTurn.vue';
 import { useSection } from './sections';
 
@@ -24,6 +25,7 @@ const props = withDefaults(
     /** Name the open state is remembered under; the title when absent. */
     name?: string;
     headingId?: string;
+    help?: string;
     summary?: string;
     closed?: boolean;
     changed?: boolean;
@@ -36,7 +38,7 @@ const props = withDefaults(
     fields?: number;
     bodyClass?: string;
   }>(),
-  { name: '', headingId: undefined, summary: '', changedLabel: 'Changed', fields: undefined, bodyClass: '' },
+  { name: '', headingId: undefined, help: '', summary: '', changedLabel: 'Changed', fields: undefined, bodyClass: '' },
 );
 defineSlots<{ default?: () => unknown; leading?: () => unknown; actions?: () => unknown }>();
 
@@ -80,7 +82,7 @@ const body = computed(() => {
     <template #header>
       <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <slot name="leading" />
-        <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0 flex-1" :class="$slots.actions && 'basis-40'">
+        <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0" :class="[props.help ? 'flex-initial' : 'flex-1', $slots.actions && !props.help && 'basis-40']">
           <button
             type="button"
             class="touch-target flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accented/75 focus-visible:outline-2 focus-visible:outline-primary"
@@ -117,6 +119,11 @@ const body = computed(() => {
             >{{ summary }}</span>
           </button>
         </component>
+        <template v-if="props.help">
+          <FieldHelp :text="props.help" :label="props.title" />
+          <!-- The rest of the bar opens the section too, as without a help mark. -->
+          <span class="min-h-8 flex-1 cursor-pointer" aria-hidden="true" @click="section.setOpen(!open)" />
+        </template>
         <div v-if="$slots.actions" class="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1">
           <slot name="actions" />
         </div>

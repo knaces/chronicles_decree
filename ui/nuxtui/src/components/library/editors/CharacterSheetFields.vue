@@ -5,6 +5,7 @@
 // universe; the owner applies each `update` to its draft.
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, useId } from 'vue';
+import FieldHelp from '@/components/container/FieldHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -59,19 +60,19 @@ function setLorebook(entries: LoreEntry[]): void {
 <template>
   <div class="flex min-w-0 flex-col gap-6">
     <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="`${ids}-lore`" data-sheet-group="lore">
-      <div>
-        <h3 :id="`${ids}-lore`" class="m-0 text-sm font-semibold text-highlighted">Lore</h3>
-        <p class="m-0 text-xs text-muted">Works like the entries of a lorebook, in every chat this character is in.</p>
-      </div>
+      <h3 :id="`${ids}-lore`" class="m-0 flex items-center gap-1 text-sm font-semibold text-highlighted">
+        Lore
+        <FieldHelp label="Lore" text="Works like the entries of a lorebook, in every chat this character is in." />
+      </h3>
       <FormSection
         title="Description"
         data-character-block="description"
+        help="What everyone can know about this character. Appearance and Personality are sent with it as one lore entry, under the same triggers, so there is no need to repeat them here. The AI gets all three while it plays them too, even when the entry is not sent just then."
         :summary="firstLine(descriptionBlock().description)"
       >
         <template #actions>
           <LoreKind :spec="descriptionBlock()" variant="character-block" entry-key="description" />
         </template>
-        <p class="m-0 mb-3 text-xs text-muted">What everyone can know about this character. Appearance and Personality are sent with it as one lore entry, under the same triggers, so there is no need to repeat them here. The AI gets all three while it plays them too, even when the entry is not sent just then.</p>
         <EntryEditor
           :value="{ key: 'description', spec: descriptionBlock() }"
           variant="character-block"
@@ -122,7 +123,7 @@ function setLorebook(entries: LoreEntry[]): void {
         variant="lorebook"
         :list-key="props.listKey"
         title="Lorebook"
-        hint="Facts about this character, in every chat they are in. A chat can change them for itself."
+        help="Facts about this character, in every chat they are in. A chat can change them for itself."
         ids
         of-character
         @update:model-value="setLorebook"
@@ -130,10 +131,10 @@ function setLorebook(entries: LoreEntry[]): void {
     </section>
 
     <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="`${ids}-playing`" data-sheet-group="playing">
-      <div>
-        <h3 :id="`${ids}-playing`" class="m-0 text-sm font-semibold text-highlighted">When the AI plays this character</h3>
-        <p class="m-0 text-xs text-muted">Not lore. The AI gets it only as part of the character it writes, together with Appearance and Personality from above.</p>
-      </div>
+      <h3 :id="`${ids}-playing`" class="m-0 flex items-center gap-1 text-sm font-semibold text-highlighted">
+        When the AI plays this character
+        <FieldHelp label="When the AI plays this character" text="Not lore. The AI gets it only as part of the character it writes, together with Appearance and Personality from above." />
+      </h3>
       <div class="long-text-grid">
         <FormField
           label="Example dialogue"

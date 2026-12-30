@@ -384,7 +384,9 @@ describe('ConnectionEditor model discovery', () => {
     const section = () => query('[data-connection-generation]').textContent ?? '';
     expect(shown()).toEqual(['temperature', 'top_p', 'min_p', 'top_a']);
     expect(section()).toContain('Kept, but not sent: saved does not take it.');
-    expect(section()).toContain('Only what this model takes is shown');
+    // Always there, with the reason why it would do nothing.
+    expect(query('[data-connection-include-reasoning]')).toBeTruthy();
+    expect(section()).toContain("Not in the provider's list for this model");
 
     clickButton('[data-connection-fetch-models]');
     await settle();
@@ -398,9 +400,25 @@ describe('ConnectionEditor model discovery', () => {
     await settle();
     expect(shown()).toEqual([
       'temperature', 'top_p', 'min_p', 'top_k', 'top_a',
-      'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'seed',
+      'frequency_penalty', 'presence_penalty', 'repetition_penalty',
     ]);
     expect(section()).not.toContain('not sent:');
+    expect(section()).not.toContain("Not in the provider's list");
+  });
+
+  it('starts with what matters most and keeps rarely used fields under Advanced', async () => {
+    connHarness.connections.list.mockResolvedValue([connectionFixture('conn1', { options: { seed: 7 } })]);
+    mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const sections = queryAll('[data-connection-editor] [data-form-section]').map((el) => el.getAttribute('data-form-section'));
+    expect(sections.slice(0, 4)).toEqual(['Basics', 'Context', 'Generation settings', 'Advanced']);
+    const groups = queryAll('[data-connection-generation] legend').map((el) => el.textContent);
+    expect(groups).toEqual(['Reasoning', 'Sampling', 'Penalties']);
+    for (const field of ['[data-connection-setting="seed"]', '[data-connection-stop]', '[data-connection-pdf-input]']) {
+      expect(query(`[data-connection-advanced] ${field}`)).toBeTruthy();
+    }
+    // Closed, it says that something in it is set.
+    expect(query('[data-connection-advanced] [data-section-changed]')).toBeTruthy();
   });
 
   it('takes an emptied setting out of the options', async () => {

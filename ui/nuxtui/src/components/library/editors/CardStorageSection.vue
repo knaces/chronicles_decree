@@ -41,6 +41,13 @@ function setInPrompt(on: boolean): void {
   const next = core.patched(prompt.value, { enabled: on ? undefined : false });
   change(core.patched(definition.value, { prompt: Object.keys(next).length > 0 ? next : undefined }));
 }
+const tablesHelp = computed(() =>
+  [
+    'Values this card keeps in each chat, such as health, money or belongings. A table holds entries of one kind, such as people, each with the same fields.',
+    `Replies change them through commands, usually picked out by a rule on the Regex tab, and the State panel shows them.${props.card.character ? ' Every chat keeps them for this character alone, also when another card has tables of the same name.' : ''}`,
+    'Schemas, short commands and the place in the prompt are on the Advanced tab.',
+  ].join('\n\n'),
+);
 </script>
 
 <template>
@@ -55,12 +62,6 @@ function setInPrompt(on: boolean): void {
       role="alert"
     />
     <template v-else>
-      <p class="m-0 text-xs text-muted">
-        Values this card keeps in each chat, such as health, money or belongings. Replies change them
-        through commands, usually picked out by a rule on the Regex tab, and the State panel shows them.
-        <template v-if="card.character">Every chat keeps them for this character alone, also when another card has tables of the same name.</template>
-        Schemas, short commands and the place in the prompt are on the Advanced tab.
-      </p>
       <div class="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
         <FormField v-if="storages.length > 1" label="Storage" name="storage" help="This card brings several, each with its own tables.">
           <USelect
@@ -90,7 +91,7 @@ function setInPrompt(on: boolean): void {
         name="storage-table"
         title="Tables"
         noun="table"
-        hint="A table holds entries of one kind, such as people, each with the same fields."
+        :help="tablesHelp"
         empty="This card stores nothing yet."
         :items="tables"
         :title-of="core.titleOf"
@@ -112,7 +113,7 @@ function setInPrompt(on: boolean): void {
         name="storage-display"
         title="Displays"
         noun="display"
-        hint="What the State panel shows, from top to bottom."
+        help="What the State panel shows, from top to bottom."
         empty="None: the State panel shows every table in a plain way."
         :items="displays"
         :title-of="(display) => core.displayTitle(definition, display)"

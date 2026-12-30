@@ -71,7 +71,7 @@ const isGroup = (value: unknown): value is JsonObject => core.fitsType('object',
     :list-key="String(index)"
     title="Fields"
     noun="field"
-    hint="What every entry of this table holds."
+    help="What every entry of this table holds."
     empty="No fields: each entry holds one value, such as a place or a number."
     :items="fields"
     :title-of="core.titleOf"
@@ -149,7 +149,7 @@ const isGroup = (value: unknown): value is JsonObject => core.fitsType('object',
     :list-key="String(index)"
     title="Starting entries"
     noun="entry"
-    hint="What a new chat has in this table before the first message, such as the hero or a shop."
+    help="What a new chat has in this table before the first message, such as the hero or a shop."
     empty="None: the table starts empty and replies fill it."
     unordered
     :items="entries"

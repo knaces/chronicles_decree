@@ -138,7 +138,7 @@ async function setDetailsDays(days: number): Promise<void> {
 
 <template>
   <SettingsTabPanel sections="debug" data-settings-debug>
-    <FormSection title="Debug preferences" data-debug-prefs>
+    <FormSection title="Debug preferences" help="Kept for this account. These settings never change a chat." data-debug-prefs>
       <div class="flex flex-col gap-3">
         <UAlert
           v-if="saveError"
@@ -187,9 +187,6 @@ async function setDetailsDays(days: number): Promise<void> {
           names and chat texts, and nothing is sent.
         </p>
 
-        <p class="m-0 text-xs text-muted">
-          Kept for this account. These settings never change a chat.
-        </p>
       </div>
     </FormSection>
 

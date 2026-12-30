@@ -140,7 +140,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
     :list-key="String(index)"
     title="Buttons"
     noun="button"
-    hint="Shown with every entry. A button writes a text into the message box; the user reads and sends it."
+    help="Shown with every entry. A button writes a text into the message box; the user reads and sends it."
     empty="None."
     :items="core.actionsOf(display)"
     :title-of="(action) => core.text(action.label) || 'Unnamed'"

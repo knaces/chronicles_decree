@@ -18,23 +18,18 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ update: [regex: unknown] }>();
 
+const CHARACTER_HELP =
+  "Rules this character brings to every chat it is in. A rule runs on what the character says and on the universe's direct answer, or on everyone's messages.\n\nThe rules of whoever wrote a message go first. Rules for all then run in party order, or in a free-form party by who should speak next. Each chat can switch a rule off in Chat settings.";
+const UNIVERSE_HELP =
+  'Rules that come with this card and run in every chat with it, before your own rules in Settings. Each chat can switch a rule off in Chat settings.';
+
 const rules = computed(() => cardRuleSet(props.regex));
 </script>
 
 <template>
   <section class="flex min-w-0 flex-col gap-3">
     <SectionGroup :id="props.character ? 'character-regex' : 'universe-regex'">
-      <FormSection title="Regex rules" :summary="rules ? ruleSetSummary(rules) : 'Not readable'">
-        <p v-if="props.character" class="m-0 px-3 text-xs text-muted">
-          Rules this character brings to every chat it is in. A rule runs on what the character says
-          and on the universe's direct answer, or on everyone's messages. The rules of whoever wrote
-          a message go first. Rules for all then run in party order, or in a free-form party by who
-          should speak next. Each chat can switch a rule off in Chat settings.
-        </p>
-        <p v-else class="m-0 px-3 text-xs text-muted">
-          Rules that come with this card and run in every chat with it, before your own rules in
-          Settings. Each chat can switch a rule off in Chat settings.
-        </p>
+      <FormSection title="Regex rules" :help="props.character ? CHARACTER_HELP : UNIVERSE_HELP" :summary="rules ? ruleSetSummary(rules) : 'Not readable'">
         <RegexRuleList
           v-if="rules"
           :rules="rules"

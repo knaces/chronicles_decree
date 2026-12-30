@@ -137,19 +137,28 @@ export const EFFORT_HELP = lines(
   'How long the model thinks before it answers. Higher: slower and dearer.',
   'Off asks for no thinking, which some models cannot do. Model default sends nothing.',
 );
-export const SHOW_THINKING_HELP = lines(
+export const REQUEST_REASONING_HELP = lines(
   'Whether the thinking is sent along for you to read.',
-  'Leaving it out only hides it: it still happens and is still paid for. To stop it, set the effort to Off.',
+  'No only hides it: it still happens and is still paid for. To stop it, set the effort to Off.',
 );
 
 const NUMBERS = [...SAMPLING.flat(), ...PENALTIES, SEED];
-/** Every setting that has a field in this section. */
+/** Every setting that has a field of its own in the form. */
 export const GENERATION_KEYS = [...NUMBERS.map(({ key }) => key), 'stop', 'reasoning_effort', 'include_reasoning'];
 
 export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export const effortLabel = (level: string): string => (level === 'none' ? 'Off' : level);
 
 type Options = Record<string, unknown>;
+
+/** What decides which settings show and what their notes say. */
+export interface SettingContext {
+  options: Options;
+  /** The settings the model takes; null when not known. */
+  known: readonly string[] | null;
+  model: string;
+  protocol?: string | undefined;
+}
 
 /** Whether a model takes a setting; `known` is null when nobody says. */
 export function takes(known: readonly string[] | null, key: string): boolean {
@@ -161,15 +170,30 @@ export function showsSetting(known: readonly string[] | null, options: Options, 
   return takes(known, key) || options[key] !== undefined;
 }
 
-/** What a closed section says. */
+/** What a field says about a stored value that is not sent as it stands. */
+export function settingNote(context: SettingContext, key: string): string {
+  const { options, known, model, protocol } = context;
+  if (options[key] === undefined) return '';
+  if (!takes(known, key)) return `Kept, but not sent: ${model || 'this model'} does not take it.`;
+  const extra = options.extra_params as Options | undefined;
+  if (extra && key in extra) return 'Not used: extra_params under Extra options sets it too.';
+  if (protocol === 'anthropic') {
+    if (key === 'temperature' && Number(options[key]) > 1) return 'Claude takes at most 1, so 1 is sent.';
+    if (key === 'top_p' && options.temperature !== undefined) {
+      return 'Not sent while Temperature is set: Claude takes one of the two.';
+    }
+  }
+  return '';
+}
+
+/** What a closed section says; seed and stop sequences are under Advanced. */
 export function generationSummary(options: Options): string {
-  const parts = NUMBERS.filter(({ key }) => typeof options[key] === 'number').map(
+  const parts = [...SAMPLING.flat(), ...PENALTIES].filter(({ key }) => typeof options[key] === 'number').map(
     ({ key, label }) => `${label} ${String(options[key])}`,
   );
-  if (Array.isArray(options.stop) && options.stop.length > 0) parts.push('Stop sequences');
   if (typeof options.reasoning_effort === 'string') parts.push(`Reasoning ${effortLabel(options.reasoning_effort)}`);
   if (typeof options.include_reasoning === 'boolean') {
-    parts.push(options.include_reasoning ? 'Thinking text asked for' : 'Thinking text left out');
+    parts.push(options.include_reasoning ? 'Reasoning requested' : 'Reasoning not requested');
   }
   return parts.join(', ') || "Provider's defaults";
 }

@@ -234,7 +234,7 @@ const splitItems = computed<ProgressGroupItem[]>(() => {
             <FieldGroup
               title="Shares in percent"
               :fields="4"
-              hint="In the order of the prompt, oldest turns first. The one marked auto is what the others leave of 100."
+              help="In the order of the prompt, oldest turns first. The one marked auto is what the others leave of 100."
             >
               <ConfigField
                 v-for="field in shareFields"

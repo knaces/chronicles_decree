@@ -4,13 +4,15 @@
 // group beside it. The title says what the group is about; its fields leave that
 // word out (`groupLabel`). `fields` (how many it holds) sizes the box, which is
 // never wider than they need. `cell` is the room of one: `short` values, a
-// `line` of text, or long `text`, which alone may fill any width.
+// `line` of text, or long `text`, which alone may fill any width. `help` explains
+// the group beside its title; `hint` is a short fact that stays visible.
 import { computed } from 'vue';
+import FieldHelp from './FieldHelp.vue';
 import type { FieldCell } from './types';
 
 const props = withDefaults(
-  defineProps<{ title: string; hint?: string; fields?: number; cell?: FieldCell }>(),
-  { hint: '', fields: 3, cell: 'short' },
+  defineProps<{ title: string; help?: string; hint?: string; fields?: number; cell?: FieldCell }>(),
+  { help: '', hint: '', fields: 3, cell: 'short' },
 );
 
 // Narrowest and widest cell in rem; text has no widest.
@@ -43,7 +45,7 @@ const gridStyle = computed(() => {
     class="m-0 min-w-0 rounded-md border border-default px-3 pt-1 pb-3"
     :style="boxStyle"
   >
-    <legend class="px-1 text-sm font-semibold text-toned">{{ props.title }}</legend>
+    <legend class="px-1 text-sm font-semibold text-toned"><span class="inline-flex items-center gap-1">{{ props.title }}<FieldHelp v-if="props.help" :text="props.help" :label="props.title" /></span></legend>
     <div class="@container grid min-w-0 items-start gap-x-4 gap-y-3" :style="gridStyle">
       <slot />
     </div>
