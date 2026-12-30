@@ -443,6 +443,7 @@ describe('LibraryView', () => {
     await clickTab(app, 'Lorebooks');
     expect(app.findAll('[data-overflow-item]').map((item) => item.attributes('data-overflow-item'))).toEqual([
       'Export',
+      'Templates',
       'SillyTavern import',
     ]);
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// `library.import` flow "templates": shipped template catalog (universes +
-// characters with imported-state badges), multi-select checkboxes, shared
+// `library.import` flow "templates": shipped template catalog (universes,
+// characters, and lorebooks with imported-state badges), multi-select checkboxes, shared
 // decision mode (skip/overwrite/copy), and import via the library store. Shows
 // loading/error/Retry/empty states plus tally/unresolved/warnings and refreshes
 // both the catalog and library collections after import.
@@ -17,8 +17,10 @@ import ImportResults from './ImportResults.vue';
 import TemplatePicker from './TemplatePicker.vue';
 import {
   IMPORT_MODE_OPTIONS,
+  NO_TEMPLATES,
   buildTemplatesImportBody,
   normalizeImportMode,
+  templateCount,
 } from './import-helpers';
 import type { TemplateSelection } from './import-helpers';
 import type { ImportMode } from '@/stores/library';
@@ -29,6 +31,7 @@ const catalogState = computed(() => library.templatesCatalog);
 const catalog = computed(() => catalogState.value.catalog);
 const universes = computed(() => catalog.value?.universes ?? []);
 const characters = computed(() => catalog.value?.characters ?? []);
+const lorebooks = computed(() => catalog.value?.lorebooks ?? []);
 const catalogWarnings = computed(() => catalog.value?.warnings ?? []);
 const catalogLoading = computed(() => catalogState.value.loading);
 const catalogLoaded = computed(() => catalogState.value.loaded);
@@ -38,7 +41,8 @@ const catalogEmpty = computed(
     catalogLoaded.value &&
     catalog.value !== null &&
     universes.value.length === 0 &&
-    characters.value.length === 0,
+    characters.value.length === 0 &&
+    lorebooks.value.length === 0,
 );
 
 const importState = computed(() => library.templatesImport);
@@ -47,10 +51,10 @@ const importResult = computed(() => importState.value.result);
 const importError = computed(() => importState.value.error);
 const busy = computed(() => importing.value);
 
-const selected = ref<TemplateSelection>({ universes: [], characters: [] });
+const selected = ref<TemplateSelection>(NO_TEMPLATES);
 const mode = ref<ImportMode>('skip');
 
-const selectedCount = computed(() => selected.value.universes.length + selected.value.characters.length);
+const selectedCount = computed(() => templateCount(selected.value));
 const canImport = computed(() => selectedCount.value > 0 && !busy.value);
 const disabledReason = computed(() => {
   if (busy.value) return 'Importing...';
@@ -70,6 +74,7 @@ watch(catalog, (next) => {
   selected.value = {
     universes: pruneSelection(selected.value.universes, next.universes),
     characters: pruneSelection(selected.value.characters, next.characters),
+    lorebooks: pruneSelection(selected.value.lorebooks, next.lorebooks),
   };
 });
 
@@ -95,13 +100,9 @@ function setMode(value: unknown): void {
 
 async function submit(): Promise<void> {
   if (!canImport.value) return;
-  const body = buildTemplatesImportBody(
-    selected.value.universes,
-    selected.value.characters,
-    normalizeImportMode(mode.value),
-  );
+  const body = buildTemplatesImportBody(selected.value, normalizeImportMode(mode.value));
   const result = await library.importTemplates(body);
-  if (result) selected.value = { universes: [], characters: [] };
+  if (result) selected.value = NO_TEMPLATES;
 }
 </script>
 
@@ -158,12 +159,13 @@ async function submit(): Promise<void> {
           :model-value="selected"
           :universes="universes"
           :characters="characters"
+          :lorebooks="lorebooks"
           :disabled="busy"
           @update:model-value="select"
         />
       </template>
 
-      <FormField label="If it already exists" help="Skip leaves a card you edited alone, but updates one you never changed to the newer version. Overwrite replaces yours together with your changes. Copy adds the new one under another name." name="mode">
+      <FormField label="If it already exists" help="Skip leaves one you edited alone, but updates what you never changed to the newer version. Overwrite replaces yours together with your changes. Copy adds the new one under another name." name="mode">
         <USelect
           data-templates-mode
           :items="IMPORT_MODE_OPTIONS"

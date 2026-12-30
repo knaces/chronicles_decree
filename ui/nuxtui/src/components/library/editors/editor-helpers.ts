@@ -30,6 +30,8 @@ import { errorMessage } from '@/shared/errors';
 export interface CardInstructions {
   instructions?: InstructionSet[];
   post_instructions?: InstructionSet[];
+  /** Rules of the same card, which may read what an instruction asks for. */
+  regex?: unknown;
 }
 
 export const CHARACTER_INSTRUCTION_HINTS = {

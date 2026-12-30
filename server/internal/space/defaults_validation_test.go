@@ -1,12 +1,15 @@
 package space
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/lorebook"
 )
 
 func TestValidateShippedTemplatesAtStartup(t *testing.T) {
@@ -43,5 +46,43 @@ func TestValidateShippedTemplatesAtStartup(t *testing.T) {
 	}
 	if err := ValidateShippedTemplates(defs); err != nil {
 		t.Fatalf("ValidateShippedTemplates valid = %v", err)
+	}
+}
+
+// Every shipped occasional instruction comes and goes, says when, and explains
+// itself. One that needs something the profile may not have ships switched off.
+func TestShippedLorebooks(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "defaults", "lorebooks", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no shipped lorebooks: %v", err)
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var book lorebook.BundleItem
+		if err := json.Unmarshal(raw, &book); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range book.Entries {
+			var spec lore.Spec
+			if err := json.Unmarshal(item.Spec, &spec); err != nil {
+				t.Fatal(err)
+			}
+			entry, err := lore.Normalize(item.Key, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !entry.Transient || entry.TurnCount == 1 || !entry.ProbabilitySet || entry.IgnoreBudget {
+				t.Errorf("%s: must be transient and join by chance: %+v", item.Key, entry)
+			}
+			if spec.Note == "" {
+				t.Errorf("%s: has no note", item.Key)
+			}
+			if strings.Contains(spec.Description, "<image>") && entry.Enabled {
+				t.Errorf("%s: needs a picture connection, so it ships off", item.Key)
+			}
+		}
 	}
 }

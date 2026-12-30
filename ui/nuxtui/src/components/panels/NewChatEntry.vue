@@ -5,15 +5,17 @@
 import { ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import EntryEditor from './EntryEditor.vue';
+import TagReaders from './TagReaders.vue';
 import { useEntryLeaveGuard } from '@/composables/use-entry-leave-guard';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryEditorValue } from '@/composables/entry-form';
-import { useChatLoreStore } from '@/stores';
+import { useChatLoreStore, useChatStore } from '@/stores';
 import { nextEntryPosition } from './lore-helpers';
 
 /** `close`: nothing was added; `added`: the entry by its ref. */
 const emit = defineEmits<{ close: []; added: [ref: string] }>();
 
+const chat = useChatStore();
 const lore = useChatLoreStore();
 const value: EntryEditorValue = { key: '', spec: variantDefaults('lorebook') };
 const footerTarget = ref<HTMLElement | null>(null);
@@ -50,7 +52,9 @@ async function add({ key, spec }: EntryEditorOutput): Promise<void> {
           @save="leaveGuard.save"
           @change="leaveGuard.change"
           @cancel="emit('close')"
-        />
+        >
+          <template #under-text="{ text }"><TagReaders :text="text" :chat-id="chat.activeChatId ?? ''" /></template>
+        </EntryEditor>
       </div>
     </div>
     <div ref="footerTarget" class="shrink-0" />

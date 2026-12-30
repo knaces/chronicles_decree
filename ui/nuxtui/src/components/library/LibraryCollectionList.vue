@@ -87,7 +87,7 @@ const guidedKind = computed(() => GUIDED_KINDS[props.kind] ?? '');
 const MORE_FLOWS: Record<LibraryRouteKind, readonly LibraryImportFlow[]> = {
   universes: ['export', 'templates', 'sillytavern'],
   characters: ['export', 'templates'],
-  lorebooks: ['export', 'sillytavern'],
+  lorebooks: ['export', 'templates', 'sillytavern'],
   promptbook: ['export'],
   'quick-replies': ['export'],
 };

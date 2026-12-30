@@ -585,10 +585,10 @@ describe('DefaultsTab', () => {
     expect((drafts('new-chats').value as NewChatsDraft).prompting.promptbook).toEqual(['pb1', 'pb2']);
 
     const lorebookMenu = (app.findAllComponents(USelectMenu) as any[]).find((menu) =>
-      (menu.props('items') as Array<{ value: string }>).some((item) => item.value === 'lb1'),
+      (menu.props('items') as Array<{ value: string }>).flat().some((item) => item.value === 'lb1'),
     )!;
     await lorebookMenu.vm.$emit('update:modelValue', []);
-    await nextTick();
+    await settleProfile();
     expect((drafts('new-chats').value as NewChatsDraft).prompting.lorebook).toBeUndefined();
 
     const characterSelect = (app.findAllComponents(USelectMenu) as any[]).find((select) =>

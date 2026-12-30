@@ -20,6 +20,7 @@ What the app can do and where to find it. In the app: profile menu > **Help / Gu
 - [Characters and the party](party.md): more voices than one.
 - [Lorebooks and their triggers](lorebooks.md): facts that come up when they matter.
 - [Tracked values](tracked-values.md): health, items and the like.
+- [Let the AI do something in the app](ai-and-app.md): instructions, tags, rules and commands, with an example to copy.
 
 ## The app itself
 

@@ -13445,6 +13445,13 @@
           "nested": []
         },
         {
+          "json": "lorebooks",
+          "go": "Lorebooks",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "mode",
           "go": "Mode",
           "type": "string",
@@ -13508,6 +13515,15 @@
           "type": "bool",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "lorebooks",
+          "go": "Lorebooks",
+          "type": "[]catalog.TemplateItem",
+          "required": true,
+          "nested": [
+            "catalog.TemplateItem"
+          ]
         },
         {
           "json": "universes",
@@ -14606,6 +14622,26 @@
         }
       ]
     },
+    "catalog.TemplateEntry": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "catalog.TemplateItem": {
       "custom": false,
       "empty": false,
@@ -14637,6 +14673,15 @@
           "type": "bool",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "entries",
+          "go": "Entries",
+          "type": "[]catalog.TemplateEntry",
+          "required": false,
+          "nested": [
+            "catalog.TemplateEntry"
+          ]
         },
         {
           "json": "imported",
@@ -14729,6 +14774,13 @@
           "nested": [
             "lore.MatchSpec"
           ]
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
         },
         {
           "json": "on_turn_count",

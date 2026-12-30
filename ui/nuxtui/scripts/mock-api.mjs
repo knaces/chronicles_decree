@@ -5062,10 +5062,21 @@ handlers['shared.files.import'] = (ctx) => {
 };
 
 function templateItemFor(kind, name) {
-  const list = kind === 'universe' ? state.templates.universes : state.templates.characters;
+  const list = { universe: state.templates.universes, character: state.templates.characters, lorebook: state.templates.lorebooks }[kind];
   const tpl = list.find((t) => t.name === name);
   if (!tpl) {
-    throw bad(kind === 'universe' ? 'unknown universe template' : 'unknown character template', name);
+    throw bad(`unknown ${kind} template`, name);
+  }
+  if (kind === 'lorebook') {
+    return {
+      name: tpl.name,
+      note: tpl.description,
+      entries: tpl.entries.map(({ name: key, note }, position) => ({
+        key,
+        position,
+        spec: { description: `${key} template text.`, note, transient: true, on_turn_count: 0, probability: 10 },
+      })),
+    };
   }
   if (kind === 'universe') {
     return {
@@ -5109,6 +5120,7 @@ handlers['library.templates.list'] = () => {
   return ok({
     universes: listed(state.templates.universes, state.universes),
     characters: listed(state.templates.characters, state.characters),
+    lorebooks: listed(state.templates.lorebooks, state.lorebooks),
     warnings: [],
     choice_pending: !state.starterChosen,
   });
@@ -5126,25 +5138,13 @@ handlers['library.templates.picture'] = (ctx) => {
 
 handlers['library.templates.import'] = (ctx) => {
   const mode = importMode(ctx.body.mode);
-  const universeItems = [];
-  const characterItems = [];
-  for (const raw of ctx.body.universes ?? []) {
-    const name = String(raw ?? '').trim();
-    universeItems.push(templateItemFor('universe', name));
-  }
-  for (const raw of ctx.body.characters ?? []) {
-    const name = String(raw ?? '').trim();
-    characterItems.push(templateItemFor('character', name));
-  }
-  const items = [
-    ...universeItems.map((item) => ['universe', item]),
-    ...characterItems.map((item) => ['character', item]),
+  const picked = (kind, names) =>
+    (names ?? []).map((raw) => [kind, normalizeBundleItem(kind, templateItemFor(kind, String(raw ?? '').trim()))]);
+  const normalized = [
+    ...picked('universe', ctx.body.universes),
+    ...picked('character', ctx.body.characters),
+    ...picked('lorebook', ctx.body.lorebooks),
   ];
-  const normalized = items.map(([kind, item]) =>
-    kind === 'universe'
-      ? ['universe', normalizeBundleItem('universe', item)]
-      : ['character', normalizeBundleItem('character', item)],
-  );
   const tally = emptyTally();
   let index = 0;
   for (const [kind, item] of normalized) {

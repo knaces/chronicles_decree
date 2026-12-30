@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // Guided start: what the library starts with. Nothing is added before the
 // answer, and any answer of a new profile, also "Nothing", is an import of the
-// shipped cards with that selection: that is what the server remembers.
+// shipped cards with that selection: that is what the server remembers. The
+// shipped lorebooks are left to Templates; they are not part of the start.
 import { computed, reactive, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import URadioGroup from '@nuxt/ui/components/RadioGroup.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useLibraryStore, useStarterStore } from '@/stores';
 import TemplatePicker from '@/components/library/import/TemplatePicker.vue';
-import { buildTemplatesImportBody, countOf } from '@/components/library/import/import-helpers';
+import { NO_TEMPLATES, buildTemplatesImportBody, countOf, templateCount } from '@/components/library/import/import-helpers';
 import type { TemplateSelection } from '@/components/library/import/import-helpers';
 import type { StarterStep } from './step';
 
@@ -21,6 +22,7 @@ const toasts = useOutcomeToasts();
 const universes = computed(() => starter.shipped?.universes ?? []);
 const characters = computed(() => starter.shipped?.characters ?? []);
 const everything = computed<TemplateSelection>(() => ({
+  ...NO_TEMPLATES,
   universes: universes.value.map((item) => item.name),
   characters: characters.value.map((item) => item.name),
 }));
@@ -40,15 +42,14 @@ const CHOICES = computed(() => [
 ]);
 const selection = computed<TemplateSelection>(() => {
   if (choice.value === 'default') return everything.value;
-  return choice.value === 'none' ? { universes: [], characters: [] } : picked.value;
+  return choice.value === 'none' ? NO_TEMPLATES : picked.value;
 });
-const count = computed(() => selection.value.universes.length + selection.value.characters.length);
+const count = computed(() => templateCount(selection.value));
 
 async function submit(): Promise<boolean> {
   if (count.value === 0 && !starter.pending) return true;
-  const { universes: worlds, characters: people } = selection.value;
   const added = countOf(selection.value);
-  const done = await library.importTemplates(buildTemplatesImportBody(worlds, people, 'skip'));
+  const done = await library.importTemplates(buildTemplatesImportBody(selection.value, 'skip'));
   if (done && count.value > 0) toasts.done(`Added ${added}.`);
   return Boolean(done);
 }

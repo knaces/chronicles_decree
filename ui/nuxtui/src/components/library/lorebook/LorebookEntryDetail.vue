@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
+import TagReaders from '@/components/panels/TagReaders.vue';
 import { useDraftsStore, useLibraryStore } from '@/stores';
 import type { DraftState } from '@/stores';
 import { provideDraftKey } from '@/composables/use-unfinished-text';
@@ -271,7 +272,9 @@ onBeforeUnmount(() => {
           :footer-target="footerTarget"
           @save="handleSave"
           @cancel="handleCancel"
-        />
+        >
+          <template #under-text="{ text }"><TagReaders :text="text" /></template>
+        </EntryEditor>
       </div>
     </div>
     <div ref="footerTarget" data-lorebook-entry-footer-target class="shrink-0" />

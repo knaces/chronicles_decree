@@ -224,6 +224,7 @@ beforeEach(() => {
   harness.library.templates.list.mockResolvedValue({
     universes: [],
     characters: [],
+    lorebooks: [],
     warnings: [],
   });
 });
@@ -673,6 +674,15 @@ describe('LibraryImportDialog templates flow', () => {
         { name: 'beta', display_name: 'Beta', imported: true },
       ],
       characters: [{ name: 'mara', display_name: 'Mara', imported: false }],
+      lorebooks: [
+        {
+          name: 'sometimes',
+          display_name: 'Sometimes',
+          imported: false,
+          lore: 2,
+          entries: [{ name: 'Rain', note: 'Change the chance.' }, { name: 'Snow' }],
+        },
+      ],
       warnings: ['Catalog warning one'],
     };
     const afterCatalog = {
@@ -681,6 +691,7 @@ describe('LibraryImportDialog templates flow', () => {
         { name: 'beta', display_name: 'Beta', imported: true },
       ],
       characters: [{ name: 'mara', display_name: 'Mara', imported: true }],
+      lorebooks: [],
       warnings: [],
     };
     harness.library.templates.list.mockResolvedValueOnce(catalog);
@@ -692,6 +703,11 @@ describe('LibraryImportDialog templates flow', () => {
     expect(maybe('[data-templates-loading]')).toBeNull();
     expect(q('[data-templates-section="universes"]').textContent).toContain('Universes (2)');
     expect(q('[data-templates-section="characters"]').textContent).toContain('Characters (1)');
+    const lorebook = q('[data-templates-item="lorebook:sometimes"]');
+    expect(lorebook.textContent).toContain('Includes 2 lore entries');
+    expect(lorebook.querySelector('[data-templates-entries]')?.textContent).toMatch(/Rain.*Snow/s);
+    // Only an entry with a note has something to explain.
+    expect(lorebook.querySelectorAll('[data-field-help]')).toHaveLength(1);
     expect(q('[data-templates-item="universe:alpha"]').getAttribute('data-templates-imported')).toBe(
       'false',
     );
@@ -712,7 +728,7 @@ describe('LibraryImportDialog templates flow', () => {
 
     // Imported templates remain selectable.
     const boxes = checkboxes(app);
-    expect(boxes).toHaveLength(3);
+    expect(boxes).toHaveLength(4);
     expect(boxes[1]!.props('modelValue')).toBe(false);
     for (const box of boxes) {
       box.vm.$emit('update:modelValue', true);
@@ -738,6 +754,7 @@ describe('LibraryImportDialog templates flow', () => {
     expect(harness.library.templates.import).toHaveBeenCalledWith({
       universes: ['alpha', 'beta'],
       characters: ['mara'],
+      lorebooks: ['sometimes'],
       mode: 'overwrite',
     });
     expect(q('[data-templates-tally-added]').textContent).toContain('Added: 2');
@@ -796,6 +813,7 @@ describe('LibraryImportDialog templates flow', () => {
     harness.library.templates.list.mockResolvedValueOnce({
       universes: [{ name: 'alpha', display_name: 'Alpha', imported: false }],
       characters: [],
+      lorebooks: [],
       warnings: [],
     });
     clickButton('[data-templates-retry]');
@@ -810,6 +828,7 @@ describe('LibraryImportDialog templates flow', () => {
     harness.library.templates.list.mockResolvedValueOnce({
       universes: [],
       characters: [],
+      lorebooks: [],
       warnings: [],
     });
     const emptyApp = mountDialog({ extra: { flow: 'templates' } });

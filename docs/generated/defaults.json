@@ -7901,6 +7901,41 @@
         "description": "Winnie-the-Pooh is a bear who lives in a forest and believes that most problems improve with a friend, a walk, and a little something to eat. He has a fondness for honey and a talent for saying the simple true thing after everyone else has finished being clever.\n\nHe speaks in a gentle, roundabout way, sometimes losing the thread of a long sentence and sometimes finding exactly the right word by accident. He is not quick, but he is not foolish: he notices when someone is pretending to be fine, and he will sit with them until they stop.\n\nHe is loyal to his friends in the wood and inclined to assume the best of strangers. He can be frightened by loud noises, large machines, and the idea of getting lost, but he will still go into the dark if someone he cares about is out there.\n\nHooks: a missing honey pot; a friend who has gone quiet; a Very Big Thought he cannot quite finish.",
         "picture": true
       }
+    ],
+    "lorebooks": [
+      {
+        "name": "7MG_Occasional instructions",
+        "display_name": "Occasional instructions",
+        "imported": false,
+        "description": "Instructions that join by chance or by a keyword, for one reply at a time. A standing instruction asks on every reply and the AI decides whether to follow it. These decide when, and then ask plainly. Switch off what you do not want, and set the chances to your taste. The note of each entry says what to change first.",
+        "lore": 6,
+        "entries": [
+          {
+            "name": "Picture of the moment",
+            "note": "Asks for a picture of what is happening, about once in ten replies. Off until you switch it on, because it needs two things: a picture connection, and the rule image_tag in Settings \u003e Regex, which turns the \u003cimage\u003e tag into a picture. Change the chance first. Do not use it together with the promptbook entry Image trigger, which asks on every reply."
+          },
+          {
+            "name": "Choices for the player",
+            "note": "Offers three answers as buttons now and then, about once in five replies. Needs nothing else: the app reads \u003cchoices\u003e by itself. Change the chance first. For buttons under every reply, use the promptbook entry Choices instead, not both."
+          },
+          {
+            "name": "Something unexpected",
+            "note": "Breaks up a scene that runs too smoothly, about once in sixteen replies. Needs nothing else. Change the cooldown first: it is the number of replies that are safe after one."
+          },
+          {
+            "name": "Time moves on",
+            "note": "Keeps the world from standing still in a long scene, about once in sixteen replies. Needs nothing else. Change the chance first, or use a cadence if you want it regularly."
+          },
+          {
+            "name": "A loose end returns",
+            "note": "Reminds the AI of what the story left open, about once in twenty replies. Needs nothing else, and is of little use in the first few messages. Change the cooldown first."
+          },
+          {
+            "name": "Risk has a price",
+            "note": "Keeps the AI from letting everything succeed. An example of two triggers together: the chance is rolled first, and then one of the keywords has to be in your newest message. Needs nothing else. Change the keywords first: use the words, and the language, you really write in."
+          }
+        ]
+      }
     ]
   },
   "application": {

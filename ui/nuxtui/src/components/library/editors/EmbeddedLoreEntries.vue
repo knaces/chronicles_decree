@@ -4,6 +4,7 @@
 // owner's Save and Cancel keep or drop it.
 import { computed } from 'vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
+import TagReaders from '@/components/panels/TagReaders.vue';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryVariant } from '@/composables/entry-form';
 import { duplicateArrayItem, firstLine, moveArrayItem, uniqueName } from './editor-helpers';
@@ -32,6 +33,8 @@ const props = withDefaults(
     ids?: boolean;
     /** The entries are about one character, which can keep some to itself. */
     ofCharacter?: boolean;
+    /** Rules of the same card, which may read what an entry asks for. */
+    cardRegex?: unknown;
     landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
   { title: 'Entries', help: '', emptyText: 'No entries yet.', guided: false, ids: false, ofCharacter: false, landed: null },
@@ -107,7 +110,9 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
         :of-character="ofCharacter"
         embedded
         @change="changeEntry(index, $event)"
-      />
+      >
+        <template #under-text="{ text: shown }"><TagReaders :text="shown" :card-regex="cardRegex ?? null" /></template>
+      </EntryEditor>
     </template>
   </NestedList>
 </template>

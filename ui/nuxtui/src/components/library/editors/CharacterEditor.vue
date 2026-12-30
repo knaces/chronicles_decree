@@ -262,7 +262,7 @@ function onJsonInput(next: unknown): void {
         <EditorTab id="regex" data-character-tab="regex">
           <CardRegexSection
             character
-            :regex="value.data.regex"
+            :card="{ id: entityId, data: value.data }"
             :issues="regexIssues"
             :saving="draft.saving.value"
             @update="(regex) => updateData((prev) => withPart(prev, 'regex', regex))"

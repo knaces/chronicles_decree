@@ -75,6 +75,7 @@ const open = defineModel<boolean>('open', { required: true });
           </template>
         </dl>
         <p data-reading-text class="m-0 px-7.5 pb-2 text-sm whitespace-pre-wrap wrap-anywhere text-default">{{ props.text || 'This entry has no text.' }}</p>
+        <div v-if="$slots.more" class="px-7.5 pb-2"><slot name="more" /></div>
       </template>
     </UCollapsible>
     <USwitch

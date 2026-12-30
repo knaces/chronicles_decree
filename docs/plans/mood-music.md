@@ -48,8 +48,9 @@ Switching music on in the player starts with `me`. What the user picks by hand h
 
 **As with pictures, nothing is told by itself.** The shipped response rule turns `<music>mood</music>` into `/music mood` and hides it, as `image_tag` does for `<image>`. The model uses the tag only when something asks for it:
 
-- a card brings its own optional rules or instructions, or
-- the user adds the shipped promptbook entry `Music trigger`, next to `Image trigger`.
+- a card brings its own optional rules or instructions,
+- the user adds the shipped promptbook entry `Music trigger`, next to `Image trigger`, or
+- an entry that asks for it now and then joins the shipped lorebook `Occasional instructions`, beside its picture entry; not written yet (see [defaults-seed](../../server/docs/defaults-seed.md)).
 
 The entry holds the instruction and the list of moods, filled in when it is sent: those that have tracks and, in `create`, the profile's moods (`prompting.music.moods`, each a name and a sound text, shipped: calm, cheerful, romantic, sad, mysterious, tense, dark, battle, triumphant). About 60 tokens, only in chats that have it. In `create` the tag may add a few words about the sound: `<music>tense, slow drums</music>`. A name outside the list makes nothing. A closed list is the first guard against near-duplicates: "tense", "uneasy" and "nervous" cannot become three tracks.
 

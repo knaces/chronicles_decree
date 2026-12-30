@@ -4233,6 +4233,7 @@ Type: `TemplatesResponse`
 |---|---|---|---|---|
 | `characters` | Characters | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `choice_pending` | ChoicePending | `bool` | yes | - |
+| `lorebooks` | Lorebooks | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `universes` | Universes | `[]catalog.TemplateItem` | yes | nested shape: catalog.TemplateItem |
 | `warnings` | Warnings | `[]string` | yes | - |
 
@@ -4250,6 +4251,7 @@ Type: `TemplatesImportRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `characters` | Characters | `[]string` | yes | - |
+| `lorebooks` | Lorebooks | `[]string` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `universes` | Universes | `[]string` | yes | - |
 
@@ -7376,6 +7378,13 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `index` | Index | `int` | yes | - |
 | `name` | Name | `string` | yes | - |
 
+### catalog.TemplateEntry
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `name` | Name | `string` | yes | - |
+| `note` | Note | `string` | no | - |
+
 ### catalog.TemplateItem
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7384,6 +7393,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `description` | Description | `string` | no | - |
 | `display_name` | DisplayName | `string` | yes | - |
 | `edited` | Edited | `bool` | no | - |
+| `entries` | Entries | `[]catalog.TemplateEntry` | no | nested shape: catalog.TemplateEntry |
 | `imported` | Imported | `bool` | yes | - |
 | `lore` | Lore | `int` | no | - |
 | `name` | Name | `string` | yes | - |
@@ -7401,6 +7411,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `enabled` | Enabled | `*bool` | no | - |
 | `ignore_budget` | IgnoreBudget | `*bool` | no | - |
 | `match` | Match | `*lore.MatchSpec` | no | nested shape: lore.MatchSpec |
+| `note` | Note | `string` | no | - |
 | `on_turn_count` | OnTurnCount | `*int` | no | - |
 | `priority` | Priority | `*int` | no | - |
 | `probability` | Probability | `*float64` | no | - |

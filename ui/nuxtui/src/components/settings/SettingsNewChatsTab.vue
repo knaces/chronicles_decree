@@ -37,6 +37,7 @@ import {
   promptbookOptionLabel,
 } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
+import { useShippedLorebooks } from '@/composables/shipped-lorebooks';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import { PARTY_SETTINGS, WORLD_SETTINGS } from '@/shared/party-run';
@@ -126,6 +127,7 @@ const promptbookDisabled = computed(
   () => form.saving || promptbookLoading.value || !collections.loaded.promptbook,
 );
 
+const shipped = useShippedLorebooks();
 const lorebookSelected = computed(() => readStringRefList(form.leafValue(lorebookDef.path)));
 const lorebookOptions = computed(() => {
   const items = collections.lorebooks.map((book) => ({
@@ -134,8 +136,13 @@ const lorebookOptions = computed(() => {
     description: creatorsNotes(book),
   }));
   appendMissingOptionIds(items, lorebookSelected.value);
-  return items;
+  return shipped.withShipped(items);
 });
+async function onLorebooksUpdate(value: unknown): Promise<void> {
+  const picked = normalizeStringListSelection(value) ?? [];
+  const ids = await Promise.all(picked.map(shipped.take));
+  onRefsUpdate(lorebookDef.path, ids.filter(Boolean));
+}
 const lorebookLoading = computed(() => Boolean(collections.loading.lorebooks));
 const lorebookError = computed(() => collections.errors.lorebooks);
 const lorebookPlaceholder = computed(() =>
@@ -407,7 +414,8 @@ function retryCharacters(): void {
             :loading="lorebookLoading"
             :disabled="lorebookDisabled"
             class="w-full"
-            @update:model-value="(value) => onRefsUpdate(lorebookDef.path, value)"
+            @update:open="$event && shipped.load()"
+            @update:model-value="onLorebooksUpdate"
           >
             <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
           </USelectMenu>

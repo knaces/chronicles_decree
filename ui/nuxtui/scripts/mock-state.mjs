@@ -1122,6 +1122,7 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
   const templates = {
     universes: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.universes ?? [])),
     characters: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.characters ?? [])),
+    lorebooks: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.lorebooks ?? [])),
     warnings: [],
   };
 

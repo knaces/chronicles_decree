@@ -850,6 +850,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             empty-text="No lore entries yet."
             guided
             ids
+            :card-regex="value.data.regex"
             :landed="landedIn('lorebook')"
             @guided="guidedAdd('lorebook')"
             @update:model-value="setLorebookEntries"
@@ -859,7 +860,7 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
         <!-- Regex rules -->
         <EditorTab id="regex" data-universe-tab="regex">
           <CardRegexSection
-            :regex="value.data.regex"
+            :card="{ id: entityId, data: value.data }"
             :issues="regexIssues"
             :saving="draft.saving.value"
             @update="setRegex"

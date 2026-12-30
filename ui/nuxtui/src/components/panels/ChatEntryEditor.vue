@@ -7,6 +7,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { useOpenInApp } from '@/app/open-in-app';
 import AutoSaveBar from '@/components/container/AutoSaveBar.vue';
 import EntryEditor from './EntryEditor.vue';
+import TagReaders from './TagReaders.vue';
 import StarToggle from './StarToggle.vue';
 import { entryFormOutput, entryRecordsDirty, validateEntryForm } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryEditorValue } from '@/composables/entry-form';
@@ -155,7 +156,9 @@ async function toOriginal(): Promise<void> {
           :unnamed="inherited"
           :of-character="opened.character !== undefined"
           @change="draft.setValue({ ...$event })"
-        />
+        >
+          <template #under-text="{ text }"><TagReaders :text="text" :chat-id="chat.activeChatId ?? ''" /></template>
+        </EntryEditor>
       </div>
     </div>
     <AutoSaveBar :auto="auto" :waiting="draft.dirty.value && pending === ''" />
