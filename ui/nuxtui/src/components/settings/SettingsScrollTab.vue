@@ -38,11 +38,14 @@ const SUMMARY: Record<string, string> = {
   'Turn grouping': 'What counts as one turn',
   'Prompt cache': 'How the provider cache is used and kept',
 };
+// A chat copies the values when it is made; one older than a setting has no copy.
+const FOLLOWS =
+  'New chats start with this and keep their own. A chat from before this setting follows what is set here.';
 const CHAT_NOTES: Record<string, string | undefined> = {
   'Lore budget':
-    'New chats start with the limits for all lore, and a chat you already have keeps its own. The rest counts for every chat.',
-  Recall: 'New chats start with this. A chat you already have keeps its own.',
-  'Example messages': 'New chats start with this. A chat you already have keeps its own.',
+    'New chats start with the limits for all lore and keep their own. A chat from before that follows what is set here. The rest counts for every chat.',
+  Recall: FOLLOWS,
+  'Example messages': FOLLOWS,
 };
 </script>
 
