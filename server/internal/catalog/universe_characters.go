@@ -60,15 +60,14 @@ func (s *Service) AddUniverseCharacters(ctx context.Context, universeID string, 
 }
 
 // exportAssets returns the gallery files of an entity, and for a universe those
-// of its bundled characters.
-func (s *Service) exportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
+// of its bundled characters. entity is its export item: the characters come from
+// there and are not read again, because an edit in between could add files of a
+// character that the item does not have, and such an archive is refused.
+func (s *Service) exportAssets(ctx context.Context, kind, id string, entity any) ([]bundle.File, error) {
 	files, err := s.assets.ExportAssets(ctx, kind, id)
-	if err != nil || kind != kindUniverse {
+	card, ok := entity.(universe.CardInput)
+	if err != nil || !ok {
 		return files, err
-	}
-	card, err := s.universes.Get(ctx, id)
-	if err != nil {
-		return nil, err
 	}
 	for _, row := range card.Data.Characters {
 		own, err := s.assets.ExportAssets(ctx, kind, universe.CharacterMediaID(id, row.Key))

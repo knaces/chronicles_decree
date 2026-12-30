@@ -253,6 +253,7 @@ No test functions.
 - TestArchiveExportImportAndAssets
 - TestConnectionBundleKeepsSecretsLocal
 - TestDuplicateCopiesContentAndGallery
+- TestExportDuringAnEditFitsItsCard
 - TestExportImportRoundTripAllKinds
 - TestImportCheckAndUpdateFromALink
 - TestImportDecisionMatrix

@@ -190,3 +190,66 @@ func TestAddNewerBundledKeepsEditedLibraryCharacter(t *testing.T) {
 		t.Fatalf("action %s: edited character now %q, picture %q", res.Results[0].Action, got.Data.Personality, note)
 	}
 }
+
+// editingAssets runs edit once, when the first files are asked for.
+type editingAssets struct {
+	catalog.AssetPort
+	edit func()
+}
+
+func (a *editingAssets) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
+	if edit := a.edit; edit != nil {
+		a.edit = nil
+		edit()
+	}
+	return a.AssetPort.ExportAssets(ctx, kind, id)
+}
+
+// A character added while the card is exported is not in the card, so its
+// pictures are not in the archive either, and the archive can be imported.
+func TestExportDuringAnEditFitsItsCard(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	src, gallery, _ := newMediaFixture(t)
+	card := worldWithMira(t, src, gallery)
+	assets := &editingAssets{AssetPort: gallery}
+	service, err := catalog.New(catalog.Deps{
+		DB: src.db, Universes: src.universes, Characters: src.characters, Lorebooks: src.lorebooks,
+		Promptbook: src.promptbook, Clock: fixedClock, Assets: assets,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addCharacter := func(key string) func() {
+		return func() {
+			now, err := src.universes.Get(ctx, card.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now.Data.Characters = append(now.Data.Characters, universe.Character{Key: key, SheetInput: character.SheetInput{Name: key}})
+			if _, err := src.universes.Update(ctx, card.ID, now.Revision, universe.CardInput{Name: now.Name, Data: now.Data}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := gallery.Add(ctx, "universe", universe.CharacterMediaID(card.ID, key), testMediaPNG, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	assets.edit = addCharacter("late")
+	raw, _, err := service.ExportArchive(ctx, bundle.KindUniverse, card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, dstGallery, _ := newMediaFixture(t)
+	res, err := dst.service.ImportArchive(ctx, raw, library.ModeSkip, catalog.Source{})
+	if err != nil {
+		t.Fatalf("import of the archive: %v", err)
+	}
+	wantPictures(t, dstGallery, "universe", universe.CharacterMediaID(res.Results[0].ID, "mira"), 1)
+
+	assets.edit = addCharacter("later")
+	if _, err := service.Duplicate(ctx, bundle.KindUniverse, card.ID); err != nil {
+		t.Fatalf("duplicate: %v", err)
+	}
+}

@@ -52,7 +52,7 @@ func (s *Service) ExportArchiveWith(ctx context.Context, kind, id string, opts A
 	} else if err = archiveKind(kind); err == nil {
 		item, name, err = s.exportEntityItem(ctx, kind, id)
 		if err == nil && s.assets != nil && !opts.NoPictures {
-			assets, err = s.exportAssets(ctx, kind, id)
+			assets, err = s.exportAssets(ctx, kind, id, item)
 		}
 	}
 	if err != nil {

@@ -25,7 +25,7 @@ func (s *Service) Duplicate(ctx context.Context, kind, id string) (string, error
 		return "", err
 	}
 	if s.assets != nil && archiveKind(kind) == nil {
-		if item.assets, err = s.exportAssets(ctx, kind, id); err != nil {
+		if item.assets, err = s.exportAssets(ctx, kind, id, entity); err != nil {
 			return "", err
 		}
 	}
