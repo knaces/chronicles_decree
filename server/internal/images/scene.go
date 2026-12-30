@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/pictures"
 	"chronicles-decree/server/internal/storage"
@@ -83,34 +84,42 @@ func (m *Manager) scenePayload(ctx context.Context, chatID string, s *autoState,
 }
 
 // SceneInTheMaking finds a background of the place that is queued or being made,
-// or "". It looks in the order a picture goes, so one that starts meanwhile is
-// still found.
+// or "". It asks for the requests before it reads the rows, so one that starts or
+// has just started is still found.
 func (m *Manager) SceneInTheMaking(ctx context.Context, chatID, place string) (string, error) {
-	if m.deps.QueuedImages != nil {
-		queued, err := m.deps.QueuedImages(ctx, chatID)
-		if err != nil {
-			return "", err
-		}
-		for _, p := range queued {
-			if p.Background && len(p.Tags) > 0 && pictures.SamePlace(p.Tags[0], place) {
-				return p.ID, nil
-			}
-		}
+	pending, err := m.pendingImages(ctx, chatID)
+	if err != nil {
+		return "", err
 	}
-	var running []Image
-	err := m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) (err error) {
-		running, err = queryImagesTx(ctx, tx, ` WHERE background = 1 AND status IN ('queued', 'generating')`)
+	var backgrounds []Image
+	err = m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) (err error) {
+		backgrounds, err = queryImagesTx(ctx, tx, ` WHERE background = 1`)
 		return err
 	})
 	if err != nil {
 		return "", err
 	}
-	for _, img := range running {
-		if len(img.Tags) > 0 && pictures.SamePlace(img.Tags[0], place) {
+	started := map[string]bool{}
+	for _, img := range backgrounds {
+		started[img.ID] = true
+		if isActiveImageStatus(img.Status) && len(img.Tags) > 0 && pictures.SamePlace(img.Tags[0], place) {
 			return img.ID, nil
 		}
 	}
+	for _, p := range pending {
+		if p.Background && !started[p.ID] && len(p.Tags) > 0 && pictures.SamePlace(p.Tags[0], place) {
+			return p.ID, nil
+		}
+	}
 	return "", nil
+}
+
+// pendingImages are the requests that wait or run; see Deps.PendingImages.
+func (m *Manager) pendingImages(ctx context.Context, chatID string) ([]generation.ImagePayload, error) {
+	if m.deps.PendingImages == nil {
+		return nil, nil
+	}
+	return m.deps.PendingImages(ctx, chatID)
 }
 
 func turnOf(rows []chat.Row) string {

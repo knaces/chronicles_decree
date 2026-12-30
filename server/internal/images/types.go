@@ -165,10 +165,12 @@ type Deps struct {
 	Scroll       *scroll.ScrollEngine
 	PromptSource scroll.PromptSource
 	Settings     SettingsProvider
-	// QueuedImages lists the image requests of a chat that have no row yet.
-	QueuedImages func(ctx context.Context, chatID string) ([]generation.ImagePayload, error)
-	EntityInfo   func(ctx context.Context, kind, id string) (EntityDetails, error)
-	Clock        func() time.Time
+	// PendingImages lists the image requests of a chat that wait or run. A request
+	// gets its row (of the same id) a moment after it starts, so read these before
+	// the rows: one without a row is still to come, one with a row is what it says.
+	PendingImages func(ctx context.Context, chatID string) ([]generation.ImagePayload, error)
+	EntityInfo    func(ctx context.Context, kind, id string) (EntityDetails, error)
+	Clock         func() time.Time
 	// Logger records cleanup failures that must not be silently dropped
 	// (nil discards).
 	Logger *slog.Logger

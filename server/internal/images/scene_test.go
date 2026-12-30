@@ -7,13 +7,14 @@ import (
 	"chronicles-decree/server/internal/generation"
 )
 
-// A picture that leaves the queue between the two looks is found as a row.
+// A request is found while it waits, when it runs without a row yet, and when it
+// gets its row between the two looks; a finished or failed one is not.
 func TestSceneInTheMakingFindsOneThatStartsMeanwhile(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.createChat("inn")
 	var queue []generation.ImagePayload
 	starts := func() {}
-	env.mgr.deps.QueuedImages = func(context.Context, string) ([]generation.ImagePayload, error) {
+	env.mgr.deps.PendingImages = func(context.Context, string) ([]generation.ImagePayload, error) {
 		starts()
 		return queue, nil
 	}
@@ -27,10 +28,14 @@ func TestSceneInTheMakingFindsOneThatStartsMeanwhile(t *testing.T) {
 	queue = []generation.ImagePayload{{ID: "waiting", Background: true, Tags: []string{"The Old Inn"}}}
 	find("the inn", "waiting")
 	find("the harbor", "")
-	queue = nil
 	starts = func() {
 		starts = func() {}
-		env.seedImage(c.ID, Image{ID: "started", Status: StatusGenerating, Background: true, Tags: []string{"The Old Inn"}}, nil)
+		env.seedImage(c.ID, Image{ID: "waiting", Status: StatusGenerating, Background: true, Tags: []string{"The Old Inn"}}, nil)
 	}
-	find("the inn", "started")
+	find("the inn", "waiting")
+	// The request ends a moment after its row.
+	env.rawUpdateStatus(c.ID, "waiting", StatusReady)
+	find("the inn", "")
+	env.rawUpdateStatus(c.ID, "waiting", StatusError)
+	find("the inn", "")
 }

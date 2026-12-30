@@ -484,8 +484,8 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		PromptSource:      promptSource,
 		Settings:          imageSettings,
 		EntityInfo:        imageEntityInfo(characters, universes),
-		QueuedImages: func(ctx context.Context, chatID string) ([]generation.ImagePayload, error) {
-			return genManager.QueuedImages(ctx, chatID)
+		PendingImages: func(ctx context.Context, chatID string) ([]generation.ImagePayload, error) {
+			return genManager.PendingImages(ctx, chatID)
 		},
 		Clock: m.clock,
 	})

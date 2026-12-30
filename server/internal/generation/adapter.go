@@ -10,13 +10,14 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-// QueuedImages returns the image requests of a chat that wait in its queue.
-func (m *Manager) QueuedImages(ctx context.Context, chatID string) ([]ImagePayload, error) {
+// PendingImages returns the image requests of a chat that are not finished: those
+// that wait in its queue and those that run, whether or not they have a row yet.
+func (m *Manager) PendingImages(ctx context.Context, chatID string) ([]ImagePayload, error) {
 	var out []ImagePayload
 	err := m.chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
 		actions, err := listNonTerminalActionsTx(ctx, tx, Owner{Kind: OwnerChat, ID: chatID})
 		for _, act := range actions {
-			if act.Type != "image" || act.State != "queued" {
+			if act.Type != "image" {
 				continue
 			}
 			p, derr := DecodeImagePayload(act.Payload)

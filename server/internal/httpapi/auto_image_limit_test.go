@@ -38,9 +38,10 @@ func (f *e2eFixture) prompts(t *testing.T, chatID string, want ...string) {
 		}
 		return slices.Equal(got, want)
 	})
-	if queued, err := f.sp.Generation.QueuedImages(f.ctx, chatID); err != nil || len(queued) != 0 {
-		t.Fatalf("still queued: %v, %v", queued, err)
-	}
+	e2eWaitFor(t, 5*time.Second, "no picture left to make", func() bool {
+		pending, err := f.sp.Generation.PendingImages(f.ctx, chatID)
+		return err == nil && len(pending) == 0
+	})
 }
 
 func TestPictureLimitKeepsTheNewestWaiting(t *testing.T) {
@@ -183,16 +184,16 @@ func TestAutomaticPictureLeavesRoomForOthers(t *testing.T) {
 	f.say(t, chatID, "1", "One. <image>pier</image> <image>boat</image>")
 	e2eWaitBlockedCall(t, entered)
 	f.submitAction(t, chatID, "image", map[string]any{"prompt": "by hand"}, "hand").expect(t, http.StatusAccepted)
-	queued, err := f.sp.Generation.QueuedImages(f.ctx, chatID)
+	pending, err := f.sp.Generation.PendingImages(f.ctx, chatID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := []string{}
-	for _, p := range queued {
+	for _, p := range pending {
 		got = append(got, p.Prompt)
 	}
-	if want := []string{"boat", "by hand"}; !slices.Equal(got, want) {
-		t.Fatalf("queued after pier: %v, want %v", got, want)
+	if want := []string{"pier", "boat", "by hand"}; !slices.Equal(got, want) {
+		t.Fatalf("pending: %v, want %v", got, want)
 	}
 }
 

@@ -104,9 +104,15 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 			shown[id] = row.ID
 		}
 	}
+	// Asked for before the rows are read, so one that starts meanwhile counts.
+	pending, err := m.pendingImages(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	started := map[string]bool{}
 	err = m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
-		found, err := tx.Query(ctx, `SELECT id, created_at FROM chat_image
-			WHERE reply_row_id <> '' AND variant_of = '' AND status IN ('queued', 'generating', 'ready')`)
+		found, err := tx.Query(ctx, `SELECT id, created_at,
+			reply_row_id <> '' AND variant_of = '' AND status IN ('queued', 'generating', 'ready') FROM chat_image`)
 		if err != nil {
 			return err
 		}
@@ -114,8 +120,13 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 		for found.Next() {
 			var id string
 			var at int64
-			if err := found.Scan(&id, &at); err != nil {
+			var counts bool
+			if err := found.Scan(&id, &at, &counts); err != nil {
 				return err
+			}
+			started[id] = true
+			if !counts {
+				continue
 			}
 			// A picture that waited counts from the turn it was made in.
 			turn := 0
@@ -128,14 +139,15 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 		}
 		return found.Err()
 	})
-	if err != nil || m.deps.QueuedImages == nil || len(rows) == 0 {
+	if err != nil || len(rows) == 0 {
 		return s, err
 	}
-	queued, err := m.deps.QueuedImages(ctx, chatID)
-	for _, p := range queued {
-		s.add(shown[p.ID], s.now())
+	for _, p := range pending {
+		if !started[p.ID] {
+			s.add(shown[p.ID], s.now())
+		}
 	}
-	return s, err
+	return s, nil
 }
 
 // payload is the image action for one picture of a reply. The reply's version
