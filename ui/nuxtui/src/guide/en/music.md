@@ -13,6 +13,7 @@ While music is on, a note beside the message box opens the player again. To swit
 Set **Who chooses the music** to **The story**. The mood then changes when a reply names one. By itself the AI is told nothing about music, so add one of these:
 
 - the entry **Music trigger** of the [Promptbook](app:/library/promptbook), attached to the chat under [its prompts](app:chat/settings?tab=prompts). It tells the AI the moods you have tracks for.
+- the entry **Music for the scene** of the lorebook **Occasional instructions**. It asks only now and then, and is off until you switch it on.
 - a card that brings its own rules for music.
 
 If replies already pick an expression, a track with a mood of the same name plays without either.
@@ -30,9 +31,12 @@ Online services take money for each track. A maximum for each day is in the conn
 
 ## Music models on my own computer
 
-KoboldCpp makes music with ACE-Step: a music model and a small planner that prepares each track. Take the planner of 0.6B. In our test it needed about 2 GB less graphics memory than the one of 1.7B, and the tracks sounded about as good. The larger one is there if you have memory to spare.
+KoboldCpp can make music if you load a music model in it. Which one suits you depends on two things:
 
-On a laptop with an RTX 4060 (8 GB), a track of one minute took about a minute.
+- **Graphics memory.** Larger models need more. If the same card also runs your chat or makes pictures, they share it.
+- **Time.** A slow card can need as long for a track as the track plays.
+
+What we tried, and on which computer, is under **Making music** in [Connections > Defaults](app:/connections/defaults).
 
 ## New music during a chat
 

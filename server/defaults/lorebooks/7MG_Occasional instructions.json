@@ -20,8 +20,22 @@
       }
     },
     {
-      "key": "Choices for the player",
+      "key": "Music for the scene",
       "position": 1,
+      "spec": {
+        "enabled": false,
+        "description": "{{= len(music.moods) > 0 ? \"Quiet music plays behind the story.\" + (music.now != \"\" ? \" Now: \" + music.now + \".\" : \"\") + \" End this reply with exactly one <music> tag, on a line of its own, that names the mood that fits the scene now, one of: \" + join(music.moods) + \"; or none for silence. It is not part of the story. Example: <music>\" + music.moods[0] + \"</music>\" : \"\" }}",
+        "transient": true,
+        "surfaces": ["user"],
+        "on_turn_count": 0,
+        "probability": 25,
+        "cooldown": 2,
+        "note": "Asks which mood of music fits the scene, about once in six replies. Off until you switch it on, because it needs two things: Who chooses the music on The story, and the rule music_tag in Settings > Regex. It sends nothing while there is no music to choose from. Change the chance first. Do not use it together with the promptbook entry Music trigger, which asks on every reply."
+      }
+    },
+    {
+      "key": "Choices for the player",
+      "position": 2,
       "spec": {
         "description": "At the very end of this reply, offer {{user}} three short, clearly different things to do or say next, in this block:\n<choices>\nFirst option\nSecond option\nThird option\n</choices>\nWrite one option per line, as {{user}}'s own action or words, without numbers. The block is shown as buttons and is not part of the story.",
         "transient": true,
@@ -34,7 +48,7 @@
     },
     {
       "key": "Something unexpected",
-      "position": 2,
+      "position": 3,
       "spec": {
         "description": "In this reply, something happens that nobody in the scene planned for and that {{user}} has to react to. It may be small or large, welcome or not, but it fits the place and what came before. Show it happening. Do not explain it, do not resolve it, and leave the reaction to {{user}}.",
         "transient": true,
@@ -47,7 +61,7 @@
     },
     {
       "key": "Time moves on",
-      "position": 3,
+      "position": 4,
       "spec": {
         "description": "In this reply, let it show that time has passed since the scene began. One or two details are enough: the light, the weather, the sounds around, or how tired or hungry someone is. Weave them into what happens. Do not skip ahead and do not end the scene.",
         "transient": true,
@@ -60,7 +74,7 @@
     },
     {
       "key": "A loose end returns",
-      "position": 4,
+      "position": 5,
       "spec": {
         "description": "In this reply, bring back one thing from earlier in the story that was left open: a promise, a question, an object, an injury, or somebody who was mentioned. Let it come up naturally, through what someone says, does or finds. Use only what really happened. If nothing was left open, ignore this.",
         "transient": true,
@@ -73,7 +87,7 @@
     },
     {
       "key": "Risk has a price",
-      "position": 5,
+      "position": 6,
       "spec": {
         "description": "{{user}} is trying something that can go wrong. Judge it by the situation, not by what {{user}} hopes for: it may work, work at a cost, or fail. Show the result and what it changes, and do not soften it. If what {{user}} did carries no real risk, ignore this.",
         "transient": true,

@@ -9,7 +9,7 @@ import { icons } from '@/design/icons';
 import type { TriedModel } from '@/contracts/wire.generated';
 import { useSettingsStore } from '@/stores';
 
-const props = defineProps<{ job: 'reword' | 'summary' }>();
+const props = defineProps<{ job: 'reword' | 'summary' | 'music' }>();
 
 const settings = useSettingsStore();
 const all = ref<TriedModel[]>([]);
@@ -44,7 +44,7 @@ onMounted(async () => {
           {{ model.where === 'local' ? 'on your own computer' : 'from a provider' }}<template v-if="model.size">: {{ model.size }}</template>.
           {{ model.note }}
         </li>
-        <li>A few short passages each, so only a hint. The list is updated now and then.</li>
+        <li>{{ job === 'music' ? 'A few tracks' : 'A few short passages' }} each, so only a hint. The list is updated now and then.</li>
       </ul>
     </template>
   </UCollapsible>

@@ -10,7 +10,7 @@
 |---|---|
 | `version` | Format number. The app leaves a file with another number alone, so raise it only when older apps must not read it. |
 | `updated` | Date of the last change, `YYYY-MM-DD`. The copy with the later date counts; raise it with every change. |
-| `models` | `name`, `where` (`local` or `provider`), `for` (`reword`, `summary`), `size` (file and the graphics card it was tried on), `note`, `link` (https) |
+| `models` | `name`, `where` (`local` or `provider`), `for` (`reword`, `summary`, `music`), `size` (file and the graphics card it was tried on), `note`, `link` (https) |
 | `releases` | By platform: `version` (as in the root `VERSION` file, without `+<commit>`), `date`, `link`. Empty until there is an official release; nothing shows it yet. |
 
 A model is listed only after somebody tried it for that job, and its note says what was seen. New sections and fields may be added at any time: the app skips what it does not know.
@@ -27,7 +27,7 @@ A model is listed only after somebody tried it for that job, and its note says w
 |---|---|
 | Reading, daily download, kept copy (`cache/online.json` in the data folder) | `internal/online` |
 | Download and whole-file replacement, shared with the model catalogs | `internal/webfile` |
-| "Models tried for this" below a connection | UI `TriedModels.vue`: Rewording (Connections > Defaults), LLM method (Settings > Compression) |
+| "Models tried for this" below a connection | UI `TriedModels.vue`: Rewording and Making music (Connections > Defaults), LLM method (Settings > Compression) |
 
 ## Failure modes
 

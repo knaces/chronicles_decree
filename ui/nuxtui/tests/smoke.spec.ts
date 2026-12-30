@@ -2899,6 +2899,7 @@ test('the tag menu counts records and shows grouped tags under one name', async 
 });
 
 test('every link of the guide leads to its place in the app', async ({ page }) => {
+  test.slow(); // one after the other, and there are more with every topic
   const folder = 'src/guide/en';
   const links = new Map<string, [topic: string, part: string | undefined]>();
   for (const file of readdirSync(folder).filter((name) => name.endsWith('.md'))) {

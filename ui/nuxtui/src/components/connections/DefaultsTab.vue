@@ -56,7 +56,7 @@ function defaultText(path: string): string {
           :form="form"
           :def="def"
         >
-          <TriedModels v-if="def.kind === 'reword'" job="reword" />
+          <TriedModels v-if="def.kind === 'reword' || def.kind === 'music'" :job="def.kind" />
         </RoleDefaultRow>
         <VectorStatusLine :connection-id="defaultText('vectors.connection_id')" />
         <div

@@ -65,6 +65,7 @@ For something that should happen only now and then, use a lore entry with a chan
 ## Which halves come with the app?
 
 - **A picture:** asked for by **Image trigger** in the promptbook, or **Picture of the moment** in Occasional instructions. Read by the rule `image_tag`, which runs `/image`.
+- **[Music](music.md) that fits the mood:** asked for by **Music trigger** in the promptbook, or **Music for the scene** in Occasional instructions. Read by the rule `music_tag`, which runs `/music`.
 - **Buttons with things to do:** asked for by **Choices** in the promptbook, or **Choices for the player** in Occasional instructions. The app reads them itself, without a rule.
 - **A hidden plan before the reply:** asked for by the [COT](glossary.md#cot) instruction, while COT is on. Read by the rule `preplan_summary`, which runs `/lastreply`.
 - **Health, items and the like:** the card brings both halves.

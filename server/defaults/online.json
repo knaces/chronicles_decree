@@ -1,8 +1,16 @@
 {
   "version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-30",
   "releases": {},
   "models": [
+    {
+      "name": "ACE-Step 1.5 SFT Turbo in KoboldCpp",
+      "where": "local",
+      "for": ["music"],
+      "size": "Q8 file, tried on a laptop graphics card with 8 GB (RTX 4060)",
+      "note": "Tried in December 2026 beside a chat model. One minute of music took about a minute. With the 0.6B planner it used up to 5.7 GB, with the 1.7B planner up to 7.7 GB, and the tracks sounded about as good.",
+      "link": "https://github.com/ace-step/ACE-Step-1.5"
+    },
     {
       "name": "Gemma 4 E4B",
       "where": "local",

@@ -8323,11 +8323,15 @@
         "display_name": "Occasional instructions",
         "imported": false,
         "description": "Instructions that join by chance or by a keyword, for one reply at a time. A standing instruction asks on every reply and the AI decides whether to follow it. These decide when, and then ask plainly. Switch off what you do not want, and set the chances to your taste. The note of each entry says what to change first.",
-        "lore": 6,
+        "lore": 7,
         "entries": [
           {
             "name": "Picture of the moment",
             "note": "Asks for a picture of what is happening, about once in ten replies. Off until you switch it on, because it needs two things: a picture connection, and the rule image_tag in Settings \u003e Regex, which turns the \u003cimage\u003e tag into a picture. Change the chance first. Do not use it together with the promptbook entry Image trigger, which asks on every reply."
+          },
+          {
+            "name": "Music for the scene",
+            "note": "Asks which mood of music fits the scene, about once in six replies. Off until you switch it on, because it needs two things: Who chooses the music on The story, and the rule music_tag in Settings \u003e Regex. It sends nothing while there is no music to choose from. Change the chance first. Do not use it together with the promptbook entry Music trigger, which asks on every reply."
           },
           {
             "name": "Choices for the player",

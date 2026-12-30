@@ -38,7 +38,7 @@ type TriedModel struct {
 	Name string `json:"name"`
 	// Where is "local" (runs on the user's computer) or "provider".
 	Where string `json:"where"`
-	// For names the jobs it was tried for: "reword", "summary".
+	// For names the jobs it was tried for: "reword", "summary", "music".
 	For  []string `json:"for"`
 	Size string   `json:"size,omitempty"`
 	Note string   `json:"note,omitempty"`

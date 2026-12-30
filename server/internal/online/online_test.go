@@ -34,7 +34,7 @@ func TestShippedFile(t *testing.T) {
 			t.Errorf("model says too little: %+v", m)
 		}
 		for _, job := range m.For {
-			if job != "reword" && job != "summary" {
+			if job != "reword" && job != "summary" && job != "music" {
 				t.Errorf("%s: unknown job %q", m.Name, job)
 			}
 		}
