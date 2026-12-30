@@ -2,8 +2,10 @@ package tokenizer
 
 import (
 	"errors"
+	"math/rand"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/pkoukk/tiktoken-go"
@@ -74,5 +76,39 @@ func TestTableThatIsNotShippedIsAnError(t *testing.T) {
 	t.Parallel()
 	if _, err := (shippedTables{}).LoadTiktokenBpe("https://example.test/other.tiktoken"); err == nil {
 		t.Fatal("want an error for a table that is not shipped")
+	}
+}
+
+// Counting a text in parts must give what counting it whole does.
+func TestCountsAddUpAtALineBreak(t *testing.T) {
+	parts := []string{"a", "Word", "é", "漢字", "7", "123", ".", "...", "\"", "*", "/", "'s", "'", "\n", "\n\n", "\r\n", " ", "  ", "\t",
+		"\u00a0", "\u200b", "\u0301", "🙂", "-", "<think>", "<|endoftext|>", "\xff"}
+	r := rand.New(rand.NewSource(1))
+	text := func() string {
+		var b strings.Builder
+		for range 1 + r.Intn(6) {
+			b.WriteString(parts[r.Intn(len(parts))])
+		}
+		return b.String()
+	}
+	f := NewFactory()
+	for _, name := range []string{EncCl100k, EncO200k, EncP50k, EncR50k, RuneEncoding} {
+		c, split := f.ForConnection(name, ""), 0
+		if c.Encoding() != name {
+			t.Fatalf("%s counts as %s", name, c.Encoding())
+		}
+		for range 5000 {
+			before, after := text(), text()
+			if !SplitsAtLineBreak(before, after) {
+				continue
+			}
+			split++
+			if whole, sum := c.Count(before+"\n"+after), c.Count(before+"\n")+c.Count(after); whole != sum {
+				t.Fatalf("%s: %q + %q: %d tokens as one, %d in parts", name, before, after, whole, sum)
+			}
+		}
+		if split < 1000 {
+			t.Fatalf("only %d pairs could be split", split)
+		}
 	}
 }

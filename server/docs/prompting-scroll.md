@@ -103,7 +103,7 @@ General rules are in [prompting-cache.md](prompting-cache.md#reuse-rebuild-inval
 
 ## Token counts
 
-Connection tokenizer -> encoding inferred from the model name -> default BPE -> rune count. BPE is exact for supported encodings; rune counts are a careful stand-in. Counts belong to one connection.
+Connection tokenizer -> encoding inferred from the model name -> default BPE -> rune count. BPE is exact for supported encodings; rune counts are a careful stand-in. Counts belong to one connection. The summary head is not counted again for each row it takes in: a count can be divided at a line break between two ordinary characters (`tokenizer.SplitsAtLineBreak`) and comes out the same.
 
 ## Ownership
 

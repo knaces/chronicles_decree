@@ -1588,6 +1588,8 @@ No test functions.
 - TestSeparateEntriesWithSameTextBothSent
 - TestSettingsThatKeepThePrompt
 - TestShortAndImageHashBoundaries
+- TestShortenedHistoryIsWhatCountingAllOfItGives
+- TestShortenedHistoryOfALongChatCountsEachMessageOnce
 - TestSimpleSplitIgnoresSavedAdvancedValues
 - TestSplitFixtureMatchesTheBrowser
 - TestStarDoesNotSendPassedOver
@@ -1881,6 +1883,7 @@ No test functions.
 ## internal/tokenizer
 
 - TestBPECacheAndLoadFailureFallback
+- TestCountsAddUpAtALineBreak
 - TestCountsOfflineWithEmptyTempFolder
 - TestExplicitModelAndDefaultResolution
 - TestFactoryConcurrentRepeatedLoad

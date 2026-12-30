@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/pkoukk/tiktoken-go"
 )
@@ -58,6 +60,16 @@ type lazyCounter struct{ resolve func() Counter }
 
 func (c *lazyCounter) Count(text string) int { return c.resolve().Count(text) }
 func (c *lazyCounter) Encoding() string      { return c.resolve().Encoding() }
+
+// SplitsAtLineBreak reports whether before + "\n" and after have together as
+// many tokens as before + "\n" + after, whatever comes before and after them.
+// Every encoding here first cuts a text into words, and a word that holds a
+// line break goes on only over more white space, or over a slash (o200k).
+func SplitsAtLineBreak(before, after string) bool {
+	last, _ := utf8.DecodeLastRuneInString(before)
+	first, _ := utf8.DecodeRuneInString(after)
+	return before != "" && after != "" && !unicode.IsSpace(last) && !unicode.IsSpace(first) && first != '/'
+}
 
 // Factory shares lazy BPE encoding tables across connections in one space.
 type Factory struct {

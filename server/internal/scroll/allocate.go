@@ -3,6 +3,8 @@ package scroll
 import (
 	"fmt"
 	"strings"
+
+	"chronicles-decree/server/internal/tokenizer"
 )
 
 // historyAllocation is the pure allocation outcome for one history split.
@@ -76,8 +78,8 @@ func middleRowText(row Row) (text string, compressed bool) {
 
 // buildSummaryHead fills the available token budget newest-first and returns
 // chronological text. Entries that cannot fit are skipped while older entries
-// are still considered; the token count is measured on the final text. The rows
-// it holds come with the form each was placed in.
+// are still considered; the token count is that of the final text. The rows it
+// holds come with the form each was placed in.
 func buildSummaryHead(groups [][]Row, count func(string) int, budget int, allowCompressed bool) (string, int, []headRow) {
 	if budget <= 0 {
 		return "", 0, nil
@@ -88,19 +90,30 @@ func buildSummaryHead(groups [][]Row, count func(string) int, budget int, allowC
 	}
 	var chosenNewest []string
 	var placed []headRow
+	// front is the part of the text that an older row can still change the count
+	// of, rest the tokens behind it. Counting all of it again for every row would
+	// take seconds in a long chat.
+	front, frontTokens, rest := "", 0, 0
 	for i := len(rows) - 1; i >= 0; i-- {
 		text, form := summaryRowText(rows[i], count, allowCompressed)
 		if text == "" {
 			continue
 		}
-		trial := make([]string, 0, len(chosenNewest)+1)
-		trial = append(trial, chosenNewest...)
-		trial = append(trial, text)
-		joined := joinChronological(trial)
-		if countText(count, joined) > budget {
+		joined, behind := text, rest
+		switch {
+		case front == "":
+		case countsApart(text, front):
+			joined += "\n"
+			behind += frontTokens
+		default:
+			joined += "\n" + front
+		}
+		joinedTokens := countText(count, joined)
+		if joinedTokens+behind > budget {
 			continue
 		}
-		chosenNewest = trial
+		chosenNewest = append(chosenNewest, text)
+		front, frontTokens, rest = joined, joinedTokens, behind
 		placed = append(placed, headRow{
 			id: rows[i].ID, form: form, tokens: countText(count, text),
 			hasCOT: strings.TrimSpace(rows[i].Summary) != "",
@@ -109,8 +122,15 @@ func buildSummaryHead(groups [][]Row, count func(string) int, budget int, allowC
 	if len(chosenNewest) == 0 {
 		return "", 0, nil
 	}
-	final := joinChronological(chosenNewest)
-	return final, countText(count, final), placed
+	return joinChronological(chosenNewest), frontTokens + rest, placed
+}
+
+// countsApart reports whether a line break between two texts divides their
+// token count too. A macro never spans lines, but what it is filled in with can
+// begin or end with anything.
+func countsApart(before, after string) bool {
+	return !strings.HasSuffix(before, "}}") && !strings.HasPrefix(after, "{{") &&
+		tokenizer.SplitsAtLineBreak(before, after)
 }
 
 func joinChronological(newestFirst []string) string {
