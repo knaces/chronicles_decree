@@ -40,6 +40,11 @@
 - Each model list names limits, prices and abilities its own way; `server/internal/api/openai.go` reads the names of these providers. A price in an unknown unit is not shown.
 - Left out: Perplexity, whose own chat models have ended there; Cerebras, Nebius, Qwen and SiliconFlow, which work through Other.
 
+## Tried for real
+
+- KoboldCpp 1.127.1 (2026-12-30): chat, Stop, swipe, party reply, loaded context size, pictures. Its thinking switch needs `--jinja` on its side and was not tried; its transcription is not used by the app.
+- LM Studio 0.4.32 (2026-12-30): chat, Stop, swipe, party reply, reasoning, loaded context size. A thinking model spends the reply's token limit on its thoughts first, so a low `max_tokens` can leave no answer.
+
 ## Future hooks
 
 - Web search through Anthropic's own server tool.
