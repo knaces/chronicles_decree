@@ -593,7 +593,7 @@ test('a free-form party goes on after a server restart in the middle of a reply'
         connection_id: world.connectionId, promptbook_refs: [],
       },
     });
-    await setParty(page, chat.id, ['Ana', 'Ben'], []);
+    await setParty(page, chat.id, ['Ana', 'Ben'], ['turn:any:1']);
     const note = page.locator('[data-lost-reply]');
     const status = page.locator('[data-party-run-status]');
     const go = page.locator('[data-party-run-toggle]');
