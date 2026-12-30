@@ -1079,9 +1079,10 @@ export const useChatStore = defineStore('chat', () => {
     error.value = null;
     const fail = (ui: UiError): void => {
       const normalized = recordChatError(ui);
-      outOfSync.value = true;
-      resyncNeeded.value = true;
-      health.setChatHealth(id, normalized.network ? 'offline' : 'stale');
+      // The chat itself cannot be read: there is nothing to catch up with.
+      const unreadable = normalized.code === 'chat_unreadable';
+      outOfSync.value = resyncNeeded.value = !unreadable;
+      health.setChatHealth(id, unreadable ? 'ok' : normalized.network ? 'offline' : 'stale');
     };
     const result = await runStoreMutation(() => sync.chats.open(id), {
       isCurrent: () => activeChatId.value === id,
@@ -1123,9 +1124,10 @@ export const useChatStore = defineStore('chat', () => {
           const normalized = normalizeChatActionError(ui);
           if (recordGenericError) error.value = normalized;
           recordMediaError(normalized, op);
-          outOfSync.value = true;
-          resyncNeeded.value = true;
-          health.setChatHealth(id, normalized.network ? 'offline' : 'stale');
+          // The chat itself cannot be read: there is nothing to catch up with.
+          const unreadable = normalized.code === 'chat_unreadable';
+          outOfSync.value = resyncNeeded.value = !unreadable;
+          health.setChatHealth(id, unreadable ? 'ok' : normalized.network ? 'offline' : 'stale');
         };
         const result = await runStoreMutation(() => sync.chats.open(id), {
           isCurrent: () => activeChatId.value === id,

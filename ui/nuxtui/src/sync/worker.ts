@@ -1930,7 +1930,10 @@ function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
       openTries = 0;
     } catch (err) {
       // A start has its own retries.
-      if (!signal) retryOpening();
+      if (!signal) {
+        if (status.opening && isFinalAnswer(err)) await setStatus({ opening: false });
+        else retryOpening();
+      }
       throw err;
     } finally {
       if (authRefreshFlight === next) authRefreshFlight = null;
@@ -1943,6 +1946,11 @@ function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
 
 let openTries = 0;
 let openRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The server said why the profile cannot be opened; asking again gives the same answer. */
+function isFinalAnswer(err: unknown): boolean {
+  return err instanceof ApiError && !err.network && err.status >= 400 && err.status !== 429 && err.code !== 'busy';
+}
 
 /** Signed in, but the profile did not load: ask again 1s, 2s, 4s, then 8s later. */
 function retryOpening(): void {

@@ -42,6 +42,8 @@ type Store struct {
 	entries  map[string]*entry
 	closed   bool
 	closeErr error
+	// unreadable is why the last open of a chat found its file not to be read.
+	unreadable map[string]string
 }
 
 type entry struct {
@@ -72,10 +74,11 @@ func NewStore(dir string, opts StoreOptions) *Store {
 		clock = time.Now
 	}
 	return &Store{
-		dir:     dir,
-		opts:    opts,
-		clock:   clock,
-		entries: make(map[string]*entry),
+		dir:        dir,
+		opts:       opts,
+		clock:      clock,
+		entries:    make(map[string]*entry),
+		unreadable: make(map[string]string),
 	}
 }
 
@@ -194,14 +197,14 @@ func (s *Store) acquire(ctx context.Context, chatID string, mustExist bool) (*Se
 				if mustExist && errors.Is(oerr, os.ErrNotExist) {
 					return nil, apperr.NotFound("chat data not found")
 				}
-				return nil, fmt.Errorf("chat: open chat %q: %w", chatID, oerr)
+				return nil, s.openFailed(chatID, oerr)
 			}
 			if s.onOpen != nil {
 				if herr := s.onOpen(ctx, chatID, opened); herr != nil {
 					_ = opened.Close()
 					releaseSem(e)
 					s.releaseRef(e)
-					return nil, fmt.Errorf("chat: open chat %q: %w", chatID, herr)
+					return nil, s.openFailed(chatID, herr)
 				}
 			}
 			s.mu.Lock()
@@ -219,6 +222,7 @@ func (s *Store) acquire(ctx context.Context, chatID string, mustExist bool) (*Se
 				s.releaseRef(e)
 				continue
 			}
+			delete(s.unreadable, chatID)
 			if e.db == nil {
 				e.db = opened
 				db = opened
@@ -441,6 +445,7 @@ func (s *Store) Delete(ctx context.Context, chatID string) error {
 		if s.entries[chatID] == e {
 			delete(s.entries, chatID)
 		}
+		delete(s.unreadable, chatID)
 		s.mu.Unlock()
 		releaseSem(e)
 		s.releaseRef(e)

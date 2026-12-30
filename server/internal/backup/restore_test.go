@@ -1174,3 +1174,26 @@ func TestCheckCompatibleBehavior(t *testing.T) {
 		}
 	})
 }
+
+// A backup made after an update can hold chats the app no longer reads; they
+// come back as they are, and everything else with them.
+func TestStageRestoreTakesAChatItCannotRead(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	m := newTestManager(f.dataDir, f.systemDB, nil, Options{})
+	created, err := m.Create(ctx)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	dir, chat := filepath.Join(m.Root(), created.Name), "users/acct1/chats/Chat_1.db"
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(chat)), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refreshManifestEntry(t, dir, chat)
+	if _, err := m.StageRestore(ctx, created.Name); err != nil {
+		t.Fatalf("StageRestore = %v", err)
+	}
+	if got := readFileString(t, filepath.Join(f.dataDir, stagingName, filepath.FromSlash(chat))); got != "not a database" {
+		t.Fatalf("the chat in the restore = %q", got)
+	}
+}

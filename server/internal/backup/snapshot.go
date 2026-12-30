@@ -606,7 +606,7 @@ func validateStageFiles(stageDir string, manifest Manifest) error {
 }
 
 // validateStageCompat rejects unknown database paths and databases whose
-// schema this binary does not read.
+// schema this binary does not read, except for single chats.
 func validateStageCompat(ctx context.Context, stageDir string, manifest Manifest) error {
 	for _, entry := range manifest.Files {
 		tier, ok := classifyDBTier(entry.Path)
@@ -621,6 +621,12 @@ func validateStageCompat(ctx context.Context, stageDir string, manifest Manifest
 			return validationErr(fmt.Sprintf("backup manifest path %q is invalid", entry.Path), err)
 		}
 		if err := storage.CheckCompatible(ctx, p, tier); err != nil {
+			if tier == storage.Chat && ctx.Err() == nil {
+				// Restored as it is: the app marks a chat it cannot read, and the
+				// rest of the backup is not lost for it.
+				slog.Warn("backup: a chat in the backup cannot be read by this version", "file", entry.Path, "error", err)
+				continue
+			}
 			if errors.Is(err, storage.ErrSchemaTooNew) {
 				return validationErr(fmt.Sprintf("backup file %q schema is newer than this build supports", entry.Path), err)
 			}

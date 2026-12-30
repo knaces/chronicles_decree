@@ -61,15 +61,22 @@ func QuickCheckFile(ctx context.Context, path string) ([]string, error) {
 	return problems, nil
 }
 
+// IsDamaged reports whether err proves that a database file is broken, and not
+// that it could not be reached.
+func IsDamaged(err error) bool {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	code := se.Code() & 0xff
+	return code == sqliteCorrupt || code == sqliteNotADB
+}
+
 // checkFailure turns an error that proves damage into a problem; any other
 // error means the check could not run.
 func checkFailure(err error) ([]string, error) {
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		switch se.Code() & 0xff {
-		case sqliteCorrupt, sqliteNotADB:
-			return []string{se.Error()}, nil
-		}
+	if IsDamaged(err) {
+		return []string{err.Error()}, nil
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, err

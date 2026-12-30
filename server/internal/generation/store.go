@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -325,8 +327,8 @@ const chatReconcileLockWait = 250 * time.Millisecond
 
 // reconcileChatActionsOnOpen marks non-terminal chat_action rows from a prior
 // process as terminal error job_lost for every registered chat with an
-// existing chat database file. Missing or locked chat files are skipped
-// without materializing or migrating them. New runs this before serving.
+// existing chat database file. A chat that is missing, locked or cannot be
+// opened is skipped; no single chat keeps the profile from opening. New runs this before serving.
 func (m *Manager) reconcileChatActionsOnOpen(ctx context.Context) error {
 	if m.chat == nil || m.chats == nil {
 		return nil
@@ -346,14 +348,17 @@ func (m *Manager) reconcileChatActionsOnOpen(ctx context.Context) error {
 		sess, aerr := m.chats.AcquireExisting(chatCtx, c.ID)
 		if aerr != nil {
 			cancel()
-			if apperr.Is(aerr, apperr.CodeNotFound) || errors.Is(aerr, context.DeadlineExceeded) ||
+			if chat.Skip(c.ID, aerr) || errors.Is(aerr, context.DeadlineExceeded) ||
 				errors.Is(chatCtx.Err(), context.DeadlineExceeded) {
 				continue
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return aerr
+			// One chat must not keep the whole profile from opening; its next use
+			// clears its actions, or says what is wrong.
+			slog.Error("generation: chat not opened at start", "chat", c.ID, "error", aerr)
+			continue
 		}
 		now := m.nowMs()
 		werr := sess.DB.Write(chatCtx, func(tx storage.Tx) error {
@@ -365,7 +370,11 @@ func (m *Manager) reconcileChatActionsOnOpen(ctx context.Context) error {
 		sess.Release()
 		cancel()
 		if werr != nil {
-			return werr
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			slog.Error("generation: unfinished actions of a chat not cleared at start", "chat", c.ID, "error", werr)
+			continue
 		}
 		key := ownerKey(Owner{Kind: OwnerChat, ID: c.ID})
 		m.mu.Lock()

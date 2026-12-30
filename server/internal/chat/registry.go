@@ -25,6 +25,9 @@ type Chat struct {
 	// ActiveAt is the last change to the chat's messages (or its name).
 	ActiveAt int64   `json:"active_at"`
 	Preview  Preview `json:"preview"`
+	// Unreadable says why the chat cannot be opened: older, newer or damaged. It
+	// can still be renamed and deleted.
+	Unreadable string `json:"unreadable,omitempty"`
 
 	previewAt int64
 }
@@ -88,7 +91,9 @@ func (m *Manager) Get(ctx context.Context, id string) (Chat, error) {
 		out, err = m.getChatTx(ctx, tx, id)
 		return err
 	})
-	return out, err
+	one := []Chat{out}
+	m.markUnreadable(one)
+	return one[0], err
 }
 
 func (m *Manager) getChat(ctx context.Context, id string) (Chat, error) {
@@ -107,6 +112,7 @@ func (m *Manager) List(ctx context.Context) ([]Chat, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.markUnreadable(out)
 	return out, nil
 }
 
@@ -118,7 +124,7 @@ func (m *Manager) ListPreviews(ctx context.Context) ([]Chat, error) {
 		return nil, err
 	}
 	for i := range out {
-		if out[i].previewAt == 0 {
+		if out[i].previewAt == 0 && out[i].Unreadable == "" {
 			m.refreshPreview(ctx, &out[i])
 		}
 	}
@@ -556,8 +562,8 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 			return err
 		}
 		sess.Release()
-	} else if apperr.Is(aerr, apperr.CodeNotFound) {
-		// Retry path: registry row exists but data files are already absent.
+	} else if Skip(id, aerr) {
+		// The data files are already gone (retry path) or cannot be read.
 		if err := m.checkLiveAction(ctx, id); err != nil {
 			return err
 		}

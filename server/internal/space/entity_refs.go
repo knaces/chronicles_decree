@@ -154,7 +154,7 @@ func (s *entityReferenceScanner) checkTx(ctx context.Context, tx storage.Tx, kin
 			return nil
 		})
 		if err != nil {
-			if apperr.Is(err, apperr.CodeNotFound) {
+			if chat.Skip(item.ID, err) {
 				continue
 			}
 			return err

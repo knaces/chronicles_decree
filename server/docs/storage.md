@@ -16,7 +16,8 @@
 
 - One account = one profile space directory; every path addresses ids inside that space; cross-tier references are explicit ids, never joins.
 - Each tier owns its schema version. A fresh install creates the baseline schema; every later change is an appended migration. Versions escalate independently; opening a newer schema than the binary knows fails loudly.
-- Until 1.0 stored content is not converted when its shape changes. `oldestReadable` in `storage` names the version from which a tier's data has the shape the server reads (profile 20, chat 14). `storage.Open` refuses an older file before writing to it, requests answer 503 `not_configured` with a plain message, and a backup with such a file is not restored. A profile stores every shipped setting, so removing one or taking a value away from it counts too: docsgen compares the settings with the committed `defaults.json` and fails until the profile version is raised.
+- Until 1.0 stored content is not converted when its shape changes. `oldestReadable` in `storage` names the version from which a tier's data has the shape the server reads (the numbers are there). `storage.Open` refuses an older file before writing to it. For the profile, requests then answer 503 `not_configured` with a plain message, and a backup with such a file is not restored; a chat concerns itself alone (next point). A profile stores every shipped setting, so removing one or taking a value away from it counts too: docsgen compares the settings with the committed `defaults.json` and fails until the profile version is raised.
+- **One chat never stops the rest.** A chat whose database is too old, too new or damaged stays in the list, marked (`unreadable`: `older`, `newer`, `damaged`); opening it answers 422 `chat_unreadable`, and it can be renamed and deleted. Its file is never changed or removed by itself, and a backup holds and restores it as it is. Every loop over all chats asks `chat.Skip` whether to go on without one; any other error, such as a full disk, still ends the loop. What such a chat refers to can be deleted, since nobody can read the reference.
 - `storage` is the only package importing `database/sql`. Repositories serve the owning manager; no other package reaches around an owner.
 
 ## Handles and transactions
@@ -64,7 +65,7 @@
 - Lock contention -> busy timeout then typed conflict/timeout error; never an unbounded retry loop.
 - Crash mid-migration -> all missing migrations share one transaction, so the database stays at the prior version, or empty when it was new.
 - Disk or handle failure -> typed error; manager state stays consistent; callers see failure, not partial success.
-- Stale system schema -> startup fails loudly. Profile or chat data from an older version that is no longer read, or from a newer version -> the app says which of the two it is; nothing in it changes.
+- Stale system schema -> startup fails loudly. Profile data from an older version that is no longer read, or from a newer version -> the app says which of the two it is; nothing in it changes. A chat like that -> only that chat cannot be opened (above).
 - Interrupted restore -> journaled swap rolls back or blocks startup with a failed marker; no half-restored state is served.
 - `POST /admin/backups/pending/apply` applies a staged restore by reloading the server in the same process: the swap replaces every database, so it runs with all of them closed, as at start. When the staged files are refused or the swap is rolled back, a reload continues on the previous data and reports `restore_error` in `GET /admin/status`; a start stops with the error instead.
 

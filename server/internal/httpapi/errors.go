@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -50,7 +51,7 @@ func statusForCode(code apperr.Code) int {
 		return http.StatusRequestEntityTooLarge
 	case apperr.CodeQueueFull, apperr.CodeThrottled:
 		return http.StatusTooManyRequests
-	case apperr.CodeGuidedInvalid:
+	case apperr.CodeGuidedInvalid, apperr.CodeChatUnreadable:
 		return http.StatusUnprocessableEntity
 	case apperr.CodeUpstream:
 		return http.StatusBadGateway
@@ -64,6 +65,13 @@ func statusForCode(code apperr.Code) int {
 const oldDataMessage = "This data was saved by an older version of the app, and this version cannot open it. Nothing in it was changed. To start fresh, close the app and move the data folder away."
 
 const newDataMessage = "This data was saved by a newer version of the app, and this version cannot open it. Nothing in it was changed. To use it, start the newer version again."
+
+// unreadableChat says what is wrong with one chat, and that only it is affected.
+var unreadableChat = map[string]string{
+	chat.UnreadableOlder:   "This chat was made with an older version of the app, and this version cannot open it. Nothing in it was changed. Your other chats and your library are not affected. The older version can still open it, or you can delete it.",
+	chat.UnreadableNewer:   "This chat was saved by a newer version of the app, and this version cannot open it. Nothing in it was changed. Your other chats and your library are not affected. To use it, start the newer version again.",
+	chat.UnreadableDamaged: "The file of this chat is damaged, and it cannot be opened. Your other chats and your library are not affected. A backup may still have it; otherwise you can delete it.",
+}
 
 // classify resolves an error to its HTTP status and typed app error. Unknown
 // errors become internal without exposing their text.
@@ -79,6 +87,10 @@ func classify(err error) (int, *apperr.Error) {
 			ae = apperr.Internal(err)
 		}
 		return status, ae
+	}
+	if bad, ok := errors.AsType[*chat.UnreadableError](err); ok {
+		return http.StatusUnprocessableEntity, &apperr.Error{Code: apperr.CodeChatUnreadable, Message: unreadableChat[bad.Reason],
+			Details: map[string]any{"reason": bad.Reason}, Cause: err}
 	}
 	if errors.Is(err, storage.ErrSchemaTooOld) {
 		return http.StatusServiceUnavailable, &apperr.Error{Code: apperr.CodeNotConfigured, Message: oldDataMessage, Cause: err}

@@ -10,15 +10,17 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useChatRoute } from '@/app/chat-route';
+import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ChatWorkspace from '@/components/chat/ChatWorkspace.vue';
 import { useReadingWidth } from '@/composables/reading-width';
 import { useChatPresence } from '@/composables/use-chat-presence';
 import ChatComposerSkeleton from '@/components/chat/ChatComposerSkeleton.vue';
-import { resolveWorkerBootError, useChatStore, useChatWorkspaceStore, useSessionStore } from '@/stores';
+import { resolveWorkerBootError, useChatStore, useChatWorkspaceStore, useChatsStore, useSessionStore } from '@/stores';
 import type { UiError } from '@/stores';
 
 const router = useRouter();
 const chat = useChatStore();
+const chats = useChatsStore();
 const workspace = useChatWorkspaceStore();
 const session = useSessionStore();
 
@@ -44,9 +46,13 @@ onBeforeUnmount(() => {
 });
 
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
+/** The server cannot read this chat, so what this browser still holds of it is not shown either. */
+const unreadable = computed(
+  () => chat.error?.code === 'chat_unreadable' || Boolean(ownedId && chats.get(ownedId)?.unreadable),
+);
 // A chat stored in Dexie shows at once; opening it only reads it again.
 const openError = computed<UiError | null>(() => {
-  if (chat.stored) return null;
+  if (chat.stored && !unreadable.value) return null;
   // A worker/boot liveness error resolves the initial skeleton to an inline
   // error + Retry even while a stuck open promise leaves chat.loading true.
   if (workerError.value) return chat.error ?? workerError.value;
@@ -54,9 +60,13 @@ const openError = computed<UiError | null>(() => {
   return chat.error ?? null;
 });
 /** Dexie answered and does not have the chat yet. */
-const initialLoading = computed(() => chat.stored === false && openError.value === null);
+const initialLoading = computed(() => (chat.stored === false || unreadable.value) && openError.value === null);
 const openErrorTitle = computed(() =>
-  workerError.value && !chat.error ? 'Chat unavailable' : 'Could not open this chat',
+  workerError.value && !chat.error
+    ? 'Chat unavailable'
+    : unreadable.value
+      ? 'This chat cannot be opened'
+      : 'Could not open this chat',
 );
 
 const { css: readingWidth } = useReadingWidth();
@@ -64,6 +74,21 @@ const { css: readingWidth } = useReadingWidth();
 function retryOpen(): void {
   if (!ownedId) return;
   void chat.openChat(ownedId);
+}
+
+const deleteOpen = ref(false);
+const deleteBusy = ref(false);
+const deleteError = ref<string | null>(null);
+
+async function deleteChat(): Promise<void> {
+  if (!ownedId || deleteBusy.value) return;
+  deleteBusy.value = true;
+  deleteError.value = null;
+  // The window leaves the page by itself once the chat is gone.
+  if (await chats.remove(ownedId)) deleteOpen.value = false;
+  else deleteError.value = chats.error?.message ?? 'Unable to delete this chat.';
+  chats.clearError();
+  deleteBusy.value = false;
 }
 
 function closeChat(): void {
@@ -122,7 +147,7 @@ function closeChat(): void {
         <template #description>
           <div class="flex flex-col gap-1">
             <span>{{ openError.message }}</span>
-            <span v-if="openError.code" class="text-meta text-muted">
+            <span v-if="openError.code && !unreadable" class="text-meta text-muted">
               Code: {{ openError.code }}
             </span>
             <span v-if="openError.requestId" class="text-meta text-muted">
@@ -132,6 +157,16 @@ function closeChat(): void {
         </template>
         <template #actions>
           <UButton
+            v-if="unreadable"
+            label="Delete chat"
+            color="error"
+            variant="soft"
+            size="sm"
+            data-chat-delete-unreadable
+            @click="deleteOpen = true"
+          />
+          <UButton
+            v-else
             label="Retry"
             color="primary"
             variant="soft"
@@ -142,7 +177,7 @@ function closeChat(): void {
           />
           <UButton
             label="Close chat"
-            color="error"
+            :color="unreadable ? 'neutral' : 'error'"
             variant="outline"
             size="sm"
             data-chat-error-close
@@ -153,5 +188,18 @@ function closeChat(): void {
     </div>
 
     <ChatWorkspace v-else-if="chat.stored" :chat-id="ownedId" />
+
+    <ConfirmDialog
+      v-model:open="deleteOpen"
+      title="Delete chat"
+      message="Its messages, pictures and lorebook go with it. This cannot be undone."
+      confirm-label="Delete chat"
+      cancel-label="Cancel"
+      destructive
+      :busy="deleteBusy"
+      :error="deleteError"
+      @confirm="deleteChat"
+      @cancel="deleteOpen = false"
+    />
   </div>
 </template>

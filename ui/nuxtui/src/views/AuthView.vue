@@ -90,14 +90,21 @@ async function checkAgain(): Promise<void> {
 /** Signed in, waiting for the profile: said only when it takes a moment. */
 const openingShown = ref(false);
 const openingSlow = ref(false);
+/** Signed in, but the server says the account's data cannot be opened. */
+const openFailure = ref<string | null>(null);
 let openingTimers: ReturnType<typeof setTimeout>[] = [];
 watch(
   () => session.opening,
-  (opening) => {
+  (opening, was) => {
     openingTimers.forEach(clearTimeout);
     openingTimers = [];
     openingShown.value = openingSlow.value = false;
-    if (!opening) return;
+    openFailure.value = null;
+    if (!opening) {
+      const failure = session.state === 'authenticated' ? null : session.statusError;
+      if (was && failure) openFailure.value = plainConnectionError(failure);
+      return;
+    }
     openingTimers = [
       setTimeout(() => (openingShown.value = true), 500),
       setTimeout(() => (openingSlow.value = true), 3_000),
@@ -114,6 +121,7 @@ useEventListener(window, 'focus', () => {
 
 const heading = computed(() => {
   if (openingShown.value) return 'Opening the app';
+  if (openFailure.value) return 'The app cannot be opened';
   if (noPassword.value) return 'A password is needed here';
   if (mode.value === 'setup') return 'Set up Chronicles Decree';
   if (mode.value === 'invite') return 'Accept invitation';
@@ -266,6 +274,18 @@ async function submit(): Promise<void> {
               If your computer asks whether the app may use your network, answer that first.
             </template>
           </p>
+        </div>
+        <div v-else-if="openFailure" data-auth-open-failure class="flex flex-col gap-3 text-sm">
+          <UAlert color="error" variant="subtle" :description="openFailure" role="alert" />
+          <UButton
+            type="button"
+            label="Try again"
+            :loading="submitting"
+            :disabled="busy"
+            class="touch-target"
+            block
+            @click="checkAgain"
+          />
         </div>
         <div v-else-if="noPassword" data-auth-no-password class="flex flex-col gap-3 text-sm">
           <p class="m-0">

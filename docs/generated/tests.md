@@ -205,6 +205,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStageRestoreRejectsNewerSchema
 - TestStageRestoreRejectsSidecarFilesInBackup
 - TestStageRestoreRejectsUnsafeManifestPaths
+- TestStageRestoreTakesAChatItCannotRead
 
 ## internal/bundle
 
@@ -393,6 +394,7 @@ No test functions.
 - TestSettingsPatchValidationClearAndCAS
 - TestSettingsRowMissing
 - TestSettleAndSelectDoNotHoldManagerMutexAcrossBlockedTx
+- TestSkipPassesOverNoRealError
 - TestSnapshotClosedBranchSerializesWithLazyOpen
 - TestSnapshotClosedHandleCopiesFileSidecarsAndRejectsNonRegular
 - TestSnapshotOpenHandle
@@ -784,6 +786,7 @@ No test functions.
 - TestAdminSecurityOperationsAudited
 - TestAdminStatusAndBackupIntegrationFlow
 - TestAdminUsers
+- TestAnUnreadableChatSaysThatOnlyItIsAffected
 - TestArchiveImportRawBodyRoutes
 - TestAskedMarkSurvivesBranchAndEdit
 - TestAskedReplyWithHiddenMain
@@ -1779,6 +1782,7 @@ No test functions.
 - TestNotifyBusConcurrentPublishSubscribe
 - TestNotifyBusOverflowNonBlocking
 - TestNotifyBusPubSub
+- TestOneUnreadableChatStopsNothingElse
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPartySwitchesKeepThePrompt
 - TestPathHelpers

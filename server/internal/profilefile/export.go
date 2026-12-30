@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/catalog"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/chatgpt"
 )
 
@@ -40,7 +41,7 @@ func (m *Manager) Export(ctx context.Context, w io.Writer, parts Parts, appVersi
 			continue
 		}
 		err := x.entry(ctx, e, i, parts)
-		if apperr.Is(err, apperr.CodeNotFound) { // deleted meanwhile
+		if e.Kind == bundle.KindChat && chat.Skip(e.ID, err) || apperr.Is(err, apperr.CodeNotFound) { // unreadable, or deleted meanwhile
 			continue
 		}
 		if err != nil {

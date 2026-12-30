@@ -473,5 +473,5 @@ export {
 export type { BudgetSplit, SavedShare } from './scroll-budget-core';
 
 export type { LiveDoc } from '@/sync';
-export { filterChatList, scenarioLabel, sortChatList, whoKey } from './chat-list-core';
+export { filterChatList, scenarioLabel, sortChatList, unreadableLabel, whoKey } from './chat-list-core';
 export type { ChatListItem, ChatSort } from './chat-list-core';

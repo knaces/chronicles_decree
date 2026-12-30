@@ -5,12 +5,13 @@
 import { computed } from 'vue';
 import { formatTimeAgo } from '@vueuse/core';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import EntityAvatar from '@/components/media/EntityAvatar.vue';
-import { useAvatarsStore } from '@/stores';
+import { unreadableLabel, useAvatarsStore } from '@/stores';
 import type { ChatListItem } from '@/stores';
 
 const props = defineProps<{ item: ChatListItem; menu: DropdownMenuItem[]; now: Date; resume?: boolean }>();
@@ -22,6 +23,7 @@ const picture = computed(() => {
   return id ? avatars.urlFor('universe', id) : '';
 });
 
+const unreadable = computed(() => unreadableLabel(props.item.chat));
 const about = computed(() => {
   const { universe, scenario, cast } = props.item;
   const place = [universe, scenario].filter(Boolean).join(' / ');
@@ -101,10 +103,14 @@ const about = computed(() => {
           size="xs"
           class="touch-target touch-square relative z-10 -me-1 -mt-1"
           :aria-label="`Actions for ${item.name}`"
-          :title="resume ? 'Pin, rename, export or delete' : 'Rename, export or delete'"
+          title="More actions"
         />
       </UDropdownMenu>
     </div>
+    <p v-if="unreadable" class="m-0 flex items-start gap-1 text-meta text-warning" data-chat-unreadable>
+      <UIcon :name="icons.warning" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span class="min-w-0">{{ unreadable }}</span>
+    </p>
     <p
       v-if="!resume"
       class="m-0 line-clamp-2 text-sm"

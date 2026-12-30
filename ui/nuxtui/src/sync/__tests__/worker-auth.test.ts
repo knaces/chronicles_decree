@@ -376,6 +376,34 @@ describe('worker openProfile after a sign-in', () => {
   });
 });
 
+describe('worker openProfile when the server cannot read the profile', () => {
+  it('stops at the answer instead of asking for ever', async () => {
+    let signedIn = false;
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/capabilities') return Promise.resolve(jsonResponse(CAPABILITIES));
+      if (url === '/auth/status') return Promise.resolve(jsonResponse(signedIn ? AUTHENTICATED : authStatus()));
+      if (url === '/account') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'made with an older version', code: 'not_configured' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return pendingAbort(init?.signal);
+    }));
+    await worker!.refreshAuth();
+    signedIn = true;
+    await worker!.openProfile();
+    expect(await workerStatus()).toMatchObject({
+      state: 'anonymous',
+      opening: false,
+      error: { code: 'not_configured', message: 'made with an older version' },
+    });
+  });
+});
+
 describe('worker disposable local mirror reset', () => {
   function authFetch(handlers: {
     authenticated: () => boolean;

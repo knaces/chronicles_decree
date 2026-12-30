@@ -152,7 +152,7 @@ function chatLabel(chat: Chat): string {
 }
 
 const resumeItem = computed(() => {
-  const items = chats.listItems;
+  const items = chats.listItems.filter((item) => !item.chat.unreadable);
   return items.find((item) => item.chat.id === chats.lastChatId) ?? items[0];
 });
 
@@ -245,7 +245,9 @@ async function openChat(chat: Chat): Promise<void> {
 function rowMenuItems({ chat }: ChatListItem): DropdownMenuItem[] {
   return [
     { label: 'Rename', icon: icons.pencil, onSelect: () => openRename(chat.id) },
-    { label: 'Export', icon: icons.download, onSelect: () => void exportChat(chat) },
+    ...(chat.unreadable
+      ? []
+      : [{ label: 'Export', icon: icons.download, onSelect: () => void exportChat(chat) }]),
     { type: 'separator' },
     {
       label: 'Delete',

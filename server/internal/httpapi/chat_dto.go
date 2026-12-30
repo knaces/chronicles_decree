@@ -18,6 +18,8 @@ type Chat struct {
 	ActiveAt int64 `json:"active_at"`
 	// Preview describes the chat in lists, without opening it.
 	Preview chat.Preview `json:"preview"`
+	// Unreadable says why the chat cannot be opened (older, newer, damaged).
+	Unreadable string `json:"unreadable,omitempty"`
 }
 
 // ChatRowMeta is the public committed-row metadata subset.
@@ -385,13 +387,14 @@ type StarredResponse struct {
 
 func chatDTO(c chat.Chat) Chat {
 	return Chat{
-		ID:        c.ID,
-		Name:      c.Name,
-		CreatedAt: c.CreatedAt,
-		UpdatedAt: c.UpdatedAt,
-		Revision:  c.Revision,
-		ActiveAt:  c.ActiveAt,
-		Preview:   c.Preview,
+		ID:         c.ID,
+		Name:       c.Name,
+		CreatedAt:  c.CreatedAt,
+		UpdatedAt:  c.UpdatedAt,
+		Revision:   c.Revision,
+		ActiveAt:   c.ActiveAt,
+		Preview:    c.Preview,
+		Unreadable: c.Unreadable,
 	}
 }
 

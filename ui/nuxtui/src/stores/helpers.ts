@@ -254,6 +254,7 @@ export function isDefinitiveError(error: unknown): boolean {
     ui.code === 'step_up_required' ||
     ui.code === 'generate_required' ||
     ui.code === 'not_configured' ||
+    ui.code === 'chat_unreadable' ||
     ui.code === 'guided_invalid' ||
     ui.code === 'job_lost' ||
     ui.code === 'idempotency_conflict' ||

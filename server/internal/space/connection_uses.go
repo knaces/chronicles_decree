@@ -42,7 +42,7 @@ func (s *Space) ConnectionUses(ctx context.Context, id string) (ConnectionUses, 
 	for _, item := range chats {
 		used, err := checker.chatReferencedTx(ctx, item.ID, conn.ID, keys)
 		if err != nil {
-			if apperr.Is(err, apperr.CodeNotFound) {
+			if chat.Skip(item.ID, err) {
 				continue
 			}
 			return out, err
@@ -101,7 +101,7 @@ func (s *Space) ReplaceConnection(ctx context.Context, from, to string) (Connect
 			return err
 		})
 		if err != nil {
-			if apperr.Is(err, apperr.CodeNotFound) {
+			if chat.Skip(item.ID, err) {
 				continue // deleted meanwhile
 			}
 			return ConnectionUses{}, err

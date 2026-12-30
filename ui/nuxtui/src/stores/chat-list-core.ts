@@ -8,6 +8,14 @@ export function scenarioLabel(name: string): string {
   return /^[a-z0-9]+(_[a-z0-9]+)+$/.test(name) ? humanizeFieldName(name) : name;
 }
 
+/** What the list says about a chat the server cannot open; empty for all others. */
+export function unreadableLabel(chat: Pick<Chat, 'unreadable'>): string {
+  if (!chat.unreadable) return '';
+  if (chat.unreadable === 'older') return 'Made with an older version, cannot be opened';
+  if (chat.unreadable === 'newer') return 'Made with a newer version, cannot be opened';
+  return 'Damaged, cannot be opened';
+}
+
 export type ChatSort = 'active' | 'created' | 'name';
 
 export interface ChatFilter {

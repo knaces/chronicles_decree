@@ -163,6 +163,22 @@ describe('ChatsView actions', () => {
   });
 });
 
+describe('ChatsView with a chat the server cannot open', () => {
+  it('marks it, keeps Delete, and offers another chat to resume', async () => {
+    mocks.chats.chats = [chat('c1', 'Alpha Story'), { ...chat('c2', 'Beta Story', UPDATED_AT + 1000), unreadable: 'older' }];
+    const app = mountView();
+    await settle();
+    expect(app.find('[data-chat-resume]').attributes('data-chat-id')).toBe('c1');
+    const marks = app.findAll('[data-chat-unreadable]');
+    expect(marks.map((mark) => mark.text())).toEqual(['Made with an older version, cannot be opened']);
+    await app.find('[data-chats-list] [aria-label="Actions for Beta Story"]').trigger('click');
+    await settle();
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim());
+    expect(items).toEqual(['Rename', 'Delete']);
+    app.unmount();
+  });
+});
+
 describe('ChatsView first run', () => {
   it('guides setup step by step and enables Start chat once both parts exist', async () => {
     mocks.chats.chats = [];

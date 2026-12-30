@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h } from 'vue';
+import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { Router } from 'vue-router';
@@ -33,6 +33,8 @@ vi.mock('@/stores', async () => {
     refreshStatus: vi.fn(async () => null),
     askAgain: vi.fn(),
     opening: false,
+    state: 'anonymous',
+    statusError: null as unknown,
     clearError: vi.fn(() => {
       session.error = null;
     }),
@@ -145,6 +147,23 @@ describe('AuthView rendering', () => {
       mocks.session.opening = false;
       mocks.session.error = null;
     }
+  });
+
+  it('stops waiting and says why when the data of the account cannot be opened', async () => {
+    mocks.session.autoLogin = true;
+    mocks.session.opening = true;
+    const { app } = await mountAuth('/login');
+    const message = 'The data in this folder was made with an older version.';
+    mocks.session.statusError = { message, code: 'not_configured', status: 503 };
+    mocks.session.opening = false;
+    await nextTick();
+    expect(app.find('[data-auth-open-failure]').text()).toContain(message);
+    expect(app.find('[data-auth-opening]').exists()).toBe(false);
+    expect(app.text()).not.toContain('A password is needed here');
+    await button(app, 'Try again')!.trigger('click');
+    expect(mocks.session.refreshStatus).toHaveBeenCalled();
+    mocks.session.autoLogin = false;
+    mocks.session.statusError = null;
   });
 
   it('says where to set a password instead of asking for one that does not exist', async () => {

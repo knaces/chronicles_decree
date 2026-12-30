@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	vals "chronicles-decree/server/internal/values"
@@ -65,7 +66,7 @@ func (s *Space) expireDetails(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := s.Usage.Expire(ctx, id); err != nil && ctx.Err() == nil {
+		if err := s.Usage.Expire(ctx, id); err != nil && ctx.Err() == nil && !chat.Skip(id, err) {
 			slog.Warn("usage: old details not deleted", "chat", id, "error", err)
 		}
 	}

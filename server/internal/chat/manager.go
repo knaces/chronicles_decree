@@ -416,7 +416,7 @@ func (m *Manager) ReadTx(ctx context.Context, chatID string, fn func(tx storage.
 
 // AcquireExistingSessions acquires existing chat sessions in sorted id order
 // (deadlock-free across concurrent owners) and returns them keyed by chat id.
-// Missing chat data files (NotFound) are skipped.
+// A chat to skip (see Skip) has a nil session.
 func (m *Manager) AcquireExistingSessions(ctx context.Context, chatIDs []string) (map[string]*Session, error) {
 	ids := make([]string, 0, len(chatIDs))
 	seen := make(map[string]bool, len(chatIDs))
@@ -438,7 +438,8 @@ func (m *Manager) AcquireExistingSessions(ctx context.Context, chatIDs []string)
 	for _, id := range ids {
 		sess, err := AcquireExisting(ctx, m.store, id)
 		if err != nil {
-			if apperr.Is(err, apperr.CodeNotFound) {
+			if Skip(id, err) {
+				out[id] = nil
 				continue
 			}
 			releaseAll()

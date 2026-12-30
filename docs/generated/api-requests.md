@@ -6287,6 +6287,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `name` | Name | `string` | yes | - |
 | `preview` | Preview | `chat.Preview` | yes | nested shape: chat.Preview |
 | `revision` | Revision | `int64` | yes | - |
+| `unreadable` | Unreadable | `string` | no | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
 ### ChatGPTSignInDTO

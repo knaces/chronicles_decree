@@ -21,8 +21,7 @@ import (
 // overrides so a referenced connection cannot be deleted. Each chat is read
 // through chat.Manager.ReadTx and party state only through
 // party.Manager.ConnectionRefsTx (no raw SQL, no nested chat sessions). Chats
-// that disappear or lack readable state between List and ReadTx (apperr.
-// NotFound) are skipped.
+// that are gone or cannot be read are skipped (chat.Skip).
 type connectionReferenceChecker struct {
 	chats   *chat.Manager
 	party   *party.Manager
@@ -107,7 +106,7 @@ func (g *preparedConnectionReferences) ConnectionReferencedTx(ctx context.Contex
 		}
 		referenced, rerr := g.checker.chatReferencedSession(ctx, sess, target, keys)
 		if rerr != nil {
-			if apperr.Is(rerr, apperr.CodeNotFound) {
+			if chat.Skip(item.ID, rerr) {
 				continue
 			}
 			return false, rerr
@@ -190,7 +189,7 @@ func (c *connectionReferenceChecker) ConnectionReferencedTx(ctx context.Context,
 	for _, item := range chats {
 		referenced, rerr := c.chatReferencedTx(ctx, item.ID, target, keys)
 		if rerr != nil {
-			if apperr.Is(rerr, apperr.CodeNotFound) {
+			if chat.Skip(item.ID, rerr) {
 				continue
 			}
 			return false, rerr

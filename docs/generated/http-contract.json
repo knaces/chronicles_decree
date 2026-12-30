@@ -5801,6 +5801,13 @@
           "nested": []
         },
         {
+          "json": "unreadable",
+          "go": "Unreadable",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "updated_at",
           "go": "UpdatedAt",
           "type": "int64",

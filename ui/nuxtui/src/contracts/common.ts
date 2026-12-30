@@ -55,6 +55,7 @@ export type ErrorEnvelope = z.infer<typeof ErrorEnvelopeSchema>;
 export const KNOWN_ERROR_CODES = [
   'validation',
   'not_configured',
+  'chat_unreadable',
   'generate_required',
   'unauthorized',
   'forbidden',

@@ -628,7 +628,9 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 			if cerr := ctx.Err(); cerr != nil {
 				return cerr
 			}
-			w.log("compression: scan chat %s: %v", chatID, serr)
+			if !chat.Skip(chatID, serr) {
+				w.log("compression: scan chat %s: %v", chatID, serr)
+			}
 			continue
 		}
 		selected := make([]compress.Candidate, 0, len(cands))

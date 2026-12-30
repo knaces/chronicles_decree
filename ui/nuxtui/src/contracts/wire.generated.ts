@@ -1097,6 +1097,7 @@ export const ChatSchema = z.looseObject({
   name: z.string(),
   preview: PreviewSchema,
   revision: z.number().int(),
+  unreadable: z.string().optional(),
   updated_at: z.number().int(),
 });
 export type Chat = z.infer<typeof ChatSchema>;

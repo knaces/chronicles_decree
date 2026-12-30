@@ -34,8 +34,15 @@ func (c *fixtureClock) Advance(d time.Duration) {
 
 func newInternalSpace(t *testing.T) (*Space, *fixtureClock, string, string) {
 	t.Helper()
-	ctx := context.Background()
 	dataDir := t.TempDir()
+	sp, clk, _ := openInternalSpace(t, dataDir)
+	return sp, clk, dataDir, "acct-internal"
+}
+
+// openInternalSpace opens the space in dataDir, as a start of the server does.
+func openInternalSpace(t *testing.T, dataDir string) (*Space, *fixtureClock, func()) {
+	t.Helper()
+	ctx := context.Background()
 	clk := newFixtureClock()
 	defs, err := defaults.Load(filepath.Join("..", "..", "defaults"))
 	if err != nil {
@@ -46,11 +53,12 @@ func newInternalSpace(t *testing.T) (*Space, *fixtureClock, string, string) {
 	if err != nil {
 		t.Fatalf("BeginUse: %v", err)
 	}
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		release()
 		_ = mgr.Close(ctx)
 	})
-	return sp, clk, dataDir, "acct-internal"
+	t.Cleanup(stop)
+	return sp, clk, stop
 }
 
 func seedProviderAPIInternal(t *testing.T, sp *Space) string {

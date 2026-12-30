@@ -30,6 +30,7 @@ const (
 	CodeThrottled           Code = "throttled"
 	CodeGuidedInvalid       Code = "guided_invalid"
 	CodeUpstream            Code = "upstream"
+	CodeChatUnreadable      Code = "chat_unreadable"
 	CodeInternal            Code = "internal"
 )
 

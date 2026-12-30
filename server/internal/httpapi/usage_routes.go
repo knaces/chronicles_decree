@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/usage"
 )
 
@@ -113,15 +114,18 @@ func (h *handlers) usageSummary(c *Call, _ NoRequest) (UsageSummaryResponse, err
 		return UsageSummaryResponse{}, err
 	}
 	out := UsageSummaryResponse{Chats: []UsageChatTotals{}}
-	for _, chat := range chats {
-		totals, err := ledger.Totals(c.Context, chat.ID)
+	for _, item := range chats {
+		totals, err := ledger.Totals(c.Context, item.ID)
 		if err != nil {
+			if chat.Skip(item.ID, err) {
+				continue
+			}
 			return UsageSummaryResponse{}, err
 		}
 		if totals.Calls == 0 {
 			continue
 		}
-		out.Chats = append(out.Chats, UsageChatTotals{ChatID: chat.ID, Name: chat.Name, Totals: totals})
+		out.Chats = append(out.Chats, UsageChatTotals{ChatID: item.ID, Name: item.Name, Totals: totals})
 		out.Totals.Merge(totals)
 	}
 	if out.Other, err = ledger.Totals(c.Context, ""); err != nil {

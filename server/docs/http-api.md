@@ -21,6 +21,8 @@
 | Missing resource / job lost (unknown or lost job id before headers) | 404 / 410 | `not_found`, `job_lost` |
 | Conflict, live job, in use, idempotency conflict, revision mismatch | 409 | `conflict`, `busy`, `idempotency_conflict`, `ui_state_conflict` |
 | Guided output malformed/truncated/validation failure (terminal error; pre-header envelope or stream error event) | 422 | `guided_invalid` |
+| A chat whose database cannot be read (`details.reason`: older, newer, damaged) | 422 | `chat_unreadable` |
+| The account's own data is too old or too new for this version | 503 | `not_configured` |
 | Cancelled request / deadline | 408 / 504 | - |
 | Too large / unsupported media / queue full / throttle | 413 / 415 / 429 | `ui_state_too_large`, `extension_too_large`, `validation` (request body `{limit}`), `queue_full`, `throttled` |
 | Upstream provider failure | 502 | `upstream` |
