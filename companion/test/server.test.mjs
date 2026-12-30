@@ -106,12 +106,29 @@ test('a failed load answers one 500 and the next request tries again', async (t)
   assert.equal((await api.compress({ text: 'x' })).status, 200);
 });
 
+test('a request does not wait for the libraries', async (t) => {
+  let release;
+  const models = new Models(fakeBackend({ check: () => new Promise((done) => { release = done; }) }));
+  const api = await serve(t, models);
+  assert.equal((await api.compress({ text: 'x' })).status, 503);
+  release();
+  await models.warm();
+  await api.compress({ text: 'x' });
+  await tick();
+  assert.equal((await api.compress({ text: 'x', rate: null })).status, 200);
+});
+
 test('bad requests are rejected', async (t) => {
   const api = await serve(t, new Models(fakeBackend()));
   assert.equal((await api.compress({ text: '  ' })).status, 400);
   assert.equal((await api.compress({ text: 'x', model: 'gpt2' })).status, 400);
   assert.equal((await api.compress({ text: 'x', quantize: 'fp16' })).status, 400);
   assert.equal((await api.compress([])).status, 400);
+  for (const wrong of [
+    { quantize: 'int4' }, { model: 7 }, { rate: '0.5' }, { force_tokens: ['a', 1] }, { force_tokens: 'a' }, { drop_consecutive: 'yes' },
+  ]) {
+    assert.equal((await api.compress({ text: 'x', ...wrong })).status, 400, JSON.stringify(wrong));
+  }
 });
 
 test('a runtime that cannot load stays alive and reports why', async (t) => {

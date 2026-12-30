@@ -50,8 +50,6 @@ function tokenMatches(expected: string, supplied: unknown): boolean {
 
 async function compress(models: Models, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const raw = await readBody(req);
-  await models.warm();
-  if (!models.ready) return reply(res, 503, { error: 'not ready' });
   if (!raw) return reply(res, 413, { error: 'invalid body size' });
   let body: Record<string, unknown>;
   try {
@@ -67,10 +65,24 @@ async function compress(models: Models, req: IncomingMessage, res: ServerRespons
   const tier = tierFor(body.model);
   if (!tier) return reply(res, 400, { error: `unknown model ${String(body.model)}` });
   if (!models.allows(tier)) return reply(res, 400, { error: `model ${modelId(tier)} is not allowed` });
-  const quantize = body.quantize === 'int8' || body.quantize === 'fp16' ? body.quantize : 'auto';
+  const quantize = body.quantize ?? 'auto';
   if (quantize === 'fp16') {
     return reply(res, 400, { error: 'fp16 is not available on the CPU; set quantize to auto or int8' });
   }
+  if (quantize !== 'auto' && quantize !== 'int8') {
+    return reply(res, 400, { error: 'quantize must be auto or int8' });
+  }
+  // null is a setting that was left out.
+  if (typeof (body.rate ?? 0) !== 'number') return reply(res, 400, { error: 'rate must be a number' });
+  const tokens = body.force_tokens ?? [];
+  if (!Array.isArray(tokens) || !tokens.every((token) => typeof token === 'string')) {
+    return reply(res, 400, { error: 'force_tokens must be a list of strings' });
+  }
+  if (typeof (body.drop_consecutive ?? true) !== 'boolean') {
+    return reply(res, 400, { error: 'drop_consecutive must be true or false' });
+  }
+  void models.warm();
+  if (!models.ready) return reply(res, 503, { error: 'not ready' });
   const options: CompressionOptions = {
     rate: typeof body.rate === 'number' ? body.rate : undefined,
     forceTokens: Array.isArray(body.force_tokens) ? (body.force_tokens as string[]) : undefined,

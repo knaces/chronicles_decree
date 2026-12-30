@@ -30,6 +30,7 @@ const TIER_BY_NAME: Record<string, CompressionTierId> = {
 
 /** The tier a requested model name means; undefined for a model we do not ship. */
 export function tierFor(name: unknown): CompressionTierId | undefined {
+  if (typeof (name ?? '') !== 'string') return undefined;
   const key = typeof name === 'string' ? name.trim().toLowerCase() : '';
   return Object.hasOwn(TIER_BY_NAME, key) ? TIER_BY_NAME[key] : undefined;
 }
