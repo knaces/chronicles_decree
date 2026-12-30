@@ -25,7 +25,7 @@ var (
 // sseWriter is the single SSE frame writer used by action/job streams. It
 // writes the standard event-stream headers once in Start, emits frames in the
 // `id: <seq>\nevent: <name>\ndata: <single-line JSON>\n\n` shape (event line
-// omitted when the name is empty, matching the legacy ui-state feed), and runs
+// omitted when the name is empty, as the ui-state feed does), and runs
 // a comment heartbeat until Close or request-context cancellation. All writes
 // are serialized by one mutex so the heartbeat and frame writers never
 // interleave partial frames. Heartbeats never carry an id and never advance
@@ -118,8 +118,8 @@ func (s *sseWriter) heartbeatLoop(ctx context.Context, interval time.Duration, s
 }
 
 // Write emits one frame with a single-line compact JSON payload. The event
-// line is omitted when event is empty so the legacy ui-state frame shape is
-// preserved. It returns an error when the stream is not started, is closed,
+// line is omitted when event is empty which is the ui-state frame
+// shape. It returns an error when the stream is not started, is closed,
 // has already failed, or the underlying writer fails.
 func (s *sseWriter) Write(seq int64, event string, payload any) error {
 	if s == nil {

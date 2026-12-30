@@ -8,7 +8,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
-func TestRegenerateTargetValidationRemediation(t *testing.T) {
+func TestRegenerateTargetValidation(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("RegenerateParty rejects non-primary response rows", func(t *testing.T) {

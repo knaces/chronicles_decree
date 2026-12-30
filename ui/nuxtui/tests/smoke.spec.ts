@@ -40,7 +40,7 @@ import {
   waitForParkedJob,
 } from './smoke-helpers';
 
-// One happy-path smoke per slice against the dev mock: reset per test returns
+// One happy-path smoke per flow against the dev mock: reset per test returns
 // the shared mock server to its seed baseline; held-stream control (mock-only
 // `/__mock/stream`) parks text generation after N visible deltas so stop and
 // reload/resume assertions are deterministic without wall-clock races. All

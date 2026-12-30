@@ -2277,9 +2277,9 @@ function isWorkerRuntime(): boolean {
 function bootstrapWorker(): void {
   const scope = globalThis as unknown as SharedWorkerScopeLike;
   if (typeof scope.name === 'string' && scope.name !== WORKER_NAME) {
-    // A page opened before the fixed name asked for a worker of its own and was
-    // served this script. The hello makes it offer a reload; booting would make
-    // a second syncer.
+    // A page that asks for a worker under another name (another build) is served
+    // this script. The hello makes it offer a reload; booting would make a
+    // second syncer.
     scope.onconnect = (event: MessageEvent) => {
       for (const port of event.ports) port.postMessage(workerHello());
     };

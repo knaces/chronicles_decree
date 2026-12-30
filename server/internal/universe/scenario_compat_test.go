@@ -16,7 +16,7 @@ func TestStoredScenarioScopeAndPartyExampleIgnored(t *testing.T) {
 	db := openDB(t)
 	m := universe.New(db, func() time.Time { return testNow }, universe.Hooks{})
 	card, err := m.Create(ctx, universe.CardInput{
-		Name: "Legacy World",
+		Name: "Stored World",
 		Data: universe.CardData{
 			Scenarios: []universe.Scenario{{
 				Name: "night", Instruction: "Night rules", ImageStyle: "neon",
@@ -27,8 +27,8 @@ func TestStoredScenarioScopeAndPartyExampleIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	legacyJSON := `{"scenarios":[{"name":"night","instruction":"Night rules","image_style":"neon","scope":["user"],"greetings":["Hello"]}],"party_example":"legacy party example"}`
-	if err := storageUpdateData(ctx, db, card.ID, legacyJSON); err != nil {
+	storedJSON := `{"scenarios":[{"name":"night","instruction":"Night rules","image_style":"neon","scope":["user"],"greetings":["Hello"]}],"party_example":"unknown field"}`
+	if err := storageUpdateData(ctx, db, card.ID, storedJSON); err != nil {
 		t.Fatalf("update stored data: %v", err)
 	}
 	got, err := m.Get(ctx, card.ID)
@@ -42,16 +42,16 @@ func TestStoredScenarioScopeAndPartyExampleIgnored(t *testing.T) {
 		t.Fatalf("stored scenario = %+v", got.Data.Scenarios)
 	}
 
-	// Decoding a stored card ignores removed fields instead of failing.
+	// Decoding a stored card ignores unknown fields instead of failing.
 	var data universe.CardData
-	if err := json.Unmarshal([]byte(legacyJSON), &data); err != nil {
+	if err := json.Unmarshal([]byte(storedJSON), &data); err != nil {
 		t.Fatalf("decode stored card data: %v", err)
 	}
 	if len(data.Scenarios) != 1 || data.Scenarios[0].ImageStyle != "neon" {
 		t.Fatalf("decoded scenario = %+v", data.Scenarios)
 	}
 
-	// Write shapes are strict: removed fields no longer pass input decoding.
+	// Write shapes are strict: unknown fields do not pass input decoding.
 	for _, raw := range []string{
 		`{"name":"M","data":{"party_example":"x"}}`,
 		`{"name":"M","data":{"scenarios":[{"name":"s","scope":["user"]}]}}`,

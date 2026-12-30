@@ -994,7 +994,7 @@ func TestCreateChatProfileInsertFailureCleansUpFiles(t *testing.T) {
 	}
 }
 
-func TestLegacySettingsRowMissing(t *testing.T) {
+func TestSettingsRowMissing(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
 	chat := env.createChat(CreateInput{Name: "NoSettings"})

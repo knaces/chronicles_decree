@@ -124,6 +124,6 @@ All calls, the scripts and the results of a second project are in `C:\_projects\
 
 ## Future hooks
 
-- **Storing the unchanging part** for V4 Flash with one extra call every few turns would cut the input price of a reply to about 40 % (three turns, the extra call included). Decided against on 2026-12-27; the user can reopen it.
+- **Storing the unchanging part** for V4 Flash with one extra call every few turns would cut the input price of a reply to about 40 % (three turns, the extra call included). Decided against; the user can reopen it.
 - Paid refreshes for party members and reactions on separate connections. Their prompts already use the reference to decide when to build anew ([prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls)).
 - Per-turn usage/cost accounting and observed hit-rate calibration of the seeded caps.

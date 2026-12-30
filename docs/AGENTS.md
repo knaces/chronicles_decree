@@ -8,7 +8,7 @@
 - **Folder `AGENTS.md` (<=25 lines):** what lives there, folder-only rules/commands, links to design pages; never repeat root rules; link here for standards; may include directory tripwires.
 - **Single owner:** keep one owner per fact (link, never duplicate); tag unverified claims `unverified` with exact files/symbols. Ask-or-drop: document only listed aspects at matching scope or drop.
 - **Concise:** maximize density; no verbose wording; expand only for real ambiguities; reference paths instead of restating discoverable facts; limit deep specs to high-invariant systems (prompting, chat/turn, jobs/streaming, sync, config, auth); standard CRUD points to the standard validation/CRUD contract.
-- **No history in present docs:** no past-tense narration, phase/status announcements, Pass 1/Pass 2 labels, test/route counts, changelog references, old-design/oracle framing, or step-by-step walkthroughs.
+- **No history in present docs:** no past-tense narration, phase/status announcements, Pass 1/Pass 2 labels, test/route counts, old-design/oracle framing, or step-by-step walkthroughs.
 
 ## Formatting & pruning (exempt: `docs/plans/<topic>.md` and `docs/plans/<topic>-<phase>.md`)
 - 7-bit ASCII (`->`, `--`, `-`, straight quotes); imperative/fragment syntax (`MUST`, `NEVER`, `A -> B -> C`); ban filler ("In order to...", "This handles...", "Note that..."); unwrapped sentences (never hard-wrap at 80/100).

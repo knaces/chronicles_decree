@@ -143,7 +143,7 @@ function achievedRate(input: string, output: string): number {
 }
 
 // Page-side harness: dynamic-imports the compression client and normalizes the
-// plausible client shapes allowed by the c2 worker protocol contract
+// plausible client shapes of the worker protocol
 // (factory / class / singleton module; object-arg or positional compress;
 // state via getter, property, or subscription). If none match it throws with
 // the module's export list so the gate fails loud instead of guessing silently.
@@ -172,8 +172,7 @@ async function installHarnessOnce(page: Page, hints: { tier: string; model: stri
     const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
     // Variable specifier: vite dev serves /src/compression/client.ts at
-    // runtime, and TS must not statically resolve a module that lands with
-    // the worker slice (keeps `npm run typecheck` green in the meantime).
+    // runtime, and TS must not statically resolve it.
     const clientModuleUrl: string = '/src/compression/client.ts';
     const mod: any = await import(/* @vite-ignore */ clientModuleUrl);
     let client: any = null;

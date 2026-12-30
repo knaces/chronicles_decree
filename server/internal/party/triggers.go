@@ -46,7 +46,7 @@ type parsedTrigger struct {
 //
 // An unprefixed token (no colon) is an active-label match against
 // TriggerContext.Active. Unknown colon prefixes and malformed payloads error at
-// write validation; stored legacy malformed tokens are tolerated at eval time
+// write validation; stored malformed tokens are tolerated at eval time
 // by returning false.
 func parseTriggerToken(raw string) (parsedTrigger, error) {
 	token := strings.TrimSpace(raw)

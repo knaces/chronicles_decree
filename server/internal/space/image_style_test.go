@@ -202,23 +202,23 @@ func TestUniverseEntityImageSpaceHooksAndHints(t *testing.T) {
 	}
 }
 
-func TestScenarioImageStyleIgnoresLegacyScopeFields(t *testing.T) {
+func TestScenarioImageStyle(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
 	card, err := sp.Universes.Create(ctx, universe.CardInput{
-		Name: "Legacy Scope World",
+		Name: "Scenario Style World",
 		Data: universe.CardData{Scenarios: []universe.Scenario{{
-			Name: "night", Instruction: "Legacy scenario {{self}}", PostInstruction: "Legacy post",
-			ImageStyle: "legacy-style", Greetings: []string{"Hello"},
+			Name: "night", Instruction: "Scenario rules {{self}}", PostInstruction: "Scenario post",
+			ImageStyle: "scenario-style", Greetings: []string{"Hello"},
 		}}},
 	})
 	if err != nil {
 		t.Fatalf("Universes.Create: %v", err)
 	}
 	apiID := seedProviderAPIInternal(t, sp)
-	conn := createConnectionInternal(t, sp, apiID, "legacy-scope-conn", 8192)
+	conn := createConnectionInternal(t, sp, apiID, "scenario-style-conn", 8192)
 	created, err := sp.Chat.Create(ctx, chat.CreateInput{
-		Name: "Legacy Scope Chat", UniverseID: card.ID, Scenario: "night", ConnectionID: conn.ID,
+		Name: "Scenario Style Chat", UniverseID: card.ID, Scenario: "night", ConnectionID: conn.ID,
 	})
 	if err != nil {
 		t.Fatalf("Chat.Create: %v", err)
@@ -232,14 +232,14 @@ func TestScenarioImageStyleIgnoresLegacyScopeFields(t *testing.T) {
 		joined.WriteString(block.Text)
 		joined.WriteString("\n")
 	}
-	if !strings.Contains(joined.String(), "Legacy scenario Legacy Scope World") || !strings.Contains(joined.String(), "Legacy post") {
+	if !strings.Contains(joined.String(), "Scenario rules Scenario Style World") || !strings.Contains(joined.String(), "Scenario post") {
 		t.Fatalf("scenario blocks missing from preview: %s", joined.String())
 	}
 	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
-	if snap.Scenario == nil || snap.Scenario.ImageStyle != "legacy-style" {
+	if snap.Scenario == nil || snap.Scenario.ImageStyle != "scenario-style" {
 		t.Fatalf("scenario image style snapshot = %+v", snap.Scenario)
 	}
 }

@@ -71,14 +71,21 @@ else
   TARGETS=("linux-amd64" "windows-amd64")
 fi
 
+# The root VERSION file is the only source of the version. A build of the commit
+# tagged v<version> carries it as it is; every other build adds +<commit>.
 if [ -z "$VERSION" ]; then
-  if VERSION="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null)"; then
-    :
-  else
-    VERSION="dev"
+  [ -f "$ROOT/VERSION" ] || fail_missing "$ROOT/VERSION"
+  VERSION="$(head -n 1 "$ROOT/VERSION" | tr -d '\r')"
+  if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
+    echo "invalid VERSION file '$VERSION' (expected e.g. 1.0.0-beta.1)" >&2
+    exit 2
   fi
-  if [ -z "$VERSION" ]; then
-    VERSION="dev"
+  if commit="$(git -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null)"; then
+    if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+      VERSION="$VERSION+$commit.dirty"
+    elif ! git -C "$ROOT" tag --points-at HEAD 2>/dev/null | grep -qxF -- "v$VERSION"; then
+      VERSION="$VERSION+$commit"
+    fi
   fi
 fi
 if [ -z "$VERSION" ] || [[ "$VERSION" =~ [[:space:][:cntrl:]] ]]; then

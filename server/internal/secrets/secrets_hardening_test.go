@@ -73,16 +73,16 @@ func TestCiphertextBoundToNameAndAccount(t *testing.T) {
 	if plain, _, err := m.Decrypt(ctx, "other"); !apperr.Is(err, apperr.CodeNotConfigured) || plain != "" {
 		t.Fatalf("name swap decrypt = %q %v, want not_configured", plain, err)
 	}
-	// Legacy ciphertext sealed without AAD fails explicitly (pre-1.0 reset).
+	// Ciphertext sealed without AAD fails explicitly.
 	if err := db.Write(ctx, func(tx storage.Tx) error {
 		nonce := make([]byte, m.aead.NonceSize())
 		legacy := m.aead.Seal(nil, nonce, []byte("legacy"), nil)
 		_, err := tx.Exec(ctx, `INSERT INTO secret (name, account, nonce, ciphertext, created_at, updated_at, revision) VALUES ('legacy', '', ?, ?, 1, 1, 1)`, nonce, legacy)
 		return err
 	}); err != nil {
-		t.Fatalf("insert legacy: %v", err)
+		t.Fatalf("insert no-AAD secret: %v", err)
 	}
 	if plain, _, err := m.Decrypt(ctx, "legacy"); !apperr.Is(err, apperr.CodeNotConfigured) || plain != "" {
-		t.Fatalf("legacy no-AAD decrypt = %q %v, want not_configured", plain, err)
+		t.Fatalf("no-AAD decrypt = %q %v, want not_configured", plain, err)
 	}
 }

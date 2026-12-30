@@ -22,8 +22,8 @@ const (
 )
 
 // NormalizeProfile trims and lowercases a profile name. Known names pass
-// through; empty or unknown values resolve to balanced. Legacy aliases
-// (high/middle/low) are intentionally not accepted.
+// through; empty or unknown values resolve to balanced. There are no
+// aliases (high/middle/low are unknown).
 func NormalizeProfile(profile string) string {
 	return scroll.NormalizeCompressionProfile(profile)
 }

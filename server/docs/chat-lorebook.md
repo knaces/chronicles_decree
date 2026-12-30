@@ -4,7 +4,7 @@
 
 ## Rules
 
-The user's words: "Chat existing as it's own lorebook make it easier to add/change entries with purposeful temporary scope. Notes exist on top of this as a simple system using starred entries." "Universe lore locked means they can't adjust it to the chat if they wanted to when user choice should always be king." "Starring itself is just a quick access." On the name: "let's rename Notes as 'Starred' since it is clearer. Keep the button as 'Add note' however since it is just a lore entry with defaults that make sense for a note system."
+The user's words: "Chat existing as it's own lorebook make it easier to add/change entries with purposeful temporary scope. Notes exist on top of this as a simple system using starred entries." "Universe lore locked means they can't adjust it to the chat if they wanted to when user choice should always be king." "Starring itself is just a quick access." On the name: the panel is 'Starred', and the button stays 'Add note' "since it is just a lore entry with defaults that make sense for a note system."
 
 - **Every chat has exactly one lorebook of its own**, from its creation on, also while it is empty. What is added in a chat goes there.
 - **Starred is a view, not a system.** It lists the lorebook entries with a star. The star is quick access and nothing else: it copies nothing and changes no setting, and an entry stays where it is when its star goes. "Add note" makes an entry of the chat's lorebook that is transient, ignores the budget and joins every turn (cadence 1), and stars it. All its settings can be changed like those of any entry, so it can join by a chance or a keyword.
@@ -25,7 +25,7 @@ The user's words: "Chat existing as it's own lorebook make it easier to add/chan
 | The whole card or lorebook | cannot be deleted while a chat uses it | the same |
 | The chat stops using the lorebook | not sent | not sent; the change is kept for when it is attached again |
 
-**Which entry is which** (`lore.SameEntries`): the id of a card's entry is its first name, stored as `id` once the entry is renamed, so cards and files from before need nothing. Library entries have generated ids, which an export carries. When a card or lorebook is saved or replaced, an entry keeps the id of the stored one with the same `id`, else the same name, else, when the text is there once on both sides, the same text. A new entry never takes the id of one the lorebook has or just lost. One case remains: a file without ids whose entry has both a new name and a new text is a new entry; a changed old one then stays as only in this chat.
+**Which entry is which** (`lore.SameEntries`): the id of a card's entry is its first name, stored as `id` once the entry is renamed, so cards and files without ids need nothing. Library entries have generated ids, which an export carries. When a card or lorebook is saved or replaced, an entry keeps the id of the stored one with the same `id`, else the same name, else, when the text is there once on both sides, the same text. A new entry never takes the id of one the lorebook has or just lost. One case remains: a file without ids whose entry has both a new name and a new text is a new entry; a changed old one then stays as only in this chat.
 
 ## Notes about a party member
 

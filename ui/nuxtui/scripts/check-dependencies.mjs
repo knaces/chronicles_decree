@@ -11,8 +11,8 @@
 // Stack bans: `ai`, `@ai-sdk/vue`, `openvue`, and `@openvue/*` are rejected in
 // package.json (dependencies and devDependencies) and in src/ imports.
 //
-// Scaffold staging: runtime packages pinned ahead of their owning sub-scope
-// live in PENDING_IMPORTS. Entries are fail-loud: a stale entry (not declared,
+// Staging: runtime packages pinned ahead of their first import live in
+// PENDING_IMPORTS. Entries are fail-loud: a stale entry (not declared,
 // or already imported) fails, and every entry must be removed as soon as its
 // owner imports the package.
 

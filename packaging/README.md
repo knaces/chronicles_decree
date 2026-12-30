@@ -64,6 +64,7 @@ Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles-decree -c
 Server install with Docker Compose (setup, HTTPS, backup, update): [container/README.md](container/README.md). Without Compose, after `dist/linux-amd64/` exists, run from the repository root:
 
 ```
+# <version>: the text in dist/linux-amd64/VERSION, with + written as - (an image tag may not hold +)
 docker build -f packaging/container/Dockerfile -t chronicles:<version> .
 docker run -d --name chronicles --stop-timeout 40 -p 8080:8080 -v chronicles-data:/var/lib/chronicles chronicles:<version>
 ```

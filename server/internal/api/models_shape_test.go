@@ -17,7 +17,7 @@ func TestParseModelsContextNames(t *testing.T) {
 }
 
 // OpenCode Go lists capabilities as objects and keeps limits and prices under
-// its own keys; the whole list used to fail to decode.
+// its own keys; and the whole list must decode.
 func TestParseModelsWithObjectCapabilities(t *testing.T) {
 	body := []byte(`{"object":"list","data":[{"id":"m","owned_by":"opencode",
 		"modalities":{"input":["text","image/png"],"output":["text"]},

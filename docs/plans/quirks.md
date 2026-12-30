@@ -2,7 +2,7 @@
 
 Cause and effect unknown or unconfirmed; consider investigating later. Do not change the code for them before that.
 
-| Quirk | What the code shows | User's comment (2026-12-26) |
+| Quirk | What the code shows | User's comment |
 |---|---|---|
 | `requires_prompt_cache_key` in `server/defaults/configs/cache.jsonc` and the connection cache override | Parsed and merged, but nothing acts on it (`cachekeep.Capabilities.RequiresPromptCacheKeyEnabled` has no caller). Set only for `mimo-hybrid`. | Does not make sense as a normal setting. |
 | `extensions.Manager.Set` reads the record again after a failed write | The read, check and write share one write transaction, so the second read may never find a different record. | None. |

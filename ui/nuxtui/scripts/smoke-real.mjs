@@ -2,7 +2,7 @@
 // Real-server smoke gate launcher: builds the Go server binary and the
 // production UI bundle at `/`, then runs Playwright `tests/real-smoke.spec.ts`
 // against that real server (no mock API or `/__mock` control endpoints).
-// Separate gate, not part of `npm run verify`; one recorded run per cutover.
+// Separate gate, not part of `npm run verify`; one recorded run per gate.
 //
 // Usage (from ui/nuxtui): npm run smoke:real [-- <extra playwright args>]
 

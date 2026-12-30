@@ -24,8 +24,8 @@ func hashBlockSequence(blocks []Block, requestRuleRevision string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// shortHash returns the first 16 bytes of SHA-256 as lowercase hex (32 chars),
-// the legacy prompt cache key shortening.
+// shortHash returns the first 16 bytes of SHA-256 as lowercase hex (32 chars), the
+// length of a prompt cache key.
 func shortHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:16])

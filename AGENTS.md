@@ -4,7 +4,7 @@ Long-form narrative scenario chat platform: a local-first LLM roleplay/chat prog
 
 **Purpose:** long-form LLM chat built on better cards and a first-class prompt prefix: a scope-agnostic `universe` card (composable instruction anchor, micro to macro) with selectable `scenario` overlays (each carrying its own `greetings`), scoped lorebook/prompt/regex/commands, a secondary party cast, and one shared sync layer for multi-window use. Deliberate collapses: structural prompt order instead of loose anchor tables; model/behavior settings live with the connection/profile alongside the model; one scoping vocabulary across cards, promptbook, regex, lore, and surfaces.
 
-This folder is the clean-room rebuild. Design pages define purpose, ownership, and invariants; code follows the design, never the reverse.
+Design pages define purpose, ownership, and invariants; code follows the design, never the reverse.
 
 ## Core product aspects (keep these true)
 

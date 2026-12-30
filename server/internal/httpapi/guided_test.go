@@ -577,8 +577,8 @@ func TestGuidedCardActionStreamSuccessAndDiagnostics(t *testing.T) {
 	if details["finish_reason"] != "length" || details["truncation_cause"] != "output_cap" || details["truncated"] != true {
 		t.Fatalf("truncation details = %+v", details)
 	}
-	if _, legacy := details["truncation"]; legacy {
-		t.Fatalf("legacy truncation key present: %+v", details)
+	if _, found := details["truncation"]; found {
+		t.Fatalf("truncation key present: %+v", details)
 	}
 	// Provider failure -> terminal upstream error.
 	up.setMode("provider_error")

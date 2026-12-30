@@ -119,11 +119,13 @@ jobs:
           BASE: http://127.0.0.1:8080
         run: |
           set -euo pipefail
-          CHRONICLES_VERSION="$(head -n 1 ../../dist/linux-amd64/VERSION)"
+          version="$(head -n 1 ../../dist/linux-amd64/VERSION)"
+          # An image tag may not contain "+".
+          CHRONICLES_VERSION="${version//+/-}"
           export CHRONICLES_VERSION
           trap 'docker compose logs --tail 100; docker compose down -v' EXIT
           docker compose up -d --build --wait --wait-timeout 180
-          test "$(docker compose exec -T chronicles /opt/chronicles/chronicles-decree -version)" = "$CHRONICLES_VERSION"
+          test "$(docker compose exec -T chronicles /opt/chronicles/chronicles-decree -version)" = "$version"
           curl -fsS "$BASE/auth/status" | jq -e '.setup_code_required == true'
           code="$(docker compose logs --no-log-prefix chronicles | sed -n 's/.*setup_code=\([A-Z2-7]*\).*/\1/p' | tail -n 1)"
           jq -n --arg code "$code" '{username: "admin", password: "correct horse", setup_code: $code}' \

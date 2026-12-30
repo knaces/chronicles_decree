@@ -85,9 +85,9 @@ func TestPlanBudgetSimpleDefaultAndCompressionOff(t *testing.T) {
 	if sum := offReport.Targets.Reserved + offReport.Targets.Verbatim + offReport.Targets.Compression + offReport.Targets.Summary; sum != offReport.Available {
 		t.Fatalf("off targets sum = %d, want %d", sum, offReport.Available)
 	}
-	// Legacy aliases are dropped (unknown -> balanced, not strong/light).
+	// There are no aliases (unknown -> balanced, not strong/light).
 	if got := NormalizeCompressionProfile("high"); got != "balanced" {
-		t.Fatalf("legacy alias high -> %q, want balanced", got)
+		t.Fatalf("alias high -> %q, want balanced", got)
 	}
 	if got := CompressionKeep("strong", 0); got != 0.5 {
 		t.Fatalf("strong keep = %v", got)

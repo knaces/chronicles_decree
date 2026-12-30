@@ -1222,7 +1222,7 @@ func TestShippedGuidedDefines(t *testing.T) {
 		"allparty": true, "allnotuser": true, "firstnotuser": true, "image_model": true,
 	}
 	placeholderRe := regexp.MustCompile(`\{\{[^{}]*\}\}`)
-	legacyTokens := []string{
+	bannedTokens := []string{
 		"universe_schema", "scenario_schema", "greeting_schema",
 		"{{METADATA}}", "{{INSTRUCTIONS}}", "{{LORE}}", "{{CHARACTERS}}",
 		"{{EXAMPLES}}", "{{EXISTING_GREETINGS}}", "{{SCENARIO}}",
@@ -1253,9 +1253,9 @@ func TestShippedGuidedDefines(t *testing.T) {
 		if strings.Contains(remainder, "{{") || strings.Contains(remainder, "}}") {
 			t.Errorf("%s template has stray braces", def.Kind)
 		}
-		for _, token := range legacyTokens {
+		for _, token := range bannedTokens {
 			if strings.Contains(def.Template, token) {
-				t.Errorf("%s template contains legacy token %q", def.Kind, token)
+				t.Errorf("%s template contains banned token %q", def.Kind, token)
 			}
 		}
 		if !strings.Contains(strings.ToLower(def.Template), "only one json object") {

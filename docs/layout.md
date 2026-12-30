@@ -6,9 +6,9 @@
 | `server/defaults/` | Shipped JSON/JSONC content owned by the server: prompt templates, seed universes/characters/lorebooks, settings catalogs | [../server/defaults/AGENTS.md](../server/defaults/AGENTS.md) |
 | `server/build/` | Generated Go cross-build output (gitignored): `<os>-<arch>/chronicles[.exe]` | - |
 | `ui/` | UI projects container (independent projects like `companion/`): each subfolder is its own project/theme; shared theme-hosting convention only | [../ui/AGENTS.md](../ui/AGENTS.md) |
-| `ui/nuxtui/` | Primary UI project (Nuxt UI v4 + Tailwind v4 + carried-over SharedWorker/Dexie/Pinia sync); theme id `nuxtui`, served at `/`; Vite build output in `ui/nuxtui/dist/` (gitignored) | [../ui/nuxtui/docs/AGENTS.md](../ui/nuxtui/docs/AGENTS.md) |
+| `ui/nuxtui/` | Primary UI project (Nuxt UI v4 + Tailwind v4 + SharedWorker/Dexie/Pinia sync); theme id `nuxtui`, served at `/`; Vite build output in `ui/nuxtui/dist/` (gitignored) | [../ui/nuxtui/docs/AGENTS.md](../ui/nuxtui/docs/AGENTS.md) |
 | `companion/` | Optional Node.js compression sidecar | [../companion/AGENTS.md](../companion/AGENTS.md) |
-| `scripts/` | Root orchestration/release scripts: build all projects, cross-project verify/docsgen/version/changelog, assemble `dist/` | [../scripts/AGENTS.md](../scripts/AGENTS.md) |
+| `scripts/` | Root orchestration/release scripts: build all projects, cross-project verify/docsgen/version, assemble `dist/` | [../scripts/AGENTS.md](../scripts/AGENTS.md) |
 | `packaging/` | Installer, container, release assets | [../packaging/AGENTS.md](../packaging/AGENTS.md) |
 | `docs/` | Cross-cutting architecture, principles, glossary, verification, plans | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `dist/` | Completed release packages (gitignored): `dist/<os>-<arch>/` bundles and `chronicles-decree-<version>-<os>-<arch>` archives | - |

@@ -42,8 +42,8 @@ type RestoreFailure struct {
 	At    int64        `json:"at"`
 }
 
-// UnmarshalJSON accepts at as unix milliseconds (current format) or an
-// RFC3339 string (legacy marker form).
+// UnmarshalJSON accepts at as unix milliseconds or an RFC3339
+// string.
 func (f *RestoreFailure) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		State RestoreState    `json:"state"`

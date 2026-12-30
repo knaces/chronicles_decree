@@ -1472,7 +1472,7 @@ function validatePartyConfig(raw) {
   if (raw === undefined || raw === null) return { value: {} };
   if (!isPlainObject(raw)) return { error: 'party must be a JSON object' };
   for (const key of Object.keys(raw)) {
-    if (key !== 'specialize' && key !== 'max_window' /* retired: dropped */) return { error: `party: unknown field "${key}"` };
+    if (key !== 'specialize' && key !== 'max_window' /* accepted, not kept */) return { error: `party: unknown field "${key}"` };
   }
   const out = {};
   if (raw.specialize !== undefined && raw.specialize !== null) {

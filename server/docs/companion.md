@@ -78,4 +78,4 @@ The same sidecar embeds text for [lore matching by meaning](prompting-lore.md#ma
 ## Future hooks
 
 - A device choice (GPU inference); the sidecar runs on the CPU ([backlog](../../docs/plans/backlog.md)).
-- Browser compression execution and claim/write/release routes are implemented; follow-up constraints and residuals live in `../../docs/plans/backlog.md`.
+- Open points of browser compression: [backlog](../../docs/plans/backlog.md).

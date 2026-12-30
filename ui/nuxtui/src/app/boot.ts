@@ -1,4 +1,4 @@
-// App boot sequence (carried from the legacy default UI): ui init ->
+// App boot sequence: ui init ->
 // health init -> session bootstrap -> authed store init (chats/jobs).
 // Capability notice state comes from session.supported (set by
 // session.bootstrap via sync.isSupported); boot error + retry are owned here.

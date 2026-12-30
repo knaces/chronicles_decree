@@ -643,7 +643,7 @@ async function main() {
   const profileUnknown = await request('PATCH', '/profile/config', {
     body: { expected_revision: 2, patch: { generation: { temperature: 0.5 } } },
   });
-  expectError('profile patch legacy/unknown key -> 400', profileUnknown, 400, 'validation');
+  expectError('profile patch unknown key -> 400', profileUnknown, 400, 'validation');
   const profileBadType = await request('PATCH', '/profile/config', {
     body: { expected_revision: 2, patch: { generation: { api_slots: 'four' } } },
   });
@@ -2559,7 +2559,7 @@ async function main() {
   const chPutBadData = await request('PUT', `/characters/${chId}`, {
     body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { content: 'legacy' } } },
   });
-  expectError('PUT /characters/{id} legacy data shape -> 400', chPutBadData, 400, 'validation');
+  expectError('PUT /characters/{id} wrong data shape -> 400', chPutBadData, 400, 'validation');
   const chUpdate = await request('PUT', `/characters/${chId}`, {
     body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'Updated description.' } } },
   });
@@ -8926,7 +8926,7 @@ async function main() {
     ) && heldFrames[heldFrames.length - 1].event === 'job_done',
   );
 
-  // 13. R4c auth/account mock parity fixes (server authority) ---------------
+  // 13. Auth/account mock parity (server authority) ---------------
   const parityJar = new Map();
   const parityLogin = await request('POST', '/auth/login', {
     jar: parityJar,
@@ -9498,7 +9498,7 @@ async function main() {
     bogusThrottled.text,
   );
 
-  // D3 login throttle matrix (defaults 5 / 300s / 900s, reset, expiry, config)
+  // Login throttle matrix (defaults 5 / 300s / 900s, reset, expiry, config)
   const loginMatrixUser = 'parity-matrix-user';
   const matrixKey = `login|${loginMatrixUser}|127.0.0.1`;
   const matrixFailures = [];
@@ -9625,7 +9625,7 @@ async function main() {
   mockState.systemConfig = sysConfigBeforeThrottle;
   mockState.authThrottle.delete(cfgKey);
 
-  // D7/D7b transparent refresh, generation/grace, reuse revocation, messages
+  // Transparent refresh, generation/grace, reuse revocation, messages
   const rJar = new Map();
   const rLogin = await request('POST', '/auth/login', {
     jar: rJar,
@@ -9992,7 +9992,7 @@ async function main() {
       Object.keys(kickEv.detail).sort().join(',') === 'count',
   );
 
-  // D5 audit limit: default 50/0->50/+5 OK/>200 clamp/Go Atoi rejects/sliced newest first
+  // Audit limit: default 50/0->50/+5 OK/>200 clamp/Go Atoi rejects/sliced newest first
   const baseAuditTs = Date.now() + 1000000;
   for (let i = 0; i < 230; i += 1) {
     mockState.audit.push({

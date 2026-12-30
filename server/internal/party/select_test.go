@@ -421,7 +421,7 @@ func TestManagerSelectSkipsMissingCharacterAndIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestSelectToleratesStoredLegacyMalformedTriggers(t *testing.T) {
+func TestSelectToleratesStoredMalformedTriggers(t *testing.T) {
 	env := newPartyEnv(t)
 	env.createChat("chat1")
 	env.put("chat1", PutInput{
@@ -430,9 +430,9 @@ func TestSelectToleratesStoredLegacyMalformedTriggers(t *testing.T) {
 		Order:            OrderRoster,
 		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
-		Members:          []MemberInput{{Name: "Legacy", Triggers: []string{"always"}}},
+		Members:          []MemberInput{{Name: "Stored", Triggers: []string{"always"}}},
 	})
-	// Write legacy malformed tokens directly (bypassing PUT validation).
+	// Write malformed tokens directly (bypassing PUT validation).
 	env.withWrite("chat1", func(ctx context.Context, tx storage.Tx) error {
 		_, err := tx.Exec(ctx,
 			`UPDATE party_member SET triggers_json = ?
@@ -442,10 +442,10 @@ func TestSelectToleratesStoredLegacyMalformedTriggers(t *testing.T) {
 	})
 	sel, err := env.mgr.Select(context.Background(), "chat1", TriggerContext{})
 	if err != nil {
-		t.Fatalf("Select with legacy malformed triggers: %v", err)
+		t.Fatalf("Select with malformed triggers: %v", err)
 	}
 	if len(sel.Members) != 0 {
-		t.Fatalf("legacy malformed triggers fired: %v", selectionIDs(sel.Members))
+		t.Fatalf("malformed triggers fired: %v", selectionIDs(sel.Members))
 	}
 }
 

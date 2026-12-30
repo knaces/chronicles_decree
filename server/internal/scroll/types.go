@@ -373,7 +373,7 @@ type ExtensionSnapshot struct {
 // LoreSettings is the profile-level lore budget configuration. Configured is
 // set by the profile resolver when the effective scroll.lore block is present
 // so explicit zeros disable their budget instead of being rewritten to shipped
-// defaults; zero-value fixtures keep the legacy partial-default behavior.
+// defaults; zero-value fixtures keep the partial-default behavior.
 type LoreSettings struct {
 	Tokens           int  `json:"tokens"`
 	Percent          int  `json:"percent"`

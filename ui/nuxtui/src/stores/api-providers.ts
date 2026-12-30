@@ -258,7 +258,7 @@ function withProtocolPath(url: string, from: string, to: string): string {
 /**
  * One request at a time for a program on the user's own computer or network:
  * its single graphics card shares speed and memory between requests, so many at
- * once overload it. The user's decision of 2026-12-27; hosted services start
+ * once overload it. Hosted services start
  * without a limit. A number the user typed stays; the next hosted provider
  * takes the 1 back.
  */

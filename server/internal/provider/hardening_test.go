@@ -159,7 +159,7 @@ func TestStoredClientEndpointModeFailsLoud(t *testing.T) {
 	if _, err := env.m.ResolveConnection(ctx, conn.ID); err != nil {
 		t.Fatalf("valid connection resolve: %v", err)
 	}
-	// Pre-1.0 schema/validation reject storing client mode: direct legacy
+	// Pre-1.0 schema/validation reject storing client mode: a direct
 	// fixture write fails the schema constraint and runtime resolution rejects
 	// any client-mode value explicitly.
 	if err := env.db.Write(ctx, func(tx storage.Tx) error {

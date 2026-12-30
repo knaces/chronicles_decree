@@ -24,7 +24,6 @@ func TestLintDocsCatchesBudgetsAndPhrases(t *testing.T) {
 	write("server/docs/note.md", "In order to do things\n")
 	write("docs/plans/PLAN.md", strings.Repeat("- item\n", 13))
 	write("docs/plans/topic.md", strings.Repeat("line\n", 120))
-	write("docs/archive/old.md", "TODO old archive exempt\n")
 	write("server/docs/ok.md", "ok ascii\n")
 	write("server/docs/over.md", strings.Repeat("line\n", 91))
 	write("ui/AGENTS.md", strings.Repeat("line\n", 26))
@@ -44,7 +43,7 @@ func TestLintDocsCatchesBudgetsAndPhrases(t *testing.T) {
 			t.Fatalf("lint error missing %q:\n%s", want, err)
 		}
 	}
-	for _, unwanted := range []string{"docs/plans/topic.md", "docs/archive/old.md", "server/docs/ok.md", "server/docs/over.md", "ui/AGENTS.md"} {
+	for _, unwanted := range []string{"docs/plans/topic.md", "server/docs/ok.md", "server/docs/over.md", "ui/AGENTS.md"} {
 		if strings.Contains(err.Error(), unwanted) {
 			t.Fatalf("lint error unexpectedly includes %q:\n%s", unwanted, err)
 		}

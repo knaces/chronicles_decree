@@ -9,7 +9,7 @@ Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`
 - [surface-composition.md](surface-composition.md) - per-surface region composition, ownership/duplication matrix, placement audit.
 - [design-system.md](design-system.md) - Nuxt UI + Tailwind v4 visual/interaction system, tokens, component rules, responsive/a11y.
 - [design-rules.md](design-rules.md) - general UI practice rules (fluid layout, hierarchy/grouping, state persistence, low-latency interaction).
-- [blueprint.md](blueprint.md) - implementation architecture: stack, layers, carried-over sync host/outbox/contracts, tooling/tests, banned patterns.
+- [blueprint.md](blueprint.md) - implementation architecture: stack, layers, sync host/outbox/contracts, tooling/tests, banned patterns.
 - [compression.md](compression.md) - browser ONNX compression runtime and claim wiring (worker protocol, model manifest, health, parity gate).
 - [nuxtui.md](nuxtui.md), [nuxtui-i-z.md](nuxtui-i-z.md) - installed Nuxt UI component index (A-H, I-Z).
 

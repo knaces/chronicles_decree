@@ -48,17 +48,24 @@ else {
     $targets = @('linux-amd64', 'windows-amd64')
 }
 
+# The root VERSION file is the only source of the version. A build of the commit
+# tagged v<version> carries it as it is; every other build adds +<commit>.
 if ($Version -eq '') {
-    try {
-        $described = & git -C $Root describe --tags --always --dirty 2>$null
-        if ($LASTEXITCODE -eq 0 -and $described) {
-            $Version = ($described | Out-String).Trim()
+    $Version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -TotalCount 1).Trim()
+    if ($Version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta)\.\d+)?$') {
+        Write-Host "invalid VERSION file '$Version' (expected e.g. 1.0.0-beta.1)" -ForegroundColor Red
+        exit 2
+    }
+    $commit = & git -C $Root rev-parse --short=8 HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $commit) {
+        $changed = & git -C $Root status --porcelain --untracked-files=no 2>$null
+        $tags = & git -C $Root tag --points-at HEAD 2>$null
+        if ($changed) {
+            $Version = "$Version+$commit.dirty"
         }
-    }
-    catch {
-    }
-    if (-not $Version) {
-        $Version = 'dev'
+        elseif (@($tags) -notcontains "v$Version") {
+            $Version = "$Version+$commit"
+        }
     }
 }
 if ($Version -eq '' -or $Version -match '[\s\x00-\x1F\x7F]') {

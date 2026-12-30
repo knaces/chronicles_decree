@@ -392,7 +392,7 @@ func (m *Manager) acquireExisting(ctx context.Context, chatID string) (*Session,
 
 // ReadTx runs fn inside a read transaction on an existing registered chat.
 //
-// Lock order/reentrance (X-6): the per-chat session lock is non-reentrant and
+// Lock order/reentrance: the per-chat session lock is non-reentrant and
 // blocking. Callbacks inside ReadTx/WriteTx must use tx-scoped owner helpers
 // (SettingsValuesTx, ChatLoreEntriesTx, party.PromptRoster,
 // extensions.ReadSnapshot, etc.) and must never call session-opening chat APIs
@@ -460,7 +460,7 @@ func (m *Manager) ReadExistingTx(ctx context.Context, chatID string, fn func(tx 
 
 // WriteTx runs fn inside a write transaction on an existing registered chat.
 //
-// Lock order/reentrance (X-6): the per-chat session lock is non-reentrant and
+// Lock order/reentrance: the per-chat session lock is non-reentrant and
 // blocking; callbacks must use tx-scoped owner helpers (SettingsValuesTx,
 // ChatLoreEntriesTx, party.PromptRoster, extensions.ReadSnapshot, etc.) and
 // never session-opening chat APIs (GetSettings, State, ReadTx, WriteTx,

@@ -17,8 +17,6 @@ var skipDocDirs = map[string]bool{
 	".gotmp":         true,
 	"dist":           true,
 	"build":          true,
-	"docs/archive":   true,
-	"docs/changelog": true,
 	"docs/generated": true,
 }
 

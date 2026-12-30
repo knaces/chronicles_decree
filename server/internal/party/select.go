@@ -79,7 +79,7 @@ func (m Member) loreEntry(keywords []string) lore.Entry {
 }
 
 // triggerMatches evaluates one stored trigger token. Malformed or undeclared
-// tokens (legacy stored data) are tolerated and never fire.
+// tokens (in stored data) are tolerated and never fire.
 func triggerMatches(m Member, tc TriggerContext, token string, rng func() float64) bool {
 	parsed, err := parseTriggerToken(token)
 	if err != nil {

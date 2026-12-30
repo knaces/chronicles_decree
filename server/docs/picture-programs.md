@@ -12,7 +12,7 @@
 - Cancel stops only the app's own picture: SwarmUI by session, KoboldCpp by key, ComfyUI by id after looking whether that one runs. `a1111` stops whatever runs; a picture someone else makes in the program at that moment is stopped too.
 - `a1111` makes one picture at a time and does not tell which. The server therefore sends the app's pictures there one by one and holds the others back (`sdLine`): progress and cancel are those of the right picture, and one cancelled while it waits is never made.
 - Test makes no picture. It looks for the model, the sampler and, for ComfyUI, every node and file the workflow names, and names what is missing.
-- Requests at once: a new API for any program on the user's own computer or network, text and pictures alike, starts with a visible 1; a hosted one starts empty. This is the user's decision (2026-12-27), not an arbitrary number: most local programs can queue, but many requests at once share one graphics card and overload it. It is a prefilled field, changed or emptied at will; the server itself sets no limit, except that `a1111` takes pictures in turn. With 1, party members reply in order and see each other's replies ([party](party.md)).
+- Requests at once: a new API for any program on the user's own computer or network, text and pictures alike, starts with a visible 1; a hosted one starts empty. This is the user's decision, not an arbitrary number: most local programs can queue, but many requests at once share one graphics card and overload it. It is a prefilled field, changed or emptied at will; the server itself sets no limit, except that `a1111` takes pictures in turn. With 1, party members reply in order and see each other's replies ([party](party.md)).
 
 ## ComfyUI workflow
 

@@ -71,7 +71,7 @@ A document is one more source of the guided lorebook step, beside read pages, pa
 - Error payloads distinguish validation failure, fit failure, provider failure, and malformed output; raw output is truncated and never trusted.
 - Preview and card generation share one formatted host-context path; preview cannot drift from generation.
 - Accepting one draft never waits for or cancels another; stale host draft disables Finish.
-- One template/schema contract serves every kind, including character (no separate legacy system/user split).
+- One template/schema contract serves every kind, including character.
 
 ## Failure modes
 

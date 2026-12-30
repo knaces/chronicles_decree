@@ -235,7 +235,7 @@ describe('the one sync worker', () => {
     });
   });
 
-  it('only says hello when a page from before the fixed name got this script', async () => {
+  it('only says hello when a page asking for another worker name gets this script', async () => {
     const fetchMock = authenticatedFetch();
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('name', 'nuxtui-sync:v1:s3:older');

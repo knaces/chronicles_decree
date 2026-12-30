@@ -384,8 +384,8 @@ func parseJSONObjectRaw(raw json.RawMessage, field string) (map[string]any, stri
 
 // parsePartyConfig decodes the strict connection party behavior object.
 // Unknown keys and wrong types are rejected; empty/null becomes the zero
-// configuration. max_window was a setting once and is dropped, so data saved
-// or exported with it still loads.
+// configuration. max_window is not a setting and is dropped, so saved or
+// exported data that holds it still loads.
 func parsePartyConfig(raw json.RawMessage) (PartyConfig, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || string(trimmed) == "null" {

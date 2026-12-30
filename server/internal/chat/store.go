@@ -92,7 +92,7 @@ func (s *Store) Path(chatID string) (string, error) {
 // cancellation), lazily opens and migrates the chat database on first use, and
 // returns a Session. Idle entries with no active refs are swept first.
 //
-// Lock order/reentrance (X-6): the per-chat operation lock is non-reentrant
+// Lock order/reentrance: the per-chat operation lock is non-reentrant
 // and blocking. Calling Acquire (or any session-opening chat API) for the same
 // chat while holding a Session waits on the held lock and yields only the
 // context error. Callbacks inside a chat transaction must use tx-scoped owner

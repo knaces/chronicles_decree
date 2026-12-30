@@ -47,8 +47,8 @@ type BudgetInput struct {
 }
 
 // CompressionKeep maps a compression profile to the fraction of tokens kept.
-// Custom uses the optional rate when it is in (0,1]; otherwise 0.65. Legacy
-// aliases are intentionally not accepted (unknown -> balanced).
+// Custom uses the optional rate when it is in (0,1]; otherwise 0.65. There are
+// no aliases (unknown -> balanced).
 func CompressionKeep(profile string, rates ...float64) float64 {
 	rate := 0.0
 	if len(rates) > 0 {
@@ -74,7 +74,7 @@ func CompressionKeep(profile string, rates ...float64) float64 {
 }
 
 // NormalizeCompressionProfile resolves the compression profile name. Unknown
-// or empty values fall back to balanced; legacy aliases are dropped.
+// or empty values fall back to balanced; there are no aliases.
 func NormalizeCompressionProfile(profile string) string {
 	name := strings.ToLower(strings.TrimSpace(profile))
 	if IsCompressionProfile(name) {
@@ -163,12 +163,12 @@ type ResolvedBudget struct {
 	Shares       BudgetShares
 }
 
-// retiredBudgetKeys were settings once: thresholds beside the context size, and
-// room for a message that is measured anyway.
+// retiredBudgetKeys are not settings (thresholds beside the context size, and
+// room for a message that is measured anyway), but saved data may hold them.
 var retiredBudgetKeys = []string{"ramp_min", "ramp_max", "current_turn_percent", "current_turn_tokens"}
 
-// WithoutRetiredBudgetKeys is a saved budget block without the settings that no
-// longer exist, so data saved with them still passes the strict decode.
+// WithoutRetiredBudgetKeys is a saved budget block without those keys, so data
+// that holds them still passes the strict decode.
 func WithoutRetiredBudgetKeys(budget map[string]any) map[string]any {
 	out := maps.Clone(budget)
 	for _, key := range retiredBudgetKeys {

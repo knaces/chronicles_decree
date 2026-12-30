@@ -19,7 +19,7 @@ docker compose logs chronicles | grep setup_code
 
 | `.env` setting | Default | Use |
 |---|---|---|
-| `CHRONICLES_VERSION` | `local` | image tag; set it to the text in `dist/linux-amd64/VERSION`, so the previous image stays for going back |
+| `CHRONICLES_VERSION` | `local` | image tag; set it to the text in `dist/linux-amd64/VERSION` with `+` written as `-`, so the previous image stays for going back |
 | `HTTP_PORT` | `8080` | port on the server; `127.0.0.1:8080` keeps it to the server itself |
 | `HTTPS_PORT` | `8443` | HTTPS port, same number in the app; above 1023 |
 | `TZ` | `UTC` | time zone, such as `Europe/Paris`; daily picture limits start over at its midnight |

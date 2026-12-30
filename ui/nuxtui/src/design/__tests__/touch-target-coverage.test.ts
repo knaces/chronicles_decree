@@ -1,9 +1,9 @@
-// Deterministic source-level coverage for the WP15 touch-target recipe.
+// Deterministic source-level coverage for the touch-target recipe.
 // Component render tests prove the touched controls keep their data hooks,
 // ARIA, disabled state and click behavior; this test proves every P0/P1
 // control carries a recipe class or existing >=44px size utility.
 // Real 44px layout/pointer metrics depend on browser layout and are verified
-// in the WP16.3 browser smoke.
+// in the browser smoke.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

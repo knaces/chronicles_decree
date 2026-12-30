@@ -77,7 +77,7 @@ describe('UI-state defaults', () => {
     expect(mergePrefs({ theme: 'light' }).theme).toBe('light');
   });
 
-  it('ignores a persisted legacy lastConnectionId row', () => {
+  it('ignores a persisted row with an unknown key', () => {
     const merged = mergePrefs({ lastConnectionId: 'conn:legacy', theme: 'dark' });
     expect(merged.theme).toBe('dark');
     expect('lastConnectionId' in merged).toBe(false);

@@ -4,14 +4,15 @@
 
 ## Scripts and build ownership
 
-- **Root scripts orchestrate/publish:** `build` cross-builds the server (`CGO_ENABLED=0`) into `server/build/<target>/`, builds UI projects (`npm run build` -> `ui/<project>/dist/`), stamps version from `git describe --tags --always --dirty` (or explicit version/flag) into the binary and `VERSION`, and assembles completed packages in `dist/<target>/` with `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `defaults/` runtime content from `server/defaults/` (folder docs excluded), the primary UI build as `themes/nuxtui/`, companion sources/setup scripts, and platform packaging assets. Root `verify` runs project verify commands plus docsgen/contract checks; `docs` runs docsgen (generate or `-check`); `scripts/rotate-changelogs.ps1` keeps the newest 5 date groups in `docs/changelog/` (same-day index + deep dives move together) and archives older ones.
+- **Root scripts orchestrate/publish:** `build` cross-builds the server (`CGO_ENABLED=0`) into `server/build/<target>/`, builds UI projects (`npm run build` -> `ui/<project>/dist/`), stamps the version (below) into the binary and the bundle's `VERSION`, and assembles completed packages in `dist/<target>/` with `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `defaults/` runtime content from `server/defaults/` (folder docs excluded), the primary UI build as `themes/nuxtui/`, companion sources/setup scripts, and platform packaging assets. Root `verify` runs project verify commands plus docsgen/contract checks; `docs` runs docsgen (generate or `-check`).
+- **Version:** the root `VERSION` file is the only source (`1.0.0-beta.N`, or `-alpha.N`; plain `1.0.0` only when the user confirms it). A build of the commit tagged `v<version>` carries it as it is; any other build adds `+<commit>` (`.dirty` with uncommitted changes); `--version` / `-Version` overrides. Sign-in after an update follows the hash of the executable and UI entry page (`buildID`), not this text. `package.json` versions are npm metadata and nothing reads them.
 - **Projects own internal build/test scripts:** `server/` (Go module + `server/scripts/` when added), `ui/<project>/` (`package.json` scripts + project `scripts/` for its build/test/lint/contract checks), `companion/` (npm build/test). Root scripts call them and never duplicate internal steps.
 - **Root build commands:** `scripts/build.ps1 [-Target <os>-<arch>] [-Version <v>]` / `scripts/build.sh [--target <os>-<arch>] [--version <v>]`; default targets `linux-amd64`, `windows-amd64`; intermediates stay project-local (`server/build/<target>/`, `ui/nuxtui/dist/`); completed bundles `dist/<target>/`; missing required input fails early naming the path (exit 1), bad flag/version exits 2.
 
 ## Docs generation
 
 - One generator produces `docs/generated/`: DB schema from real fresh stores, route table from route registration, **request and response** shapes for every route (including job and stream endpoints), defaults catalog, package/dependency graph, test inventory. Generated files are never hand-edited; `-check` fails on drift.
-- Contract checks verify docs structure (ownership, links, ASCII) and that every package has an owning design page. Checks target the current folders only; no legacy UI scan.
+- Contract checks verify docs structure (ownership, links, ASCII) and that every package has an owning design page.
 
 ## Packaging and versioning
 
@@ -26,7 +27,7 @@
 
 | Concern | Owner | Rule |
 |---|---|---|
-| Root orchestration/release scripts | root `scripts/` | build all, verify, docsgen, version, changelog, package; call project scripts; no duplicated internal steps |
+| Root orchestration/release scripts | root `scripts/` | build all, verify, docsgen, version, package; call project scripts; no duplicated internal steps |
 | Internal build/test scripts | each project (`server/`, `ui/<project>/`, `companion/`) | own deps/lockfiles/scripts/docs; root does not own their internals |
 | Generated reference docs | docs generator | `-check` runs in verification |
 | Release bundles and installers | packaging | consumes `dist/`; no product rules |

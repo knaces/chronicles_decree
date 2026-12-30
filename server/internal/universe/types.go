@@ -24,8 +24,8 @@ type (
 )
 
 // Scenario is a selectable adjustment with its own greetings. Scenarios are
-// overlays selected in a chat and expose no surface scope; stored legacy scope
-// values are ignored cleanly on decode.
+// overlays selected in a chat and expose no surface scope; a stored scope
+// value is ignored on decode.
 type Scenario struct {
 	Name            string `json:"name"`
 	Note            string `json:"note,omitempty"`

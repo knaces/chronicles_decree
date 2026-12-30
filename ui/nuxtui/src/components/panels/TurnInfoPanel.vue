@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// `chat.turn-info` surface body (F4a): host-agnostic, read-only per-turn
+// `chat.turn-info` surface body: host-agnostic, read-only per-turn
 // inspector over data already available client-side (projected TurnVM rows and
 // chat.contextPreview). Sections: turn overview (ordinal/key/grouping/boundary/
 // counts), row metadata (speaker/badges/origin/timestamps/revision/meta/
