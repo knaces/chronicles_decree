@@ -386,7 +386,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'speech',
     type: 'string',
     label: 'Who chooses the music',
-    hint: 'The story chooses by the feeling of a reply, or by a music tag that a card or promptbook entry asks for. While music is on, a note beside the message field opens the player.',
+    hint: 'The story chooses by the feeling of a reply, or by a music tag that a card or the promptbook entry Music trigger asks for. While music is on, a note beside the message field opens the player.',
     choices: MUSIC_MODE_OPTIONS,
   },
   {

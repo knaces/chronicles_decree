@@ -192,7 +192,8 @@ func (m *Manager) ExecuteMusic(ctx context.Context, cmd commands.MusicCommand, i
 		}
 	}
 	if byHand {
-		return commands.Result{Kind: commands.ResultToast, Message: "Music chosen"}, m.Pick(ctx, chatID, cmd.Play)
+		// The client reads the settings again: the choice is one of them.
+		return commands.Result{Kind: commands.ResultToast, Message: "Music chosen", Data: map[string]any{"settings": true}}, m.Pick(ctx, chatID, cmd.Play)
 	}
 	rowID, err := m.replyID(ctx, chatID, cmd.RowID)
 	if err != nil {

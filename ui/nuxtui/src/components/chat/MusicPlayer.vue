@@ -146,7 +146,7 @@ async function save(change: Promise<unknown>): Promise<void> {
 
     <FormField
       label="Who chooses the music"
-      help="The story chooses when a reply names a mood: by the feeling of the reply, or by a music tag that a card or promptbook entry asks for. What you choose plays until the story names the next mood."
+      help="The story chooses when a reply names a mood: by the feeling of the reply, or by a music tag that a card or the promptbook entry Music trigger asks for. What you choose plays until the story names the next mood."
     >
       <USelect
         :model-value="music.mode"

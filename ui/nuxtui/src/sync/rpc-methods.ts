@@ -903,7 +903,7 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body: reqBody(p),
         });
-        if (result.kind === 'row_change' || result.kind === 'summary_write') {
+        if (result.kind === 'row_change' || result.kind === 'summary_write' || result.data?.settings === true) {
           await ctx.openChat(chatId);
         } else if (result.kind === 'job_start') {
           const jobId = result.data?.job_id;

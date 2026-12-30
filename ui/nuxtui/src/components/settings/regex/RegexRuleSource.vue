@@ -5,11 +5,12 @@ import { computed, onMounted } from 'vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import { useSettingsStore } from '@/stores';
 import { getByPath } from '@/stores/helpers';
-import { COT_RULE_ID, IMAGE_RULE_ID, IMAGE_TRIGGER_ID } from '../regex-core';
+import { COT_RULE_ID, TRIGGER_ENTRIES } from '../regex-core';
 
 const props = defineProps<{ ruleId?: string | undefined }>();
 const settings = useSettingsStore();
 
+const trigger = computed(() => TRIGGER_ENTRIES[props.ruleId ?? '']);
 const source = computed(() => {
   if (props.ruleId === COT_RULE_ID) {
     return {
@@ -18,20 +19,21 @@ const source = computed(() => {
       state: 'It is sent while COT is on in the context split.',
     };
   }
-  if (props.ruleId !== IMAGE_RULE_ID) return null;
+  const entry = trigger.value;
+  if (!entry) return null;
   const attached = getByPath(settings.effectiveValues, 'prompting.promptbook');
   return {
-    label: 'Image trigger',
-    to: `/library/promptbook/${IMAGE_TRIGGER_ID}`,
+    label: entry.label,
+    to: `/library/promptbook/${entry.id}`,
     state:
-      Array.isArray(attached) && attached.includes(IMAGE_TRIGGER_ID)
+      Array.isArray(attached) && attached.includes(entry.id)
         ? 'This promptbook entry is attached to new chats.'
-        : 'This promptbook entry is not attached to new chats, so the AI writes no image tag by itself.',
+        : `This promptbook entry is not attached to new chats, so the AI writes no ${entry.tag} tag by itself.`,
   };
 });
 
 onMounted(() => {
-  if (props.ruleId === IMAGE_RULE_ID) void settings.ensureLoaded();
+  if (trigger.value) void settings.ensureLoaded();
 });
 </script>
 

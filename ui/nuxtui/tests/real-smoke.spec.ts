@@ -2420,3 +2420,60 @@ test('a second model rewords each reply after it was shown, and compressed text 
     }
   });
 });
+
+/** Seconds of a quiet tone as a WAV file, the last of them silent. */
+function toneWav(seconds: number, hertz: number): Buffer {
+  const rate = 8000;
+  const samples = Buffer.alloc(seconds * rate * 2);
+  for (let i = 0; i < (seconds - 1) * rate; i += 1) samples.writeInt16LE(Math.round(6000 * Math.sin((i * hertz * 2 * Math.PI) / rate)), i * 2);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + samples.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 2, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(samples.length, 40);
+  return Buffer.concat([head, samples]);
+}
+
+test('own tracks are measured, played by mood, and chosen by the reply', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    await page.goto(`${origin}/library/music`);
+    await page.locator('[data-own-music] input[type=file]').setInputFiles([
+      { name: 'mood calm, Slow river.wav', mimeType: 'audio/wav', buffer: toneWav(6, 220) },
+      { name: 'mood tense, Low strings.wav', mimeType: 'audio/wav', buffer: toneWav(6, 110) },
+    ]);
+    await expect(page.locator('[data-track]')).toHaveCount(2);
+
+    await gotoChat(page, origin, world.chatId);
+    await page.locator('[data-composer-overflow]').click();
+    await page.getByRole('menuitem', { name: 'Music', exact: true }).click();
+    await page.locator('[data-music-mood="calm"]').click();
+    await expect(page.locator('[data-music-track]')).toHaveText('Slow river');
+    // Measured when it is first played: the tone ends a second before the file does.
+    await expect
+      .poll(async () => {
+        const list = await apiOk<{ assets: { sound?: { seconds: number; ends: number } }[] }>(page, 'GET', '/music');
+        return list.assets.map((asset) => asset.sound && Math.round(asset.sound.ends)).sort();
+      })
+      .toEqual([5, undefined]);
+
+    await page.getByRole('combobox', { name: 'Who chooses the music' }).click();
+    await page.getByRole('option', { name: 'The story' }).click();
+    await page.getByRole('button', { name: 'Close the player' }).click();
+    stub.enqueue({ paceMs: 5, steps: [{ kind: 'text', text: 'Steps in the dark.<music>tense</music>' }, { kind: 'done' }] });
+    await sendChatMessage(page, 'I listen.');
+    const rows: ChatRow[] = await waitForRows(page, world.chatId, 2);
+    expect(rows[1].text).toBe('Steps in the dark.');
+    await page.locator('[data-composer-music]').click();
+    await expect(page.locator('[data-music-track]')).toHaveText('Low strings');
+  });
+});

@@ -22,9 +22,11 @@ export const REGEX_SECTIONS: readonly RegexSection[] = ['request', 'response', '
 
 /** Shipped rules whose match the AI writes because an instruction asks for it. */
 export const COT_RULE_ID = 'preplan_summary';
-export const IMAGE_RULE_ID = 'image_tag';
-/** The shipped promptbook entry that asks for the image tag. */
-export const IMAGE_TRIGGER_ID = 'image_trigger';
+/** The shipped promptbook entries that ask for a tag, by the rule that takes it out. */
+export const TRIGGER_ENTRIES: Readonly<Record<string, { id: string; label: string; tag: string }>> = {
+  image_tag: { id: 'image_trigger', label: 'Image trigger', tag: 'image' },
+  music_tag: { id: 'music_trigger', label: 'Music trigger', tag: 'music' },
+};
 
 /** Request-side message targets (server regex schema). */
 export const REQUEST_TARGET_OPTIONS: readonly string[] = [

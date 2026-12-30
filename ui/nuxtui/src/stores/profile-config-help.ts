@@ -36,7 +36,7 @@ export const PROFILE_HELP: Record<string, string> = {
   'speech.narrator_voice':
     'Voice for text outside quotes. Empty: the speaker reads everything.',
   'music.mode':
-    'New chats start with this. The story chooses by the feeling of a reply, or by a music tag that a card or promptbook entry asks for. A chat shows a note beside its message field while music is on.',
+    'New chats start with this. The story chooses by the feeling of a reply, or by a music tag that a card or the promptbook entry Music trigger asks for. A chat shows a note beside its message field while music is on.',
   'music.categories':
     'Which of your own tracks new chats play. None chosen: all of them. Tracks of the universe always count.',
   'expressions.mode':
