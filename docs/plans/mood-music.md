@@ -73,15 +73,9 @@ Pictures already have every limit but one. The gate leaves `internal/images/limi
 
 - **The only new limit is "how many of one name".** Backgrounds get it too, as pictures per place: with 1 they work as today, with 3 a tavern visited often gets up to three views. Pictures of a moment (`<image>`, every Nth reply) have no name to count by, so it does not apply to them.
 - **Without room** is the one difference: a picture waits, since it shows where the story is; a request for music is dropped, since the mood comes back. The gate answers "no room" and the asker decides.
-- The settings stay separate values (`image.*`, `music.*`), because a track and a picture differ in price and use. Both hold the same block of fields, and one form component draws it.
+- The settings stay separate values (`image.*`, `music.*`), because a track and a picture differ in price and use. Both hold the same block of fields, and one form component draws it. The picture settings stay where they are.
 
-**Easier to find.** The rest between pictures exists, but its label "Rest in turns" sits in the Images tab of Connections, where nobody looks for it. So, with the gate:
-
-- The block is called `Limits` in both places and reads in this order: Turns between, At most / in turns, For each place (or mood). "Rest in turns" becomes `Turns between pictures`.
-- The defaults for new chats move from Connections > Images to Settings > New chats, into closed groups `Pictures` and `Music` beside each other; Connections keeps what belongs to a connection. Chat settings shows the same groups under Images and Sound.
-- The closed group says what applies in one sentence, as `autoPictureSummary` does today: "At most 1 every 5 turns, 3 turns between". The daily maximum is named there with a link to the connection that holds it.
-
-This part is useful for pictures alone and can be built first.
+The gate and pictures per place are useful for pictures alone and can be built first.
 
 ## Connection type `music`
 
@@ -127,7 +121,7 @@ Not known: whether KoboldCpp can stop a track under way, and its real times on a
 
 ## Stages
 
-0. **One gate.** The shared limits, pictures per place, and the clearer places and names. No music yet.
+0. **One gate.** The shared limits, and pictures per place. No music yet.
 1. **Own tracks, by hand.** Sounds in galleries, the user's music, archives, the player, `/music`, modes `off` and `me`.
 2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its line, mode `choose`.
 3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp, `Make a track`, the style texts.
