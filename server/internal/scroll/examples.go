@@ -112,17 +112,32 @@ func planExamples(snap Snapshot, profile ProfileKind, grouping Grouping, mcw int
 	rows, end := snap.Rows, plan.end
 	settings := snap.Scroll.Examples
 	everyRow := NormalizedGrouping(grouping) == GroupingMessages
-	// Story tokens and turns before each row.
-	tokens, turns := make([]int, len(rows)+1), make([]int, len(rows)+1)
+	// Story bytes and turns before each row.
+	size, turns := make([]int, len(rows)+1), make([]int, len(rows)+1)
 	for i, row := range rows {
 		turns[i+1] = turns[i]
 		if everyRow || isUserRow(row) || isGreetingRow(row) {
 			turns[i+1]++
 		}
-		tokens[i+1] = tokens[i]
-		if settings.Mode != ExampleAlways {
-			tokens[i+1] += countText(count, row.Text)
+		size[i+1] = size[i] + len(row.Text)
+	}
+	// fillsContext reports whether the rows between two places hold a whole
+	// context size of story. Counting every row of a long chat takes as long as
+	// the rest of the prompt, and a token is never shorter than a byte, so the
+	// usual short stretch is told by its length alone.
+	counted := make([]int, len(rows))
+	fillsContext := func(from, to int) bool {
+		if size[to]-size[from] < mcw {
+			return false
 		}
+		total := 0
+		for i := from; i < to && total < mcw; i++ {
+			if counted[i] == 0 {
+				counted[i] = countText(count, rows[i].Text)
+			}
+			total += counted[i]
+		}
+		return total >= mcw
 	}
 	inMain := map[string]bool{}
 	for _, b := range main.Blocks {
@@ -136,14 +151,14 @@ func planExamples(snap Snapshot, profile ProfileKind, grouping Grouping, mcw int
 			case last < 0:
 			case settings.Mode == ExampleAlways:
 				return false
-			case tokens[at]-tokens[spoke] >= mcw:
+			case fillsContext(spoke, at):
 			case settings.Mode != ExamplePeriodic:
 				return false
 			case settings.Turns > 0:
 				if turns[at]-turns[last] < settings.Turns {
 					return false
 				}
-			case tokens[at]-tokens[last] < mcw:
+			case !fillsContext(last, at):
 				return false
 			}
 			last = at

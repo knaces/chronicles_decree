@@ -1492,6 +1492,7 @@ No test functions.
 - TestEditedLoreIsSentAsUpdate
 - TestEntryIsolationAcrossScopesAndProfiles
 - TestExampleModesOverALongChat
+- TestExamplesDoNotCountTheWholeChat
 - TestExamplesStandBeforeTheFirstReply
 - TestExamplesWhereEveryMessageIsATurn
 - TestExplicitZeroBudgetSettings

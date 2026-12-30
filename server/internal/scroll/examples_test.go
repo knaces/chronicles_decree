@@ -260,3 +260,34 @@ func TestExtensionStateMakesRoomForAnExample(t *testing.T) {
 		}
 	}
 }
+
+// Where an example belongs in a long chat is found without counting the
+// tokens of every message again.
+func TestExamplesDoNotCountTheWholeChat(t *testing.T) {
+	countsOfOldRow := func(mode ExampleMode) (n int) {
+		c := exampleChat(t, 1500, ExampleSettings{Mode: mode})
+		c.play(40)
+		old := c.src.snap.Rows[4].Text
+		c.conn.Tokenizer = countingTokenizer{c.conn.Tokenizer, func(text string) {
+			if text == old {
+				n++
+			}
+		}}
+		c.refs(ProfileScene, "main", nil, c.row("user", "", "", "next"))
+		return n
+	}
+	// ExampleAlways never asks how much story has passed.
+	if once, always := countsOfOldRow(ExampleOnce), countsOfOldRow(ExampleAlways); once != always {
+		t.Fatalf("an old message is counted %d times, without the question %d times", once, always)
+	}
+}
+
+type countingTokenizer struct {
+	Tokenizer
+	saw func(string)
+}
+
+func (c countingTokenizer) Count(text string) int {
+	c.saw(text)
+	return c.Tokenizer.Count(text)
+}
