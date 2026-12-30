@@ -2,6 +2,7 @@ package profilefile
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"chronicles-decree/server/internal/chatgpt"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/uistate"
 )
@@ -184,7 +186,7 @@ func (m *Manager) Import(ctx context.Context, path string, parts Parts, mode lib
 	}
 	// The settings name entries of the other parts, and chats those of the
 	// library and the connections.
-	for _, part := range []string{PartConnections, PartLibrary, PartChats} {
+	for _, part := range []string{PartConnections, PartLibrary, PartChats, PartMusic} {
 		if !im.takes(part) {
 			continue
 		}
@@ -313,6 +315,8 @@ func (im *importer) entry(ctx context.Context, e entry) (library.Action, string,
 	switch e.Kind {
 	case bundle.KindChat:
 		return im.chat(ctx, e, raw)
+	case kindTrack:
+		return im.track(ctx, e, raw)
 	case bundle.KindUniverse, bundle.KindCharacter:
 		res, err = im.m.deps.Catalog.ImportArchiveWith(ctx, raw, catalog.ArchiveImport{
 			Mode: im.mode, Whole: true, NoPictures: !im.takes(PartPictures),
@@ -338,6 +342,38 @@ func (im *importer) entry(ctx context.Context, e entry) (library.Action, string,
 		im.missing(text)
 	}
 	return res.Results[0].Action, res.Results[0].ID, nil
+}
+
+// track adds a track of the user's own. One that is here already, by id or by
+// name and bytes, stays as it is.
+func (im *importer) track(ctx context.Context, e entry, raw []byte) (library.Action, string, error) {
+	own := im.m.deps.Media
+	for _, here := range im.here {
+		if here.Kind != kindTrack || (here.ID != e.ID && here.Name != e.Name) {
+			continue
+		}
+		if here.ID != e.ID {
+			file, _, err := own.OpenAsset(ctx, media.KindProfile, media.OwnMusicID, here.ID)
+			if err != nil {
+				return "", "", err
+			}
+			stored, err := io.ReadAll(file)
+			file.Close()
+			if err != nil {
+				return "", "", err
+			}
+			if !bytes.Equal(stored, raw) {
+				continue
+			}
+		}
+		return library.ActionDuplicate, here.ID, nil
+	}
+	from := media.Asset{Note: e.Name}
+	if e.Track != nil {
+		from.Tags, from.Made, from.Sound = e.Track.Tags, e.Track.Made, e.Track.Sound
+	}
+	added, err := own.KeepTrack(ctx, raw, from)
+	return library.ActionAdded, added.ID, err
 }
 
 func (im *importer) connection(ctx context.Context, in bundle.JSONBundle) (catalog.ImportResult, error) {

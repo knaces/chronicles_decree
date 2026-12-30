@@ -144,11 +144,11 @@ func TestMusicOfAChat(t *testing.T) {
 	f.patchSettings(t, chatID, map[string]any{"image.auto_every": 0})
 	addTestTracks(t, f, "/music", "category:Fantasy", "mood calm, one.mp3", "mood calm, two.mp3", "mood battle, three.mp3")
 	addTestTracks(t, f, "/music", "category:Horror", "mood dread.mp3", "mood joy.mp3")
-	playing := func(want string, byHand bool, tracks int) music.State {
+	playing := func(want string, byHand bool, tracks int) music.MusicState {
 		t.Helper()
 		resp := f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/music", nil)
 		resp.expect(t, http.StatusOK)
-		var out music.State
+		var out music.MusicState
 		resp.decode(t, &out)
 		got := music.Playing{}
 		if out.Now != nil {

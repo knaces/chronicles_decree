@@ -7,7 +7,7 @@
 import { readdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { CONNECTIONS_TABS, LIBRARY_KINDS, SERVER_TABS, SETTINGS_TABS } from '../src/app/guards';
+import { CONNECTIONS_TABS, LIBRARY_TABS, SERVER_TABS, SETTINGS_TABS } from '../src/app/guards';
 import { LIBRARY_IMPORT_FLOW_IDS } from '../src/surfaces/library-import';
 import { SURFACES, isFlatOverlaySurface, panelSurfaces, windowSurfaces } from '../src/surfaces/registry';
 import { CUT_OFF_ON_PURPOSE } from './layout-exceptions';
@@ -186,7 +186,7 @@ test('the top bar beside its menu, in the narrowest window that shows it', async
 });
 
 test('the library and its editors', async ({ page }) => {
-  await lookAtPages(page, [...LIBRARY_KINDS.map((kind) => `/library/${kind}`), ...EDITORS]);
+  await lookAtPages(page, [...LIBRARY_TABS.map((tab) => `/library/${tab}`), ...EDITORS]);
 });
 
 test('a chat with its side panels', async ({ page }) => {

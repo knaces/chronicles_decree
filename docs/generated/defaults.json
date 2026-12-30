@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a",
+  "catalog_hash": "910292832ae8ed4be31682dd8226f68c78318f274745be80ae57ddd682faf35d",
   "catalogs": [
     {
       "id": "app",
@@ -855,6 +855,26 @@
             },
             "type": "object"
           },
+          "music": {
+            "additionalProperties": false,
+            "properties": {
+              "categories": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "enum": [
+                  "off",
+                  "me",
+                  "choose"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "party": {
             "additionalProperties": false,
             "properties": {
@@ -1675,6 +1695,10 @@
           "steps": 28,
           "text_connection_id": "",
           "width": 1024
+        },
+        "music": {
+          "categories": [],
+          "mode": "off"
         },
         "party": {
           "chat": {
@@ -3219,6 +3243,26 @@
         },
         "type": "object"
       },
+      "music": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "me",
+              "choose"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "party": {
         "additionalProperties": false,
         "properties": {
@@ -4395,6 +4439,10 @@
       "text_connection_id": "",
       "width": 1024
     },
+    "music": {
+      "categories": [],
+      "mode": "off"
+    },
     "party": {
       "chat": {
         "reading_speed": 240,
@@ -5253,6 +5301,34 @@
           "width": {
             "minimum": 1,
             "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "music",
+      "version": "28",
+      "values": {
+        "categories": [],
+        "mode": "off"
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "me",
+              "choose"
+            ],
+            "type": "string"
           }
         },
         "type": "object"

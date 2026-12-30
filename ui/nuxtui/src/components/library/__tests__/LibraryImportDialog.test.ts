@@ -540,7 +540,7 @@ describe('LibraryImportDialog export flow', () => {
       harness.library.bundles.exportArchive.mockResolvedValueOnce(archiveBlob);
       clickButton('[data-export-archive]');
       await settle();
-      expect(harness.library.bundles.exportArchive).toHaveBeenCalledWith('universe', 'u1');
+      expect(harness.library.bundles.exportArchive).toHaveBeenCalledWith('universe', 'u1', false);
       expect(downloads).toEqual(['Alpha.json', 'Alpha.zip']);
 
       // Lorebook: archive gated with explicit reason; entity selection resets on kind change.
@@ -572,7 +572,7 @@ describe('LibraryImportDialog export flow', () => {
       harness.library.bundles.exportArchive.mockResolvedValueOnce(archiveBlob);
       clickButton('[data-export-archive]');
       await settle();
-      expect(harness.library.bundles.exportArchive).toHaveBeenCalledWith('character', 'ch1');
+      expect(harness.library.bundles.exportArchive).toHaveBeenCalledWith('character', 'ch1', false);
       expect(downloads).toEqual(['Alpha.json', 'Alpha.zip', 'Lore.json', 'Mara.zip']);
 
       // Promptbook: bundle only.

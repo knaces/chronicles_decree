@@ -220,6 +220,7 @@ describe('LibraryView', () => {
       'Lorebooks',
       'Promptbook',
       'Quick replies',
+      'Music',
     ]);
     expect(app.findAll('[data-split-pane-layout]')).toHaveLength(1);
     expect(app.find('[data-pane-id="list"]').exists()).toBe(true);

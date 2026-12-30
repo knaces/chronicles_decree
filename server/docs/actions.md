@@ -15,6 +15,7 @@ Commands/action tags are synchronous in-band controls; queued LLM operations (se
   - `/expression [turn=<id>] <name>|none`: the feeling a reply shows ([expressions.md](expressions.md)).
   - `/reword [turn=<id>] [<what to change>]`: a second model writes the reply again as another swipe ([rewording.md](rewording.md)).
   - `/background` and `/scene`: the picture behind the messages ([backgrounds.md](backgrounds.md)).
+  - `/music`: the music behind the chat ([music.md](music.md)).
   - `/choices [turn=<id>] <a> | <b>|none`: the answers offered under a reply ([choices.md](choices.md)).
   - `/image` / `/img` with mode (scene/focus/raw/edit): submits chat owner action type `image` through the production `commands.ActionQueue` (`generation.Manager` adapter wired at space composition; arguments parsed per the action payload grammar); result is `job_start` (`ResultKindJobStart` with `{action_id, job_id, type, state}`), never `not_configured`; variants anchor to the last image/turn. `/party`: submits chat action type `party` (R3 block, no new user row), same result shape and async execution. Both commands accept composer, generated, and rule contexts (response seeds emit `/image`; generated failures are recorded and never fail the reply).
   - `/search [text]`: UI-local chat search; `/roll`: UI-local resolve to text before send.

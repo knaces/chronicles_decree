@@ -5,6 +5,9 @@ import type { LibraryViewKind } from '@/shared/entity-kinds';
 
 export const LIBRARY_KINDS = LIBRARY_VIEW_KINDS;
 export type LibraryKind = LibraryViewKind;
+/** The user's own music: a tab of the library without records to open. */
+export const LIBRARY_MUSIC = 'music';
+export const LIBRARY_TABS = [...LIBRARY_KINDS, LIBRARY_MUSIC] as const;
 export const DEFAULT_LIBRARY_KIND: LibraryKind = 'universes';
 
 export function normalizeLibraryKind(raw: unknown): LibraryKind | null {

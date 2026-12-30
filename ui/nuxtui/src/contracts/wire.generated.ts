@@ -1521,6 +1521,12 @@ export const ChatResponseSchema = z.looseObject({
 });
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 
+export const MusicSchema = z.looseObject({
+  at: z.number().int(),
+  play: z.string(),
+});
+export type Music = z.infer<typeof MusicSchema>;
+
 export const RenameSchema = z.looseObject({
   from: z.string(),
   member_id: z.string(),
@@ -1536,6 +1542,7 @@ export const ChatRowMetaSchema = z.looseObject({
   expression: z.string().optional(),
   hidden: z.boolean().optional(),
   job_id: z.string().optional(),
+  music: MusicSchema.nullable().optional(),
   phase: z.string().optional(),
   pictures: z.array(z.string()).optional(),
   renames: z.array(RenameSchema).optional(),
@@ -2195,6 +2202,20 @@ export const EntityMediaMadeSchema = z.looseObject({
 });
 export type EntityMediaMade = z.infer<typeof EntityMediaMadeSchema>;
 
+export const SoundSchema = z.looseObject({
+  ends: z.number(),
+  loudness: z.number(),
+  seconds: z.number(),
+});
+export type Sound = z.infer<typeof SoundSchema>;
+
+export const SoundStrictSchema = z.strictObject({
+  ends: z.number(),
+  loudness: z.number(),
+  seconds: z.number(),
+});
+export type SoundStrict = z.infer<typeof SoundStrictSchema>;
+
 export const EntityMediaAssetResponseSchema = z.looseObject({
   created_at: z.number().int(),
   id: z.string(),
@@ -2204,6 +2225,7 @@ export const EntityMediaAssetResponseSchema = z.looseObject({
   revision: z.number().int(),
   short_id: z.string(),
   size_bytes: z.number().int(),
+  sound: SoundSchema.nullable().optional(),
   tags: z.array(z.string()),
   updated_at: z.number().int(),
 });
@@ -2755,6 +2777,34 @@ export const ModelsResponseSchema = z.looseObject({
   warnings: z.array(z.string()),
 });
 export type ModelsResponse = z.infer<typeof ModelsResponseSchema>;
+
+export const PlayingSchema = z.looseObject({
+  at: z.number().int(),
+  by_hand: z.boolean(),
+  play: z.string(),
+  track_ids: z.array(z.string()),
+});
+export type Playing = z.infer<typeof PlayingSchema>;
+
+export const TrackSchema = z.looseObject({
+  categories: z.array(z.string()),
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  id: z.string(),
+  moods: z.array(z.string()),
+  name: z.string(),
+  short_id: z.string(),
+  sound: SoundSchema.nullable().optional(),
+});
+export type Track = z.infer<typeof TrackSchema>;
+
+export const MusicStateSchema = z.looseObject({
+  categories: z.array(z.string()),
+  mode: z.string(),
+  now: PlayingSchema.nullable().optional(),
+  tracks: z.array(TrackSchema),
+});
+export type MusicState = z.infer<typeof MusicStateSchema>;
 
 export const ReleaseSchema = z.looseObject({
   date: z.string().optional(),

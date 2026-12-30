@@ -688,9 +688,15 @@ export function makeSvgBuffer(title = 'Mock image', subtitle = '', hue = 210, wi
 }
 
 /** A tenth of a second of silence as a playable WAV file. */
-export function makeSilentWav() {
-  const samples = 800;
-  const out = Buffer.alloc(44 + samples, 0x80);
+export const makeSilentWav = () => makeWav(800, () => 0);
+
+/** A soft tone, for the tracks of the mock. */
+export const makeToneWav = (hertz, seconds) =>
+  makeWav(8000 * seconds, (at) => 0.2 * Math.sin((2 * Math.PI * hertz * at) / 8000));
+
+function makeWav(samples, levelAt) {
+  const out = Buffer.alloc(44 + samples);
+  for (let at = 0; at < samples; at += 1) out[44 + at] = Math.round(128 + 127 * levelAt(at));
   out.write('RIFF', 0);
   out.writeUInt32LE(36 + samples, 4);
   out.write('WAVEfmt ', 8);

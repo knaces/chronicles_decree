@@ -38,6 +38,7 @@ import {
   useCollectionsStore,
   useMessageDraftStore,
   useSettingsStore,
+  useMusicStore,
   useSpeechStore,
   useUiStateStore,
 } from '@/stores';
@@ -48,6 +49,7 @@ import PartyPauseButton from './PartyPauseButton.vue';
 import PartyPausedTag from './PartyPausedTag.vue';
 import PartyRunBar from './PartyRunBar.vue';
 import ImageJobDialog from './ImageJobDialog.vue';
+import MusicButton from './MusicButton.vue';
 import SlashMenu from './SlashMenu.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import {
@@ -106,6 +108,7 @@ const chat = useChatStore();
 const settings = useSettingsStore();
 const uiState = useUiStateStore();
 const speech = useSpeechStore();
+const music = useMusicStore();
 const messageDraft = useMessageDraftStore();
 const collections = useCollectionsStore();
 const router = useRouter();
@@ -1192,6 +1195,15 @@ function onKeydown(event: KeyboardEvent): void {
 
 const helpOpen = ref(false);
 
+/** The player opens once the menu is gone, which would take the focus from it. */
+let openMusic = false;
+function onOverflowClosed(event: Event): void {
+  if (!openMusic) return;
+  openMusic = false;
+  event.preventDefault();
+  music.open = true;
+}
+
 const overflowItems = computed<TopBarMenuItem[]>(() => {
   const confirmStop = uiState.prefs.confirmStop;
   const items: TopBarMenuItem[] = [
@@ -1222,6 +1234,15 @@ const overflowItems = computed<TopBarMenuItem[]>(() => {
       icon: icons.image,
       onSelect: () => {
         void handleSlashSubmission({ raw: '/scene new', name: 'scene', args: 'new' }, null);
+      },
+    });
+  }
+  if (isNarrow.value || music.mode === 'off') {
+    items.push({
+      label: 'Music',
+      icon: icons.music,
+      onSelect: () => {
+        openMusic = true;
       },
     });
   }
@@ -1447,7 +1468,7 @@ onMounted(() => {
           data-composer-footer-row
           class="flex w-full min-w-0 items-center gap-1 @max-[16rem]/composer:flex-wrap"
         >
-          <UDropdownMenu :items="overflowItems" :content="{ align: 'start' }">
+          <UDropdownMenu :items="overflowItems" :content="{ align: 'start', onCloseAutoFocus: onOverflowClosed }">
             <UButton
               type="button"
               :icon="icons.ellipsis"
@@ -1485,6 +1506,8 @@ onMounted(() => {
           <ConnectionPicker compact class="@max-[16rem]/composer:order-first @max-[16rem]/composer:basis-full" />
 
           <span class="min-w-0 flex-1" aria-hidden="true" />
+
+          <MusicButton :compact="isNarrow" />
 
           <UTooltip v-if="speech.current" text="Stop reading aloud">
             <UButton

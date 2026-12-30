@@ -25,7 +25,7 @@ func ownMusic(c *Call) string {
 func RegisterMusicRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 
-	Register[NoRequest, music.State](reg, http.MethodGet, "/chats/{id}/music",
+	Register[NoRequest, music.MusicState](reg, http.MethodGet, "/chats/{id}/music",
 		"Get the tracks a chat may play and what it plays now", AccessSession, h.chatMusic)
 	Register[media.Sound, Empty](reg, http.MethodPut, "/media/tracks/{assetID}/sound",
 		"Keep the length and loudness a browser measured of a track", AccessSession,
@@ -90,13 +90,13 @@ func RegisterMusicRoutes(reg *Registry, deps Deps) {
 		func(c *Call, _ NoRequest) error { return h.entityMediaBytes(c, ownMusic(c)) })
 }
 
-func (h *handlers) chatMusic(c *Call, _ NoRequest) (music.State, error) {
+func (h *handlers) chatMusic(c *Call, _ NoRequest) (music.MusicState, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
-		return music.State{}, err
+		return music.MusicState{}, err
 	}
 	if c.Space == nil || c.Space.Music == nil {
-		return music.State{}, apperr.NotConfigured("httpapi: music manager is not configured")
+		return music.MusicState{}, apperr.NotConfigured("httpapi: music manager is not configured")
 	}
 	return c.Space.Music.State(c.Context, chatID)
 }

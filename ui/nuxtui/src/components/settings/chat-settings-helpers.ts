@@ -14,6 +14,7 @@ import type { JsonObject, JsonValue } from '@/contracts/common';
 import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
 import { connectionTypeWord } from '@/stores/connections-core';
 import { EXAMPLE_MODE_OPTIONS, INTERNET_PICTURE_OPTIONS, SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
+import { MUSIC_MODE_OPTIONS } from '@/shared/music';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { hasOwnRuleId } from './regex-core';
 import { ownedId } from '@/composables/chat-characters';
@@ -35,7 +36,7 @@ export const CHAT_SETTING_TAB_LABELS: Record<ChatSettingsTab, string> = {
   prompts: 'Prompts',
   history: 'History',
   images: 'Images',
-  speech: 'Speech',
+  speech: 'Sound',
   regex: 'Regex',
 };
 
@@ -377,6 +378,24 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     type: 'string',
     label: 'Narrator voice',
     hint: 'Voice for text outside quotes. Empty: the speaker reads everything.',
+  },
+
+  {
+    key: 'music.mode',
+    copied: true,
+    section: 'speech',
+    type: 'string',
+    label: 'Who chooses the music',
+    hint: 'The story chooses by the feeling of a reply, or by a music tag that a card or promptbook entry asks for. While music is on, a note beside the message field opens the player.',
+    choices: MUSIC_MODE_OPTIONS,
+  },
+  {
+    key: 'music.categories',
+    copied: true,
+    section: 'speech',
+    type: 'string-array',
+    label: 'From your music',
+    hint: 'Which of your own tracks this chat plays. None chosen: all of them. Tracks of the universe always count.',
   },
 
   // Regex (per-chat enable/disable switches; authoring lives in Settings > Regex).

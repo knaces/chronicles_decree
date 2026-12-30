@@ -5,7 +5,8 @@ import { ROUTE_LIST, getRoute, routePath } from '../contracts/endpoints';
 import type { RouteDescriptor } from '../contracts/endpoints';
 import type { ActionResponse, EntityMediaAssetResponse, EntityMediaListResponse } from '../contracts/wire.generated';
 import { errorMessage } from '../shared/errors';
-import type { MediaKind } from '../shared/entity-kinds';
+import { isTrackKind } from '../shared/entity-kinds';
+import type { MediaKind, TrackKind } from '../shared/entity-kinds';
 import { parseSseStream } from './sse';
 import type { SseFrame } from './sse';
 
@@ -755,7 +756,22 @@ export async function requestWithRawBody<T = unknown>(
 }
 
 /** Entity gallery media kind (canonical vocabulary in `@/shared/entity-kinds`). */
-export type EntityMediaKind = MediaKind;
+export type EntityMediaKind = MediaKind | TrackKind;
+
+type MediaOperation = 'list' | 'bulk' | 'tags' | 'reorder' | 'update' | 'delete' | 'bytes';
+
+/** The route of a gallery: tracks of a universe share those of its pictures but for the list. */
+export function mediaRoute(kind: EntityMediaKind, operation: MediaOperation): string {
+  if (isTrackKind(kind) && operation === 'bulk') return `${kind === 'music' ? 'music' : 'universes.tracks'}.add`;
+  if (kind === 'music') return `music.${operation}`;
+  if (kind === 'tracks') return operation === 'list' ? 'universes.tracks.list' : `universes.media.${operation}`;
+  return `${kind}.media.${operation}`;
+}
+
+/** The user's own music has no id in its address. */
+export function mediaParams(kind: EntityMediaKind, id: string, assetID?: string): Record<string, string> {
+  return { ...(kind === 'music' ? {} : { id }), ...(assetID === undefined ? {} : { assetID }) };
+}
 
 /**
  * Origin-root URL for an entity gallery asset's byte route
@@ -774,8 +790,7 @@ export function entityMediaBytesUrl(
       'entityMediaBytesUrl requires non-empty entityId and assetId',
     );
   }
-  const routeId = kind === 'characters' ? 'characters.media.bytes' : 'universes.media.bytes';
-  return routePath(routeId, { id: entityId, assetID: assetId });
+  return routePath(mediaRoute(kind, 'bytes'), mediaParams(kind, entityId, assetId));
 }
 
 /** Origin-root URL for the first picture of a card the app ships. */
@@ -842,8 +857,8 @@ export function uploadEntityMediaBulk(
   for (const item of input.files) form.append('file', item.file, item.filename ?? 'image');
   if (input.tags && input.tags.length > 0) form.append('tags', input.tags.join(','));
   if (input.note !== undefined) form.append('note', input.note);
-  return requestWithRawBody<EntityMediaListResponse>(`${kind}.media.bulk`, {
-    params: { id },
+  return requestWithRawBody<EntityMediaListResponse>(mediaRoute(kind, 'bulk'), {
+    params: mediaParams(kind, id),
     body: form,
     signal,
   });

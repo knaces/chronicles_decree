@@ -121,6 +121,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/lorebook/entries/{entryID}` | session | Delete a chat lorebook entry with revision CAS |
 | PUT | `/chats/{id}/lorebook/entries/{entryID}` | session | Update a chat lorebook entry with revision CAS |
 | GET | `/chats/{id}/lorebook/export` | session | Export a chat lorebook as a lorebook JSON bundle |
+| GET | `/chats/{id}/music` | session | Get the tracks a chat may play and what it plays now |
 | GET | `/chats/{id}/party` | session | Get the chat party roster and settings |
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
 | POST | `/chats/{id}/party/members/{memberID}/rename` | session | Rename a member in this chat, with a line about it in the story or everywhere |
@@ -197,8 +198,16 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/media/avatars` | session | List the first picture of every character and universe gallery, and the covers of scenarios |
 | POST | `/media/picture-avatars` | session | List the avatars that would go along with a picture as references |
 | POST | `/media/picture-prompt` | session | Build the picture prompt and size for a character or universe that may be unsaved |
+| PUT | `/media/tracks/{assetID}/sound` | session | Keep the length and loudness a browser measured of a track |
 | POST | `/models/fallback/refresh` | session | Download the models.dev fallback catalog |
 | GET | `/models/lookup` | session | Look up cached model metadata |
+| GET | `/music` | session | List the user's own tracks |
+| POST | `/music` | session | Add sound files to the user's own tracks (multipart file parts + shared tags) |
+| POST | `/music/reorder` | session | Reorder the user's own tracks (complete id permutation) |
+| POST | `/music/tags` | session | Add and remove tags on several of the user's own tracks |
+| DELETE | `/music/{assetID}` | session | Delete one of the user's own tracks with revision CAS |
+| PUT | `/music/{assetID}` | session | Update the name and tags of one of the user's own tracks with revision CAS |
+| GET | `/music/{assetID}/bytes` | session | Stream one of the user's own tracks; supports Range |
 | GET | `/online` | session | Models tried for a job and the newest release, from the project's online file |
 | GET | `/profile/config` | session | Stored profile config values and revision |
 | PATCH | `/profile/config` | session | Patch stored profile config with revision CAS |
@@ -268,6 +277,8 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/universes/{id}/media/{assetID}` | session | Delete a universe gallery asset with revision CAS |
 | PUT | `/universes/{id}/media/{assetID}` | session | Update a universe gallery asset's tags and note with revision CAS |
 | GET | `/universes/{id}/media/{assetID}/bytes` | session | Stream a universe gallery asset's bytes with private cache headers |
+| GET | `/universes/{id}/tracks` | session | List a universe's tracks |
+| POST | `/universes/{id}/tracks` | session | Add sound files to a universe's tracks (multipart file parts + shared tags) |
 | GET | `/usage` | session | Compare model call usage across chats |
 | GET | `/usage/other` | session | Get the usage of model calls that belong to no chat |
 | GET | `/usage/other/{call}` | session | Get one recorded call that belongs to no chat, with the request that was sent |

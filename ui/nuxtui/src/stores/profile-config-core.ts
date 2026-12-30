@@ -1,3 +1,4 @@
+import { MUSIC_MODE_OPTIONS } from '../shared/music';
 import { PROFILE_HELP } from './profile-config-help';
 import { AUTO_PICTURE_GROUP } from './auto-pictures';
 import type { ConnectionDTO, ProfileConfigPatchRequestStrict } from '../contracts/wire.generated';
@@ -47,6 +48,7 @@ export type ProfileFieldControl =
   | 'lorebook-refs'
   | 'keyword-list'
   | 'world-triggers'
+  | 'music-categories'
   | 'voice'
   | 'engines';
 
@@ -541,6 +543,21 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Reading aloud',
     label: 'Narrator voice',
     control: 'voice',
+  },
+  {
+    path: 'music.mode',
+    tab: 'new-chats',
+    section: 'Music',
+    label: 'Who chooses the music',
+    control: 'select',
+    options: MUSIC_MODE_OPTIONS,
+  },
+  {
+    path: 'music.categories',
+    tab: 'new-chats',
+    section: 'Music',
+    label: 'From your music',
+    control: 'music-categories',
   },
   {
     path: 'expressions.mode',
@@ -1626,6 +1643,7 @@ export function validateLeafValue(def: ProfileFieldDef, value: unknown): string 
     case 'promptbook-refs':
     case 'lorebook-refs':
     case 'world-triggers':
+    case 'music-categories':
       if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
         return `${def.label} must be a list of strings.`;
       }

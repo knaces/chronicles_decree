@@ -11,12 +11,14 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import CreatorsNotes from '@/components/container/CreatorsNotes.vue';
 import FormField from '@/components/container/FormField.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
+import { formatGalleryBytes } from '@/components/library/gallery-helpers';
 import {
   downloadBlob,
   downloadJson,
@@ -79,6 +81,21 @@ const loadedEntities = computed(() =>
 const entitiesError = computed(() =>
   collectionKind.value ? (collections.errors[collectionKind.value]?.message ?? null) : null,
 );
+/** Off at first: a few tracks are larger than all the pictures. */
+const withMusic = ref(false);
+const tracks = computed(() =>
+  kind.value === 'universe' && selectedId.value ? library.galleryFor('tracks', selectedId.value).assets : [],
+);
+watch(
+  [kind, selectedId],
+  ([kindValue, id]) => {
+    withMusic.value = false;
+    if (kindValue === 'universe' && id) void library.loadEntityMedia('tracks', id);
+  },
+  { immediate: true },
+);
+const musicSize = computed(() => formatGalleryBytes(tracks.value.reduce((sum, track) => sum + track.size_bytes, 0)));
+
 const busy = computed(() => exporting.value !== null);
 const archiveAllowed = computed(() => kind.value !== null && isArchiveExportKind(kind.value));
 const canBundle = computed(
@@ -160,7 +177,7 @@ async function runExport(action: 'bundle' | 'archive'): Promise<void> {
     }
     if (!isArchiveExportKind(currentKind)) return;
     const archiveKind: ArchiveExportKind = currentKind;
-    const blob = await library.exportArchive(archiveKind, id);
+    const blob = await library.exportArchive(archiveKind, id, withMusic.value && tracks.value.length > 0);
     if (!blob) {
       failedAction.value = 'archive';
       errorMessage.value = library.error?.message ?? 'Failed to export the archive.';
@@ -256,6 +273,15 @@ function retryFailed(): void {
         >
           No {{ kindLabel.toLowerCase() }}s exist to export.
         </p>
+      </FormField>
+
+      <FormField
+        v-if="tracks.length > 0"
+        label="With music"
+        :help="`Its tracks go into the .zip too: ${musicSize}. Share music only if its license allows it.`"
+        name="music"
+      >
+        <USwitch v-model="withMusic" data-export-music aria-label="With music" :disabled="busy" />
       </FormField>
 
       <p v-if="archiveAllowed" data-export-pictures class="text-sm text-muted">

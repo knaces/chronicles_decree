@@ -44,6 +44,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [expressions.md](expressions.md) | Pictures for the feeling of a reply: gallery tags, choosing, command |
 | [backgrounds.md](backgrounds.md) | Pictures behind the messages: `/background`, `/scene`, finding a place, making one |
 | [choices.md](choices.md) | Answers offered as buttons under a reply: tag, command, preset |
+| [music.md](music.md) | Music behind a chat: tracks, moods, categories, `/music`, what plays |
 | [speech.md](speech.md) | Reading replies aloud: connections, parts, voices, stored audio |
 | [libraries-sharing.md](libraries-sharing.md) | Entities, identity, import decision contract, bundles |
 | [defaults-seed.md](defaults-seed.md) | Shipped content, seeding, provenance, reset |

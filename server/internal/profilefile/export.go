@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"slices"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/chatgpt"
+	"chronicles-decree/server/internal/media"
 )
 
 // FileName is the name a new file downloads as.
@@ -119,6 +121,16 @@ func (x *exporter) seen(raw []byte) {
 	})
 }
 
+func (x *exporter) track(ctx context.Context, id string) (data []byte, name string, err error) {
+	file, asset, err := x.m.deps.Media.OpenAsset(ctx, media.KindProfile, media.OwnMusicID, id)
+	if err != nil {
+		return nil, "", err
+	}
+	defer file.Close()
+	data, err = io.ReadAll(file)
+	return data, asset.ShortID + path.Ext(asset.StoragePath), err
+}
+
 func (x *exporter) entry(ctx context.Context, e *entry, index int, parts Parts) error {
 	var (
 		data   []byte
@@ -132,6 +144,9 @@ func (x *exporter) entry(ctx context.Context, e *entry, index int, parts Parts) 
 		data, name, err = x.m.deps.Catalog.ExportArchiveWith(ctx, e.Kind, e.ID, catalog.ArchiveExport{
 			Whole: true, NoPictures: !parts.Has(PartPictures), Seen: x.seen,
 		})
+	case kindTrack:
+		method = zip.Store
+		data, name, err = x.track(ctx, e.ID)
 	default:
 		var out bundle.JSONBundle
 		if out, name, err = x.m.deps.Catalog.ExportJSON(ctx, e.Kind, e.ID); err == nil {
@@ -141,11 +156,11 @@ func (x *exporter) entry(ctx context.Context, e *entry, index int, parts Parts) 
 	if err != nil {
 		return err
 	}
-	path := fmt.Sprintf("%s/%04d_%s", e.part(), index+1, name)
-	if err := x.write(path, data, method); err != nil {
+	to := fmt.Sprintf("%s/%04d_%s", e.part(), index+1, name)
+	if err := x.write(to, data, method); err != nil {
 		return err
 	}
-	e.Path = path
+	e.Path = to
 	return nil
 }
 

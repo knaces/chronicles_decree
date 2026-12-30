@@ -26,9 +26,10 @@ import {
   useNarrowDetailFocus,
 } from '@/composables/use-narrow-detail-focus';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
-import { DEFAULT_LIBRARY_KIND, LIBRARY_KINDS, normalizeLibraryKind } from '@/app/guards';
+import { DEFAULT_LIBRARY_KIND, LIBRARY_KINDS, LIBRARY_MUSIC, normalizeLibraryKind } from '@/app/guards';
 import type { LibraryKind } from '@/app/guards';
 import { useCollectionsStore, useDraftsStore, useLibraryStore } from '@/stores';
+import OwnMusic from '@/components/library/OwnMusic.vue';
 import LibraryCollectionList from '@/components/library/LibraryCollectionList.vue';
 import {
   LIBRARY_ADAPTERS,
@@ -43,10 +44,10 @@ const props = withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: undefi
 
 const KIND_LABELS: Record<LibraryKind, string> = LIBRARY_KIND_LABELS;
 
-const tabs: SurfaceTab[] = LIBRARY_KINDS.map((kind) => ({
-  id: kind,
-  label: KIND_LABELS[kind],
-}));
+const tabs: SurfaceTab[] = [
+  ...LIBRARY_KINDS.map((kind) => ({ id: kind, label: KIND_LABELS[kind] })),
+  { id: LIBRARY_MUSIC, label: 'Music' },
+];
 
 const route = useRoute();
 const router = useRouter();
@@ -57,6 +58,7 @@ const drafts = useDraftsStore();
 const { target: layoutEl, narrow: detectedNarrow } = useContainerWidth(900);
 const narrowActive = computed<boolean>(() => props.narrow ?? detectedNarrow.value);
 
+const onMusic = computed(() => route.params.kind === LIBRARY_MUSIC);
 const activeKind = computed<LibraryRouteKind>(
   () => normalizeLibraryKind(route.params.kind) ?? DEFAULT_LIBRARY_KIND,
 );
@@ -103,6 +105,7 @@ const paneWidths = ref<number[]>([320, 800]);
 watch(
   [activeKind, recordId],
   ([kind, id]) => {
+    if (onMusic.value) return;
     library.selectRecord(kind, id.length > 0 ? id : null);
   },
   { immediate: true },
@@ -112,7 +115,7 @@ function onResize(payload: { index: number; widths: number[] }): void {
   paneWidths.value = payload.widths;
 }
 
-async function navigateLibrary(kind: LibraryRouteKind, id: string | null): Promise<boolean> {
+async function navigateLibrary(kind: LibraryRouteKind | typeof LIBRARY_MUSIC, id: string | null): Promise<boolean> {
   const proceed = await drafts.requestLeave(pageDraftKeys(drafts.dirtyKeys));
   if (!proceed) return false;
   try {
@@ -125,14 +128,18 @@ async function navigateLibrary(kind: LibraryRouteKind, id: string | null): Promi
     // Aborted/duplicate navigation is harmless; route state remains authoritative.
     return false;
   }
-  library.selectRecord(kind, id);
+  if (kind !== LIBRARY_MUSIC) library.selectRecord(kind, id);
   return true;
 }
 
 async function onTab(id: string): Promise<void> {
+  if (id === LIBRARY_MUSIC) {
+    await navigateLibrary(LIBRARY_MUSIC, null);
+    return;
+  }
   if (!(LIBRARY_KINDS as readonly string[]).includes(id)) return;
   const nextKind = id as LibraryRouteKind;
-  if (nextKind === activeKind.value) return;
+  if (nextKind === activeKind.value && !onMusic.value) return;
   const saved = library.viewFor(nextKind).selectedId;
   const exists =
     saved !== null &&
@@ -172,9 +179,10 @@ provide(
         <span data-container-title>Library</span>
       </template>
     </UPageHeader>
-    <ContainerTabs :tabs="tabs" :active-id="activeKind" @update:active-id="onTab" />
+    <ContainerTabs :tabs="tabs" :active-id="onMusic ? LIBRARY_MUSIC : activeKind" @update:active-id="onTab" />
     <UPageBody data-library-body class="overflow-hidden">
-      <div ref="layoutEl" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <OwnMusic v-if="onMusic" />
+      <div v-show="!onMusic" ref="layoutEl" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <SplitPaneLayout
           :panes="panes"
           :widths="paneWidths"

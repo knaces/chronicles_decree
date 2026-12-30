@@ -3317,13 +3317,13 @@ handlers['profile.reset'] = (ctx) => {
   });
 };
 
-const PROFILE_PARTS = ['settings', 'connections', 'keys', 'library', 'chats', 'pictures'];
+const PROFILE_PARTS = ['settings', 'connections', 'keys', 'library', 'chats', 'pictures', 'music'];
 
 function profileFileParts(raw) {
   const unknown = raw.find((part) => !PROFILE_PARTS.includes(part));
   if (unknown !== undefined) throw bad(`unknown part "${unknown}"`);
   const parts = PROFILE_PARTS.filter((part) => raw.includes(part));
-  if (!parts.some((part) => ['settings', 'connections', 'library', 'chats'].includes(part))) {
+  if (!parts.some((part) => ['settings', 'connections', 'library', 'chats', 'music'].includes(part))) {
     throw bad('choose at least one part');
   }
   return parts;
@@ -3344,6 +3344,7 @@ handlers['profile.export'] = (ctx) => {
     library: 3,
     chats: state.chats.length,
     pictures: 0,
+    music: 2,
   };
   const file = {
     exported_at: new Date().toISOString(),
@@ -4501,6 +4502,7 @@ handlers['quickReplies.reorder'] = (ctx) => {
 
 /** A universe gallery id is the card id, or `<card id>.<key>` for a bundled character. */
 function entityExists(kind, id) {
+  if (kind === 'profile') return true;
   if (kind === 'character') return Boolean(findCharacter(id));
   const [cardId, key] = id.split('.');
   const card = findUniverse(cardId);
@@ -4602,15 +4604,17 @@ function prepareGalleryImage(data) {
   return mime;
 }
 
-function listEntityMedia(ctx, kind) {
+const isTrack = (asset) => asset.mime.startsWith('audio/');
+
+function listEntityMedia(ctx, kind, tracks = false) {
   const id = ctx.params.id;
   if (!entityExists(kind, id)) throw entityNotFound(kind);
-  const assets = state.media[kind][id] ?? [];
+  const assets = (state.media[kind][id] ?? []).filter((asset) => isTrack(asset) === tracks);
   // Stored order is gallery order: uploads append, reorder rewrites it.
   return ok({ assets: assets.map(entityMediaAssetDto) });
 }
 
-function bulkEntityMedia(ctx, kind) {
+function bulkEntityMedia(ctx, kind, tracks = false) {
   const id = ctx.params.id;
   if (!entityExists(kind, id)) throw entityNotFound(kind);
   const ct = String(ctx.req.headers['content-type'] ?? '');
@@ -4622,14 +4626,14 @@ function bulkEntityMedia(ctx, kind) {
   if (files.length === 0) throw bad('image file is required', 'no file parts');
   const tags = normalizeGalleryTags(splitTags([parsed.fields.tags ?? '']));
   const note = normalizeGalleryNote(parsed.fields.note ?? '');
-  const mimes = files.map((file) => prepareGalleryImage(file.data));
+  const mimes = files.map((file) => (tracks ? 'audio/wav' : prepareGalleryImage(file.data)));
   const now = tick();
   const added = files.map((file, i) => ({
     id: allocId('ga'),
     mime: mimes[i],
     size_bytes: file.data.length,
     tags: [...tags],
-    note,
+    note: tracks ? file.filename.replace(/\.\w+$/, '') : note,
     created_at: now,
     updated_at: now,
     revision: 1,
@@ -4667,14 +4671,19 @@ function tagEntityMedia(ctx, kind) {
 function reorderEntityMedia(ctx, kind) {
   const id = ctx.params.id;
   if (!entityExists(kind, id)) throw entityNotFound(kind);
-  const assets = state.media[kind][id] ?? [];
-  const byId = new Map(assets.map((a) => [a.id, a]));
   const ids = ctx.body.asset_ids;
+  // A list is of pictures or of tracks; the other kind keeps its place behind.
+  const all = state.media[kind][id] ?? [];
+  const tracks = all.some((a) => a.id === ids[0] && isTrack(a));
+  const assets = all.filter((a) => isTrack(a) === tracks);
+  const byId = new Map(assets.map((a) => [a.id, a]));
   if (ids.length !== assets.length || new Set(ids).size !== ids.length || !ids.every((x) => byId.has(x))) {
     throw bad('invalid gallery order', 'asset_ids must list every asset exactly once');
   }
-  state.media[kind][id] = ids.map((x) => byId.get(x));
-  return ok({ assets: state.media[kind][id].map(entityMediaAssetDto) });
+  const ordered = ids.map((x) => byId.get(x));
+  const rest = all.filter((a) => isTrack(a) !== tracks);
+  state.media[kind][id] = tracks ? [...rest, ...ordered] : [...ordered, ...rest];
+  return ok({ assets: ordered.map(entityMediaAssetDto) });
 }
 
 function uploadEntityMedia(ctx, kind) {
@@ -4808,6 +4817,78 @@ for (const [kind, prefix] of [
   handlers[`${prefix}.media.tags`] = (ctx) => tagEntityMedia(ctx, kind);
   handlers[`${prefix}.media.reorder`] = (ctx) => reorderEntityMedia(ctx, kind);
   handlers[`${prefix}.media.bytes`] = (ctx) => entityMediaBytes(ctx, kind);
+}
+
+// --- Music ----------------------------------------------------------------------
+
+handlers['universes.tracks.list'] = (ctx) => listEntityMedia(ctx, 'universe', true);
+handlers['universes.tracks.add'] = (ctx) => bulkEntityMedia(ctx, 'universe', true);
+const ownMusic = (run) => (ctx) => run({ ...ctx, params: { ...ctx.params, id: 'music' } }, 'profile', true);
+handlers['music.list'] = ownMusic(listEntityMedia);
+handlers['music.add'] = ownMusic(bulkEntityMedia);
+handlers['music.tags'] = ownMusic(tagEntityMedia);
+handlers['music.reorder'] = ownMusic(reorderEntityMedia);
+handlers['music.update'] = ownMusic(updateEntityMedia);
+handlers['music.delete'] = ownMusic(deleteEntityMedia);
+handlers['music.bytes'] = ownMusic(entityMediaBytes);
+handlers['media.trackSound'] = (ctx) => {
+  const asset = [...Object.values(state.media.universe), ...Object.values(state.media.profile)]
+    .flat()
+    .find((one) => one.id === ctx.params.assetID);
+  if (!asset) throw notFound('media asset not found');
+  asset.sound = ctx.body;
+  return empty();
+};
+
+/** The tracks of the universe, then the user's own of the chosen categories. */
+function musicOf(chat) {
+  const { universe_id: universeId, 'music.categories': categories = [] } = chat.settings.values;
+  const read = (entity_kind, entity_id) =>
+    (state.media[entity_kind][entity_id] ?? []).filter(isTrack).map((asset) => {
+      const named = (prefix) => asset.tags.filter((tag) => tag.startsWith(prefix)).map((tag) => tag.slice(prefix.length));
+      return {
+        entity_kind, entity_id, id: asset.id, short_id: asset.short_id, name: asset.note,
+        moods: named('mood:'), categories: named('category:'), sound: asset.sound,
+      };
+    });
+  const own = read('profile', 'music');
+  return [
+    ...read('universe', universeId),
+    ...(categories.length > 0 ? own.filter((track) => track.categories.some((name) => categories.includes(name))) : own),
+  ];
+}
+
+const tracksFor = (tracks, play) => {
+  const one = tracks.filter((track) => track.short_id === play);
+  if (one.length > 0) return one;
+  const fits = tracks.filter((track) => track.moods.includes(play));
+  return fits.filter((track) => track.entity_kind === fits[0].entity_kind);
+};
+
+handlers['chats.music.get'] = (ctx) => {
+  const { values } = requireChat(ctx.params.id).settings;
+  const tracks = musicOf(requireChat(ctx.params.id));
+  const mode = values['music.mode'] ?? 'off';
+  const pick = values['music.pick'];
+  return ok({
+    mode,
+    categories: values['music.categories'] ?? [],
+    tracks,
+    ...(pick && mode !== 'off' ? { now: { ...pick, by_hand: true, track_ids: tracksFor(tracks, pick.play).map((track) => track.id) } } : {}),
+  });
+};
+
+/** `/music` by hand; the mock tells no story. */
+function executeMusicCommand(chat, play) {
+  if (play !== 'none' && tracksFor(musicOf(chat), play).length === 0) {
+    throw bad('no track found', `no track has this mood, id or tag: ${play}`);
+  }
+  const { values } = chat.settings;
+  values['music.pick'] = { play, at: tick() };
+  if ((values['music.mode'] ?? 'off') === 'off' && play !== 'none') values['music.mode'] = 'me';
+  chat.settings.revision += 1;
+  touchChat(chat);
+  return chatCommandResult('toast', 'Music chosen');
 }
 
 // --- Library favorites --------------------------------------------------------
@@ -9680,6 +9761,8 @@ handlers['chats.commands.run'] = (ctx) => {
       const direction = cmd.args.slice(target ? 1 : 0).join(' ');
       return ok(submitCommandAction(chat.id, 'reword', { row_id: reply.id, ...(direction ? { direction } : {}) }));
     }
+    case 'music':
+      return ok(executeMusicCommand(chat, cmd.argText.trim()));
     case 'choices':
       return ok(executeChoicesCommand(chat, cmd.argText));
     case 'store':

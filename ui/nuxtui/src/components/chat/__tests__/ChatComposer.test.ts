@@ -147,6 +147,7 @@ vi.mock('@/stores', async () => {
     useCollectionsStore: () => collections,
     useUiStateStore: () => uiState,
     useMessageDraftStore: () => draft,
+    useMusicStore: () => ({ mode: 'off', open: false, status: 'silent', current: null }),
     useSpeechStore: () => ({ current: null, available: false, play: vi.fn(), resume: vi.fn(), stop: vi.fn() }),
   };
 });

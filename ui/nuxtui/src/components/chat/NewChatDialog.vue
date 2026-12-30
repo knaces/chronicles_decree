@@ -31,6 +31,7 @@ import { instructionToggles } from '@/components/settings/chat-settings-helpers'
 import { characterInstructions } from '@/composables/chat-characters';
 import GreetingPicker from './GreetingPicker.vue';
 import InstructionSwitches from './InstructionSwitches.vue';
+import CategoryPicker from '@/components/library/CategoryPicker.vue';
 import NewChatUniverseParts from './NewChatUniverseParts.vue';
 import PersonaPicker from './PersonaPicker.vue';
 import UniverseBrowser from './UniverseBrowser.vue';
@@ -265,6 +266,14 @@ const lorebookOptions = computed(() =>
     description: creatorsNotes(book),
   })),
 );
+
+/** Which of the user's own tracks the chat plays, as changed here; null leaves it to the profile. */
+const pickedCategories = ref<string[] | null>(null);
+const musicOn = computed(() => (getByPath(settings.effectiveValues, 'music.mode') ?? 'off') !== 'off');
+const musicCategories = computed(() => {
+  const own = getByPath(settings.effectiveValues, 'music.categories');
+  return pickedCategories.value ?? (Array.isArray(own) ? own.map(String) : []);
+});
 
 /** The lorebook or character open for reading on top of the form. */
 const reading = ref<ToRead | null>(null);
@@ -503,6 +512,7 @@ async function submit(): Promise<void> {
     ...(chatType.value === 'party' && pickedWorld.value
       ? { [WORLD_SETTINGS.on]: pickedWorld.value.on, [WORLD_SETTINGS.triggers]: pickedWorld.value.triggers }
       : {}),
+    ...(musicOn.value && pickedCategories.value ? { 'music.categories': pickedCategories.value } : {}),
     ...(Object.keys(entryChoices.value).length > 0 ? { 'toggles.lore_entries': entryChoices.value } : {}),
     ...(Object.keys(instructionChoices.value).length > 0 ? { 'toggles.instructions': instructionChoices.value } : {}),
   };
@@ -882,6 +892,14 @@ onMounted(() => {
               </UAlert>
             </div>
           </FormField>
+
+          <CategoryPicker
+            v-if="musicOn"
+            :model-value="musicCategories"
+            :disabled="creating"
+            help="Which of your own tracks this chat plays. None chosen: all of them. You can change it in the chat at any time."
+            @update:model-value="(value) => (pickedCategories = value)"
+          />
 
           <InstructionSwitches
             v-model="instructionSwitches"

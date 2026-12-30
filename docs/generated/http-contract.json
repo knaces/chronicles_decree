@@ -1959,6 +1959,23 @@
     },
     {
       "method": "GET",
+      "path": "/chats/{id}/music",
+      "access": "session",
+      "summary": "Get the tracks a chat may play and what it plays now",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "music.MusicState",
+        "shape": "music.MusicState"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/chats/{id}/party",
       "access": "session",
       "summary": "Get the chat party roster and settings",
@@ -3250,6 +3267,23 @@
       }
     },
     {
+      "method": "PUT",
+      "path": "/media/tracks/{assetID}/sound",
+      "access": "session",
+      "summary": "Keep the length and loudness a browser measured of a track",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "media.Sound",
+        "shape": "media.Sound"
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
       "method": "POST",
       "path": "/models/fallback/refresh",
       "access": "session",
@@ -3281,6 +3315,125 @@
         "kind": "json",
         "type": "LookupResponse",
         "shape": "LookupResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/music",
+      "access": "session",
+      "summary": "List the user's own tracks",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/music",
+      "access": "session",
+      "summary": "Add sound files to the user's own tracks (multipart file parts + shared tags)",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/music/reorder",
+      "access": "session",
+      "summary": "Reorder the user's own tracks (complete id permutation)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaReorderRequest",
+        "shape": "EntityMediaReorderRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/music/tags",
+      "access": "session",
+      "summary": "Add and remove tags on several of the user's own tracks",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaTagsRequest",
+        "shape": "EntityMediaTagsRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/music/{assetID}",
+      "access": "session",
+      "summary": "Delete one of the user's own tracks with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "LibraryDeleteRequest",
+        "shape": "LibraryDeleteRequest"
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/music/{assetID}",
+      "access": "session",
+      "summary": "Update the name and tags of one of the user's own tracks with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaUpdateRequest",
+        "shape": "EntityMediaUpdateRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaAssetResponse",
+        "shape": "EntityMediaAssetResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/music/{assetID}/bytes",
+      "access": "session",
+      "summary": "Stream one of the user's own tracks; supports Range",
+      "stream": true,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "[]uint8",
+        "shape": null
       }
     },
     {
@@ -4454,6 +4607,40 @@
         "kind": "json",
         "type": "[]uint8",
         "shape": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/universes/{id}/tracks",
+      "access": "session",
+      "summary": "List a universe's tracks",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/universes/{id}/tracks",
+      "access": "session",
+      "summary": "Add sound files to a universe's tracks (multipart file parts + shared tags)",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
       }
     },
     {
@@ -7178,6 +7365,15 @@
           "nested": []
         },
         {
+          "json": "music",
+          "go": "Music",
+          "type": "*chat.Music",
+          "required": false,
+          "nested": [
+            "chat.Music"
+          ]
+        },
+        {
           "json": "phase",
           "go": "Phase",
           "type": "string",
@@ -8370,6 +8566,15 @@
           "type": "int64",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "sound",
+          "go": "Sound",
+          "type": "*media.Sound",
+          "required": false,
+          "nested": [
+            "media.Sound"
+          ]
         },
         {
           "json": "tags",
@@ -14819,6 +15024,26 @@
         }
       ]
     },
+    "chat.Music": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "at",
+          "go": "At",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "play",
+          "go": "Play",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "chat.Preview": {
       "custom": false,
       "empty": false,
@@ -16086,6 +16311,33 @@
         }
       ]
     },
+    "media.Sound": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "ends",
+          "go": "Ends",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "loudness",
+          "go": "Loudness",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "seconds",
+          "go": "Seconds",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "modelinfo.Status": {
       "custom": false,
       "empty": false,
@@ -16131,6 +16383,142 @@
           "type": "string",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "music.MusicState": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "categories",
+          "go": "Categories",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "mode",
+          "go": "Mode",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "now",
+          "go": "Now",
+          "type": "*music.Playing",
+          "required": false,
+          "nested": [
+            "music.Playing"
+          ]
+        },
+        {
+          "json": "tracks",
+          "go": "Tracks",
+          "type": "[]music.Track",
+          "required": true,
+          "nested": [
+            "music.Track"
+          ]
+        }
+      ]
+    },
+    "music.Playing": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "at",
+          "go": "At",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "by_hand",
+          "go": "ByHand",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "play",
+          "go": "Play",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "track_ids",
+          "go": "TrackIDs",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "music.Track": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "categories",
+          "go": "Categories",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "moods",
+          "go": "Moods",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "short_id",
+          "go": "ShortID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "sound",
+          "go": "Sound",
+          "type": "*media.Sound",
+          "required": false,
+          "nested": [
+            "media.Sound"
+          ]
         }
       ]
     },

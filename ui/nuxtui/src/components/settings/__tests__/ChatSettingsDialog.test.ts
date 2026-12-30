@@ -141,6 +141,7 @@ vi.mock('@/stores', async () => {
     useConnectionsStore: () => ({ select: vi.fn() }),
     useSessionStore: () => mocks.session,
     useBrowserVoicesStore: () => ({ available: false }),
+    useLibraryStore: () => ({ galleryFor: () => ({ assets: [], loaded: true }) }),
     useSoundStore: () => ({ previewing: null, previewKey: () => '', hasHeard: () => false }),
     calculatedBudgetValue,
     scenarioLabel: (name: string) => name,
@@ -383,7 +384,7 @@ describe('ChatSettingsDialog', () => {
     const wrapper = mountDialog();
     await flushPromises();
 
-    expect(tabLabels(wrapper)).toEqual(['General', 'Prompts', 'History', 'Images', 'Speech', 'Regex']);
+    expect(tabLabels(wrapper)).toEqual(['General', 'Prompts', 'History', 'Images', 'Sound', 'Regex']);
     expect(tabLabels(wrapper)).not.toContain('Party');
     const triggers = wrapper.findAll('[role="tab"]');
     for (const trigger of triggers) {

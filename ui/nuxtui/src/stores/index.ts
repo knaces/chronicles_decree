@@ -18,6 +18,8 @@ export { useTokenCountsStore } from './tokenCounts';
 export type { TokenCountResult } from './tokenCounts';
 export type { SpeechState } from './speech';
 export { useSoundStore } from './sound';
+export { useMusicStore } from './music';
+export type { MusicStatus } from './music';
 export { useBrowserVoicesStore } from './browserVoices';
 export type { VoiceOwner } from './browserVoices';
 export type { ComposerPhase, CompressedTextView, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';

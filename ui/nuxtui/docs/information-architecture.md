@@ -57,7 +57,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `/chat/:id` | Chat workspace | top bar (Main Bar) + optional panels + center + composer |
 | `/chat/:id/settings` | Chat settings | a dialog of its own over that chat |
 | `/chat/:id/lorebooks?entry=` | Lorebooks of the chat | the same |
-| `/library/:kind?/:id?` | Library PageContainer | kinds `universes`, `characters`, `lorebooks`, `promptbook`, `quick-replies`; record deep links |
+| `/library/:kind?/:id?` | Library PageContainer | kinds `universes`, `characters`, `lorebooks`, `promptbook`, `quick-replies`; record deep links; `/library/music` is the user's own tracks |
 | `/connections/:tab?` | Connections PageContainer | tabs `connections`, `defaults`, `global-queue`, `images` |
 | `/settings/:tab?` | Settings PageContainer | registry below; default `new-chats` |
 | `/popout/:surface?chat=...&tab=...&turn=...&entity_kind=...&entity_id=...` | UMain / UPage | real window for a panel/editor/dialog surface; peers over sync (canonical query keys win and are stripped from `extra`; other non-canonical query keys pass through as `extra`) |
@@ -77,7 +77,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | Surface id | Contexts | Default host | Allowed hosts | Purpose |
 |---|---|---|---|---|
 | `chats.new` | profile | overlay (wide dialog) | overlay | universe browser, then the new chat form |
-| `chat.settings` | chat | page (over the chat) | page, window | General/History/Images/Speech/Regex |
+| `chat.settings` | chat | page (over the chat) | page, window | General/History/Images/Sound/Regex |
 | `chat.search` | chat | panel tab | panel, window | search in the chat |
 | `chat.card` | chat | panel tab | panel, window | universe card and scenario |
 | `chat.prompts` | chat | panel tab | panel, window | quick switches of instructions and promptbook entries |

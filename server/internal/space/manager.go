@@ -649,7 +649,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		ProfileFile: profilefile.New(profilefile.Deps{
 			Dir: ProfileDir(m.dataDir, accountID), Clock: m.clock, Catalog: catalogSvc,
 			Universes: universes, Characters: characters, Lorebooks: lorebooks, Promptbook: promptbookMgr,
-			QuickReplies: quickReplies, Providers: prov, Secrets: sec, Profile: profile, UIState: uiState, Chat: chatManager,
+			QuickReplies: quickReplies, Providers: prov, Secrets: sec, Profile: profile, UIState: uiState, Chat: chatManager, Media: mediaMgr,
 		}),
 		Scroll:       scrollEngine,
 		Commands:     commandRegistry,

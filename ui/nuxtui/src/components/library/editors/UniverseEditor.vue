@@ -19,6 +19,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntityGallery from '@/components/library/EntityGallery.vue';
+import TrackList from '@/components/library/TrackList.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import BundledCharacterEditor from './BundledCharacterEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
@@ -889,6 +890,11 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
             :entity="entity"
             :card="() => universePictureCard(value!)"
           />
+          <section aria-labelledby="universe-music-heading" class="flex min-w-0 flex-col gap-2 border-t border-default pt-3">
+            <h3 id="universe-music-heading" class="m-0 text-sm font-semibold text-highlighted">Music</h3>
+            <p class="m-0 text-xs text-muted">Plays in chats with this universe that have music on, before your own tracks.</p>
+            <TrackList kind="tracks" :owner-id="entityId" />
+          </section>
         </EditorTab>
 
         <!-- Advanced -->

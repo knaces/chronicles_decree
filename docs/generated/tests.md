@@ -940,6 +940,7 @@ No test functions.
 - TestMemberRemovedWhileReplying
 - TestMethodNotAllowedJSONWithAllow
 - TestModelListFollowsTheConnectionType
+- TestMusicOfAChat
 - TestNewNotesKeepTheirOrderAndSpaces
 - TestNewProfilesStartWithTheDefaultMediaLimit
 - TestNewerProfileHTTPHasAPlainMessage
@@ -948,6 +949,7 @@ No test functions.
 - TestNotesOfAMemberRestWhileItIsAway
 - TestOnlyAccountChoosesTheUIForTheLoginPageToo
 - TestOriginCheck
+- TestOwnTracks
 - TestPartyChatAnswersTheUser
 - TestPartyChatGreeting
 - TestPartyChatLongRun
@@ -1042,6 +1044,7 @@ No test functions.
 - TestSystemConfigRejectsAuthModeSwitchAndAdminActor
 - TestSystemConfigRuntimeEffectsAndAtomicAuthMode
 - TestTemplatesImportAndBundledCharacters
+- TestTracksOfAUniverse
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
 - TestUISettingsKeepTheStartAvailable
@@ -1253,6 +1256,10 @@ No test functions.
 - TestTypedPricingExtraction
 - TestUpstreamCatalogCacheFallbackAndPersistence
 - TestUpstreamCatalogSingleFlight
+
+## internal/music
+
+- TestFind
 
 ## internal/notify
 
@@ -1811,6 +1818,7 @@ No test functions.
 - TestProfileFileKeepsSignInsAndForeignKeysOut
 - TestProfileFileLeavesOutWhatWasNotChosen
 - TestProfileFileMovesAWholeProfile
+- TestProfileFileMusic
 - TestProfileFileRefusesOtherFiles
 - TestProfilePartyRolePairAndImageTextRoleValidation
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
@@ -1893,6 +1901,7 @@ No test functions.
 - TestErrSchemaTooNew
 - TestErrSchemaTooOld
 - TestExecCAS
+- TestGalleryMovesToItsNewTable
 - TestMigrationRollbackOnFailure
 - TestOpenBaselineAndReopen
 - TestOpenUnknownTier

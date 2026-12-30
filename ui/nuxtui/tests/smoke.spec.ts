@@ -2318,7 +2318,7 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   await page.reload({ waitUntil: 'domcontentloaded' });
 
   await openChatSettings(page);
-  await page.getByRole('tab', { name: 'Speech' }).click();
+  await page.getByRole('tab', { name: 'Sound' }).click();
   await page.locator('[data-setting-input="speech.connection_id"]').click();
   await page.getByRole('option', { name: /Voices/ }).click();
   await expect(page.getByRole('dialog').locator('[data-auto-save]')).toHaveAttribute('data-state', 'saved');
@@ -3032,4 +3032,22 @@ test('a look is saved, switched and read from a file that shows its CSS first', 
   await expect(saved('Night')).toHaveCount(0);
   await saved('Night, compact').locator('[data-look-use]').click();
   await expect(html).toHaveAttribute('data-look', 'dusk');
+});
+
+test('music of a chat is picked by mood and pauses, and a track of the user can be renamed', async ({ page }) => {
+  await login(page);
+  await openChat(page, 'c1');
+  await page.locator('[data-composer-overflow]').click();
+  await page.getByRole('menuitem', { name: 'Music', exact: true }).click();
+  await page.locator('[data-music-mood="calm"]').click();
+  await expect(page.locator('[data-music-track]')).toHaveText('Hearth and rain');
+  await expect(page.locator('[data-music-line]')).toHaveText('calm');
+  await page.locator('[data-music-toggle]').click();
+  await expect(page.locator('[data-music-line]')).toHaveText('Paused');
+
+  await page.goto('/library/music');
+  await page.locator('[data-track-edit="tr3"]').click();
+  await page.locator('[data-track-name]').fill('River at night');
+  await page.locator('[data-track-name]').blur();
+  await expect(page.locator('[data-track="tr3"]')).toContainText('River at night');
 });

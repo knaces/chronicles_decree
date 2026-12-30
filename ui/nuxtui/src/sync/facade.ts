@@ -99,6 +99,8 @@ import type {
   EntityMediaUpdateRequestStrict,
   ExtensionPreviewRequestStrict,
   EntityMediaTagsRequestStrict,
+  MusicState,
+  SoundStrict,
   EntitySource,
   EntitySourceResponse,
   EntityMediaReorderRequestStrict,
@@ -283,6 +285,7 @@ import type { PartyRun } from '../shared/party-run';
 import { countRead, reading$ } from './reading';
 import { entityMediaBytesUrl, sharedFileDownloadUrl, templatePictureUrl } from './transport';
 import type { EntityMediaKind, QueryValue } from './transport';
+import type { TrackKind } from '../shared/entity-kinds';
 import type { ActionRouteId } from './transport';
 import type { DirectMethodId, QueuedMethodId } from './rpc-contract';
 
@@ -1010,6 +1013,7 @@ const chatsApi = {
     chatId: string,
     body: StarredReorderRequestStrict,
   ): Promise<StarredListResponse> => queued('chats.starred.reorder', { chatId, body }, inChat(chatId)),
+  music: (chatId: string): Promise<MusicState> => rpc('chats.music.get', { chatId }),
   expressionsList: (chatId: string): Promise<ChatExpressionsResponse> =>
     rpc('chats.expressions.list', { chatId }),
   partyGet: (chatId: string): Promise<Party> => rpc('chats.party.get', { chatId }),
@@ -1419,10 +1423,10 @@ const libraryApi = {
       rpc('library.bundles.import', { body }),
     exportBundle: (kind: string, id: string): Promise<JSONBundle> =>
       rpc('library.bundles.export', { kind, id }),
-    exportArchive: async (kind: string, id: string): Promise<Blob> => {
+    exportArchive: async (kind: string, id: string, music = false): Promise<Blob> => {
       const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>(
         'library.bundles.exportArchive',
-        { kind, id },
+        { kind, id, music },
       );
       return new Blob([res.bytes], { type: res.contentType });
     },
@@ -1667,9 +1671,13 @@ const mediaApi = {
     kind: EntityMediaKind,
     id: string,
   ): Promise<EntityMediaAssetResponse[]> =>
-    rpc(kind === 'characters' ? 'library.characters.media.list' : 'library.universes.media.list', {
-      id,
-    }),
+    rpc('media.list', { kind, id }),
+  /** The whole file of a track, to measure it. */
+  trackBytes: (kind: TrackKind, id: string, assetId: string): Promise<ArrayBuffer> =>
+    rpc('media.trackBytes', { kind, id, assetId }),
+  /** Keep what this browser measured of a track. */
+  trackSound: (assetId: string, body: SoundStrict): Promise<EmptyResponse> =>
+    rpc('media.trackSound', { assetId, body }),
   upload: async (
     kind: EntityMediaKind,
     id: string,

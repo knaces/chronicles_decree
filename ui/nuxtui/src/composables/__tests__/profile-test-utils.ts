@@ -83,6 +83,8 @@ export function createProfileSyncModule() {
       observeRecord: mirror.observeRecord,
       observeJobs: () => of([]),
       observeOutbox: () => of([]),
+      observeUiState: () => of([]),
+      observeUiStateHydrated: () => of(true),
       guided: { get: mirror.single('guided', profileHarness.guidedGet) },
       providers: {
         ...mirror.providers({ connections: { list: profileHarness.connectionsList } }),
@@ -94,6 +96,7 @@ export function createProfileSyncModule() {
       }),
       defaults: mirror.defaults({ get: profileHarness.defaultsGet }),
       library: mirror.library(profileHarness.library),
+      media: { list: vi.fn(async () => []) },
     },
   };
 }

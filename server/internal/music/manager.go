@@ -37,8 +37,8 @@ type Playing struct {
 	TrackIDs []string `json:"track_ids"`
 }
 
-// State is what the player of one chat shows.
-type State struct {
+// MusicState is what the player of one chat shows.
+type MusicState struct {
 	Mode       string   `json:"mode"`
 	Categories []string `json:"categories"`
 	Tracks     []Track  `json:"tracks"`
@@ -92,16 +92,16 @@ func (m *Manager) tracks(ctx context.Context, kind, id string) ([]Track, error) 
 }
 
 // State returns the tracks a chat may play and what it plays now.
-func (m *Manager) State(ctx context.Context, chatID string) (State, error) {
+func (m *Manager) State(ctx context.Context, chatID string) (MusicState, error) {
 	settings, err := m.deps.Settings(ctx, chatID)
 	if err != nil {
-		return State{}, err
+		return MusicState{}, err
 	}
 	groups, err := m.groups(ctx, chatID, settings)
 	if err != nil {
-		return State{}, err
+		return MusicState{}, err
 	}
-	out := State{Mode: settings.Mode, Categories: append([]string{}, settings.Categories...), Tracks: append([]Track{}, slices.Concat(groups...)...)}
+	out := MusicState{Mode: settings.Mode, Categories: append([]string{}, settings.Categories...), Tracks: append([]Track{}, slices.Concat(groups...)...)}
 	if settings.Mode == ModeOff {
 		return out, nil
 	}
@@ -110,7 +110,7 @@ func (m *Manager) State(ctx context.Context, chatID string) (State, error) {
 	if settings.Mode == ModeChoose {
 		rows, err := m.deps.Chat.AllRows(ctx, chatID)
 		if err != nil {
-			return State{}, err
+			return MusicState{}, err
 		}
 		if story := storyMusic(rows, groups); story != nil && (asked == nil || story.At > asked.At) {
 			asked, byHand = story, false

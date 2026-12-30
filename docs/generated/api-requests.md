@@ -1692,6 +1692,7 @@ Type: `EntityMediaAssetResponse`
 | `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -1813,6 +1814,7 @@ Type: `EntityMediaAssetResponse`
 | `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -2494,6 +2496,7 @@ Type: `EntityMediaAssetResponse`
 | `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -2711,6 +2714,28 @@ Type: `bundle.JSONBundle`
 | `items` | Items | `[]json.RawMessage` | yes | - |
 | `kind` | Kind | `string` | yes | - |
 | `version` | Version | `int` | yes | - |
+
+## GET /chats/{id}/music
+
+- Access: `session`
+- Summary: Get the tracks a chat may play and what it plays now
+- Request type: `NoRequest`
+- Response type: `music.MusicState`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `music.MusicState`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `categories` | Categories | `[]string` | yes | - |
+| `mode` | Mode | `string` | yes | - |
+| `now` | Now | `*music.Playing` | no | nested shape: music.Playing |
+| `tracks` | Tracks | `[]music.Track` | yes | nested shape: music.Track |
 
 ## GET /chats/{id}/party
 
@@ -4566,6 +4591,27 @@ Type: `images.CardPrompt`
 | `prompt` | Prompt | `string` | yes | - |
 | `width` | Width | `int` | yes | - |
 
+## PUT /media/tracks/{assetID}/sound
+
+- Access: `session`
+- Summary: Keep the length and loudness a browser measured of a track
+- Request type: `media.Sound`
+- Response type: `Empty`
+
+### Request
+
+Type: `media.Sound`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `ends` | Ends | `float64` | yes | - |
+| `loudness` | Loudness | `float64` | yes | - |
+| `seconds` | Seconds | `float64` | yes | - |
+
+### Response
+
+Empty JSON object `{}`.
+
 ## POST /models/fallback/refresh
 
 - Access: `session`
@@ -4607,6 +4653,163 @@ Type: `LookupResponse`
 | `settings` | Settings | `[]string` | no | - |
 | `source` | Source | `string` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
+
+## GET /music
+
+- Access: `session`
+- Summary: List the user's own tracks
+- Request type: `NoRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /music
+
+- Access: `session`
+- Summary: Add sound files to the user's own tracks (multipart file parts + shared tags)
+- Request type: `NoRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /music/reorder
+
+- Access: `session`
+- Summary: Reorder the user's own tracks (complete id permutation)
+- Request type: `EntityMediaReorderRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+Type: `EntityMediaReorderRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `asset_ids` | AssetIDs | `[]string` | yes | - |
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /music/tags
+
+- Access: `session`
+- Summary: Add and remove tags on several of the user's own tracks
+- Request type: `EntityMediaTagsRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+Type: `EntityMediaTagsRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `add` | Add | `[]string` | no | - |
+| `asset_ids` | AssetIDs | `[]string` | yes | - |
+| `remove` | Remove | `[]string` | no | - |
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## DELETE /music/{assetID}
+
+- Access: `session`
+- Summary: Delete one of the user's own tracks with revision CAS
+- Request type: `LibraryDeleteRequest`
+- Response type: `Empty`
+
+### Request
+
+Type: `LibraryDeleteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Empty JSON object `{}`.
+
+## PUT /music/{assetID}
+
+- Access: `session`
+- Summary: Update the name and tags of one of the user's own tracks with revision CAS
+- Request type: `EntityMediaUpdateRequest`
+- Response type: `EntityMediaAssetResponse`
+
+### Request
+
+Type: `EntityMediaUpdateRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+| `note` | Note | `string` | yes | - |
+| `short_id` | ShortID | `string` | no | - |
+| `tags` | Tags | `[]string` | yes | - |
+
+### Response
+
+Type: `EntityMediaAssetResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
+| `mime` | Mime | `string` | yes | - |
+| `note` | Note | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
+| `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
+| `tags` | Tags | `[]string` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
+
+## GET /music/{assetID}/bytes
+
+- Access: `session`
+- Summary: Stream one of the user's own tracks; supports Range
+- Request type: `NoRequest`
+- Response type: `[]uint8`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `[]uint8`
+
 
 ## GET /online
 
@@ -6034,6 +6237,7 @@ Type: `EntityMediaAssetResponse`
 | `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -6155,6 +6359,7 @@ Type: `EntityMediaAssetResponse`
 | `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -6173,6 +6378,44 @@ No request body (`NoRequest`).
 
 Type: `[]uint8`
 
+
+## GET /universes/{id}/tracks
+
+- Access: `session`
+- Summary: List a universe's tracks
+- Request type: `NoRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /universes/{id}/tracks
+
+- Access: `session`
+- Summary: Add sound files to a universe's tracks (multipart file parts + shared tags)
+- Request type: `NoRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
 
 ## GET /usage
 
@@ -6454,6 +6697,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `expression` | Expression | `string` | no | - |
 | `hidden` | Hidden | `bool` | no | - |
 | `job_id` | JobID | `string` | no | - |
+| `music` | Music | `*chat.Music` | no | nested shape: chat.Music |
 | `phase` | Phase | `string` | no | - |
 | `pictures` | Pictures | `[]string` | no | - |
 | `renames` | Renames | `[]chat.Rename` | no | nested shape: chat.Rename |
@@ -6535,6 +6779,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `revision` | Revision | `int64` | yes | - |
 | `short_id` | ShortID | `string` | yes | - |
 | `size_bytes` | SizeBytes | `int64` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -7182,6 +7427,13 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `opacity` | Opacity | `int` | no | - |
 | `picture` | Picture | `string` | no | - |
 
+### chat.Music
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `at` | At | `int64` | yes | - |
+| `play` | Play | `string` | yes | - |
+
 ### chat.Preview
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7418,6 +7670,14 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `entity_id` | EntityID | `string` | yes | - |
 | `entity_kind` | EntityKind | `string` | yes | - |
 
+### media.Sound
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `ends` | Ends | `float64` | yes | - |
+| `loudness` | Loudness | `float64` | yes | - |
+| `seconds` | Seconds | `float64` | yes | - |
+
 ### modelinfo.Status
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -7428,6 +7688,28 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `fetched_at` | FetchedAt | `int64` | no | - |
 | `refreshing` | Refreshing | `bool` | yes | - |
 | `source` | Source | `string` | yes | - |
+
+### music.Playing
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `at` | At | `int64` | yes | - |
+| `by_hand` | ByHand | `bool` | yes | - |
+| `play` | Play | `string` | yes | - |
+| `track_ids` | TrackIDs | `[]string` | yes | - |
+
+### music.Track
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `categories` | Categories | `[]string` | yes | - |
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `moods` | Moods | `[]string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
+| `sound` | Sound | `*media.Sound` | no | nested shape: media.Sound |
 
 ### online.Release
 

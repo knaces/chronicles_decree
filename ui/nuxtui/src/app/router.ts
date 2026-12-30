@@ -9,6 +9,7 @@ import {
   DEFAULT_SERVER_TAB,
   DEFAULT_SETTINGS_TAB,
   normalizeConnectionsTab,
+  LIBRARY_MUSIC,
   normalizeLibraryKind,
   normalizeServerTab,
   normalizeSettingsTab,
@@ -80,6 +81,7 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'shell' },
     beforeEnter: (to) => {
       const rawKind = to.params.kind;
+      if (rawKind === LIBRARY_MUSIC) return true;
       if (rawKind !== undefined && normalizeLibraryKind(rawKind) !== null) return true;
       const rawId = to.params.id;
       const id = Array.isArray(rawId) ? rawId[0] : rawId;

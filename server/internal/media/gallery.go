@@ -86,10 +86,11 @@ func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte,
 
 // newAsset is a file on its way into a gallery.
 type newAsset struct {
-	data []byte
-	tags []string
-	note string
-	made *Made
+	data  []byte
+	tags  []string
+	note  string
+	made  *Made
+	sound *Sound
 	// track is set for a sound; anything else has to be a picture.
 	track bool
 	// admitted is set when the store was asked for Room before it was made.
@@ -129,7 +130,7 @@ func (m *Manager) add(ctx context.Context, kind, id string, files []newAsset, fi
 		}
 		assets[i] = Asset{
 			ID: assetID, EntityKind: kind, EntityID: id, StoragePath: rel, MIME: mime,
-			SizeBytes: int64(len(file.data)), Tags: NormalizeTags(file.tags), Note: normalizeGalleryNote(file.note), Made: file.made,
+			SizeBytes: int64(len(file.data)), Tags: NormalizeTags(file.tags), Note: normalizeGalleryNote(file.note), Made: file.made, Sound: file.sound.checked(),
 			CreatedAt: now, UpdatedAt: now, Revision: 1,
 		}
 	}
@@ -178,12 +179,16 @@ func (m *Manager) add(ctx context.Context, kind, id string, files []newAsset, fi
 			if err != nil {
 				return err
 			}
+			soundJSON, err := encodeSound(asset.Sound)
+			if err != nil {
+				return apperr.Internal(err)
+			}
 			position++
 			_, err = tx.Exec(ctx, `INSERT INTO entity_media
-				(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, position, created_at, updated_at, revision)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, sound_json, position, created_at, updated_at, revision)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				asset.ID, asset.ShortID, kind, id, asset.StoragePath, asset.MIME, asset.SizeBytes,
-				string(tagsJSON), asset.Note, madeJSON, position, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
+				string(tagsJSON), asset.Note, madeJSON, soundJSON, position, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("media asset already exists", nil)
 			}

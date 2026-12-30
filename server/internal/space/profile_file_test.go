@@ -20,6 +20,7 @@ import (
 	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/profilefile"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/storage"
@@ -519,5 +520,33 @@ func TestProfileFileRefusesOtherFiles(t *testing.T) {
 	}
 	if _, err := profilefile.ParseParts([]string{"settings", "keys"}); err == nil {
 		t.Error("keys without connections")
+	}
+}
+
+func TestProfileFileMusic(t *testing.T) {
+	ctx := context.Background()
+	from, _, _, _ := newInternalSpace(t)
+	sound := func(fill byte) []byte { return append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), bytes.Repeat([]byte{fill}, 64)...) }
+	added := ok[[]media.Asset](t)(from.Media.AddTracks(ctx, media.KindProfile, media.OwnMusicID,
+		[]media.TrackFile{{Name: "Quiet inn.mp3", Data: sound(1)}, {Name: "Storm.mp3", Data: sound(2)}}, []string{"mood:calm", "category:Fantasy"}))
+	if err := from.Media.Measured(ctx, added[0].ID, media.Sound{Seconds: 60, Loudness: -20, Ends: 50}); err != nil {
+		t.Fatal(err)
+	}
+	path := exportParts(t, from, "music")
+
+	to, _, _, _ := newInternalSpace(t)
+	if got := tallyOf(importParts(t, to, path, library.ModeSkip, "music"), "music"); got.Added != 2 {
+		t.Fatalf("first import: %+v", got)
+	}
+	tracks := ok[[]media.Asset](t)(to.Media.Tracks(ctx, media.KindProfile, media.OwnMusicID))
+	if len(tracks) != 2 || tracks[0].Note != "Quiet inn" || !slices.Equal(tracks[0].Tags, []string{"mood:calm", "category:Fantasy"}) ||
+		tracks[0].Sound == nil || tracks[0].Sound.Ends != 50 || tracks[1].Sound != nil {
+		t.Fatalf("tracks: %+v", tracks)
+	}
+	// Once more, here and where the tracks have other ids: nothing doubles.
+	for _, sp := range []*Space{from, to} {
+		if got := tallyOf(importParts(t, sp, path, library.ModeCopy, "music"), "music"); got.Duplicate != 2 || got.Added != 0 {
+			t.Fatalf("second import: %+v", got)
+		}
 	}
 }

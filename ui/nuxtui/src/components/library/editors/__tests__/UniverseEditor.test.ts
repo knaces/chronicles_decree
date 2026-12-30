@@ -314,7 +314,8 @@ describe('UniverseEditor', () => {
     const name = query<HTMLInputElement>('[data-universe-name]');
     setInput('[data-universe-name]', 'Half typed');
     await clickTab('Gallery');
-    expect(harness.media.list).toHaveBeenCalledTimes(1);
+    // Its pictures and its tracks.
+    expect(harness.media.list.mock.calls).toEqual([['universes', 'u-lazy'], ['tracks', 'u-lazy']]);
     expect(query('[data-universe-tab="overview"]').style.display).toBe('none');
     await clickTab('Overview');
     expect(query('[data-universe-name]')).toBe(name);

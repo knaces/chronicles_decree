@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Chat settings Speech tab: how messages of this chat are read aloud.
+// Chat settings Sound tab: how messages of this chat are read aloud, and its music.
 import { computed, inject } from 'vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { useVoiceSource } from '@/composables/use-voice-source';
+import CategoryPicker from '@/components/library/CategoryPicker.vue';
 import ChatSettingsField from './ChatSettingsField.vue';
 import { CHAT_DEFAULTS, FROM_SETTINGS, NO_CHAT_DEFAULTS } from './chat-settings-inherited';
 import type { InheritedText } from './chat-settings-inherited';
@@ -13,6 +14,7 @@ import {
   chatSettingDef,
   formatTextInput,
   hasOverride,
+  normalizeStringArray,
 } from './chat-settings-helpers';
 import type { ChatSettingDef, ChatSettingsValues, SelectOption } from './chat-settings-helpers';
 
@@ -34,6 +36,9 @@ const emit = defineEmits<{
 const connectionDef = chatSettingDef('speech.connection_id') as ChatSettingDef;
 const readDef = chatSettingDef('speech.read') as ChatSettingDef;
 const voiceDef = chatSettingDef('speech.narrator_voice') as ChatSettingDef;
+
+const musicDef = chatSettingDef('music.mode') as ChatSettingDef;
+const categoriesDef = chatSettingDef('music.categories') as ChatSettingDef;
 
 const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
 
@@ -57,7 +62,13 @@ const selects = computed(() => {
       ],
     },
     { def: readDef, items: [...(readDef.choices ?? [])] },
+    { def: musicDef, items: [...(musicDef.choices ?? [])] },
   ];
+});
+
+const categories = computed(() => {
+  const key = categoriesDef.key;
+  return normalizeStringArray(hasOverride(key, props.draft) ? props.draft[key] : defaults.value(key)) ?? [];
 });
 
 function setText(key: string, value: unknown): void {
@@ -99,6 +110,22 @@ function setText(key: string, value: unknown): void {
         :model-value="text(voiceDef.key)"
         placeholder="The voice of the speaker"
         @update:model-value="(value) => setText(voiceDef.key, value)"
+      />
+    </ChatSettingsField>
+    <ChatSettingsField
+      v-if="text(musicDef.key) !== 'off'"
+      :def="categoriesDef"
+      :override="hasOverride(categoriesDef.key, props.draft)"
+      :error="props.errors[categoriesDef.key]"
+      @clear="emit('clear-value', categoriesDef.key)"
+    >
+      <CategoryPicker
+        bare
+        :label="categoriesDef.label"
+        :help="categoriesDef.hint"
+        :data-setting-input="categoriesDef.key"
+        :model-value="categories"
+        @update:model-value="(value) => emit('set-value', categoriesDef.key, value)"
       />
     </ChatSettingsField>
     <BrowserVoiceField

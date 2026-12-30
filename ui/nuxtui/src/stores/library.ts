@@ -890,9 +890,10 @@ export const useLibraryStore = defineStore('library', () => {
     );
   }
 
-  function exportArchive(kind: ArchiveExportKind, id: string): Promise<Blob | null> {
+  /** `music`: the tracks of a universe too, which are large. */
+  function exportArchive(kind: ArchiveExportKind, id: string, music = false): Promise<Blob | null> {
     return runLibraryMutation({ kind, action: 'export', id }, () =>
-      sync.library.bundles.exportArchive(kind, id),
+      sync.library.bundles.exportArchive(kind, id, music),
     );
   }
 

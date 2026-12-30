@@ -54,6 +54,7 @@ export const WIRE_RECORD_KINDS = [
   'starred',
   'shared',
   'avatars',
+  'chat_music',
   'templates',
 ] as const;
 export type KnownRecordKind = (typeof WIRE_RECORD_KINDS)[number];
@@ -61,6 +62,14 @@ export type KnownRecordKind = (typeof WIRE_RECORD_KINDS)[number];
 export type EntityImageKind = 'character' | 'universe';
 export type EntityOwnerKind = 'universe' | 'character';
 export type MediaKind = 'characters' | 'universes';
+/** Galleries of sounds: the tracks of a universe, and the user's own music. */
+export type TrackKind = 'tracks' | 'music';
+/** The one gallery of the user's own music. */
+export const OWN_MUSIC_ID = 'music';
+
+export function isTrackKind(kind: string): kind is TrackKind {
+  return kind === 'tracks' || kind === 'music';
+}
 
 export interface EntityKindRow {
   entityKind: LibraryEntityKind;

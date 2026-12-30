@@ -5,7 +5,7 @@
 // `authThrottle` (verification limit entries keyed `action|account|ip`) are
 // recreated by resetMockState like the rest of the mock state.
 
-import { makePngBuffer, deepMerge, identityDateCode, identityFormatDate } from './mock-util.mjs';
+import { makePngBuffer, makeToneWav, deepMerge, identityDateCode, identityFormatDate } from './mock-util.mjs';
 import { defaultsSnapshot, schemaValueError, validateProfileValues } from './mock-contract.mjs';
 
 function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
@@ -717,13 +717,23 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
     revision: 1,
     _bytes: Buffer.from(pngBytes),
   });
+  const mkTrack = (id, name, tags, hertz) => {
+    const bytes = makeToneWav(hertz, 12);
+    return { ...mkMediaAsset(id, tags, name), short_id: id, mime: 'audio/wav', size_bytes: bytes.length, _bytes: bytes };
+  };
   const media = {
+    profile: {
+      music: [
+        mkTrack('tr3', 'Slow river', ['mood:calm', 'category:Fantasy'], 220),
+        mkTrack('tr4', 'Low strings', ['mood:tense', 'category:Horror'], 110),
+      ],
+    },
     character: {
       ch1: [mkMediaAsset('ga3', ['portrait'], 'Mara behind the bar.')],
       ch2: [mkMediaAsset('ga4', ['portrait'], 'Dorn with his map.')],
     },
     universe: {
-      u1: [mkMediaAsset('ga1', ['tavern', 'hero'], 'Tavern exterior at dusk.')],
+      u1: [mkMediaAsset('ga1', ['tavern', 'hero'], 'Tavern exterior at dusk.'), mkTrack('tr1', 'Hearth and rain', ['mood:calm', 'tavern'], 262), mkTrack('tr2', 'Quiet inn', ['mood:calm', 'mood:cheerful'], 330)],
       u2: [mkMediaAsset('ga2', ['station', 'hero'], 'Starfall Station over the nebula.')],
     },
   };
@@ -1291,6 +1301,7 @@ function lengthenNames(seed) {
   for (const entries of Object.values(seed.lorebookEntries)) lore(entries);
   names(seed.promptbook, 'name');
   names(seed.quickReplies, 'name');
+  for (const asset of [...seed.media.profile.music, ...seed.media.universe.u1]) names([asset], 'note');
   names(seed.connections, 'name');
   names(seed.models, 'name');
   const chats = Object.values(seed.chats);

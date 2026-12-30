@@ -51,6 +51,8 @@ export const PROMPTS_SECTIONS = [
 
 export const NEW_CHATS_SPEECH_SECTIONS = ['Reading aloud'] as const;
 
+export const NEW_CHATS_MUSIC_SECTIONS = ['Music'] as const;
+
 export const NEW_CHATS_EXPRESSION_SECTIONS = ['Expressions'] as const;
 
 const PROFILE_FIELD_BY_PATH = new Map<string, ProfileFieldDef>();

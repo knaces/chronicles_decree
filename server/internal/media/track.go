@@ -117,6 +117,17 @@ func (m *Manager) AddTracks(ctx context.Context, kind, id string, files []TrackF
 	return m.add(ctx, kind, id, out, false)
 }
 
+// KeepTrack adds a track of the user's own with everything known about it.
+func (m *Manager) KeepTrack(ctx context.Context, data []byte, from Asset) (Asset, error) {
+	added, err := m.add(ctx, KindProfile, OwnMusicID, []newAsset{{
+		data: data, note: from.Note, tags: from.Tags, made: from.Made, sound: from.Sound, track: true,
+	}}, false)
+	if err != nil {
+		return Asset{}, err
+	}
+	return added[0], nil
+}
+
 // Measured keeps what a browser measured of a track. It changes nothing the
 // user wrote, so the revision stays.
 func (m *Manager) Measured(ctx context.Context, assetID string, sound Sound) error {

@@ -35,6 +35,10 @@ export const PROFILE_HELP: Record<string, string> = {
     'Everything, or only the text in quotes.',
   'speech.narrator_voice':
     'Voice for text outside quotes. Empty: the speaker reads everything.',
+  'music.mode':
+    'New chats start with this. The story chooses by the feeling of a reply, or by a music tag that a card or promptbook entry asks for. A chat shows a note beside its message field while music is on.',
+  'music.categories':
+    'Which of your own tracks new chats play. None chosen: all of them. Tracks of the universe always count.',
   'expressions.mode':
     'How the picture beside a reply is chosen. The pictures come from the gallery of a character or universe card, tagged with a feeling.',
   'expressions.several':

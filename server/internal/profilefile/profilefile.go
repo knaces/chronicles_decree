@@ -22,6 +22,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/quickreply"
@@ -39,9 +40,10 @@ const (
 	PartLibrary     = "library"
 	PartChats       = "chats"
 	PartPictures    = "pictures"
+	PartMusic       = "music" // the user's own tracks
 )
 
-var allParts = []string{PartSettings, PartConnections, PartKeys, PartLibrary, PartChats, PartPictures}
+var allParts = []string{PartSettings, PartConnections, PartKeys, PartLibrary, PartChats, PartPictures, PartMusic}
 
 // Parts is a checked choice of parts.
 type Parts []string
@@ -57,8 +59,8 @@ func ParseParts(in []string) (Parts, error) {
 		}
 	}
 	p := Parts(in)
-	if !p.Has(PartSettings) && !p.Has(PartConnections) && !p.Has(PartLibrary) && !p.Has(PartChats) {
-		return nil, apperr.Validation("Choose at least one of settings, connections, library and chats.", "parts")
+	if !p.Has(PartSettings) && !p.Has(PartConnections) && !p.Has(PartLibrary) && !p.Has(PartChats) && !p.Has(PartMusic) {
+		return nil, apperr.Validation("Choose at least one of settings, connections, library, chats and music.", "parts")
 	}
 	if p.Has(PartKeys) && !p.Has(PartConnections) {
 		return nil, apperr.Validation("API keys go with the connections that use them.", "parts")
@@ -82,6 +84,7 @@ type Deps struct {
 	Profile      *config.ProfileConfig
 	UIState      *uistate.Manager
 	Chat         *chat.Manager
+	Media        *media.Manager
 }
 
 // Manager makes and reads the files of one profile.
@@ -123,8 +126,19 @@ type entry struct {
 	CreatedAt int64  `json:"created_at,omitempty"`
 	// Entries are the entry keys of a lorebook by their ids.
 	Entries map[string]string `json:"entries,omitempty"`
+	// Track is what the gallery knows of a track.
+	Track *track `json:"track,omitempty"`
 
 	secret string
+}
+
+// kindTrack is an entry for one track of the user's own music, a sound file.
+const kindTrack = "track"
+
+type track struct {
+	Tags  []string     `json:"tags"`
+	Made  *media.Made  `json:"made,omitempty"`
+	Sound *media.Sound `json:"sound,omitempty"`
 }
 
 func (e entry) part() string {
@@ -133,6 +147,8 @@ func (e entry) part() string {
 		return PartConnections
 	case bundle.KindChat:
 		return PartChats
+	case kindTrack:
+		return PartMusic
 	}
 	return PartLibrary
 }
@@ -227,6 +243,14 @@ func (m *Manager) inventory(ctx context.Context) ([]entry, error) {
 	}
 	for _, c := range chats {
 		out = append(out, entry{Kind: bundle.KindChat, ID: c.ID, Name: c.Name, Label: c.Name, CreatedAt: c.CreatedAt})
+	}
+	tracks, err := d.Media.Tracks(ctx, media.KindProfile, media.OwnMusicID)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tracks {
+		out = append(out, entry{Kind: kindTrack, ID: t.ID, Name: t.Note, Label: cmp.Or(t.Note, t.ShortID),
+			Track: &track{Tags: t.Tags, Made: t.Made, Sound: t.Sound}})
 	}
 	return out, nil
 }

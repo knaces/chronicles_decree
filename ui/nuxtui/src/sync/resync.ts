@@ -325,7 +325,7 @@ export async function removeChatLocal(chatId: string): Promise<void> {
       await db.live.filter((doc) => doc.chatId === chatId || jobIds.has(doc.jobId)).delete();
       await db.drafts.delete(`chat:${chatId}`);
       await db.extensions.filter((doc) => doc.chatId === chatId).delete();
-      for (const kind of ['chat_actions', 'chat_expressions', 'chat_extensions', 'chat_lorebook', 'party', 'starred']) {
+      for (const kind of ['chat_actions', 'chat_expressions', 'chat_extensions', 'chat_lorebook', 'chat_music', 'party', 'starred']) {
         await db.records.delete([kind, chatId]);
       }
       const metaKeys = [chatLastSeqKey(chatId), ...partyMetaKeys(chatId)];

@@ -64,6 +64,7 @@ import type {
   ChatGPTSignOutResponse,
   SecretDTO,
   SecretResponse,
+  MusicState,
   SecretsResponse,
   SessionResponse,
   ShareDraftResponse,
@@ -79,12 +80,14 @@ import type {
   UIsResponse,
 } from '../contracts/wire.generated';
 import type { JsonObject, JsonValue } from '../contracts/common';
-import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
+import { LIBRARY_ENTITY_KINDS, isTrackKind } from '../shared/entity-kinds';
 import { isPlainJsonObject, isRecord, sameJson } from '../shared/json';
 import { readLeftOut } from './left-out';
 import {
   ApiError,
   ContractError,
+  mediaParams,
+  mediaRoute,
   requestRaw,
   requestRoute,
   requestWithRawBody,
@@ -92,7 +95,7 @@ import {
   uploadEntityMediaBulk,
   uploadEntityMediaRaw,
 } from './transport';
-import type { RequestOptions } from './transport';
+import type { EntityMediaKind, RequestOptions } from './transport';
 import { META_LAST_ACTIVE, db, setMeta } from './db';
 import { noteChatChange } from './chat-changes';
 import type { ExtensionDoc, ImageDoc } from './db';
@@ -175,6 +178,12 @@ function asParams(value: unknown): Params {
     throw new ContractError('params', 'RPC params must be an object');
   }
   return value as Params;
+}
+
+function mediaKind(p: Params): EntityMediaKind {
+  const kind = reqString(p, 'kind');
+  if (kind === 'characters' || kind === 'universes' || isTrackKind(kind)) return kind;
+  throw new ContractError('params', `Unknown media entity kind "${kind}"`);
 }
 
 function reqString(p: Params, key: string): string {
@@ -977,6 +986,12 @@ const rpcMethodHandlers = {
         await putRecord('chat_expressions', chatId, res);
         return res;
       },
+      'chats.music.get': async (p) => {
+        const chatId = reqString(p, 'chatId');
+        const res = await requestRoute<MusicState>('chats.music.get', { params: { id: chatId } });
+        await putRecord('chat_music', chatId, res);
+        return res;
+      },
       'chats.party.get': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const res = await requestRoute<PartyResponse>('chats.party.get', {
@@ -1428,13 +1443,6 @@ const rpcMethodHandlers = {
       'library.universes.delete': async (p, ctx) => {
         return deleteRecord('universe', reqString(p, 'id'), reqBody(p));
       },
-      'library.universes.media.list': async (p, ctx) => {
-        const id = reqString(p, 'id');
-        const res = await requestRoute<EntityMediaListResponse>('universes.media.list', {
-          params: { id },
-        });
-        return res.assets;
-      },
       'library.characters.list': async (p, ctx) => {
         return {
           items: await fetchRecordList('character', optRecord(p, 'query') as RequestOptions['query']),
@@ -1451,13 +1459,6 @@ const rpcMethodHandlers = {
       },
       'library.characters.delete': async (p, ctx) => {
         return deleteRecord('character', reqString(p, 'id'), reqBody(p));
-      },
-      'library.characters.media.list': async (p, ctx) => {
-        const id = reqString(p, 'id');
-        const res = await requestRoute<EntityMediaListResponse>('characters.media.list', {
-          params: { id },
-        });
-        return res.assets;
       },
       'library.lorebooks.list': async (p, ctx) => {
         return {
@@ -1672,7 +1673,10 @@ const rpcMethodHandlers = {
       'library.bundles.exportArchive': async (p, ctx) => {
         const kind = reqString(p, 'kind');
         const id = reqString(p, 'id');
-        const response = await requestRaw('bundles.archive.export', { params: { kind, id } });
+        const response = await requestRaw('bundles.archive.export', {
+          params: { kind, id },
+          ...(p.music === true ? { query: { music: '1' } } : {}),
+        });
         const bytes = await response.arrayBuffer();
         return { bytes, contentType: response.headers.get('content-type') ?? 'application/zip' };
       },
@@ -1775,10 +1779,7 @@ const rpcMethodHandlers = {
         });
       },
       'media.bulk': async (p) => {
-        const kind = reqString(p, 'kind');
-        if (kind !== 'characters' && kind !== 'universes') {
-          throw new ContractError('params', `Unknown media entity kind "${kind}"`);
-        }
+        const kind = mediaKind(p);
         const id = reqString(p, 'id');
         const files = Array.isArray(p.files) ? p.files : [];
         if (files.length === 0) throw new ContractError('params', 'media.bulk requires files');
@@ -1795,6 +1796,22 @@ const rpcMethodHandlers = {
         });
         return res.assets;
       },
+      'media.list': async (p) => {
+        const kind = mediaKind(p);
+        const res = await requestRoute<EntityMediaListResponse>(mediaRoute(kind, 'list'), {
+          params: mediaParams(kind, reqString(p, 'id')),
+        });
+        return res.assets;
+      },
+      'media.trackBytes': async (p) => {
+        const kind = mediaKind(p);
+        const response = await requestRaw(mediaRoute(kind, 'bytes'), {
+          params: mediaParams(kind, reqString(p, 'id'), reqString(p, 'assetId')),
+        });
+        return response.arrayBuffer();
+      },
+      'media.trackSound': async (p) =>
+        requestRoute('media.trackSound', { params: { assetID: reqString(p, 'assetId') }, body: reqBody(p) }),
       'media.avatars': async () => {
         const res = await requestRoute<EntityAvatarsResponse>('media.avatars');
         await mirrorSingleton('avatars', res);
@@ -1810,34 +1827,34 @@ const rpcMethodHandlers = {
       'media.picturePrompt': async (p) =>
         requestRoute<CardPrompt>('media.picturePrompt', { body: reqBody(p) }),
       'media.tags': async (p) => {
-        const res = await requestRoute<EntityMediaListResponse>(`${reqString(p, 'kind')}.media.tags`, {
-          params: { id: reqString(p, 'id') },
+        const res = await requestRoute<EntityMediaListResponse>(mediaRoute(mediaKind(p), 'tags'), {
+          params: mediaParams(mediaKind(p), reqString(p, 'id')),
           body: reqBody(p),
         });
         return res.assets;
       },
       'media.reorder': async (p) => {
         const res = await requestRoute<EntityMediaListResponse>(
-          `${reqString(p, 'kind')}.media.reorder`,
-          { params: { id: reqString(p, 'id') }, body: reqBody(p) },
+          mediaRoute(mediaKind(p), 'reorder'),
+          { params: mediaParams(mediaKind(p), reqString(p, 'id')), body: reqBody(p) },
         );
         return res.assets;
       },
       'media.update': async (p, ctx) => {
-        const kind = reqString(p, 'kind');
+        const kind = mediaKind(p);
         const id = reqString(p, 'id');
         const assetId = reqString(p, 'assetId');
-        return requestRoute<EntityMediaAssetResponse>(`${kind}.media.update`, {
-          params: { id, assetID: assetId },
+        return requestRoute<EntityMediaAssetResponse>(mediaRoute(kind, 'update'), {
+          params: mediaParams(kind, id, assetId),
           body: reqBody(p),
         });
       },
       'media.delete': async (p, ctx) => {
-        const kind = reqString(p, 'kind');
+        const kind = mediaKind(p);
         const id = reqString(p, 'id');
         const assetId = reqString(p, 'assetId');
-        return requestRoute(`${kind}.media.delete`, {
-          params: { id, assetID: assetId },
+        return requestRoute(mediaRoute(kind, 'delete'), {
+          params: mediaParams(kind, id, assetId),
           body: reqBody(p),
         });
       },

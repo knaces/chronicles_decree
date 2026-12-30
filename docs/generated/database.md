@@ -212,9 +212,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 26
+Schema version: 27
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
 
 ### Tables
 
@@ -352,6 +352,7 @@ No foreign keys.
 | position | INTEGER | yes | 0 | - |
 | short_id | TEXT | yes | '' | - |
 | made_json | TEXT | yes | '' | - |
+| sound_json | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

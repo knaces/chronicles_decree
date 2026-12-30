@@ -27,6 +27,7 @@ import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import {
   NEW_CHATS_EXPRESSION_SECTIONS,
+  NEW_CHATS_MUSIC_SECTIONS,
   NEW_CHATS_SPEECH_SECTIONS,
   PARTY_USER_INHERIT_VALUE,
   characterOptionLabel,
@@ -41,6 +42,7 @@ import { creatorsNotes, PICKER_FIELDS } from '@/shared/entities';
 import { PARTY_SETTINGS, WORLD_SETTINGS } from '@/shared/party-run';
 import { useCollectionsStore } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
+import CategoryPicker from '@/components/library/CategoryPicker.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 
 const form = useProfileConfigForm('new-chats');
@@ -55,6 +57,9 @@ const worldDef = profileFieldDef(WORLD_SETTINGS.on) as ProfileFieldDef;
 const partyUserDef = profileFieldDef('party.user_character_id') as ProfileFieldDef;
 
 const speechDefs = profileSectionGroups('new-chats', NEW_CHATS_SPEECH_SECTIONS).flatMap(
+  (group) => group.defs,
+);
+const musicDefs = profileSectionGroups('new-chats', NEW_CHATS_MUSIC_SECTIONS).flatMap(
   (group) => group.defs,
 );
 const expressionDefs = profileSectionGroups('new-chats', NEW_CHATS_EXPRESSION_SECTIONS).flatMap(
@@ -478,6 +483,39 @@ function retryCharacters(): void {
             placeholder="Same as the speaker"
           />
         </template>
+      </FormSection>
+
+      <!-- Music -->
+      <FormSection
+        title="Music" closed
+        heading-id="new-chats-music-heading"
+        aria-labelledby="new-chats-music-heading"
+        form
+      >
+        <NewChatsNote text="Your tracks are in Library > Music." />
+        <ConfigField
+          v-for="def in musicDefs"
+          :key="def.path"
+          :form="form"
+          :path="def.path"
+          :label="def.label"
+          :group-label="def.groupLabel"
+          :help="def.help"
+          :inline="isSimpleConfigControl(def.control)"
+          @reset="resetField(def.path)"
+        >
+          <CategoryPicker
+            v-if="def.control === 'music-categories'"
+            bare
+            :label="def.label"
+            :help="def.help ?? ''"
+            :model-value="readStringRefList(form.effectiveValue(def.path))"
+            :disabled="form.saving"
+            :data-profile-input="def.path"
+            @update:model-value="(value) => onRefsUpdate(def.path, value)"
+          />
+          <ConfigFieldControl v-else :form="form" :def="def" />
+        </ConfigField>
       </FormSection>
 
       <!-- Expressions -->

@@ -834,7 +834,7 @@ describe('library store entity galleries, image jobs, and exports', () => {
     const blob = new Blob(['archive'], { type: 'application/zip' });
     mocks.library.bundles.exportArchive.mockResolvedValueOnce(blob);
     await expect(store.exportArchive('character', 'ch1')).resolves.toBe(blob);
-    expect(mocks.library.bundles.exportArchive).toHaveBeenCalledWith('character', 'ch1');
+    expect(mocks.library.bundles.exportArchive).toHaveBeenCalledWith('character', 'ch1', false);
 
     mocks.library.bundles.exportBundle.mockRejectedValueOnce({
       status: 404,
