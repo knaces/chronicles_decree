@@ -384,9 +384,9 @@ describe('ConnectionEditor model discovery', () => {
     const section = () => query('[data-connection-generation]').textContent ?? '';
     expect(shown()).toEqual(['temperature', 'top_p', 'min_p', 'top_a']);
     expect(section()).toContain('Kept, but not sent: saved does not take it.');
-    // Always there, with the reason why it would do nothing.
+    // Always there, with a warning where the list leaves it out.
     expect(query('[data-connection-include-reasoning]')).toBeTruthy();
-    expect(section()).toContain("Not in the provider's list for this model");
+    expect(section()).toContain("it may be ignored or refused");
 
     clickButton('[data-connection-fetch-models]');
     await settle();
@@ -403,7 +403,7 @@ describe('ConnectionEditor model discovery', () => {
       'frequency_penalty', 'presence_penalty', 'repetition_penalty',
     ]);
     expect(section()).not.toContain('not sent:');
-    expect(section()).not.toContain("Not in the provider's list");
+    expect(section()).not.toContain("it may be ignored or refused");
   });
 
   it('starts with what matters most and keeps rarely used fields under Advanced', async () => {

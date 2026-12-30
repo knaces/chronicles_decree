@@ -37,7 +37,7 @@ import GenerationFields from './GenerationFields.vue';
 import SeedStopFields from './SeedStopFields.vue';
 import HeaderRows from './HeaderRows.vue';
 import UpstreamFields from './UpstreamFields.vue';
-import { GENERATION_KEYS, takes } from './generation-settings';
+import { GENERATION_KEYS, sends } from './generation-settings';
 import { routerProtocol } from './upstream-helpers';
 import { useModelList } from './use-model-list';
 import { icons } from '@/design/icons';
@@ -805,7 +805,7 @@ function checkOtherOptions(next: Record<string, unknown>): string {
   const extra = next.extra_params;
   if (value.value?.type !== 'chat' || typeof extra !== 'object' || extra === null) return '';
   const inside = Object.keys(extra).find(
-    (key) => GENERATION_KEYS.includes(key) && takes(modelSettings.value, key),
+    (key) => GENERATION_KEYS.includes(key) && sends(modelSettings.value, key),
   );
   return inside ? `${inside} in extra_params has a field of its own under Generation settings` : '';
 }

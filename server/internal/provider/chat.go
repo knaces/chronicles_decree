@@ -84,7 +84,7 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	apiReq, err := buildChatRequest(target.connection, req)
 	if err == nil {
-		api.KeepSettings(apiReq.Typed, m.ModelSettings(target.apiRow, target.connection.Model))
+		api.KeepSettings(apiReq.Typed, m.sentSettings(target.apiRow, target.connection.Model))
 		apiReq.ReplyRoom = m.replyRoom(target, req)
 		m.fitReplySize(apiReq, target, req)
 	}

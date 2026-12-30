@@ -19,13 +19,29 @@ func TestSettingsTheModelDoesNotTakeAreNotSent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		api.KeepSettings(req.Typed, m.ModelSettings(row, model))
+		api.KeepSettings(req.Typed, m.sentSettings(row, model))
 		if len(req.Typed) != want || req.Params["top_a"] != 0.2 {
 			t.Errorf("%s: typed %v params %v", model, req.Typed, req.Params)
 		}
 	}
 	if len(stored) != 4 {
 		t.Errorf("stored options changed: %v", stored)
+	}
+	// What the user chose about the reasoning goes out although the list leaves it
+	// out, but not to an address that refuses it. The list itself stays as it is.
+	openAI := API{Protocol: api.ProtocolOpenAI, BaseURL: "https://api.openai.com/v1"}
+	for _, tc := range []struct {
+		row  API
+		sent bool
+	}{{row, true}, {openAI, false}, {API{Protocol: api.ProtocolChatGPT}, false}} {
+		typed := map[string]any{"include_reasoning": true, "top_a": 0.1}
+		api.KeepSettings(typed, m.sentSettings(tc.row, "listed"))
+		if _, sent := typed["include_reasoning"]; sent != tc.sent || typed["top_a"] != nil {
+			t.Errorf("%s: sent %v", tc.row.Protocol, typed)
+		}
+	}
+	if got := m.ModelSettings(row, "listed"); len(got) != 1 {
+		t.Errorf("listed settings changed: %v", got)
 	}
 	if got := m.ModelSettings(API{Protocol: api.ProtocolOpenAI, BaseURL: "https://api.openai.com/v1"}, "m"); len(got) == 0 {
 		t.Error("OpenAI's own address is not known")

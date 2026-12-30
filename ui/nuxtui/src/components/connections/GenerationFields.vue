@@ -46,7 +46,7 @@ const summary = computed(() => generationSummary(props.options));
 
 const note = (key: string): string => settingNote(props, key);
 const requestNote = computed(
-  () => note('include_reasoning') || (takes(props.known, 'include_reasoning') ? '' : "Not in the provider's list for this model, so it would not be sent."),
+  () => note('include_reasoning') || (takes(props.known, 'include_reasoning') ? '' : "The provider's list does not mention it for this model, so it may be ignored or refused."),
 );
 const help = computed(
   () => `An empty field is not sent, so the provider's own default applies.\n\n${props.known ? 'Only what this model takes is shown.' : 'What this model takes is not known, so everything is shown.'}`,

@@ -165,6 +165,11 @@ export function takes(known: readonly string[] | null, key: string): boolean {
   return known === null || known.includes(key);
 }
 
+/** Lists often leave out that a model can show its reasoning, so a choice about it is sent anyway. */
+export function sends(known: readonly string[] | null, key: string): boolean {
+  return key === 'include_reasoning' || takes(known, key);
+}
+
 /** One set before stays visible, so it can be changed. */
 export function showsSetting(known: readonly string[] | null, options: Options, key: string): boolean {
   return takes(known, key) || options[key] !== undefined;
@@ -174,7 +179,7 @@ export function showsSetting(known: readonly string[] | null, options: Options, 
 export function settingNote(context: SettingContext, key: string): string {
   const { options, known, model, protocol } = context;
   if (options[key] === undefined) return '';
-  if (!takes(known, key)) return `Kept, but not sent: ${model || 'this model'} does not take it.`;
+  if (!sends(known, key)) return `Kept, but not sent: ${model || 'this model'} does not take it.`;
   const extra = options.extra_params as Options | undefined;
   if (extra && key in extra) return 'Not used: extra_params under Extra options sets it too.';
   if (protocol === 'anthropic') {
