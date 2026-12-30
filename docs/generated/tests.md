@@ -337,7 +337,6 @@ No test functions.
 - TestIdleSweepClosesAndReopensPreservingData
 - TestIdleTTLDisabledKeepsHandle
 - TestJoinContinuation
-- TestLegacySettingsRowMissing
 - TestListPreviewsFollowTheChat
 - TestLiveActionGuardsAndOwnerBypass
 - TestManagerAllocatorImageSourceSessionHelpersAndCollisions
@@ -365,7 +364,7 @@ No test functions.
 - TestRegeneratePrimitives
 - TestRegenerateStoppedAtDeleteKeepsRows
 - TestRegenerateSurvivesProcessExit
-- TestRegenerateTargetValidationRemediation
+- TestRegenerateTargetValidation
 - TestRegisterSettingKeysExtendsSingleRegistry
 - TestRegisteredChatWithMissingFileReturnsNotFound
 - TestRowDeleteAndTurnDerivation
@@ -384,6 +383,7 @@ No test functions.
 - TestSettingsPatchGreetingCreatesRowWhenMissing
 - TestSettingsPatchUnknownPersistedKeysPreserved
 - TestSettingsPatchValidationClearAndCAS
+- TestSettingsRowMissing
 - TestSettleAndSelectDoNotHoldManagerMutexAcrossBlockedTx
 - TestSnapshotClosedBranchSerializesWithLazyOpen
 - TestSnapshotClosedHandleCopiesFileSidecarsAndRejectsNonRegular
@@ -1270,7 +1270,7 @@ No test functions.
 - TestSelectPartyResponseModesAndOrdering
 - TestSelectPartyStickyPresenceSemantics
 - TestSelectPartyUniverseAndSkipped
-- TestSelectToleratesStoredLegacyMalformedTriggers
+- TestSelectToleratesStoredMalformedTriggers
 - TestSetPresent
 - TestSetToggleState
 - TestSettingKeys
@@ -1766,7 +1766,7 @@ No test functions.
 - TestRestatedValueSurvivesOlderDelete
 - TestRewriteWithSameTextStoresOnce
 - TestScanCompressionDefersToReadyBrowser
-- TestScenarioImageStyleIgnoresLegacyScopeFields
+- TestScenarioImageStyle
 - TestSendIsAcceptedWhileTheTokenizerTableLoads
 - TestSharedEntryUndoUnderLaterReply
 - TestShippedCardsBringTheirPictures
