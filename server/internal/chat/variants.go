@@ -82,10 +82,10 @@ func variantKey(r Row) string {
 	}
 }
 
-// priorVariants collects the texts of a turn's rows by variantKey. The first
-// row of a key wins.
-func priorVariants(turnRows []Row) map[string][]string {
-	out := map[string][]string{}
+// priorVariants collects the texts of a turn's rows by variantKey, and the id of
+// the row they come from. The first row of a key wins.
+func priorVariants(turnRows []Row) (map[string][]string, map[string]string) {
+	out, rowIDs := map[string][]string{}, map[string]string{}
 	for _, r := range turnRows {
 		key := variantKey(r)
 		if key == "" || strings.TrimSpace(r.Text) == "" {
@@ -99,8 +99,9 @@ func priorVariants(turnRows []Row) map[string][]string {
 		} else {
 			out[key] = []string{r.Text}
 		}
+		rowIDs[key] = r.ID
 	}
-	return out
+	return out, rowIDs
 }
 
 // addVersionHeld adds the text of a stage to a committed reply as a new selected

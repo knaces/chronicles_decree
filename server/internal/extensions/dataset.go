@@ -221,20 +221,20 @@ func (m *Manager) CarryTx(ctx context.Context, tx storage.Tx, rowID, from, to st
 	return m.SyncRowsTx(ctx, tx, map[string]string{rowID: to})
 }
 
-// AdoptTx moves the values of replaced replies to the row that now offers their
-// texts as variants.
-func (m *Manager) AdoptTx(ctx context.Context, tx storage.Tx, rowID string, versions []string) error {
+// AdoptTx moves the values of a replaced reply to the row that now offers its
+// texts as variants. The text alone does not name the reply: two speakers can
+// say the same words.
+func (m *Manager) AdoptTx(ctx context.Context, tx storage.Tx, fromRowID, rowID string, versions []string) error {
 	if len(versions) == 0 {
 		return nil
 	}
-	args := []any{rowID}
+	args := []any{rowID, fromRowID}
 	for _, v := range versions {
 		args = append(args, v)
 	}
 	_, err := tx.Exec(ctx,
 		`UPDATE OR REPLACE extension_dataset SET row_id = ?
-		 WHERE row_id <> '' AND version IN (?`+strings.Repeat(", ?", len(versions)-1)+`)
-		   AND NOT EXISTS (SELECT 1 FROM chat_row WHERE chat_row.id = extension_dataset.row_id)`, args...)
+		 WHERE row_id = ? AND version IN (?`+strings.Repeat(", ?", len(versions)-1)+`)`, args...)
 	return err
 }
 

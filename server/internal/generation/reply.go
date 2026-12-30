@@ -93,6 +93,7 @@ type replyRun struct {
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
 	priorVariants map[string][]string
+	priorRowIDs   map[string]string
 	priorMarks    map[string]map[string]chat.TextMarks
 	primaryRowID  string // the reply that later stages react to
 	// extendRowID is the reply a continue extends, consumed by settlement.
@@ -802,7 +803,7 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID, rewriteRowID: req.RewriteRowID, laterRowIDs: req.LaterRowIDs}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorRowIDs: req.PriorRowIDs, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID, rewriteRowID: req.RewriteRowID, laterRowIDs: req.LaterRowIDs}
 	return r.runStageRequest(req)
 }
 
@@ -1028,6 +1029,7 @@ func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string, cutOff bool)
 		Meta:     chat.RowMeta{Phase: phase, JobID: r.j.jobID()},
 
 		PriorVariants: r.priorVariants,
+		PriorRowIDs:   r.priorRowIDs,
 		PriorMarks:    r.priorMarks,
 		ExtendRowID:   r.extendRowID,
 		CutOff:        cutOff,

@@ -22,8 +22,9 @@ type Stage struct {
 
 // StageCommitInput is the final settlement input for a stage. PriorVariants is
 // StageRunRequest.PriorVariants: settling a row takes the texts of the replaced
-// row it stands in for. ExtendRowID is StageRunRequest.ExtendRowID: Text is then
-// only the new part, and leading whitespace in it is kept as the joint.
+// row it stands in for, and with StageRunRequest.PriorRowIDs the values they
+// stored. ExtendRowID is StageRunRequest.ExtendRowID: Text is then only the new
+// part, and leading whitespace in it is kept as the joint.
 type StageCommitInput struct {
 	Text     string
 	Role     string
@@ -33,6 +34,7 @@ type StageCommitInput struct {
 	Meta     RowMeta
 
 	PriorVariants map[string][]string
+	PriorRowIDs   map[string]string
 	PriorMarks    map[string]map[string]TextMarks
 	ExtendRowID   string
 	// RewriteRowID is StageRunRequest.RewriteRowID: Text is a new version of
@@ -432,6 +434,9 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 	var out Row
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		if err := m.insertRowTx(ctx, tx, row); err != nil {
+			return err
+		}
+		if err := m.adoptValuesTx(ctx, tx, in.PriorRowIDs[key], row); err != nil {
 			return err
 		}
 		var derr error

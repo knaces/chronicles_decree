@@ -971,6 +971,7 @@ No test functions.
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
 - TestRefusedRequestKeepsNewerSessionCookies
 - TestRegenerateHidesLaterAskedReply
+- TestRegenerateKeepsValuesOfEachSpeaker
 - TestRegenerateOrderAfterGroupedReply
 - TestRegenerateOrderAskedBeforeMain
 - TestRegeneratePartyNeedsMainReply
@@ -1784,6 +1785,7 @@ No test functions.
 - TestReplyStoredValuesFollowRows
 - TestRestatedValueSurvivesOlderDelete
 - TestRewriteWithSameTextStoresOnce
+- TestSameWordsKeepTheValuesOfTheirSpeaker
 - TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyle
 - TestSendIsAcceptedWhileTheTokenizerTableLoads

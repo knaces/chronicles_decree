@@ -35,6 +35,8 @@ type StagePlan struct {
 // (may be a greeting boundary for R5/continue). PriorVariants
 // carries the texts of the target turn's deleted rows by variantKey; the runner
 // passes it to every settlement so replacement rows keep earlier variants.
+// PriorRowIDs names, by the same key, the deleted row those texts come from, whose
+// stored values go with them.
 // ExtendRowID names the reply a continue extends (PrimaryPosition is then that
 // row's own position); the runner passes it to the main stage's settlement.
 // RewriteRowID names the party reply that gets a new version (RewritePartyReply).
@@ -50,6 +52,7 @@ type StageRunRequest struct {
 	TailRowID        string                          `json:"tail_row_id"`
 	Stages           []StagePlan                     `json:"stages"`
 	PriorVariants    map[string][]string             `json:"prior_variants,omitempty"`
+	PriorRowIDs      map[string]string               `json:"prior_row_ids,omitempty"`
 	PriorMarks       map[string]map[string]TextMarks `json:"prior_marks,omitempty"`
 	ExtendRowID      string                          `json:"extend_row_id,omitempty"`
 	RewriteRowID     string                          `json:"rewrite_row_id,omitempty"`
@@ -334,6 +337,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		deletedIDs  []string
 		deletedRows []Row
 		prior       map[string][]string
+		priorRowIDs map[string]string
 		marks       map[string]map[string]TextMarks
 		primaryPos  int64
 		laterIDs    []string
@@ -438,7 +442,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			for _, r := range deletedRows {
 				deletedIDs = append(deletedIDs, r.ID)
 			}
-			prior = priorVariants(turn)
+			prior, priorRowIDs = priorVariants(turn)
 			marks = priorMarks(turn)
 		}
 		if hasMainPlan {
@@ -524,6 +528,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		TailRowID:        tailRowID,
 		Stages:           plans,
 		PriorVariants:    prior,
+		PriorRowIDs:      priorRowIDs,
 		PriorMarks:       marks,
 		LaterRowIDs:      laterIDs,
 	}

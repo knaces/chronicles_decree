@@ -176,3 +176,68 @@ func TestUniverseSwitchSeedsStartingValues(t *testing.T) {
 	}
 	r.want("back again", "8")
 }
+
+// Two speakers say the same words and store other values. Each keeps its own
+// when the turn is written again, and when a run that writes nothing brings the
+// replaced replies back.
+func TestSameWordsKeepTheValuesOfTheirSpeaker(t *testing.T) {
+	ctx := context.Background()
+	r := newValueChat(t)
+	user := r.add("user", "u1")
+	type reply struct{ member, text, value string }
+	var replies []reply
+	r.sp.Chat.SetStageRunner(chat.StageRunnerFunc(func(ctx context.Context, req chat.StageRunRequest) error {
+		for i, next := range replies {
+			stage := "party:" + next.member
+			if _, err := r.sp.Chat.ReserveStage(ctx, r.id, stage, req.PrimaryPosition+int64(i+1)*chat.PositionGap); err != nil {
+				return err
+			}
+			row, _, err := r.sp.Chat.SettleStage(ctx, r.id, stage, chat.StageCommitInput{Role: "assistant", Origin: "party",
+				MemberID: next.member, Text: next.text, Meta: chat.RowMeta{Phase: "party"},
+				PriorVariants: req.PriorVariants, PriorRowIDs: req.PriorRowIDs, PriorMarks: req.PriorMarks})
+			if err != nil {
+				return err
+			}
+			r.set(row.ID, next.value)
+		}
+		return nil
+	}))
+	run := func(next ...reply) []chat.Row {
+		t.Helper()
+		replies = next
+		if err := r.sp.Chat.RegenerateTurn(ctx, r.id, user, nil); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := r.sp.Chat.AllRows(ctx, r.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows[1:]
+	}
+	// The later reply decides the value, so the second one is looked at first.
+	check := func(step string, rows []chat.Row, first, second string) {
+		t.Helper()
+		if len(rows) != 2 {
+			t.Fatalf("%s: %d replies", step, len(rows))
+		}
+		r.pick(rows[1].ID, 0)
+		r.want(step+", second speaker", second)
+		r.pick(rows[0].ID, 0)
+		r.want(step+", second speaker still decides", second)
+		r.del(rows[1].ID)
+		r.want(step+", first speaker", first)
+	}
+
+	run(reply{"1", "Yes.", "1"}, reply{"2", "Yes.", "2"})
+	check("written again", run(reply{"1", "a", "3"}, reply{"2", "b", "4"}), "1", "2")
+
+	run(reply{"1", "Yes.", "1"}, reply{"2", "Yes.", "2"})
+	run(reply{"1", "a", "3"}, reply{"2", "b", "4"})
+	check("brought back", run(), "1", "2")
+
+	// The second speaker is not picked again: its values go to nobody.
+	run(reply{"1", "Yes.", "1"}, reply{"2", "Yes.", "2"})
+	rows := run(reply{"1", "a", "3"})
+	r.pick(rows[0].ID, 0)
+	r.want("alone", "1")
+}

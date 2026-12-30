@@ -1126,7 +1126,7 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			}
 			stageName = tempName
 		}
-		plan.input.PriorVariants, plan.input.PriorMarks = r.priorVariants, r.priorMarks
+		plan.input.PriorVariants, plan.input.PriorRowIDs, plan.input.PriorMarks = r.priorVariants, r.priorRowIDs, r.priorMarks
 		plan.input.RewriteRowID = r.rewriteRowID
 		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
 		if tempName != "" {

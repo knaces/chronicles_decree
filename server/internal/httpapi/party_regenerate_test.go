@@ -344,3 +344,50 @@ func TestRewriteKeepsAndRestoresValues(t *testing.T) {
 		t.Error("empty chat", job.State, rowTexts(f.dbRows(t, empty)))
 	}
 }
+
+// The main reply and both members say the same words and store other values. A
+// turn written again leaves each earlier version with its own.
+func TestRegenerateKeepsValuesOfEachSpeaker(t *testing.T) {
+	f := newE2EFixture(t)
+	card, err := f.sp.Universes.Create(f.ctx, universe.CardInput{Name: "Tracked", Data: universe.CardData{Extensions: []universe.ExtensionDefinition{{
+		UID: "demo.stats", Raw: json.RawMessage(`{"ext_uid":"demo.stats","name":"Demo","namespaces":[{"name":"stats"}],"init":{"stats":{"hp":100}}}`)}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.card = card
+	chatID := f.newChat(t, "speakers")
+	f.putParty(t, chatID, "grouped", "user", []map[string]any{
+		e2ePartyMember("Alice", "", false, []string{"always"}), e2ePartyMember("Bob", "", false, []string{"always"})})
+	turn := func(n, s string) string { return fmt.Sprintf(`<turn character="%s">%s</turn>`, n, s) }
+	f.queueTexts("Yes.", turn("Alice", "Yes.")+turn("Bob", "Yes."))
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Scene"}, "v1")
+	rows := f.dbRows(t, chatID)
+	rows = rows[len(rows)-4:]
+	for i, row := range rows[1:] {
+		if _, err := f.sp.Commands.Execute(f.ctx, fmt.Sprintf("/store demo.stats stats hp set %d", i+1), commands.RequestMeta{
+			ChatID: chatID, Context: commands.ContextGenerated, Reply: commands.ReplyContext{RowID: row.ID}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.queueTexts("Main 2", turn("Alice", "Alice 2")+turn("Bob", "Bob 2"))
+	f.partyFlowJob(t, chatID, "regenerate", map[string]any{"keepThrough": rows[0].ID, "stages": mainAndParty}, "v2")
+	rows = f.dbRows(t, chatID)
+	rows = rows[len(rows)-3:]
+	if got := rowTexts(rows); !reflect.DeepEqual(got, []string{"Main 2", "Alice 2", "Bob 2"}) {
+		t.Fatalf("rows = %q", got)
+	}
+	// None of the new versions stored a value, so the one chosen last in the
+	// turn decides what the chat holds.
+	for i, row := range rows {
+		if _, err := f.sp.Chat.SelectVariant(f.ctx, chatID, row.ID, row.Revision, 0); err != nil {
+			t.Fatal(err)
+		}
+		values, err := f.sp.Extensions.StoreValues(f.ctx, chatID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := json.Marshal(values["stats"]); string(raw) != fmt.Sprintf(`{"hp":%d}`, i+1) {
+			t.Errorf("%s back to its first version: %s", row.Text, raw)
+		}
+	}
+}
