@@ -139,5 +139,5 @@ Each stage is useful alone. Tracks cost money only from stage 3 on, and only wit
 ## No music in the app itself
 
 - The app ships no tracks, and the shipped universes stay without: taste in music is highly subjective (the user), and those cards are too general for one sound to fit.
-- **For testing:** a folder of a few short tracks with mood tags, kept with the tests and out of the packages. Only sounds that may be public, since the repository is.
+- **For testing:** a folder of freely licensed tracks with mood tags on the developer's computer, with source, author and license of each; tracks made while testing go there too. No music in this repository, whose history keeps every file. Automatic tests that need sound make a short tone.
 - **Music comes with a defined universe:** one with a clear setting, made together with its pictures and tracks and shared as one `.zip`. The first is also the worked example for this feature, as [universe-pictures](../../server/docs/card-pictures.md#worked-example-pictures) is for pictures. Whether it is shipped or only offered, for example in the card repository, is decided when it exists.
