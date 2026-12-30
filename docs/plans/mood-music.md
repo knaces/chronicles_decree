@@ -140,8 +140,8 @@ Thirteen tracks of 60 seconds, one per mood and some variants. KoboldCpp's speec
 ## Stages
 
 0. **One gate.** The shared limits, and pictures per place. Built.
-1. **Own tracks, by hand.** Sounds in galleries, the user's music, archives, the player, `/music`, modes `off` and `me`. Built, with the server's part of stage 2.
-2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its promptbook entry, mode `choose`.
+1. **Own tracks, by hand.** Sounds in galleries, the user's music, archives, the player, `/music`, modes `off` and `me`. Built.
+2. **The story chooses.** `meta.music`, card rules, the feeling of the reply, the tag and its promptbook entry, mode `choose`. Built.
 3. **Made ahead.** Connection type `music` with NanoGPT and KoboldCpp as equals (online is the way most people without a strong card will take), `Make a track`, `Guided add`, the style texts.
 4. **Made during a chat.** Mode `create` and its limits, `Add to my music`.
 5. **More services.** ComfyUI, then OpenRouter after a real call.
