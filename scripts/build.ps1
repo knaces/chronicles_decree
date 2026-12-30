@@ -118,26 +118,19 @@ foreach ($currentTarget in $targets) {
     if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-# UI build is target-independent: one npm run build with an explicit root base.
-$oldUiBase = $env:UI_BASE
+# UI build is target-independent; its folder name is the address it is made for.
+Push-Location $UiDir
 try {
-    $env:UI_BASE = '/'
-    Push-Location $UiDir
-    try {
-        Write-Host '==> ui (npm run build, UI_BASE=/)'
-        & $npm.Source run build
-        $uiExit = $LASTEXITCODE
-        if ($uiExit -ne 0) {
-            Write-Host "ui build failed (exit $uiExit)" -ForegroundColor Red
-            exit $uiExit
-        }
-    }
-    finally {
-        Pop-Location
+    Write-Host '==> ui (npm run build)'
+    & $npm.Source run build
+    $uiExit = $LASTEXITCODE
+    if ($uiExit -ne 0) {
+        Write-Host "ui build failed (exit $uiExit)" -ForegroundColor Red
+        exit $uiExit
     }
 }
 finally {
-    if ($null -eq $oldUiBase) { Remove-Item Env:UI_BASE -ErrorAction SilentlyContinue } else { $env:UI_BASE = $oldUiBase }
+    Pop-Location
 }
 
 $uiDist = Join-Path $UiDir 'dist'
@@ -147,8 +140,8 @@ if (-not (Test-Path -LiteralPath $uiIndex -PathType Leaf)) {
     exit 1
 }
 $uiIndexHtml = Get-Content -LiteralPath $uiIndex -Raw
-if ($uiIndexHtml -notmatch '(?:src|href)="/assets/') {
-    Write-Host "UI build base mismatch: $uiIndex must reference /assets/ (check UI_BASE and MSYS path conversion)" -ForegroundColor Red
+if ($uiIndexHtml -notmatch '(?:src|href)="/nuxtui/assets/') {
+    Write-Host "UI build address mismatch: $uiIndex must reference /nuxtui/assets/" -ForegroundColor Red
     exit 1
 }
 

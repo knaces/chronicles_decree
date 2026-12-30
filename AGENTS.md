@@ -30,7 +30,7 @@ Design pages define purpose, ownership, and invariants; code follows the design,
 | `packaging/` | Installer/container/release assets | [packaging/AGENTS.md](packaging/AGENTS.md) |
 | `docs/` | Cross-cutting architecture, design rules, glossary, roadmap | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-`ui/` is a container of independent UI projects (primary project `ui/nuxtui/`, served at `/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; the primary project is served at `/`, others at `/<theme>/` by config. `build/` and `dist/` are generated output folders (gitignored); intermediates stay project-local (`server/build/`, `ui/nuxtui/dist/`) and root `dist/` holds completed packages only.
+`ui/` is a container of independent UI projects (primary project `ui/nuxtui/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; each is served at `/<theme>/`, and the bare address leads to the one the account chose ([static-host](server/docs/static-host.md)). `build/` and `dist/` are generated output folders (gitignored); intermediates stay project-local (`server/build/`, `ui/nuxtui/dist/`) and root `dist/` holds completed packages only.
 
 ## Rules that apply everywhere
 

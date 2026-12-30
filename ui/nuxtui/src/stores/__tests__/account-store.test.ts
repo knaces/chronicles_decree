@@ -80,6 +80,7 @@ function accountFixture(overrides: Partial<Account> = {}): Account {
     created_at: 1,
     has_password: true,
     idle_logout_minutes: 0,
+    ui: '',
     id: 'acc-1',
     is_admin: true,
     revision: 1,

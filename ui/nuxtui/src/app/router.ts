@@ -25,6 +25,7 @@ import {
   pageDraftKeys,
 } from './chat-route';
 import { resolveDocumentTitle } from './menus';
+import { goToOwnUi, takeLandingMark } from './landing';
 import { followPendingRoute } from './pending-route';
 
 declare module 'vue-router' {
@@ -203,6 +204,8 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to, from) => {
+  const unmarked = takeLandingMark(to);
+  if (unmarked !== null) return unmarked;
   const session = useSessionStore();
   if (!session.initialized) await session.bootstrap();
   const redirect = resolveAuthRedirect(to, {
@@ -216,6 +219,7 @@ router.beforeEach(async (to, from) => {
   if (redirect !== null) return redirect;
   const adminRedirect = resolveAdminRedirect(to, session.authenticated, session.isAdmin);
   if (adminRedirect !== null) return adminRedirect;
+  if (session.authenticated && (await goToOwnUi(to.fullPath))) return false;
   // Leave guard: only for actual path changes away from dirty drafts. Query-only
   // changes keep the page; auth/admin redirects are handled above and re-enter
   // the guard on the redirect target when it leaves dirty drafts.

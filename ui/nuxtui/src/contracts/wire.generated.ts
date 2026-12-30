@@ -114,6 +114,7 @@ export const AccountSchema = z.looseObject({
   idle_logout_minutes: z.number().int(),
   is_admin: z.boolean(),
   revision: z.number().int(),
+  ui: z.string(),
   updated_at: z.number().int(),
   username: z.string(),
 });
@@ -170,6 +171,16 @@ export const AccountStatsResponseSchema = z.looseObject({
   accounts: z.array(AccountStatsSchema),
 });
 export type AccountStatsResponse = z.infer<typeof AccountStatsResponseSchema>;
+
+export const AccountUIRequestSchema = z.looseObject({
+  ui: z.string(),
+});
+export type AccountUIRequest = z.infer<typeof AccountUIRequestSchema>;
+
+export const AccountUIRequestStrictSchema = z.strictObject({
+  ui: z.string(),
+});
+export type AccountUIRequestStrict = z.infer<typeof AccountUIRequestStrictSchema>;
 
 export const UsageTotalsSchema = z.looseObject({
   audio_seconds: z.number(),
@@ -3914,6 +3925,14 @@ export const TestConnectionResponseSchema = z.looseObject({
 });
 export type TestConnectionResponse = z.infer<typeof TestConnectionResponseSchema>;
 
+export const UIInfoSchema = z.looseObject({
+  hidden: z.boolean(),
+  id: z.string(),
+  problem: z.string(),
+  shipped: z.boolean(),
+});
+export type UIInfo = z.infer<typeof UIInfoSchema>;
+
 export const UIStateDeleteNamespaceResponseSchema = z.looseObject({
   deleted: z.number().int(),
 });
@@ -3989,6 +4008,16 @@ export const UIStateReadResponseSchema = z.looseObject({
   ui: z.string(),
 });
 export type UIStateReadResponse = z.infer<typeof UIStateReadResponseSchema>;
+
+export const UIsResponseSchema = z.looseObject({
+  chosen: z.string(),
+  landing: z.string(),
+  only_account: z.boolean(),
+  start: z.string(),
+  start_fixed: z.boolean(),
+  uis: z.array(UIInfoSchema),
+});
+export type UIsResponse = z.infer<typeof UIsResponseSchema>;
 
 export const UniverseCharactersAddRequestSchema = z.looseObject({
   keys: z.array(z.string()),

@@ -116,7 +116,7 @@ export const useLogoutStore = defineStore('logout', () => {
    */
   function forget(reason: LogoutReason): void {
     drafts.letGo();
-    sync.closeDatabase();
+    sync.closeDatabases();
     emptyStorage();
     // The router notes scroll positions, with their addresses, on the way out.
     window.addEventListener('pagehide', emptyStorage);
@@ -127,7 +127,8 @@ export const useLogoutStore = defineStore('logout', () => {
     }
     // The browser closes only windows the app opened itself.
     if (window.opener) window.close();
-    const login = `${import.meta.env.BASE_URL}login`;
+    // The bare address: whoever logs in next may have another interface.
+    const login = '/login';
     window.location.replace(reason === 'inactive' ? `${login}?inactive=1` : login);
   }
 

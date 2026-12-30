@@ -710,6 +710,11 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE session_family SET active_at = updated_at`,
 			},
 		},
+		{
+			// v10: a profile chooses the interface it lands in; '' has not chosen.
+			version:    10,
+			statements: []string{`ALTER TABLE account ADD COLUMN ui TEXT NOT NULL DEFAULT ''`},
+		},
 	},
 	Profile: {
 		{

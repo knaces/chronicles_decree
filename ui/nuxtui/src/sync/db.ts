@@ -10,6 +10,7 @@ import type {
 } from '../contracts/wire.generated';
 import type { ActionOwner } from '../contracts/wire.generated';
 import { jobKindFor } from '../shared/jobs';
+import { UI_ID } from '../shared/ui-id';
 import type { OutboxRow } from './outbox';
 
 // The one Dexie database shared by the SharedWorker and every tab/popout.
@@ -18,8 +19,10 @@ import type { OutboxRow } from './outbox';
 // the server and is read again after every sign-in; typed drafts and unsent
 // outbox rows exist only here and stay with their account.
 
-/** One fixed name for every build; the suffix is historical. */
-export const DB_NAME = 'nuxtui-ui-v3';
+/** Ends the name of every interface's database, whatever its version; a log out finds them by it. */
+export const DB_SUFFIX = '-ui-v3';
+/** One fixed name for every build of this interface. */
+export const DB_NAME = `${UI_ID}${DB_SUFFIX}`;
 
 export interface MetaRow {
   key: string;
@@ -235,6 +238,32 @@ export class ChroniclesDb extends Dexie {
 
 export const db = new ChroniclesDb();
 
+/**
+ * When someone last used the app in this browser. All interfaces of the server
+ * share the session, so one nobody used must not end it while another is in use.
+ */
+class ActivityDb extends Dexie {
+  meta!: Table<MetaRow, string>;
+
+  constructor() {
+    super('chronicles-activity');
+    this.version(1).stores({ meta: 'key' });
+  }
+}
+
+const activityDb = new ActivityDb();
+
+/** The table a meta key lives in. */
+export function metaTable(key: string): Table<MetaRow, string> {
+  return key === META_LAST_ACTIVE ? activityDb.meta : db.meta;
+}
+
+/** This page or worker writes nothing more to the browser's databases. */
+export function closeDatabases(): void {
+  db.close();
+  activityDb.close();
+}
+
 export const META_CAPABILITIES = 'capabilities';
 /** Server session the mirror was read in; another one means reading it again. */
 export const META_MIRROR_SESSION = 'mirror:session';
@@ -274,16 +303,16 @@ export function chatLastSeqKey(chatId: string): string {
 }
 
 export async function getMeta<T>(key: string): Promise<T | undefined> {
-  const row = await db.meta.get(key);
+  const row = await metaTable(key).get(key);
   return row ? (row.value as T) : undefined;
 }
 
 export async function setMeta<T>(key: string, value: T): Promise<void> {
-  await db.meta.put({ key, value, updatedAt: Date.now() });
+  await metaTable(key).put({ key, value, updatedAt: Date.now() });
 }
 
 export async function deleteMeta(key: string): Promise<void> {
-  await db.meta.delete(key);
+  await metaTable(key).delete(key);
 }
 
 /** Job kind for an action operation (job mirror fallback when none exists yet). */
@@ -342,4 +371,25 @@ export async function clearAllTables(keepMeta: readonly string[] = []): Promise<
   await db.transaction('rw', mirrorTables(), async () => {
     await Promise.all([db.meta.where('key').noneOf(keepMeta).delete(), clearMirrorDataTables()]);
   });
+  await activityDb.meta.clear();
+}
+
+/**
+ * Do something with the database of every other interface used in this browser.
+ * It may be of another version, so nothing about its tables is certain.
+ */
+export async function eachOtherDatabase(use: (other: Dexie) => Promise<void>): Promise<void> {
+  const names = await Dexie.getDatabaseNames().catch(() => []);
+  for (const name of names) {
+    if (name === DB_NAME || !name.endsWith(DB_SUFFIX)) continue;
+    const other = new Dexie(name);
+    try {
+      await other.open();
+      await use(other);
+    } catch {
+      // Gone or unreadable: nothing to do there.
+    } finally {
+      other.close();
+    }
+  }
 }

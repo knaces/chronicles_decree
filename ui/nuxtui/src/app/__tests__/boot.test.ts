@@ -50,6 +50,7 @@ vi.mock('../chat-deleted', () => ({
   },
 }));
 
+vi.mock('../landing', () => ({ useMissingUiNotice: vi.fn() }));
 vi.mock('../unsent-drafts', () => ({ useUnsentDraftsNotice: vi.fn() }));
 
 import { useAppBoot } from '../boot';

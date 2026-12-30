@@ -18,6 +18,7 @@ import {
 } from './guided-helpers';
 import { useSettingsStore } from './settings';
 import { useTokenCountsStore } from './tokenCounts';
+import { ownKey } from '@/shared/ui-id';
 
 // Documents as material for a guided lorebook. With one attached, the step's
 // documents, read pages and pasted text are cut into parts, each part is one
@@ -443,7 +444,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
       await work();
       return true;
     }
-    return locks.request(`chronicles-document:${at}`, { ifAvailable: true }, async (lock) => {
+    return locks.request(ownKey(`chronicles-document:${at}`), { ifAvailable: true }, async (lock) => {
       if (lock) await work();
       return lock !== null;
     });

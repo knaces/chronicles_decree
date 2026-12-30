@@ -1140,6 +1140,8 @@ function makeSeedState({ emptyAccounts = false, fresh = false } = {}) {
     activeSigningKeyId: 'key1',
     invitations: [],
     audit,
+    // Folders under themes/, as the server finds them.
+    uis: [{ id: 'my-ui' }, { id: 'nuxtui' }, { id: 'old-copy', problem: 'address' }],
     systemConfig: { values: {}, revision: 0, updated_at: ts() },
     publicLinks: [],
     syscontrol,

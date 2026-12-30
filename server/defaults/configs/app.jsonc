@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "10",
+  "version": "11",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -52,6 +52,14 @@
         "additionalProperties": false,
         "properties": {
           "public_links": { "type": "boolean" }
+        }
+      },
+      "ui": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start": { "type": "string" },
+          "hidden": { "type": "array", "items": { "type": "string" } }
         }
       },
       "vectors": {
@@ -164,6 +172,13 @@
     "sharing": {
       // Lets accounts make links that show one picture to anyone who has them.
       "public_links": false
+    },
+    // Interfaces are the folders under themes/. "start" is the login page and
+    // what new accounts begin with (empty = the one the server came with);
+    // "hidden" are folders no account can choose.
+    "ui": {
+      "start": "",
+      "hidden": []
     },
     // Matching lore by meaning uses a model: the companion's, or an embedding
     // connection of the profile. Off, lore matches by words alone.

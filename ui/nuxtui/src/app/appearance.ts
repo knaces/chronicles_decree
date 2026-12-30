@@ -6,8 +6,9 @@
  */
 import { useStorage } from '@vueuse/core';
 import { appearanceStyles, parseAppearance } from '@/shared/appearance';
+import { ownKey } from '@/shared/ui-id';
 
-export const APPEARANCE_STORAGE_KEY = 'nuxtui-appearance';
+export const APPEARANCE_STORAGE_KEY = ownKey('nuxtui-appearance');
 const CUSTOM_CSS_ID = 'custom-css';
 /** Opens a window without the custom CSS, for one that hides the way back. */
 const CUSTOM_CSS_OFF = /[?&]custom-css=off(&|$)/;

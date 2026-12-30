@@ -2984,3 +2984,52 @@ test('the guide: search, a term in place, beside the chat, and an unsaved form i
   await page.keyboard.press('Escape');
   await expect(name).toHaveValue('Changed and not saved');
 });
+
+test('a look is saved, switched and read from a file that shows its CSS first', async ({ page }) => {
+  await login(page);
+  await page.goto('/settings/appearance');
+  const section = page.locator('[data-saved-looks]');
+  await section.locator('[data-section-toggle]').click();
+  await expect(section.getByText('In use')).toHaveCount(1);
+  const html = page.locator('html');
+  const saved = (name: string) => section.locator(`[data-saved-look="${name}"]`);
+
+  // From a file: named, its rules shown, and nothing of it applied yet.
+  const chooser = page.waitForEvent('filechooser');
+  await section.locator('[data-look-import]').click();
+  const css = 'body { letter-spacing: 1px; } /* https://fonts.example.com */';
+  const item = { name: 'Night', theme: 'dark', look: 'dusk', appearance: { chatSize: 20 }, customCss: css };
+  const file = { format: 'chronicles-decree', version: 1, kind: 'look', items: [item] };
+  await (await chooser).setFiles({ name: 'night.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  const arrived = page.getByRole('dialog');
+  await expect(arrived.locator('[data-look-css]')).toHaveValue(css);
+  await expect(arrived.locator('[data-look-css-warning]')).toContainText('fonts.example.com');
+  await expect(saved('Night')).toHaveCount(0);
+  await expect(html).not.toHaveAttribute('data-look', 'dusk');
+  await arrived.locator('[data-look-keep-use]').click();
+  await expect(html).toHaveAttribute('data-look', 'dusk');
+  await expect(html).toHaveClass(/dark/);
+  await expect(page.locator('body')).toHaveCSS('letter-spacing', '1px');
+  await expect(saved('Night').getByText('In use')).toBeVisible();
+
+  // Changed since: leaving it asks first, and a name keeps it.
+  await page.locator('[data-density]').getByText('Compact').click();
+  await expect(section.getByText('In use')).toHaveCount(0);
+  await section.locator('[data-look-original]').click();
+  await expect(page.getByRole('dialog')).toContainText('not saved');
+  await page.locator('[data-confirm-dialog-cancel]').click();
+  await section.locator('[data-look-name]').fill('Night, compact');
+  await section.locator('[data-look-save]').click();
+  await expect(saved('Night, compact').getByText('In use')).toBeVisible();
+  await section.locator('[data-look-original]').click();
+  await expect(html).toHaveAttribute('data-look', 'paper');
+  await expect(page.locator('body')).toHaveCSS('letter-spacing', 'normal');
+
+  // Kept across a reload; deleting one leaves the other.
+  await page.reload();
+  await saved('Night').locator('[data-look-delete]').click();
+  await page.locator('[data-confirm-dialog-confirm]').click();
+  await expect(saved('Night')).toHaveCount(0);
+  await saved('Night, compact').locator('[data-look-use]').click();
+  await expect(html).toHaveAttribute('data-look', 'dusk');
+});

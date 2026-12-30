@@ -3,6 +3,7 @@ import type {
   AuthStatusResponse,
   CapabilitiesResponse,
 } from '../contracts/wire.generated';
+import { UI_ID } from '../shared/ui-id';
 import type { LogoutLeftovers } from './logout';
 import type { RpcErrorShape } from './transport';
 import type { RpcMethodId } from './rpc-contract';
@@ -39,9 +40,9 @@ export type TabToWorkerMessage =
 
 /**
  * One fixed name and one script URL: the browser runs at most one sync worker
- * for all windows.
+ * for all windows of this interface.
  */
-export const WORKER_NAME = 'nuxtui-sync';
+export const WORKER_NAME = `${UI_ID}-sync`;
 
 export interface RpcResultSuccess {
   kind: 'rpc-result';

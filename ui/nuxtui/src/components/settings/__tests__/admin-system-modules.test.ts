@@ -89,7 +89,7 @@ describe('admin-system-catalog leaf catalogs', () => {
   it('matches the app catalog schema paths, types, bounds, enums, and shipped defaults', () => {
     expect([...systemPaths].sort()).toEqual(
       schemaLeaves
-        .filter((entry) => /^(server|http|auth|sharing|vectors)\./.test(entry.path))
+        .filter((entry) => /^(server|http|auth|sharing|ui|vectors)\./.test(entry.path))
         .map((entry) => entry.path)
         .sort(),
     );
@@ -145,7 +145,8 @@ describe('admin-system-catalog leaf catalogs', () => {
     const systemGroups = systemSectionGroups('system');
     expect(systemGroups.map((group) => group.label)).toEqual(['Accounts and sign-in', 'Address and limits', 'Sharing', 'Lore by meaning']);
     expect(systemGroups.flatMap((group) => group.leaves.map((leaf) => leaf.path))).toHaveLength(
-      systemPaths.length,
+      // AdminInterfaces.vue draws its own.
+      systemPaths.filter((path) => !path.startsWith('ui.')).length,
     );
     expect(systemGroups[0]?.leaves.every((leaf) => leaf.path.startsWith('auth.'))).toBe(true);
     expect(

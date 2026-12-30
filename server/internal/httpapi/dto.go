@@ -15,9 +15,11 @@ type Account struct {
 	HasPassword bool   `json:"has_password"`
 	// IdleLogoutMinutes ends a session after this time without activity; 0 never.
 	IdleLogoutMinutes int64 `json:"idle_logout_minutes"`
-	CreatedAt         int64 `json:"created_at"`
-	UpdatedAt         int64 `json:"updated_at"`
-	Revision          int64 `json:"revision"`
+	// UI is the interface the account lands in; empty while it never got one.
+	UI        string `json:"ui"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
 }
 
 func accountFromAuth(a auth.Account) Account {
@@ -28,6 +30,7 @@ func accountFromAuth(a auth.Account) Account {
 		Active:            a.Active,
 		HasPassword:       a.HasPassword,
 		IdleLogoutMinutes: a.IdleLogoutMinutes,
+		UI:                a.UI,
 		CreatedAt:         a.CreatedAt,
 		UpdatedAt:         a.UpdatedAt,
 		Revision:          a.Revision,

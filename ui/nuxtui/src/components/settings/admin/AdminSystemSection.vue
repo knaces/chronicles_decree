@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Admin System section (root data-admin-section="system"): system config form
 // over the owned System leaves (server.listen, http.*, auth.* policy limits)
-// with groups Authentication and Server and limits, CAS save through the Admin
+// with groups Authentication, Server and limits and Interfaces, CAS save through the Admin
 // + shared drafts stores, conflict Reload/Overwrite, restart-required banner,
 // admin status snapshot, and server controls (kick-all, use the saved address, restart,
 // rotate signing key) with controlled confirmations. Auth mode is derived from
@@ -31,6 +31,7 @@ import {
 } from './admin-feedback';
 import { SYSTEM_CONTROL_DEFS, adminControlDef } from './admin-controls';
 import type { AdminControlDef, AdminControlKey } from './admin-controls';
+import AdminInterfaces from './AdminInterfaces.vue';
 import SystemConfigPanel from './SystemConfigPanel.vue';
 import { useSystemConfigForm } from './use-system-config-form';
 
@@ -236,6 +237,7 @@ onMounted(() => {
         :retrying="admin.systemConfigLoading"
         @retry="retryAll"
       >
+        <AdminInterfaces :form="form" />
         <p data-system-restart-note class="m-0 text-xs text-muted">
           {{ SYSTEM_RESTART_NOTE }}
         </p>

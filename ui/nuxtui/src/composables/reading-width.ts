@@ -3,6 +3,7 @@
 // panels that close give their room to the chat.
 import { computed } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
+import { ownKey } from '@/shared/ui-id';
 
 export type ReadingWidthPreset = 'narrow' | 'default' | 'wide' | 'full';
 /** A preset, or the share of the window (percent) a dragged edge left. */
@@ -29,7 +30,7 @@ export function readingWidthCss(width: unknown): string {
   return PRESET_CSS[width as ReadingWidthPreset] ?? PRESET_CSS.default;
 }
 
-const stored = useLocalStorage<{ width: ReadingWidth }>('chronicles-reading-width', {
+const stored = useLocalStorage<{ width: ReadingWidth }>(ownKey('chronicles-reading-width'), {
   width: 'default',
 });
 

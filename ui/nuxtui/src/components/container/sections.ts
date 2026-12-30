@@ -4,6 +4,7 @@
 import { computed, inject, onScopeDispose, provide, reactive, ref, shallowReactive, toValue, watch } from 'vue';
 import type { ComputedRef, InjectionKey, MaybeRefOrGetter } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
+import { ownKey } from '@/shared/ui-id';
 
 interface SectionHandle {
   isOpen: () => boolean;
@@ -43,7 +44,7 @@ const SECTION: InjectionKey<SectionContext> = Symbol('section');
 /** Longer values are texts; the summary says only that they are there. */
 const LONGEST_VALUE = 32;
 
-const openSections = useLocalStorage<Record<string, boolean>>('chronicles-open-sections', {});
+const openSections = useLocalStorage<Record<string, boolean>>(ownKey('chronicles-open-sections'), {});
 
 export function provideSectionGroup(id: string): SectionGroupContext {
   const sections = shallowReactive(new Set<SectionHandle>());

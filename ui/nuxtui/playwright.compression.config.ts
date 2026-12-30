@@ -64,13 +64,5 @@ export default defineConfig({
     timeout: 180_000,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          (pair): pair is [string, string] => pair[1] !== undefined,
-        ),
-      ),
-      UI_BASE: '/',
-    },
   },
 });

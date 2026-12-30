@@ -34,13 +34,5 @@ export default defineConfig({
     url: BASE_URL,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          (pair): pair is [string, string] => pair[1] !== undefined,
-        ),
-      ),
-      UI_BASE: '/',
-    },
   },
 });

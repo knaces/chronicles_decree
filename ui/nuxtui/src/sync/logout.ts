@@ -6,7 +6,9 @@ import type { Account, UIStateReadResponse, UIStateRow } from '../contracts/wire
 import { randomToken } from '../shared/ids';
 import { isPlainJsonObject } from '../shared/json';
 import { idleLimitMs } from '../shared/idle';
-import { META_ACCOUNT, META_BROWSER_ID, META_KEPT_DRAFTS_DUE, META_LAST_ACTIVE, db, getMeta, setMeta } from './db';
+import { UI_ID } from '../shared/ui-id';
+import { META_ACCOUNT, META_BROWSER_ID, META_KEPT_DRAFTS_DUE, META_LAST_ACTIVE, db, eachOtherDatabase, getMeta, setMeta } from './db';
+import type { DraftDoc } from './db';
 import type { OutboxRow } from './outbox';
 import { joinDraft } from './outbox';
 import { requestRoute } from './transport';
@@ -26,7 +28,7 @@ export interface LogoutLeftovers {
  * takes them for its settings. Each browser has a row of its own, so a log out
  * on another device cannot replace it, and gets back only what was typed in it.
  */
-const KEPT_DRAFTS = { ui: 'nuxtui-kept', namespace: 'chat' } as const;
+const KEPT_DRAFTS = { ui: `${UI_ID}-kept`, namespace: 'chat' } as const;
 
 /** A browser that nobody signed in to for as long as a sign-in lasts has no use for its drafts. */
 const KEPT_DRAFTS_MS = 30 * 24 * 60 * 60_000;
@@ -50,7 +52,27 @@ export async function sendingCount(): Promise<number> {
 export async function leftovers(): Promise<LogoutLeftovers> {
   const [rows, documents] = await Promise.all([db.outbox.toArray(), db.documentRuns.count()]);
   const typed = rows.filter((row) => row.intentKind !== 'uistate-put' && row.intentKind !== 'uistate-patch');
-  return { unsent: typed.filter(isUnsent).length, drafts: 0, documents };
+  const left = { unsent: typed.filter(isUnsent).length, drafts: 0, documents };
+  // Only the other interface itself could send or keep its own.
+  await eachOtherDatabase(async (other) => {
+    const read = async <T>(table: string): Promise<T[]> =>
+      other.tables.some(({ name }) => name === table) ? other.table<T>(table).toArray() : [];
+    const intent = ({ intentKind }: OutboxRow): boolean => !String(intentKind).startsWith('uistate-');
+    left.unsent += (await read<OutboxRow>('outbox')).filter((row) => intent(row) && isUnsent(row)).length;
+    left.drafts += (await read<DraftDoc>('drafts')).filter(({ text }) => String(text ?? '').trim() !== '').length;
+    left.documents += (await read('documentRuns')).length;
+  });
+  return left;
+}
+
+/** Empty what other interfaces kept in this browser; each keeps its name for its drafts on the server. */
+export async function clearOtherDatabases(): Promise<void> {
+  await eachOtherDatabase(async (other) => {
+    for (const table of other.tables) {
+      if (table.name === 'meta') await table.where(':id').notEqual(META_BROWSER_ID).delete();
+      else await table.clear();
+    }
+  });
 }
 
 /** Put the typed text of every chat on the server; returns how many were kept. */

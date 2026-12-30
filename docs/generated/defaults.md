@@ -10,14 +10,14 @@ Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 10 | application | configs/app.jsonc |
+| app | 11 | application | configs/app.jsonc |
 | profile | 28 | profile | configs/profile.jsonc |
 | scroll | 9 | profile | configs/scroll.jsonc |
 | cache | 4 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
-- Version: 10
+- Version: 11
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -77,6 +77,9 @@ Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 | server.listen | string | yes | - |
 | sharing | object | yes | additionalProperties: false |
 | sharing.public_links | boolean | yes | - |
+| ui | object | yes | additionalProperties: false |
+| ui.hidden | array(string) | yes | - |
+| ui.start | string | yes | - |
 | vectors | object | yes | additionalProperties: false |
 | vectors.allowed | boolean | yes | - |
 | vectors.model | string | yes | enum: ["small-english", "small-multilingual"] |
@@ -126,6 +129,8 @@ Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 | http.trusted_proxies | [] |
 | server.listen | "127.0.0.1:8080" |
 | sharing.public_links | false |
+| ui.hidden | [] |
+| ui.start | "" |
 | vectors.allowed | false |
 | vectors.model | "small-english" |
 

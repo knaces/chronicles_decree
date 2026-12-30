@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, onScopeDispose, shallowRef } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
+import { ownKey } from '@/shared/ui-id';
 
 // The voices this browser brings along, and which one speaks for whom. They read
 // aloud when no speech connection is set. The choices stay in this browser:
@@ -10,7 +11,7 @@ import { useLocalStorage } from '@vueuse/core';
 /** Whom a voice was picked for. */
 export type VoiceOwner = 'default' | 'narrator' | `character:${string}` | `universe:${string}` | `chat:${string}`;
 
-const STORAGE_KEY = 'chronicles-browser-voices';
+const STORAGE_KEY = ownKey('chronicles-browser-voices');
 /** Some browsers fill the list late and do not say so. */
 const LIST_RETRIES_MS = [250, 1000, 3000];
 

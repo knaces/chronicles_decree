@@ -14,6 +14,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/account/sessions` | session | List the current account's session families |
 | POST | `/account/sessions/revoke-others` | session | Revoke every other session family of the current account |
 | DELETE | `/account/sessions/{id}` | session | Revoke one of the current account's session families |
+| PUT | `/account/ui` | session | Choose the interface the account lands in |
 | GET | `/admin/account-stats` | admin | Last activity, signed-in devices, chats and storage of every account |
 | GET | `/admin/accounts` | admin | List all accounts |
 | POST | `/admin/accounts` | admin | Create an active passworded account or an inactive invited account |
@@ -248,6 +249,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/ui-state/{ui}/{namespace}/{key}` | session | Delete one UI-state row |
 | GET | `/ui-state/{ui}/{namespace}/{key}` | session | Get one UI-state row |
 | PUT | `/ui-state/{ui}/{namespace}/{key}` | session | Create or update one UI-state row with revision compare or overwrite |
+| GET | `/uis` | session | List the installed interfaces and which one the account lands in |
 | GET | `/universes` | session | List universe cards |
 | POST | `/universes` | session | Create a universe card |
 | DELETE | `/universes/{id}` | session | Delete a universe card with revision CAS |

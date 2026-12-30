@@ -10,7 +10,7 @@
 - **Concise:** maximize density; no verbose wording; expand only for real ambiguities; reference paths instead of restating discoverable facts; limit deep specs to high-invariant systems (prompting, chat/turn, jobs/streaming, sync, config, auth); standard CRUD points to the standard validation/CRUD contract.
 - **No history in present docs:** no past-tense narration, phase/status announcements, Pass 1/Pass 2 labels, test/route counts, old-design/oracle framing, or step-by-step walkthroughs.
 
-## Formatting & pruning (exempt: `docs/plans/<topic>.md` and `docs/plans/<topic>-<phase>.md`)
+## Formatting & pruning (exempt: `docs/plans/<topic>.md`, `docs/plans/<topic>-<phase>.md`, and guides for people such as `docs/own-ui.md`)
 - 7-bit ASCII (`->`, `--`, `-`, straight quotes); imperative/fragment syntax (`MUST`, `NEVER`, `A -> B -> C`); ban filler ("In order to...", "This handles...", "Note that..."); unwrapped sentences (never hard-wrap at 80/100).
 - Tables for ownership/contracts/code maps; 1-line grep-anchored bullets (~20 words, one fact, exact files/tables/symbols) for invariants, precedence, failure modes.
 - Refactor in place; NEVER default to append; preserve all constraints and edge cases.

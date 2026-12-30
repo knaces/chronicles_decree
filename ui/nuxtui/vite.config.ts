@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
@@ -8,16 +8,20 @@ import ui from '@nuxt/ui/vite';
 import { nuxtUiOptions } from './src/design/theme.ts';
 import { mockApiPlugin } from './scripts/mock-api.mjs';
 
-// Base matches the serving path (`/` for the default project, `/<theme>/` under a prefix).
-// Dev always serves `/` regardless of caller env; UI_BASE applies to production builds only.
+// The server serves each interface at `/<folder>/`, so the project's folder name
+// is the address its build is made for. A copy of this folder under another name
+// is an interface of its own (docs/own-ui.md in the root). Dev serves `/`.
 // API calls target the server origin root independent of this base.
 // @nuxt/ui/vite registers Tailwind CSS v4's Vite plugin internally; do not add a
 // second Tailwind Vite plugin. Theme options live in src/design/theme.ts.
-function normalizeBase(raw: string | undefined): string {
-  const value = (raw ?? '').trim();
-  if (!value || value === '/') return '/';
-  const withLeading = value.startsWith('/') ? value : `/${value}`;
-  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+function ownAddress(): string {
+  const name = basename(fileURLToPath(new URL('.', import.meta.url)));
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)) {
+    throw new Error(
+      `The folder "${name}" cannot be an address. Rename it: only lower-case letters, digits and "-", at most 40 characters.`,
+    );
+  }
+  return `/${name}/`;
 }
 
 // Self-host the ONNX Runtime WASM binaries shipped inside
@@ -82,7 +86,7 @@ function bundledPackagesPlugin(packages: Set<string>): Plugin {
 export default defineConfig(({ command }) => {
   const packages = new Set<string>();
   return {
-    base: command === 'serve' ? '/' : normalizeBase(process.env.UI_BASE),
+    base: command === 'serve' ? '/' : ownAddress(),
     plugins: [
       vue(),
       ui(nuxtUiOptions),

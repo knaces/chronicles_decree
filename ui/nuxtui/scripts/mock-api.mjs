@@ -551,6 +551,7 @@ function accountDto(account) {
     active: account.active !== false,
     has_password: account.has_password === true,
     idle_logout_minutes: account.idle_logout_minutes ?? 0,
+    ui: account.ui ?? '',
     created_at: account.created_at,
     updated_at: account.updated_at,
     revision: account.revision,
@@ -1998,6 +1999,45 @@ handlers['account.idleLogout'] = (ctx) => {
   const { minutes } = ctx.body;
   if (minutes !== 0 && (minutes < 5 || minutes > 10080)) throw bad('minutes must be 0 or 5 to 10080');
   ctx.auth.account.idle_logout_minutes = minutes;
+  return ok({ account: accountDto(ctx.auth.account) });
+};
+
+const SHIPPED_UI = 'nuxtui';
+
+/** Rules of the server's `installedUIs` (docs/static-host.md), over `state.uis`. */
+function installedUis() {
+  const sole = state.accounts.length === 1;
+  const hidden = getPath(state.systemConfig.values ?? {}, 'ui.hidden') ?? [];
+  const uis = state.uis.map(({ id, problem = '' }) => ({
+    id, shipped: id === SHIPPED_UI, hidden: hidden.includes(id), problem,
+  }));
+  const choosable = (ui) => ui.problem === '' && (ui.shipped || sole || !ui.hidden);
+  const wanted = getPath(state.systemConfig.values ?? {}, 'ui.start');
+  const start = uis.some((ui) => ui.id === wanted && ui.problem === '') ? wanted : SHIPPED_UI;
+  const landing = (chosen) =>
+    chosen === '' ? start : uis.some((ui) => ui.id === chosen && choosable(ui)) ? chosen : SHIPPED_UI;
+  return { uis, sole, start, choosable, landing };
+}
+
+handlers['account.uis'] = (ctx) => {
+  const { uis, sole, start, choosable, landing } = installedUis();
+  const { account } = ctx.auth;
+  const chosen = account.ui ?? '';
+  return ok({
+    uis: account.is_admin ? uis : uis.filter(choosable),
+    chosen, landing: landing(chosen), start, start_fixed: false, only_account: sole,
+  });
+};
+
+handlers['account.ui'] = (ctx) => {
+  const { sole, landing } = installedUis();
+  const { ui } = ctx.body;
+  if (ui === '' || landing(ui) !== ui) throw bad('this interface is not installed or not available');
+  if (sole) {
+    state.systemConfig.values = mergeSparse(state.systemConfig.values ?? {}, { ui: { start: ui, hidden: [] } });
+    state.systemConfig.revision += 1;
+  }
+  ctx.auth.account.ui = ui;
   return ok({ account: accountDto(ctx.auth.account) });
 };
 

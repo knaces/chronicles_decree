@@ -13,6 +13,7 @@ const { status } = vi.hoisted(() => {
     active: true,
     has_password: true,
     idle_logout_minutes: 0,
+    ui: '',
     created_at: 1,
     updated_at: 1,
     revision: 1,
@@ -91,7 +92,6 @@ vi.mock('@/sync', async () => {
       surfaces: 'ui.surfaces',
       windows: 'ui.windows',
     },
-    UI_OWNER_ID: 'nuxtui',
   };
 });
 

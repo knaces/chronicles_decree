@@ -20,6 +20,10 @@ What the app can do and where to find it. In the app: profile menu > **Help / Gu
 - [Lorebooks and their triggers](lorebooks.md): facts that come up when they matter.
 - [Tracked values](tracked-values.md): health, items and the like.
 
+## The app itself
+
+- [Change how the app looks](looks.md): colors, text, looks to share, your own interface.
+
 ## Your data
 
 - [Back up and move](backup.md): keep it safe, take it to another computer.

@@ -6,10 +6,12 @@ import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
+import { OWN_UI_GUIDE_URL } from '@/app/menus';
 import TagMenuDialog from '@/components/library/TagMenuDialog.vue';
 import MarkdownProse from '@/components/chat/MarkdownProse.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
@@ -35,6 +37,8 @@ import {
 } from '@/shared/appearance';
 import type { Appearance, FontChoice, PictureSide, TextColor } from '@/shared/appearance';
 import { useUiStateStore } from '@/stores';
+import InterfaceChoice from './InterfaceChoice.vue';
+import SavedLooks from './SavedLooks.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import SizeField from './SizeField.vue';
 
@@ -110,6 +114,8 @@ function removeCss(): void {
       :title="saveError"
       role="alert"
     />
+    <InterfaceChoice />
+    <SavedLooks />
     <FormSection title="Text and spacing" data-appearance-text>
       <div class="flex flex-col gap-3">
         <div
@@ -452,6 +458,10 @@ function removeCss(): void {
           @click="removeCss"
         />
       </div>
+      <p class="mt-3 mb-0 text-xs text-muted">
+        To change more than CSS can, make a copy of the whole interface and change that:
+        <ULink :href="OWN_UI_GUIDE_URL" target="_blank" rel="noopener" class="underline" data-own-ui-guide>how to make your own interface</ULink>.
+      </p>
     </FormSection>
   </SettingsTabPanel>
 </template>

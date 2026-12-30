@@ -18,6 +18,7 @@ import {
 import type { UiError } from '@/stores';
 import { closeOverlay } from '@/surfaces/overlay';
 import { useChatDeletedHandler } from './chat-deleted';
+import { useMissingUiNotice } from './landing';
 import { useUnsentDraftsNotice } from './unsent-drafts';
 
 export interface AppBoot {
@@ -40,6 +41,7 @@ export function useAppBoot(): AppBoot {
 
   useChatDeletedHandler();
   useUnsentDraftsNotice();
+  useMissingUiNotice();
 
   function initAuthedStores(): void {
     chats.init();

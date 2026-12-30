@@ -1,5 +1,7 @@
 import type { JsonValue } from '../contracts/common';
 import { UI_NAMESPACES } from '../contracts/uistate';
+import { parseSavedLooks } from '@/shared/saved-looks';
+import type { SavedLooks } from '@/shared/saved-looks';
 import { CUSTOM_CSS_MAX, DEFAULT_APPEARANCE, parseAppearance } from '@/shared/appearance';
 import type { Appearance } from '@/shared/appearance';
 import { cloneValue, isRecord } from '@/shared/json';
@@ -49,6 +51,8 @@ export interface PrefsState {
   appearance: Appearance;
   /** The user's own style rules, applied after the app's. */
   customCss: string;
+  /** Named looks, by id. */
+  savedLooks: SavedLooks;
   confirmStop: boolean;
   /** Read each new reply aloud in the window that asked for it. */
   readReplies: boolean;
@@ -87,6 +91,7 @@ export const PREF_KEYS = [
   'look',
   'appearance',
   'customCss',
+  'savedLooks',
   'confirmStop',
   'readReplies',
   'rebuildHint',
@@ -112,6 +117,7 @@ export const DEFAULT_PREFS: PrefsState = {
   look: DEFAULT_LOOK,
   appearance: { ...DEFAULT_APPEARANCE },
   customCss: '',
+  savedLooks: {},
   confirmStop: true,
   readReplies: false,
   rebuildHint: true,
@@ -212,6 +218,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     appearance: parseAppearance(rowValues.appearance),
     customCss:
       typeof rowValues.customCss === 'string' ? rowValues.customCss.slice(0, CUSTOM_CSS_MAX) : '',
+    savedLooks: parseSavedLooks(rowValues.savedLooks),
     confirmStop: DEFAULT_PREFS.confirmStop,
     readReplies: DEFAULT_PREFS.readReplies,
     rebuildHint: DEFAULT_PREFS.rebuildHint,

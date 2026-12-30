@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Real-server smoke gate launcher: builds the Go server binary and the
-// production UI bundle at `/`, then runs Playwright `tests/real-smoke.spec.ts`
+// production UI bundle, then runs Playwright `tests/real-smoke.spec.ts`
 // against that real server (no mock API or `/__mock` control endpoints).
 // Separate gate, not part of `npm run verify`; one recorded run per gate.
 //
 // Usage (from ui/nuxtui): npm run smoke:real [-- <extra playwright args>]
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -54,16 +54,16 @@ runStep('go build', 'go', ['build', '-o', binaryPath, './cmd/chronicles'], {
   env: baseEnv,
 });
 
-const uiEnv = { ...baseEnv, UI_BASE: '/' };
 const viteCli = join(uiDir, 'node_modules', 'vite', 'bin', 'vite.js');
-runStep('ui build', process.execPath, [viteCli, 'build'], { cwd: uiDir, env: uiEnv });
+runStep('ui build', process.execPath, [viteCli, 'build'], { cwd: uiDir, env: baseEnv });
+const themesDir = join(runDir, 'themes');
+cpSync(join(uiDir, 'dist'), join(themesDir, 'nuxtui'), { recursive: true });
 const playwrightCli = join(uiDir, 'node_modules', '@playwright', 'test', 'cli.js');
 const smokeEnv = {
-  ...uiEnv,
+  ...baseEnv,
   SMOKE_REAL_SERVER_BIN: binaryPath,
   SMOKE_REAL_DEFAULTS: defaultsDir,
-  SMOKE_REAL_THEMES: uiDir,
-  SMOKE_REAL_DEFAULT_THEME: 'dist',
+  SMOKE_REAL_THEMES: themesDir,
   SMOKE_REAL_WORK_DIR: runDir,
 };
 const playwrightArgs = [

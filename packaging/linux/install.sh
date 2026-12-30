@@ -122,7 +122,7 @@ fi
 
 if [ "$mode" = "dry-run" ]; then
   echo "dry-run: chronicles $version (bundle $bundle_dir)"
-  echo "  1. install runtime files to $install_dir ($exe, VERSION, LICENSE, THIRD_PARTY_NOTICES.txt, defaults/, themes/, companion/)"
+  echo "  1. install runtime files to $install_dir ($exe, VERSION, LICENSE, THIRD_PARTY_NOTICES.txt, defaults/, themes/nuxtui/, companion/)"
   echo "  2. create system group '$service_group' and user '$service_user' (nologin, home $data_dir) when missing"
   echo "  3. create private data directory $data_dir (owner $service_user:$service_group, mode 0700)"
   echo "  4. install systemd unit $unit_dir/$unit_name (EnvironmentFile=-$env_file)"
@@ -148,9 +148,11 @@ mv -f "$install_dir/$exe.new" "$install_dir/$exe"
 install -m 0644 "$bundle_dir/VERSION" "$install_dir/VERSION"
 install -m 0644 "$bundle_dir/LICENSE" "$install_dir/LICENSE"
 install -m 0644 "$bundle_dir/THIRD_PARTY_NOTICES.txt" "$install_dir/THIRD_PARTY_NOTICES.txt"
-rm -rf "$install_dir/defaults" "$install_dir/themes"
+# Other folders in themes/ are interfaces of the owner and stay.
+rm -rf "$install_dir/defaults" "$install_dir/themes/nuxtui"
 cp -a "$bundle_dir/defaults" "$install_dir/defaults"
-cp -a "$bundle_dir/themes" "$install_dir/themes"
+mkdir -p "$install_dir/themes"
+cp -a "$bundle_dir/themes/nuxtui" "$install_dir/themes/nuxtui"
 install -d -m 0755 "$install_dir/companion"
 cp -a "$bundle_dir/companion/." "$install_dir/companion/"
 chmod -R a+rX "$install_dir/defaults" "$install_dir/themes" "$install_dir/companion"

@@ -162,6 +162,29 @@ Type: `RevokeSessionResponse`
 |---|---|---|---|---|
 | `revoked` | Revoked | `SessionInfo` | yes | nested shape: SessionInfo |
 
+## PUT /account/ui
+
+- Access: `session`
+- Summary: Choose the interface the account lands in
+- Request type: `AccountUIRequest`
+- Response type: `AccountResponse`
+
+### Request
+
+Type: `AccountUIRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `ui` | UI | `string` | yes | - |
+
+### Response
+
+Type: `AccountResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `account` | Account | `Account` | yes | nested shape: Account |
+
 ## GET /admin/account-stats
 
 - Access: `admin`
@@ -5698,6 +5721,30 @@ Type: `UIStateRow`
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `value` | Value | `json.RawMessage` | yes | - |
 
+## GET /uis
+
+- Access: `session`
+- Summary: List the installed interfaces and which one the account lands in
+- Request type: `NoRequest`
+- Response type: `UIsResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `UIsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chosen` | Chosen | `string` | yes | - |
+| `landing` | Landing | `string` | yes | - |
+| `only_account` | OnlyAccount | `bool` | yes | - |
+| `start` | Start | `string` | yes | - |
+| `start_fixed` | StartFixed | `bool` | yes | - |
+| `uis` | UIs | `[]UIInfo` | yes | nested shape: UIInfo |
+
 ## GET /universes
 
 - Access: `session`
@@ -6203,6 +6250,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `idle_logout_minutes` | IdleLogoutMinutes | `int64` | yes | - |
 | `is_admin` | IsAdmin | `bool` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `ui` | UI | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `username` | Username | `string` | yes | - |
 
@@ -6864,6 +6912,15 @@ Nested struct shapes referenced by route request and response field tables.
 | `text` | Text | `string` | yes | - |
 | `title` | Title | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### UIInfo
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `hidden` | Hidden | `bool` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `problem` | Problem | `string` | yes | - |
+| `shipped` | Shipped | `bool` | yes | - |
 
 ### UIStateLimits
 

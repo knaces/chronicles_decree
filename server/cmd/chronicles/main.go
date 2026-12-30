@@ -46,6 +46,9 @@ import (
 // version is stamped via -ldflags "-X main.version=...".
 var version = "dev"
 
+// shippedUI is the folder of the interface a release comes with.
+const shippedUI = "nuxtui"
+
 const (
 	envData           = "CHRONICLES_DATA"
 	envListen         = "CHRONICLES_LISTEN"
@@ -67,14 +70,15 @@ const (
 )
 
 type options struct {
-	dataDir             string
-	listen              string
-	listenSet           bool
-	trustedProxies      []string
-	trustedProxiesSet   bool
-	defaultsDir         string
-	themesDir           string
-	defaultTheme        string
+	dataDir           string
+	listen            string
+	listenSet         bool
+	trustedProxies    []string
+	trustedProxiesSet bool
+	defaultsDir       string
+	themesDir         string
+	// startUI is empty while the settings decide.
+	startUI             string
 	staticFallback      bool
 	showVersion         bool
 	companionSetup      bool
@@ -314,7 +318,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 				return err
 			}
 		}
-		return nil
+		return httpapi.ValidateUISettings(prospective)
 	})
 
 	// 6. Shared model info/tokenizer services, space manager, companion,
@@ -397,7 +401,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	// 7. Static host and HTTP edge.
 	staticHost := statichost.New(statichost.Config{
 		Root:     opts.themesDir,
-		Default:  opts.defaultTheme,
+		Default:  shippedUI,
 		Fallback: opts.staticFallback,
 	})
 	edge = httpapi.NewServer(httpapi.Deps{
@@ -407,6 +411,8 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		Resolver:     resolver,
 		Defaults:     defs,
 		Static:       staticHost,
+		ShippedUI:    shippedUI,
+		StartUI:      opts.startUI,
 		ModelInfo:    modelInfo,
 		Online:       online.New(opts.dataDir, opts.defaultsDir, online.Source, http.DefaultClient, clock),
 		Backup:       backupMgr,
@@ -437,7 +443,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	// Only the process that owns the address records its build: a second one
 	// started beside an older server must not mark the update as done while that
 	// server still signs people in. Nothing is answered before Serve.
-	build, err := buildID(exeHash, filepath.Join(opts.themesDir, opts.defaultTheme, "index.html"))
+	build, err := buildID(exeHash, filepath.Join(opts.themesDir, shippedUI, "index.html"))
 	if err != nil {
 		return false, errors.Join(err, door.ln.Close())
 	}
@@ -655,7 +661,7 @@ func parseOptions(args []string) (options, error) {
 	trustedProxiesFlag := fs.String("trusted-proxies", "", "comma-separated trusted proxy IPs/CIDRs for forwarded headers")
 	defaultsFlag := fs.String("defaults", "", "shipped defaults directory")
 	themesFlag := fs.String("themes", "", "themes root directory")
-	defaultThemeFlag := fs.String("default-theme", "", "default theme id")
+	defaultThemeFlag := fs.String("default-theme", "", "interface folder to start with, in place of the one in the settings")
 	staticFallbackFlag := fs.Bool("static-fallback", true, "serve index.html for non-asset HTML navigation")
 	versionFlag := fs.Bool("version", false, "print version and exit")
 	companionSetupFlag := fs.Bool("companion-setup", false, "install the optional compression sidecar (needs Node.js) and exit")
@@ -684,7 +690,7 @@ func parseOptions(args []string) (options, error) {
 	opts.dataDir = resolveString("data", visited, *dataFlag, envData, defaultDataDir())
 	opts.defaultsDir = resolveString("defaults", visited, *defaultsFlag, envDefaults, defaultDir("defaults"))
 	opts.themesDir = resolveString("themes", visited, *themesFlag, envThemes, defaultDir("themes"))
-	opts.defaultTheme = resolveString("default-theme", visited, *defaultThemeFlag, envDefaultTheme, "nuxtui")
+	opts.startUI = strings.TrimSpace(resolveString("default-theme", visited, *defaultThemeFlag, envDefaultTheme, ""))
 
 	listenVal := resolveString("listen", visited, *listenFlag, envListen, "")
 	if strings.TrimSpace(listenVal) != "" {

@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '../contracts/common';
 import type { SseFrame } from './sse';
-import { UI_NAMESPACES, UI_OWNER_ID } from '../contracts/uistate';
+import { UI_NAMESPACES } from '../contracts/uistate';
+import { UI_ID } from '../shared/ui-id';
 import {
   UI_DEFAULT_SCOPE,
   isValidUiKey,
@@ -26,7 +27,7 @@ import { uiStateFrameSeq } from './worker-core';
 
 // Generic UI-state client logic: RFC 7396 merge patch, known addresses,
 // optimistic local writes + outbox intents, 409 conflict retry, feed handler.
-// Wire rows omit `ui`; the local mirror injects UI_OWNER_ID locally.
+// Wire rows omit `ui`; the local mirror injects UI_ID locally.
 
 export const UI_STATE_SCHEMA_VERSION = 1;
 
@@ -124,7 +125,7 @@ export function uiStateRowPath(address: UiStateAddress): string {
   const normalized = normalizeAddress(address);
   return withScope(
     routePath('uiState.rowPut', {
-      ui: UI_OWNER_ID,
+      ui: UI_ID,
       namespace: normalized.namespace,
       key: normalized.key,
     }),
@@ -136,7 +137,7 @@ export function uiStateRowDeletePath(address: UiStateAddress): string {
   const normalized = normalizeAddress(address);
   return withScope(
     routePath('uiState.rowDelete', {
-      ui: UI_OWNER_ID,
+      ui: UI_ID,
       namespace: normalized.namespace,
       key: normalized.key,
     }),
@@ -181,7 +182,7 @@ export function parseUiStatePath(path: string | undefined): ParsedUiStatePath | 
 function docFromRow(row: UIStateRow, existing?: UiStateDoc): UiStateDoc {
   const now = Date.now();
   return {
-    ui: UI_OWNER_ID,
+    ui: UI_ID,
     namespace: row.namespace,
     key: row.key,
     scope: row.scope,
@@ -219,7 +220,7 @@ export async function fetchUiStateRead(
   const selectors = options.selectors ?? knownUiStateSelectors();
   const select = buildSelect(selectors);
   return requestRoute<UIStateReadResponse>('uiState.read', {
-    body: { ui: UI_OWNER_ID, scopes, select },
+    body: { ui: UI_ID, scopes, select },
     signal: options.signal,
   });
 }
@@ -254,7 +255,7 @@ export async function applyUiStateRead(
     const returned = new Set<string>();
     for (const row of response.rows) {
       const dbKey: [string, string, string, string] = [
-        UI_OWNER_ID,
+        UI_ID,
         row.namespace,
         row.key,
         row.scope,
@@ -270,7 +271,7 @@ export async function applyUiStateRead(
         : DEFAULT_UI_STATE_SCOPES;
       const scopeSet = new Set(scopes);
       const selectors = options.selectors ?? knownUiStateSelectors();
-      const existingRows = await db.uiState.filter((row) => row.ui === UI_OWNER_ID).toArray();
+      const existingRows = await db.uiState.filter((row) => row.ui === UI_ID).toArray();
       for (const row of existingRows) {
         if (row.pending) continue;
         if (!scopeSet.has(row.scope)) continue;
@@ -381,7 +382,7 @@ async function writeOptimistic(
   const path = uiStateRowPath(address);
   const group = uiStateGroup(normalized.namespace);
   const addressKey: [string, string, string, string] = [
-    UI_OWNER_ID,
+    UI_ID,
     normalized.namespace,
     normalized.key,
     normalized.scope,
@@ -400,7 +401,7 @@ async function writeOptimistic(
     const baseRevision = bodyInfo?.revision ?? existingRow?.revision ?? 0;
     const built = build({ existingRow, activeOutbox, bodyInfo, baseRevision, now });
     const nextRow: UiStateDoc = {
-      ui: UI_OWNER_ID,
+      ui: UI_ID,
       namespace: normalized.namespace,
       key: normalized.key,
       scope: normalized.scope,
@@ -546,7 +547,7 @@ export async function deleteUiStateRow(address: UiStateAddress): Promise<OutboxR
   const messageKey = uiStateMessageKey(address);
   const deleteKey = uiStateDeleteMessageKey(address);
   const addressKey: [string, string, string, string] = [
-    UI_OWNER_ID,
+    UI_ID,
     normalized.namespace,
     normalized.key,
     normalized.scope,
@@ -741,7 +742,7 @@ export async function fetchUiStateRow(
   const normalized = normalizeAddress(address);
   try {
     const row = await requestRoute<UIStateRow>('uiState.rowGet', {
-      params: { ui: UI_OWNER_ID, namespace: normalized.namespace, key: normalized.key },
+      params: { ui: UI_ID, namespace: normalized.namespace, key: normalized.key },
       query: { scope: normalized.scope },
     });
     return UIStateRowSchema.parse(row);
@@ -769,7 +770,7 @@ function mirrorDocFromRebased(
   now: number,
 ): UiStateDoc {
   return {
-    ui: existing?.ui ?? UI_OWNER_ID,
+    ui: existing?.ui ?? UI_ID,
     namespace: address.namespace,
     key: address.key,
     scope: address.scope,
@@ -790,7 +791,7 @@ function mirrorDocFromServerRow(
   now: number,
 ): UiStateDoc {
   return {
-    ui: existing?.ui ?? UI_OWNER_ID,
+    ui: existing?.ui ?? UI_ID,
     namespace: row.namespace,
     key: row.key,
     scope: row.scope,
@@ -1118,7 +1119,7 @@ export async function applyUiStateFeedEvent(
   }
 
   if (event.op === 'put') {
-    if (event.ui !== UI_OWNER_ID) {
+    if (event.ui !== UI_ID) {
       await setMeta(META_UI_STATE_CURSOR, cursor);
       return { applied: true, cursor };
     }
@@ -1128,7 +1129,7 @@ export async function applyUiStateFeedEvent(
       scope: event.scope,
     };
     const addressKey: [string, string, string, string] = [
-      UI_OWNER_ID,
+      UI_ID,
       event.namespace,
       event.key,
       event.scope,
@@ -1158,8 +1159,8 @@ export async function applyUiStateFeedEvent(
   }
 
   if (event.op === 'delete') {
-    if (event.ui === UI_OWNER_ID) {
-      await db.uiState.delete([UI_OWNER_ID, event.namespace, event.key, event.scope]);
+    if (event.ui === UI_ID) {
+      await db.uiState.delete([UI_ID, event.namespace, event.key, event.scope]);
     }
     await setMeta(META_UI_STATE_CURSOR, cursor);
     return { applied: true, cursor };
@@ -1167,13 +1168,13 @@ export async function applyUiStateFeedEvent(
 
   if (event.op === 'scope_removed') {
     // scope_removed is scope-wide across UIs (event.ui is empty on the wire).
-    if (event.ui !== '' && event.ui !== UI_OWNER_ID) {
+    if (event.ui !== '' && event.ui !== UI_ID) {
       await setMeta(META_UI_STATE_CURSOR, cursor);
       return { applied: true, cursor };
     }
     await db.transaction('rw', [db.uiState, db.outbox], async () => {
       const rows = await db.uiState
-        .filter((row) => row.ui === UI_OWNER_ID && row.scope === event.scope)
+        .filter((row) => row.ui === UI_ID && row.scope === event.scope)
         .toArray();
       for (const row of rows) {
         await db.uiState.delete([row.ui, row.namespace, row.key, row.scope]);

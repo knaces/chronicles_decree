@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie';
 import { BehaviorSubject, Observable, combineLatest, distinctUntilChanged, filter, firstValueFrom, map } from 'rxjs';
 import { randomToken } from '../shared/ids';
-import { UI_OWNER_ID } from '../contracts/uistate';
+import { UI_ID } from '../shared/ui-id';
 import type { EmptyResponse, JsonObject, JsonValue } from '../contracts/common';
 import type {
   AcceptInvitationRequestStrict,
@@ -195,6 +195,7 @@ import type {
   UIStateReadResponse,
   UniverseUpdateRequestStrict,
   UpdateAccountRequestStrict,
+  UIsResponse,
 } from '../contracts/wire.generated';
 import type {
   ChatDoc,
@@ -211,6 +212,8 @@ import type {
 import {
   db,
   META_LAST_ACTIVE,
+  closeDatabases,
+  metaTable,
   META_LAST_VIEWED,
   META_SYNC_STATUS,
   META_UI_STATE_HYDRATED,
@@ -500,7 +503,7 @@ function observeOutbox() {
 
 function observeUiState(namespace?: string): Observable<UiStateDoc[]> {
   return fromLiveQuery(async () => {
-    const rows = await db.uiState.filter((row) => row.ui === UI_OWNER_ID).toArray();
+    const rows = await db.uiState.filter((row) => row.ui === UI_ID).toArray();
     const filtered = namespace ? rows.filter((row) => row.namespace === namespace) : rows;
     return filtered.sort(
       (a, b) =>
@@ -516,7 +519,7 @@ function observeUiStateRow(
   key: string,
   scope = 'ui',
 ): Observable<UiStateDoc | undefined> {
-  return fromLiveQuery(() => db.uiState.get([UI_OWNER_ID, namespace, key, scope])).pipe(
+  return fromLiveQuery(() => db.uiState.get([UI_ID, namespace, key, scope])).pipe(
     distinctUntilChanged(
       (a, b) =>
         a === b ||
@@ -565,7 +568,7 @@ function observeExtensions(chatId: string): Observable<ExtensionDoc[]> {
 
 function observeMeta<T>(key: string): Observable<T | undefined> {
   return fromLiveQuery(async () => {
-    const row = await db.meta.get(key);
+    const row = await metaTable(key).get(key);
     return row ? (row.value as T) : undefined;
   }).pipe(distinctUntilChanged((a, b) => sameMetaValue(a, b)));
 }
@@ -1577,6 +1580,9 @@ const accountApi = {
   get: (): Promise<Account> => rpc('account.get'),
   /** Log out after this many minutes without activity; 0 turns it off. */
   setIdleLogout: (minutes: number): Promise<Account> => rpc('account.idleLogout', { body: { minutes } }),
+  /** The installed interfaces and which one the account lands in. */
+  uis: (): Promise<UIsResponse> => rpc('account.uis'),
+  setUi: (ui: string): Promise<Account> => rpc('account.ui', { body: { ui } }),
   /** When someone last used any window of this browser (ms). */
   observeLastActive: (): Observable<number | undefined> => observeMeta<number>(META_LAST_ACTIVE),
   noteActivity: (): Promise<void> => setMeta(META_LAST_ACTIVE, Date.now()),
@@ -1876,15 +1882,10 @@ function onSessionEnded(listener: (loggedOut?: LogoutReason) => void): () => voi
   }
 }
 
-/** This page writes nothing more to the browser's database. */
-function closeDatabase(): void {
-  db.close();
-}
-
 export const sync = {
   connect,
   onSessionEnded,
-  closeDatabase,
+  closeDatabases,
   status$,
   reading$,
   connection$,

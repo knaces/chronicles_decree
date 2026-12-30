@@ -5,7 +5,7 @@
   "catalogs": [
     {
       "id": "app",
-      "version": "10",
+      "version": "11",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -273,6 +273,21 @@
             },
             "type": "object"
           },
+          "ui": {
+            "additionalProperties": false,
+            "properties": {
+              "hidden": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "start": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "vectors": {
             "additionalProperties": false,
             "properties": {
@@ -424,6 +439,10 @@
         },
         "sharing": {
           "public_links": false
+        },
+        "ui": {
+          "hidden": [],
+          "start": ""
         },
         "vectors": {
           "allowed": false,
@@ -7857,6 +7876,10 @@
     },
     "sharing": {
       "public_links": false
+    },
+    "ui": {
+      "hidden": [],
+      "start": ""
     },
     "vectors": {
       "allowed": false,

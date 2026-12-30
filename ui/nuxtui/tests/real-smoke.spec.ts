@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { saidByBrowser, stubBrowserVoices } from './browser-speech-stub';
 import { chromium, expect, test } from '@playwright/test';
@@ -15,6 +15,7 @@ import {
   getChatRows,
   getChatState,
   gotoChat,
+  installInterfaceCopy,
   inSyncWorkers,
   loginViaUI,
   normalizeText,
@@ -1171,7 +1172,7 @@ for (const password of ['', SMOKE_PASSWORD]) {
           await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
           await page.locator('input[name="password"]').fill(password);
           await page.getByRole('button', { name: 'Log in', exact: true }).click();
-          await expect(page).toHaveURL(`${origin}/chat/${world.chatId}`);
+          await expect(page).toHaveURL(`${origin}/nuxtui/chat/${world.chatId}`);
         }
         const rows = await waitForRows(page, world.chatId, 2);
         expect(rows.map((row) => row.text)).toEqual(['waiting', 'Got it.']);
@@ -2055,6 +2056,136 @@ test('pop-out windows open where they were left, on another screen once the brow
   } finally {
     await browser.close();
   }
+});
+
+test('someone alone copies the interface, opens it from then on, and gets back', async ({ page, browserName }) => {
+  const { themes } = replaceableTheme();
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const choice = page.locator('[data-interface-choice]');
+
+    // One interface: nothing to choose, and the bare address opens it.
+    await page.goto(`${origin}/settings/appearance`);
+    await expect(page).toHaveURL(`${origin}/nuxtui/settings/appearance`);
+    await expect(page.locator('[data-appearance-text]')).toBeVisible();
+    await expect(choice).toHaveCount(0);
+    await page.locator('[data-density]').getByText('Compact').click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--spacing'))).not.toBe('');
+
+    // A copied folder can be chosen without a restart.
+    const folder = installInterfaceCopy(themes, 'my-ui');
+    await page.reload();
+    await choice.locator('[data-interface-select]').click();
+    await page.getByRole('option', { name: 'my-ui' }).click();
+    await choice.locator('[data-interface-open]').click();
+    await expect(page).toHaveURL(`${origin}/my-ui/`);
+    await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+    // It has settings, a database and a sync worker of its own.
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--spacing'))).toBe('');
+    const names = await page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name));
+    expect(names).toEqual(expect.arrayContaining(['nuxtui-ui-v3', 'my-ui-ui-v3']));
+    if (browserName === 'chromium') expect(await inSyncWorkers(page, 'self.name')).toContain('my-ui-sync');
+
+    // Every address without an interface leads there, chats included.
+    await page.goto(`${origin}/chat/${world.chatId}?turn=1`);
+    await expect(page).toHaveURL(new RegExp(`^${origin}/my-ui/chat/${world.chatId}`));
+    // The one that came with the app is always at its address.
+    await page.goto(`${origin}/nuxtui/`);
+    await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(`${origin}/nuxtui/`);
+
+    // The log in page is the chosen one's too, and logging out empties both.
+    await page.getByRole('button', { name: 'Profile' }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(`${origin}/my-ui/login`);
+    const left = await page.evaluate(
+      () =>
+        new Promise<number>((resolve, reject) => {
+          const open = indexedDB.open('nuxtui-ui-v3');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const count = open.result.transaction('chats').objectStore('chats').count();
+            count.onsuccess = () => {
+              open.result.close();
+              resolve(count.result);
+            };
+          };
+        }),
+    );
+    expect(left).toBe(0);
+    await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+    await page.locator('input[name="password"]').fill(SMOKE_PASSWORD);
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+    await expect(page).toHaveURL(`${origin}/my-ui/`);
+
+    // Its folder is gone: the shipped one opens and says so; a wrong build is named.
+    rmSync(folder, { recursive: true });
+    cpSync(join(themes, 'nuxtui'), join(themes, 'renamed'), { recursive: true });
+    await page.goto(`${origin}/`);
+    await expect(page).toHaveURL(`${origin}/nuxtui/`);
+    await expect(page.getByText('Your interface "my-ui" is not available', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Keep this one' }).click();
+    await expect.poll(async () => (await apiOk<{ chosen: string }>(page, 'GET', '/uis')).chosen).toBe('nuxtui');
+    await page.goto(`${origin}/settings/appearance`);
+    await expect(choice.locator('[data-interface-problem]')).toContainText('"renamed" cannot be used');
+  }, { themes });
+});
+
+test('accounts land in their own interface; an administrator decides which there are', async ({ page, browser }) => {
+  const { themes } = replaceableTheme();
+  installInterfaceCopy(themes, 'my-ui');
+  await withRealEnvironment(async ({ origin }) => {
+    await setupAccountViaApi(page, origin);
+    await apiOk(page, 'POST', '/admin/accounts', { body: { username: 'mara', password: SMOKE_PASSWORD } });
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    const signIn = async (): Promise<void> => {
+      await other.locator('input[name="username"]').fill('mara');
+      await other.locator('input[name="password"]').fill(SMOKE_PASSWORD);
+      await other.getByRole('button', { name: 'Log in', exact: true }).click();
+    };
+    const logOut = async (): Promise<void> => {
+      await other.getByRole('button', { name: 'Profile' }).click();
+      await other.getByRole('menuitem', { name: 'Log out' }).click();
+      await expect(other).toHaveURL(/\/login$/);
+    };
+    try {
+      await other.goto(`${origin}/settings/appearance`);
+      await expect(other).toHaveURL(/\/nuxtui\/login/);
+      await signIn();
+      await expect(other).toHaveURL(`${origin}/nuxtui/settings/appearance`);
+      await apiOk(other, 'POST', '/library/templates/import', { body: { universes: [], characters: [], mode: 'skip' } });
+      await other.reload();
+      await other.locator('[data-interface-select]').click();
+      await other.getByRole('option', { name: 'my-ui' }).click();
+      await expect(other.locator('[data-interface-open]')).toBeVisible();
+      await logOut();
+
+      // The login page stays the administrator's; after it, each goes on to its own.
+      await expect(other).toHaveURL(`${origin}/nuxtui/login`);
+      await signIn();
+      await expect(other).toHaveURL(`${origin}/my-ui/`);
+      await logOut();
+      // Opened at its own address, the shipped one stays: the way out of a broken one.
+      await other.goto(`${origin}/nuxtui/`);
+      await signIn();
+      await expect(other.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+      await expect(other).toHaveURL(`${origin}/nuxtui/`);
+
+      await page.goto(`${origin}/server/system`);
+      const section = page.locator('[data-admin-interfaces]');
+      await section.locator('[data-interface="my-ui"]').getByRole('switch').click();
+      await page.getByRole('button', { name: 'Save system settings' }).click();
+      await expect(section).toContainText('Not offered');
+      await expect.poll(async () => (await apiOk<{ uis: { id: string }[] }>(other, 'GET', '/uis')).uis.map(({ id }) => id)).toEqual(['nuxtui']);
+      await other.goto(`${origin}/`);
+      await expect(other).toHaveURL(`${origin}/nuxtui/`);
+      await expect(other.getByText('Your interface "my-ui" is not available', { exact: true })).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  }, { themes });
 });
 
 test('an administrator invites, watches, signs out, deactivates and deletes an account', async ({ page, browser }) => {

@@ -173,6 +173,10 @@ type Deps struct {
 	Resolver     *config.Resolver
 	Defaults     *defaults.Manager
 	Static       *statichost.Host
+	// ShippedUI is the interface folder this server came with, StartUI the one
+	// a start option sets in place of the setting ui.start, or empty.
+	ShippedUI    string
+	StartUI      string
 	ModelInfo    *modelinfo.Service
 	Online       *online.Service
 	Backup       *backup.Manager
@@ -668,6 +672,9 @@ func isLoopbackIP(raw string) bool {
 // A public picture link opened in the address bar shows its picture.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID string, ci auth.ClientInfo) {
 	if s.staticHandler != nil && isHTMLNavigation(r) && !strings.HasPrefix(r.URL.Path, publicMediaPrefix) {
+		if s.toStartUI(w, r, requestID, ci) {
+			return
+		}
 		s.staticHandler.ServeHTTP(w, r)
 		return
 	}

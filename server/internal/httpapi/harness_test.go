@@ -208,6 +208,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		Logger:        logger,
 		TrustedProxy:  trustedProxy,
 		DataDir:       dataDir,
+		ShippedUI:     "default",
 		ConfigEffects: config.DefaultAppConfigEffects(),
 	}
 	if !opts.noStatic {

@@ -1,6 +1,6 @@
 # UI projects container
 
-`ui/` holds independent UI projects (one subfolder per project/theme; `ui/nuxtui/` is primary, served at `/`). Each project owns its dependencies, build/test scripts, docs, and `AGENTS.md`; projects share only the server API contract. Served as static theme folders by the server's generic static host; no project knows the server's internals.
+`ui/` holds independent UI projects (one subfolder per project/theme; `ui/nuxtui/` is primary; each is served at `/<folder>/`). Each project owns its dependencies, build/test scripts, docs, and `AGENTS.md`; projects share only the server API contract. Served as static theme folders by the server's generic static host; no project knows the server's internals.
 
 ## Shared rules
 - **Keep files concise:** enforce density; expand only for genuine ambiguities; reference paths instead of restating discoverable facts. Reserve deep design for high-invariant systems (chat/turn flow, streaming, prompt budgets, sync, config, client auth); standard CRUD points to the standard contract.

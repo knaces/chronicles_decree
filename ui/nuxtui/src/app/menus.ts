@@ -9,6 +9,8 @@ import { getSurface } from '@/surfaces/registry';
 export const APP_NAME = 'Chronicles Decree';
 // The AGPL wants users of a hosted copy to reach its source: whoever hosts a changed version points this at theirs.
 export const SOURCE_URL = 'https://github.com/knaces/chronicles_decree';
+/** How to make an interface of one's own. */
+export const OWN_UI_GUIDE_URL = `${SOURCE_URL}/blob/main/docs/own-ui.md`;
 export const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
 
 export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'activity' | 'settings' | 'server';

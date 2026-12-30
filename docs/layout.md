@@ -6,7 +6,7 @@
 | `server/defaults/` | Shipped JSON/JSONC content owned by the server: prompt templates, seed universes/characters/lorebooks, settings catalogs | [../server/defaults/AGENTS.md](../server/defaults/AGENTS.md) |
 | `server/build/` | Generated Go cross-build output (gitignored): `<os>-<arch>/chronicles[.exe]` | - |
 | `ui/` | UI projects container (independent projects like `companion/`): each subfolder is its own project/theme; shared theme-hosting convention only | [../ui/AGENTS.md](../ui/AGENTS.md) |
-| `ui/nuxtui/` | Primary UI project (Nuxt UI v4 + Tailwind v4 + SharedWorker/Dexie/Pinia sync); theme id `nuxtui`, served at `/`; Vite build output in `ui/nuxtui/dist/` (gitignored) | [../ui/nuxtui/docs/AGENTS.md](../ui/nuxtui/docs/AGENTS.md) |
+| `ui/nuxtui/` | Primary UI project (Nuxt UI v4 + Tailwind v4 + SharedWorker/Dexie/Pinia sync); theme id `nuxtui`, served at `/nuxtui/`; Vite build output in `ui/nuxtui/dist/` (gitignored) | [../ui/nuxtui/docs/AGENTS.md](../ui/nuxtui/docs/AGENTS.md) |
 | `companion/` | Optional Node.js compression sidecar | [../companion/AGENTS.md](../companion/AGENTS.md) |
 | `scripts/` | Root orchestration/release scripts: build all projects, cross-project verify/docsgen/version, assemble `dist/` | [../scripts/AGENTS.md](../scripts/AGENTS.md) |
 | `packaging/` | Installer, container, release assets | [../packaging/AGENTS.md](../packaging/AGENTS.md) |
@@ -20,4 +20,4 @@
 - Each folder has one `AGENTS.md` (<= 25 lines): what lives here, folder-specific commands/rules, links to its design pages.
 - Root `AGENTS.md` carries only universal rules and the map. Folder rules load only when working in that folder.
 - Generated reference output (routes, request shapes, DB schema, tests, packages, machine-readable `http-contract.json`) lives under `docs/generated/` and is never hand-edited.
-- The server's generic static host serves a configured themes root containing one folder per UI project build (packaged `themes/<theme>/`; the primary theme included at `/`, others at `/<theme>/`) with direct file access, index resolution, and optional HTML-only fallback. UI projects are independent projects under `ui/` (like `companion/`), share only the server API contract, and the server knows nothing about their routes, framework, or state implementation.
+- The server's generic static host serves a configured themes root containing one folder per UI project build (packaged `themes/<theme>/`; each at `/<theme>/`, the primary one included) with direct file access, index resolution, and optional HTML-only fallback. UI projects are independent projects under `ui/` (like `companion/`), share only the server API contract, and the server knows nothing about their routes, framework, or state implementation.

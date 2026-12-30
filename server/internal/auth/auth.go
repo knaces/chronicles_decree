@@ -155,9 +155,11 @@ type Account struct {
 	HasPassword bool   `json:"has_password"`
 	// IdleLogoutMinutes ends a session after this time without activity; 0 never.
 	IdleLogoutMinutes int64 `json:"idle_logout_minutes"`
-	CreatedAt         int64 `json:"created_at"`
-	UpdatedAt         int64 `json:"updated_at"`
-	Revision          int64 `json:"revision"`
+	// UI is the interface the account lands in; empty while it never got one.
+	UI        string `json:"ui"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
 }
 
 // Session is the result of Setup/Login/Refresh/AcceptInvitation/AutoEnter.
@@ -435,12 +437,12 @@ type accountRow struct {
 	passwordHash string
 }
 
-const accountColumns = `id, username, is_admin, active, password_hash, idle_logout_minutes, created_at, updated_at, revision`
+const accountColumns = `id, username, is_admin, active, password_hash, idle_logout_minutes, ui, created_at, updated_at, revision`
 
 func scanAccount(s storage.Row) (accountRow, error) {
 	var a accountRow
 	var isAdmin, active int64
-	if err := s.Scan(&a.ID, &a.Username, &isAdmin, &active, &a.passwordHash, &a.IdleLogoutMinutes, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
+	if err := s.Scan(&a.ID, &a.Username, &isAdmin, &active, &a.passwordHash, &a.IdleLogoutMinutes, &a.UI, &a.CreatedAt, &a.UpdatedAt, &a.Revision); err != nil {
 		return accountRow{}, err
 	}
 	a.IsAdmin = isAdmin != 0

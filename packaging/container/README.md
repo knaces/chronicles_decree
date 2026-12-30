@@ -56,6 +56,16 @@ docker compose run --rm --user root -v "$PWD:/backup" --entrypoint sh chronicles
 docker compose up -d --wait
 ```
 
+## Your own interface
+
+[Make your own interface](../../docs/own-ui.md) explains how to build one. Put the built files in a folder beside `compose.yaml`, here `my-ui`, and add this line under `volumes:` of the service, below `data:`:
+
+```yaml
+      - ./my-ui:/opt/chronicles/themes/my-ui:ro
+```
+
+Then run `docker compose up -d` and choose it in Settings > Appearance.
+
 ## Update
 
 1. Wait for running replies: a restart cuts them off. Everyone signs in again afterwards.

@@ -63,7 +63,9 @@ The words of the code and the design pages. The words players see are explained 
 | Shared folder | Public or profile drop folder for exchange files; no automatic import/export. |
 | Seed / provenance | Shipped defaults applied to profile config as missing leaves with per-leaf status/hash; reimport resets selected leaves. |
 | UI state | Generic server-side JSON rows in one table addressed `(ui, namespace, key, scope)` with revisions and a change feed. |
-| UI project / theme folder | Independent app under `ui/<theme>/` (own deps/docs/build); its built static folder lives under the server's themes root and is served at `/` (default project) or `/<theme>/` (others). |
+| UI project / theme folder | Independent app under `ui/<theme>/` (own deps/docs/build); its built static folder lives under the server's themes root and is served at `/<theme>/`. |
+| Shipped / start / landing UI | The one the server comes with (`nuxtui`), the one that shows the login page and is given to new accounts, and the one an account gets when it opens the bare address ([static-host](../server/docs/static-host.md)). |
+| Saved look | Theme, color set, appearance and custom CSS under one name, kept with the display settings and exchanged as a file. |
 | Companion | Optional Node.js LLMLingua-2 sidecar over loopback for prompt compression. |
 | Job lost | Typed stream error when a live job cannot be resumed (e.g. server restart); the client resyncs from the state snapshot. |
 | Capabilities | `GET /capabilities` handshake: API version, feature flags, build version. |

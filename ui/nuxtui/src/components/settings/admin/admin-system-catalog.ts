@@ -21,6 +21,8 @@ export type SystemGroupId =
   | 'authentication'
   | 'server-limits'
   | 'sharing'
+  /** Drawn by AdminInterfaces.vue. */
+  | 'interfaces'
   | 'vectors'
   | 'policy'
   | 'limits'
@@ -220,6 +222,22 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     help: 'Only behind a reverse proxy: its address or range, so the app sees the real visitor address. Leave empty otherwise.',
     type: 'string-array',
     trimItems: true,
+    defaultValue: [],
+  },
+  {
+    path: 'ui.start',
+    section: 'system',
+    group: 'interfaces',
+    label: 'Login page and new accounts',
+    type: 'string',
+    defaultValue: '',
+  },
+  {
+    path: 'ui.hidden',
+    section: 'system',
+    group: 'interfaces',
+    label: 'Interfaces accounts cannot choose',
+    type: 'string-array',
     defaultValue: [],
   },
   {

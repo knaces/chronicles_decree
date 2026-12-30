@@ -148,21 +148,12 @@ export function actorPasswordHelp(
   return `Required if your account has no password. Adding a user while your account has no password sets your admin password now; you stay signed in and other sessions for your account are signed out. Leave empty if your account already has a password. At least ${minLength} characters.`;
 }
 
-export function normalizeInviteBase(base: string | null | undefined): string {
-  const raw = String(base ?? '').trim();
-  if (raw.length === 0 || raw === '/') return '/';
-  let normalized = raw.startsWith('/') ? raw : `/${raw}`;
-  if (!normalized.endsWith('/')) normalized = `${normalized}/`;
-  return normalized;
-}
-
-/** The whole one-time invitation address, as this window reaches the server. */
-export function buildInviteUrl(
-  token: string,
-  base: string = import.meta.env.BASE_URL,
-  origin: string = globalThis.location?.origin ?? '',
-): string {
-  return `${origin}${normalizeInviteBase(base)}invite/${encodeURIComponent(token)}`;
+/**
+ * The whole one-time invitation address, as this window reaches the server. It
+ * names no interface: the server opens the one new accounts start with.
+ */
+export function buildInviteUrl(token: string, origin: string = globalThis.location?.origin ?? ''): string {
+  return `${origin}/invite/${encodeURIComponent(token)}`;
 }
 
 /** True for an address that only works on the computer it is opened on. */

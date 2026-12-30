@@ -139,7 +139,7 @@ jobs:
             echo "bundle defaults must not ship AGENTS.md" >&2
             exit 1
           fi
-          grep -Eq '(src|href)="/assets/' dist/linux-amd64/themes/nuxtui/index.html
+          grep -Eq '(src|href)="/nuxtui/assets/' dist/linux-amd64/themes/nuxtui/index.html
           bash dist/linux-amd64/install.sh --check
           bash dist/linux-amd64/install.sh --dry-run >/dev/null
       - name: Create release archive

@@ -29,12 +29,17 @@ func (h *handlers) createAccount(c *Call, req CreateAccountRequest) (AccountResp
 	if h.deps.Auth == nil {
 		return AccountResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
+	start, err := c.srv.newAccountUI(c.Context)
+	if err != nil {
+		return AccountResponse{}, err
+	}
 	acct, err := h.deps.Auth.CreateAccount(c.Context, c.Auth, auth.CreateAccountParams{
 		Username:      req.Username,
 		IsAdmin:       req.IsAdmin,
 		Password:      req.Password,
 		Invite:        req.Invite,
 		ActorPassword: req.ActorPassword,
+		UI:            start,
 	})
 	if err != nil {
 		return AccountResponse{}, err

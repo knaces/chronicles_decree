@@ -139,6 +139,23 @@
       }
     },
     {
+      "method": "PUT",
+      "path": "/account/ui",
+      "access": "session",
+      "summary": "Choose the interface the account lands in",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "AccountUIRequest",
+        "shape": "AccountUIRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "AccountResponse",
+        "shape": "AccountResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/admin/account-stats",
       "access": "admin",
@@ -4118,6 +4135,23 @@
     },
     {
       "method": "GET",
+      "path": "/uis",
+      "access": "session",
+      "summary": "List the installed interfaces and which one the account lands in",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "UIsResponse",
+        "shape": "UIsResponse"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/universes",
       "access": "session",
       "summary": "List universe cards",
@@ -4846,6 +4880,13 @@
           "nested": []
         },
         {
+          "json": "ui",
+          "go": "UI",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "updated_at",
           "go": "UpdatedAt",
           "type": "int64",
@@ -4985,6 +5026,19 @@
           "nested": [
             "AccountStats"
           ]
+        }
+      ]
+    },
+    "AccountUIRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "ui",
+          "go": "UI",
+          "type": "string",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -13159,6 +13213,40 @@
         }
       ]
     },
+    "UIInfo": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "hidden",
+          "go": "Hidden",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "problem",
+          "go": "Problem",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "shipped",
+          "go": "Shipped",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "UIStateDeleteNamespaceResponse": {
       "custom": false,
       "empty": false,
@@ -13426,6 +13514,56 @@
           "type": "json.RawMessage",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "UIsResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chosen",
+          "go": "Chosen",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "landing",
+          "go": "Landing",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "only_account",
+          "go": "OnlyAccount",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "start",
+          "go": "Start",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "start_fixed",
+          "go": "StartFixed",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "uis",
+          "go": "UIs",
+          "type": "[]UIInfo",
+          "required": true,
+          "nested": [
+            "UIInfo"
+          ]
         }
       ]
     },

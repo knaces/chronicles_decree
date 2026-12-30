@@ -10,6 +10,7 @@ import type { LoreCharacter, LoreRow } from '@/composables/lore-rows';
 import { newNote, useChatLoreStore, useChatStore } from '@/stores';
 import type { ChatNote } from '@/stores';
 import { randomToken } from '@/shared/ids';
+import { ownKey } from '@/shared/ui-id';
 
 export interface StarredItem {
   note: ChatNote;
@@ -27,7 +28,7 @@ export interface StarredGroup {
 
 /** Chats whose open notes are remembered; the ones used longest ago go first. */
 const REMEMBERED_CHATS = 50;
-export const openNotes = useLocalStorage<Record<string, string[]>>('chronicles-open-notes', {});
+export const openNotes = useLocalStorage<Record<string, string[]>>(ownKey('chronicles-open-notes'), {});
 
 /** `about` limits the list to one character, and is whom a new note is made for. */
 export function useStarredNotes(about?: () => string) {

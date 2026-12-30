@@ -27,6 +27,7 @@ import {
   META_KEPT_DRAFTS_DUE,
   META_WORKER_HEARTBEAT,
   clearAllTables,
+  closeDatabases,
   db,
   deleteMeta,
   getMeta,
@@ -38,6 +39,7 @@ import {
 } from './db';
 import type { RowDoc } from './db';
 import {
+  clearOtherDatabases,
   forgetKeptDrafts,
   idleTime,
   keepDrafts,
@@ -1371,8 +1373,11 @@ function retire(reason?: LogoutReason): Promise<void> {
     stopAllJobTasks();
     outboxShutdown.abort();
     await Promise.race([Promise.allSettled(pending), abortableDelay(5_000)]);
-    if (loggedOut) await clearAllTables([META_BROWSER_ID]).catch(() => undefined);
-    db.close();
+    if (loggedOut) {
+      await clearAllTables([META_BROWSER_ID]).catch(() => undefined);
+      await clearOtherDatabases();
+    }
+    closeDatabases();
     for (const port of [...ports]) {
       sendToPort(port, { kind: 'retired', ...(loggedOut && { loggedOut }) });
       removePort(port);
@@ -1415,7 +1420,7 @@ async function logout({ force }: { force: boolean }): Promise<LogoutResult> {
   try {
     kept = await logoutRequest('keep drafts', keepDrafts);
   } catch {
-    left.drafts = await db.drafts.filter((draft) => draft.text.trim() !== '').count();
+    left.drafts += await db.drafts.filter((draft) => draft.text.trim() !== '').count();
   }
   if (!force && left.unsent + left.drafts + left.documents > 0) {
     if (kept > 0) await logoutRequest('forget drafts', forgetKeptDrafts).catch(() => undefined);

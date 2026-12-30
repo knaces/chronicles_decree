@@ -23,6 +23,7 @@ func DefaultRouteModules() []RouteModule {
 		RegisterAdminUsersRoutes,
 		RegisterHomeAccessRoutes,
 		RegisterAccountSessionRoutes,
+		RegisterUIRoutes,
 		RegisterEntityMediaRoutes,
 		RegisterImageRoutes,
 		RegisterSpeechRoutes,

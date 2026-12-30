@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { cpSync, createWriteStream, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, createWriteStream, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { normalizeText } from './smoke-helpers';
@@ -182,7 +182,6 @@ export async function startRealServer(options: RealServerOptions = {}): Promise<
   const bin = requireEnv('SMOKE_REAL_SERVER_BIN');
   const defaults = requireEnv('SMOKE_REAL_DEFAULTS');
   const themes = options.themes ?? requireEnv('SMOKE_REAL_THEMES');
-  const defaultTheme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
   const workDir = requireEnv('SMOKE_REAL_WORK_DIR');
   const listenPort = options.previous?.port ?? (options.fixedPort ? await freePort() : 0);
   const dir = mkdtempSync(join(workDir, 'srv-'));
@@ -198,8 +197,6 @@ export async function startRealServer(options: RealServerOptions = {}): Promise<
       defaults,
       '-themes',
       themes,
-      '-default-theme',
-      defaultTheme,
       '-listen',
       `127.0.0.1:${listenPort}`,
     ],
@@ -294,9 +291,8 @@ export async function withRealEnvironment(
 /** Themes directory whose UI can be replaced while the server is stopped, like an update. */
 export function replaceableTheme(): { themes: string; update(): void } {
   const themes = mkdtempSync(join(requireEnv('SMOKE_REAL_WORK_DIR'), 'themes-'));
-  const theme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
-  const target = join(themes, theme);
-  cpSync(join(requireEnv('SMOKE_REAL_THEMES'), theme), target, { recursive: true });
+  const target = join(themes, 'nuxtui');
+  cpSync(join(requireEnv('SMOKE_REAL_THEMES'), 'nuxtui'), target, { recursive: true });
   return {
     themes,
     update: () => {
@@ -304,6 +300,22 @@ export function replaceableTheme(): { themes: string; update(): void } {
       writeFileSync(index, readFileSync(index, 'utf8').replace('<head>', '<head><meta name="updated">'));
     },
   };
+}
+
+/**
+ * Install a copy of the interface as if its project folder had been copied to
+ * `name` and built there: the only difference is the address in the build.
+ */
+export function installInterfaceCopy(themes: string, name: string): string {
+  const target = join(themes, name);
+  cpSync(join(themes, 'nuxtui'), target, { recursive: true });
+  for (const file of readdirSync(target, { recursive: true, encoding: 'utf8' })) {
+    if (!/\.(html|js|css)$/.test(file)) continue;
+    const path = join(target, file);
+    const text = readFileSync(path, 'utf8');
+    if (text.includes('/nuxtui/')) writeFileSync(path, text.replaceAll('/nuxtui/', `/${name}/`));
+  }
+  return target;
 }
 
 /** Count the documents a window loads from now on. */

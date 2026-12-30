@@ -782,6 +782,7 @@ No test functions.
 - TestAccessLogSkipsSuccessfulHealthChecks
 - TestAccountDeleteRefusesBusySpaceAndPreservesFiles
 - TestAccountSessionIntegrationFlow
+- TestAccountsStartWithTheAdminsUIAndChooseTheirOwn
 - TestActionPayloadStrictDecodeRoute
 - TestActionRouteRegistrationMetadata
 - TestActionSSEStreamResumeAndJobRoutes
@@ -941,6 +942,7 @@ No test functions.
 - TestNoStaticHostReturnsJSON404
 - TestNotesOfAMemberBelongToTheChat
 - TestNotesOfAMemberRestWhileItIsAway
+- TestOnlyAccountChoosesTheUIForTheLoginPageToo
 - TestOriginCheck
 - TestPartyChatAnswersTheUser
 - TestPartyChatGreeting
@@ -1038,6 +1040,7 @@ No test functions.
 - TestTemplatesImportAndBundledCharacters
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
+- TestUISettingsKeepTheStartAvailable
 - TestUIStateFeedReportsDelete
 - TestUIStateIntegrationFlow
 - TestUnclosedThinkingAtLimit
@@ -1865,6 +1868,7 @@ No test functions.
 - TestNamedThemeRouting
 - TestRevalidationComparesContent
 - TestStaticOnlyDisablesFallback
+- TestThemesListsFoldersWithAnEntryPage
 - TestTraversalRejected
 
 ## internal/storage

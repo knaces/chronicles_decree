@@ -64,7 +64,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Cha
 | `/login`, `/setup`, `/invite`, `/step-up` | Auth page (no chrome) | derived auth; drift lands on step-up |
 
 - **Settings tabs (registry):** New chats; Prompts; Scroll; Compression; Regex; Shared; Appearance; Account; Debug; About. **Server page tabs (administrators only):** System; Other devices; Companion; Compression server; Backup; Users; Audit. Appearance has its picture settings (portraits, pictures in a turn, backgrounds) in a section of their own, apart from Text and spacing, each with its own reset. Theme and look are only in the top-bar Display menu; an unknown tab routes to the first one (New chats, System). Tab bodies use `SettingsTabPanel` (single scroll owner) + the collapsible `FormSection`; Regex uses the panel without section cards (nested strips own headers).
-- **Base:** router/assets use `import.meta.env.BASE_URL` (`/` build and dev; `UI_BASE` prefix for a sibling theme); API calls target server origin root; UI-state owner id `nuxtui`.
+- **Base:** router/assets use `import.meta.env.BASE_URL` (`/<project folder>/` in a build, `/` in dev); API calls target server origin root; UI-state owner id is the folder name (`shared/ui-id.ts`). An address without a UI is answered by the server with the same path under the landing UI; `app/landing.ts` takes off its `landing` mark and goes on to the account's own UI after the login.
 - **Non-route surfaces:** New chat (dialog), Guided (dialog), Media lightbox/inspector (dialogs), Command palette/shortcuts/restore windows (dialogs), import/export flows (dialogs).
 
 ## 5. Surface registry and hosts

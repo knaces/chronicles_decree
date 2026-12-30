@@ -80,6 +80,7 @@ function makeAccount(overrides: Record<string, unknown> = {}) {
     active: true,
     has_password: true,
     idle_logout_minutes: 0,
+    ui: '',
     created_at: CREATED_AT,
     updated_at: CREATED_AT + 5,
     revision: 4,

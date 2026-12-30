@@ -10,6 +10,8 @@ export const RPC_METHOD_IDS = [
   'account.sessions.list',
   'account.sessions.revoke',
   'account.sessions.revokeOthers',
+  'account.ui',
+  'account.uis',
   'admin.accounts.create',
   'admin.accounts.delete',
   'admin.accounts.invite',

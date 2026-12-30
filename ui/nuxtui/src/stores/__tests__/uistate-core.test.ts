@@ -24,6 +24,7 @@ describe('UI-state defaults', () => {
       look: 'paper',
       appearance: DEFAULT_APPEARANCE,
       customCss: '',
+      savedLooks: {},
       confirmStop: true,
       readReplies: false,
       rebuildHint: true,

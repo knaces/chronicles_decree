@@ -75,6 +75,7 @@ import type {
   StepUpResponse,
   TemplatesImportResponse,
   TemplatesResponse,
+  UIsResponse,
 } from '../contracts/wire.generated';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
@@ -648,6 +649,12 @@ const rpcMethodHandlers = {
         await ctx.refreshAuth({ rerun: true });
         return res.account;
       },
+      'account.ui': async (p, ctx) => {
+        const res = await requestRoute<AccountResponse>('account.ui', { body: reqBody(p) });
+        await ctx.refreshAuth({ rerun: true });
+        return res.account;
+      },
+      'account.uis': async () => requestRoute<UIsResponse>('account.uis'),
       'account.password.change': async (p, ctx) => {
         const res = await requestRoute('account.password.change', { body: reqBody(p) });
         await ctx.refreshAuth({ rerun: true });

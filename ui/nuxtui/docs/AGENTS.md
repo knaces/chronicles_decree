@@ -1,6 +1,6 @@
 # Nuxt UI project docs (`ui/nuxtui/`)
 
-Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`, served at `/`).
+Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`, served at `/nuxtui/`).
 - [functional-spec.md](functional-spec.md) - behavior contracts by surface (library-agnostic).
 - [composer.md](composer.md) - the message box: choices, reading aloud, drafting, dictation, slash menu, sending and stopping.
 - [connections-page.md](connections-page.md) - the Connections page: API and connection editors, generation settings, profile defaults.

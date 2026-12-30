@@ -492,6 +492,7 @@ describe('rpc auth mutations await the post-mutation auth refresh', () => {
     active: true,
     has_password: false,
     idle_logout_minutes: 0,
+    ui: '',
     created_at: 1,
     updated_at: 1,
     revision: 1,

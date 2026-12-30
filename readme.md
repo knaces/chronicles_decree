@@ -71,6 +71,7 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 ### Look and windows
 
 - **Made for reading:** several color sets, each light and dark.
+- **Your own look:** fonts, sizes, spacing and custom CSS, saved under a name and shared as a file. You can also [copy the whole interface](docs/own-ui.md), change it and use it beside the original.
 - **Simple first:** common controls are in view, and every other setting stays reachable.
 - **Browsers:** older browsers that no longer get updates aren't supported by the default UI (it needs SharedWorker).
 
@@ -185,6 +186,7 @@ Each project keeps its own design docs in its own folder. Every page says what i
 | The compression companion | [companion/README.md](companion/README.md) |
 | What is planned or open | [docs/plans/PLAN.md](docs/plans/PLAN.md), [docs/plans/backlog.md](docs/plans/backlog.md) |
 | **How to do things**, for players: the guide of the app (profile menu > Help / Guide) | [guide](ui/nuxtui/src/guide/en/README.md) |
+| Making your own interface, step by step | [docs/own-ui.md](docs/own-ui.md) |
 | Terms, folder layout | [docs/glossary.md](docs/glossary.md), [docs/layout.md](docs/layout.md) |
 | Generated lists (routes, database, defaults, tests) and card examples | [docs/generated/](docs/generated/) |
 

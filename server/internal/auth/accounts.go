@@ -56,6 +56,8 @@ type CreateAccountParams struct {
 	Password      string
 	Invite        bool
 	ActorPassword string
+	// UI is the interface the account starts with.
+	UI string
 }
 
 // CreateAccount creates an account on behalf of an active admin. Active
@@ -165,8 +167,8 @@ func (m *Manager) CreateAccount(ctx context.Context, actor AuthContext, params C
 			active = 0
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO account (id, username, is_admin, active, password_hash, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,1)`,
-			id, uname, boolInt(params.IsAdmin), active, newPasswordHash, nowMs, nowMs); err != nil {
+			`INSERT INTO account (id, username, is_admin, active, password_hash, ui, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,?,1)`,
+			id, uname, boolInt(params.IsAdmin), active, newPasswordHash, params.UI, nowMs, nowMs); err != nil {
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("username already exists", nil)
 			}

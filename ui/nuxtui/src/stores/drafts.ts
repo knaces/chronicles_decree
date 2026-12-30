@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { cloneValue, isConflictError, jsonEqual, toUiError } from './helpers';
 import { useSessionStore } from './session';
 import type { UiError } from './types';
+import { ownKey } from '@/shared/ui-id';
 
 // Shared draft controller (one draft per kind:id(:channel) in this window).
 // Generic over the edited value: consumers register the save/load/adopt
@@ -143,7 +144,7 @@ function failureOf(result: DraftSaveResult): UiError | null {
 let globalSaveSeq = 0;
 
 /** Unsaved edits carried over this tab's reload when its session ended. */
-const KEPT_EDITS_KEY = 'nuxtui:kept-edits';
+const KEPT_EDITS_KEY = ownKey('nuxtui:kept-edits');
 
 interface KeptEdits {
   accountId: string;

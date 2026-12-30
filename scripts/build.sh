@@ -118,34 +118,14 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   node "$ROOT/scripts/bundle.mjs" check "$DIST_ROOT/$CURRENT_TARGET"
 done
 
-# UI build is target-independent: one npm run build with an explicit root base.
-build_ui() {
-  local old_set=0 old="" old_excl_set=0 old_excl=""
-  if [ "${UI_BASE+x}" = "x" ]; then old_set=1; old="$UI_BASE"; fi
-  if [ "${MSYS2_ENV_CONV_EXCL+x}" = "x" ]; then old_excl_set=1; old_excl="$MSYS2_ENV_CONV_EXCL"; fi
-  export UI_BASE="/"
-  # Git Bash (MSYS2) rewrites the value of UI_BASE=/ to the Git install root; keep it literal.
-  if [ -n "$old_excl" ]; then export MSYS2_ENV_CONV_EXCL="$old_excl:UI_BASE"; else export MSYS2_ENV_CONV_EXCL="UI_BASE"; fi
-  local status=0
-  echo "==> ui (npm run build, UI_BASE=/)"
-  if ( cd "$UI_DIR" && npm run build ); then
-    status=0
-  else
-    status=$?
-  fi
-  if [ "$old_set" = "1" ]; then export UI_BASE="$old"; else unset UI_BASE; fi
-  if [ "$old_excl_set" = "1" ]; then export MSYS2_ENV_CONV_EXCL="$old_excl"; else unset MSYS2_ENV_CONV_EXCL; fi
-  if [ "$status" -ne 0 ]; then
-    echo "ui build failed (exit $status)" >&2
-    exit "$status"
-  fi
-}
-build_ui
+# UI build is target-independent; its folder name is the address it is made for.
+echo "==> ui (npm run build)"
+( cd "$UI_DIR" && npm run build )
 
 UI_DIST="$UI_DIR/dist"
 [ -f "$UI_DIST/index.html" ] || fail_missing "$UI_DIST/index.html"
-if ! grep -Eq '(src|href)="/assets/' "$UI_DIST/index.html"; then
-  echo "UI build base mismatch: $UI_DIST/index.html must reference /assets/ (check UI_BASE and MSYS path conversion)" >&2
+if ! grep -Eq '(src|href)="/nuxtui/assets/' "$UI_DIST/index.html"; then
+  echo "UI build address mismatch: $UI_DIST/index.html must reference /nuxtui/assets/" >&2
   exit 1
 fi
 

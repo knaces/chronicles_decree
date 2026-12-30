@@ -161,7 +161,8 @@ export const appConfigUi: AppConfigUI = {
 export const nuxtUiOptions = {
   components: false,
   autoImport: false,
-  colorMode: true,
+  // app/color-mode.ts binds light and dark under this interface's own key.
+  colorMode: false,
   // Local-first: every glyph ships in the build. Without this, app icons are
   // fetched from the public Iconify API at runtime and render blank offline.
   icon: { clientBundle: { icons: Object.values(icons), scan: true } },

@@ -5,6 +5,7 @@
 // the person allows it, which they only offer on HTTPS and localhost.
 import { stripCanonicalExtras } from './urls';
 import type { SurfaceContext } from './types';
+import { ownKey } from '@/shared/ui-id';
 
 export interface WindowSpot {
   left?: number;
@@ -13,7 +14,7 @@ export interface WindowSpot {
   height?: number;
 }
 
-const STORAGE_KEY = 'chronicles-window-spots';
+const STORAGE_KEY = ownKey('chronicles-window-spots');
 /** No event tells a page that its window was moved. */
 const LOOK_MS = 1000;
 

@@ -50,6 +50,7 @@ export {
 export type { ChatPanelSide, ChatPanelsState, FloatingPanel, PanelLayout } from './chatWorkspace';
 export { CHAT_CONNECTION_ROLE, useSettingsStore } from './settings';
 export { useAccountStore } from './account';
+export { useInstalledUisStore } from './installedUis';
 export { useAdminStore } from './admin';
 export type {
   AdminSystemConfigSnapshot,

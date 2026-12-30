@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from './fixtures';
 
@@ -9,6 +10,7 @@ const ACCOUNT = {
   active: true,
   has_password: true,
   idle_logout_minutes: 15,
+  ui: '',
   created_at: 1,
   updated_at: 1,
   revision: 1,
@@ -159,6 +161,32 @@ describe('logging out', () => {
     expect(calls).not.toContain('POST /auth/logout');
     expect(await db.db.drafts.count()).toBe(1);
     expect(await worker.logout({ force: true })).toEqual({ left: null });
+  });
+});
+
+describe('logging out with another interface in use', () => {
+  /** The database of a copy made from another version, with other tables. */
+  async function otherInterface(): Promise<Dexie> {
+    const other = new Dexie('my-ui-ui-v3');
+    other.version(1).stores({ meta: 'key', drafts: 'key', outbox: '++seq', extra: 'id' });
+    await other.open();
+    await other.table('meta').bulkPut([{ key: 'browser:id', value: 'b' }, { key: 'auth:account', value: ACCOUNT }]);
+    await other.table('drafts').put({ key: 'chat:c9', chatId: 'c9', text: 'typed there' });
+    await other.table('outbox').add({ intentKind: 'action', state: 'failed' });
+    await other.table('extra').put({ id: 'x' });
+    return other;
+  }
+
+  it('counts what it has not sent, and empties it as well', async () => {
+    const other = await otherInterface();
+    await worker.refreshAuth();
+    expect(await worker.logout({ force: false })).toEqual({ left: { unsent: 1, drafts: 1, documents: 0 } });
+    expect(await other.table('drafts').count()).toBe(1);
+    expect(await worker.logout({ force: true })).toEqual({ left: null });
+    await worker.retire();
+    expect(await other.table('meta').toCollection().primaryKeys()).toEqual(['browser:id']);
+    for (const name of ['drafts', 'outbox', 'extra']) expect(await other.table(name).count(), name).toBe(0);
+    await other.delete();
   });
 });
 

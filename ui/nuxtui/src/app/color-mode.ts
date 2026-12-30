@@ -2,20 +2,21 @@
  * Color-mode bridge between the synced `ui.prefs.theme` value and Nuxt UI's
  * @vueuse color mode. `ui.prefs.theme` is the single persisted owner
  * ('light' | 'dark' | 'system'); @vueuse stores the applied preference in
- * `vueuse-color-scheme` and toggles `dark` on `<html>` (Nuxt UI's vue plugin
- * installs the same @vueuse `useDark` binding). This module is the only code
- * that touches that storage key (through @vueuse, never bare localStorage).
+ * `COLOR_MODE_STORAGE_KEY` and toggles `dark` on `<html>`. Nuxt UI's own binding
+ * is off (design/theme.ts), since its key is one for all interfaces of the
+ * server. This module is the only code that touches the storage key (through
+ * @vueuse, never bare localStorage).
  * The `stores/uiState.ts` watcher owns applying the synced row to
  * `applyColorMode`; writes go through `uiState.setPref('theme', ...)`.
  */
 import { useColorMode, useDark, useStorage } from '@vueuse/core';
 import { DEFAULT_LOOK, isLook } from '@/shared/theme';
 import type { LookPreference, ThemePreference } from '@/shared/theme';
+import { ownKey } from '@/shared/ui-id';
 
 export type ColorModeSetting = 'light' | 'dark' | 'auto';
 
-/** Storage key shared with @nuxt/ui's plugin-installed @vueuse `useDark`. */
-export const COLOR_MODE_STORAGE_KEY = 'vueuse-color-scheme';
+export const COLOR_MODE_STORAGE_KEY = ownKey('vueuse-color-scheme');
 
 /** Map the synced `ui.prefs.theme` value to the @vueuse color-mode preference. */
 export function toColorModeSetting(preference: ThemePreference): ColorModeSetting {
@@ -44,9 +45,14 @@ function colorModeBridge(): ColorModeBridge {
   return bridge;
 }
 
+/** Light or dark as last used in this browser, before the synced value arrives. */
+export function startColorMode(): void {
+  colorModeBridge();
+}
+
 /**
  * Apply a `ui.prefs.theme` value to @vueuse's color mode (`dark` class on
- * `<html>`, storage key `vueuse-color-scheme`). `system` maps to `auto` so
+ * `<html>`). `system` maps to `auto` so
  * @vueuse follows the live OS preference; explicit light/dark stay stable when
  * the OS preference later changes.
  */
@@ -58,7 +64,7 @@ export function applyColorMode(preference: ThemePreference): ColorModeSetting {
 }
 
 /** Keeps this device's last look, so a window opens in it before the synced value arrives. */
-export const LOOK_STORAGE_KEY = 'nuxtui-look';
+export const LOOK_STORAGE_KEY = ownKey('nuxtui-look');
 
 /**
  * Set the look as `data-look` on `<html>`, where design/looks.css picks it up.

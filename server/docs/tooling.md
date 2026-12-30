@@ -38,7 +38,8 @@
 
 - Docs generation covers every registered route's request and response shape; a route without a shape fails the check.
 - Build is reproducible from a clean checkout with defaults and UI build present; missing companion source fails packaging.
-- Root build asserts the UI `index.html` references `/assets/`; `scripts/build.sh` excludes `UI_BASE` from MSYS2 env conversion so Git Bash builds keep base `/`.
+- Root build asserts that the UI `index.html` references `/nuxtui/assets/`: a UI build takes its address from the name of its project folder.
+- An installer or an update replaces the shipped theme folder only; other folders in `themes/` belong to the owner.
 - Release bundles ship `server/defaults/` runtime content only; folder docs (`AGENTS.md`) never enter `dist/`.
 - No manual edits to `docs/generated/`.
 - No script deletes a `dist/<target>/` folder or packs one whole; an archive never holds `data`.

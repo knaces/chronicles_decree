@@ -37,7 +37,6 @@ import {
   manifestFileRows,
   manifestJsonText,
   normalizeAuditQuery,
-  normalizeInviteBase,
   parseAuditLimit,
   resetPasswordFeedback,
   restoreStageState,
@@ -58,6 +57,7 @@ function account(id: string, username: string, overrides: Partial<Account> = {})
     created_at: 1,
     has_password: true,
     idle_logout_minutes: 0,
+    ui: '',
     id,
     is_admin: false,
     revision: 4,
@@ -155,16 +155,9 @@ describe('admin-core backups', () => {
 });
 
 describe('admin-core invitations and account state', () => {
-  it('normalizes base paths and builds encoded one-time invite URLs', () => {
-    expect(normalizeInviteBase('/nuxtui/')).toBe('/nuxtui/');
-    expect(normalizeInviteBase('/nuxtui')).toBe('/nuxtui/');
-    expect(normalizeInviteBase('nuxtui')).toBe('/nuxtui/');
-    expect(normalizeInviteBase('')).toBe('/');
-    expect(normalizeInviteBase('/')).toBe('/');
-    expect(buildInviteUrl('tok 1', '/nuxtui/')).toBe('/nuxtui/invite/tok%201');
-    expect(buildInviteUrl('tok-1', '/nuxtui')).toBe('/nuxtui/invite/tok-1');
-    expect(buildInviteUrl('tok-1', '/')).toBe('/invite/tok-1');
-    expect(buildInviteUrl('tok-1', '')).toBe('/invite/tok-1');
+  it('builds an encoded invitation address that names no interface', () => {
+    expect(buildInviteUrl('tok 1')).toMatch(/^(https?:\/\/[^/]+)?\/invite\/tok%201$/);
+    expect(buildInviteUrl('tok-1', 'http://host:1')).toBe('http://host:1/invite/tok-1');
   });
 
   it('reveals an invitation once and rejects missing tokens inline', () => {

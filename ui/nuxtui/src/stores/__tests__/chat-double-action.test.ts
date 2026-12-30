@@ -146,7 +146,6 @@ vi.mock('@/sync', async () => {
       surfaces: 'ui.surfaces',
       windows: 'ui.windows',
     },
-    UI_OWNER_ID: 'nuxtui',
   };
 });
 
