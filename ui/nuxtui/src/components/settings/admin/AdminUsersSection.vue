@@ -16,9 +16,11 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import ConfigUnitField from '@/components/config-form/ConfigUnitField.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -69,6 +71,7 @@ import {
 import {
   deleteAccountConfirmMessage,
   lastActiveLabel,
+  mediaLabel,
   signOutConfirmMessage,
   signOutFeedback,
   usageLabel,
@@ -146,7 +149,7 @@ watch(
 
 const loadOf = computed(() => new Map((admin.load?.accounts ?? []).map((entry) => [entry.account_id, entry])));
 
-function figuresOf(account: Account): { key: string; label: string; value: string }[] {
+function figuresOf(account: Account): { key: string; label: string; value: string; tone?: string }[] {
   const stats = admin.accountStats[account.id];
   if (!stats) return [];
   const load = loadOf.value.get(account.id);
@@ -159,9 +162,14 @@ function figuresOf(account: Account): { key: string; label: string; value: strin
       value: lastActiveLabel(stats.last_active_at, load?.online === true, admin.load?.at ?? Date.now()),
     },
     { key: 'chats', label: 'Chats', value: stats.chats.toLocaleString('en-US') },
-    { key: 'storage', label: 'Storage', value: formatBytes(stats.bytes) },
+    {
+      key: 'media',
+      label: 'Media',
+      value: mediaLabel(stats.media_bytes, account.media_limit_bytes),
+      ...(account.media_limit_bytes > 0 && stats.media_bytes >= account.media_limit_bytes ? { tone: 'text-warning' } : {}),
+    },
     { key: 'usage', label: 'Model use', value: usage ? usageLabel(usage) : '...' },
-    ...(work ? [{ key: 'work', label: 'Now', value: work }] : []),
+    ...(work ? [{ key: 'work', label: 'Now', value: work, tone: 'text-info' }] : []),
   ];
 }
 
@@ -366,7 +374,9 @@ const editForm = reactive<EditAccountForm>({
   username: '',
   is_admin: false,
   active: true,
+  media_limit_bytes: 0,
 });
+const editLimitInvalid = ref<string | null>(null);
 const editError = computed(() => editLocalError.value ?? editServerError.value);
 const createEntered = computed(() =>
   [createForm.username, createForm.password].some(
@@ -379,7 +389,8 @@ const editChanged = computed(() => {
     account !== null &&
     (editForm.username !== account.username ||
       editForm.is_admin !== account.is_admin ||
-      editForm.active !== account.active)
+      editForm.active !== account.active ||
+      editForm.media_limit_bytes !== account.media_limit_bytes)
   );
 });
 const editIsSelf = computed(() => isSelfAccount(editTarget.value, currentAccountId.value));
@@ -395,6 +406,8 @@ function openEdit(account: Account): void {
   editForm.username = account.username;
   editForm.is_admin = account.is_admin;
   editForm.active = account.active;
+  editForm.media_limit_bytes = account.media_limit_bytes;
+  editLimitInvalid.value = null;
   clearEditErrors();
 }
 
@@ -419,11 +432,23 @@ function onEditFlag(key: 'is_admin' | 'active', value: unknown): void {
   clearEditErrors();
 }
 
+/** What the edited account uses now; '' until the figures are read. */
+const editMediaUsed = computed(() => {
+  const stats = admin.accountStats[editTarget.value?.id ?? ''];
+  return stats ? formatBytes(stats.media_bytes) : '';
+});
+
+/** An emptied field keeps the limit in force. */
+function onEditMediaLimit(value: number | null): void {
+  if (value !== null) editForm.media_limit_bytes = value;
+  clearEditErrors();
+}
+
 async function submitEdit(): Promise<void> {
   const target = editTarget.value;
   if (!target || editBusy.value) return;
   clearEditErrors();
-  const validationError = validateEditAccount(editForm);
+  const validationError = validateEditAccount(editForm) ?? editLimitInvalid.value;
   if (validationError) {
     editLocalError.value = validationError;
     return;
@@ -710,7 +735,9 @@ async function confirmDelete(): Promise<void> {
       <p class="m-0 text-sm text-muted">
         Everyone has a library, chats and keys of their own. You see how much an account holds and uses, never what
         is in it. Model use counts the calls of chats that still exist. Your own account can only be deleted or
-        deactivated by another administrator.
+        deactivated by another administrator. A media limit for one account is under Edit; the one new accounts start
+        with is under
+        <ULink :to="{ name: 'server', params: { tab: 'system' } }" class="underline">System</ULink>.
       </p>
       <UAlert
         v-if="admin.accountStatsError"
@@ -888,7 +915,7 @@ async function confirmDelete(): Promise<void> {
               class="flex items-baseline gap-1.5 text-sm"
             >
               <dt class="text-muted">{{ figure.label }}</dt>
-              <dd class="m-0 tabular-nums" :class="figure.key === 'work' ? 'text-info' : 'text-default'">
+              <dd class="m-0 tabular-nums" :class="figure.tone ?? 'text-default'">
                 {{ figure.value }}
               </dd>
             </div>
@@ -1045,6 +1072,25 @@ async function confirmDelete(): Promise<void> {
               @update:model-value="onEditUsername"
             />
           </FormField>
+          <FormField
+            label="Media limit"
+            name="edit-media-limit"
+            help="How much space pictures and spoken audio may take; 0 means no limit. At the limit no new ones are saved. Nothing is deleted by itself, and chats go on."
+          >
+            <ConfigUnitField
+              data-user-edit-media-limit
+              :model-value="editForm.media_limit_bytes"
+              kind="size"
+              label="Media limit"
+              :min="0"
+              :disabled="editBusy"
+              @update:model-value="onEditMediaLimit"
+              @update:invalid="(message) => (editLimitInvalid = message)"
+            />
+          </FormField>
+          <p data-user-edit-media-used class="text-xs text-muted">
+            {{ editMediaUsed ? `${editMediaUsed} used now. ` : '' }}{{ editForm.media_limit_bytes === 0 ? 'No limit is set.' : '' }}
+          </p>
           <WithHelp label="Administrator" text="May manage accounts and change the settings of the whole server.">
             <USwitch
               data-user-edit-is-admin

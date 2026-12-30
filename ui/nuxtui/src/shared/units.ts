@@ -31,7 +31,8 @@ export function unitsOf(kind: UnitKind): readonly Unit[] {
 /** The largest unit that shows the value as a whole number. */
 export function fittingUnit(kind: UnitKind, value: number | undefined): Unit {
   const units = UNITS[kind];
-  if (!value) return units[0]!;
+  // Nothing yet: seconds, or megabytes, as nobody counts files in bytes.
+  if (!value) return units[kind === 'size' ? 2 : 0]!;
   return units.filter((unit) => value % unit.factor === 0).pop() ?? units[0]!;
 }
 

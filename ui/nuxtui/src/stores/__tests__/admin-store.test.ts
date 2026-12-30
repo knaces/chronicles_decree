@@ -191,6 +191,7 @@ function accountFixture(
     has_password: true,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     id,
     is_admin: isAdmin,
     revision: 1,

@@ -75,6 +75,7 @@
 ## Failure modes
 
 - Missing/invalid provider config -> typed error before job start; provider failure -> `image_error` plus row error unless cancelled.
+- The [media limit](media-limit.md) of the profile is reached -> refused before the provider is asked.
 - Unsupported provider image MIME (e.g. bmp/svg) -> typed upstream error; no bytes or entity asset persisted.
 - Two-step prompt writing fails -> job error; no partial asset.
 - Byte write fails -> row error; no dangling path; delete removes the row and, once that commits, the file; a chat with a missing file still branches; store failure keeps row and bytes consistent.

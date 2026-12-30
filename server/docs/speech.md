@@ -34,7 +34,7 @@
 
 ## Failure modes
 
-- A failed part ends the job with its error; the parts before it stay and are reused by the next try.
+- A failed part ends the job with its error; the parts before it stay and are reused by the next try. So does the [media limit](media-limit.md), before the provider is asked.
 - Cancel stops before the next part. A cancel that names no action takes the reply first. Closing the window does not stop the job.
 - The chat is deleted while it is read: the provider call stops and the job is cancelled.
 - The row is deleted while it is read: the job is cancelled and keeps nothing new.

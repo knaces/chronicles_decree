@@ -91,21 +91,21 @@ describe('AdminUsersSection listing, tags, and disabled reasons', () => {
     setActor(ACTOR);
     adminHarness.accounts.stats.mockResolvedValue({
       accounts: [
-        { account_id: 'acc-admin', last_active_at: 1, devices: 1, chats: 0, bytes: 0 },
-        { account_id: 'acc-carol', last_active_at: 1759992800000, devices: 2, chats: 12, bytes: 2097152 },
+        { account_id: 'acc-admin', last_active_at: 1, devices: 1, chats: 0, media_bytes: 0 },
+        { account_id: 'acc-carol', last_active_at: 1759992800000, devices: 2, chats: 12, media_bytes: 2097152 },
       ],
     });
     adminHarness.accounts.usage.mockResolvedValue({ totals: { calls: 0 } });
     adminHarness.load.mockResolvedValue({
       at: 1760000000000,
-      server: { cpu_ms: 0, cpus: 4, memory_bytes: 1048576, disk_free_bytes: 0 },
+      server: { cpu_ms: 0, cpus: 4, memory_bytes: 1048576, disk_free_media_bytes: 0 },
       accounts: [{ account_id: 'acc-admin', online: true, running: 1, waiting: 2 }],
     });
     const { wrapper } = await mountAdminSection(AdminUsersSection);
     const figure = (id: string, key: string) => row(wrapper, id).find(`[data-user-figure="${key}"] dd`);
     expect(figure('acc-carol', 'active').text()).toBe('2 hours ago');
     expect(figure('acc-carol', 'chats').text()).toBe('12');
-    expect(figure('acc-carol', 'storage').text()).toBe('2.00 MiB');
+    expect(figure('acc-carol', 'media').text()).toBe('2.00 MB');
     expect(figure('acc-carol', 'work').exists()).toBe(false);
     expect(figure('acc-admin', 'active').text()).toBe('Online now');
     expect(figure('acc-admin', 'work').text()).toBe('1 running, 2 waiting');
@@ -123,7 +123,7 @@ describe('AdminUsersSection listing, tags, and disabled reasons', () => {
     await row(wrapper, 'acc-carol').find('[data-user-delete]').trigger('click');
     await settle();
     const text = bodyQuery('[role="dialog"]').textContent ?? '';
-    for (const part of ['12 chats', 'library', 'pictures', 'API keys', '2.00 MiB', 'cannot be undone', 'turn off Active']) {
+    for (const part of ['12 chats', 'library', 'pictures', 'API keys', '2.00 MB', 'cannot be undone', 'turn off Active']) {
       expect(text).toContain(part);
     }
   });
@@ -448,6 +448,37 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     });
     expect(toastText()).toContain('Account root updated.');
     expect(dialog(wrapper, 1).props('open')).toBe(false);
+  });
+
+  it('shows a media limit beside what is used and changes it, for the own account too', async () => {
+    const actor = makeAccount('acc-admin', 'admin', { is_admin: true, media_limit_bytes: 1048576 });
+    adminHarness.accounts.list.mockResolvedValue([actor]);
+    setActor(actor);
+    adminHarness.accounts.stats.mockResolvedValue({
+      accounts: [{ account_id: 'acc-admin', last_active_at: 1, devices: 1, chats: 1, media_bytes: 2097152 }],
+    });
+    adminHarness.accounts.update.mockResolvedValueOnce({ ...actor, revision: 2, media_limit_bytes: 5242880 });
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    const figure = row(wrapper, 'acc-admin').find('[data-user-figure="media"] dd');
+    expect(figure.text()).toBe('2.00 MB of 1.00 MB');
+    expect(figure.classes()).toContain('text-warning');
+
+    await row(wrapper, 'acc-admin').find('[data-user-edit-action]').trigger('click');
+    await settle();
+    expect(bodyQuery('[data-user-edit-media-used]').textContent).toContain('2.00 MB used now.');
+    const input = document.body.querySelector<HTMLInputElement>('input[data-user-edit-media-limit], [data-user-edit-media-limit] input')!;
+    expect(input.value).toBe('1');
+    input.value = '5';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.dispatchEvent(new Event('blur', { bubbles: true }));
+    await settle();
+    bodyQuery<HTMLButtonElement>('[data-user-edit-submit]').click();
+    await settle();
+    expect(adminHarness.accounts.update).toHaveBeenCalledWith('acc-admin', {
+      expected_revision: 1,
+      media_limit_bytes: 5242880,
+    });
   });
 
   it('sends non-self changed fields only and surfaces server guard errors inline in the edit dialog', async () => {

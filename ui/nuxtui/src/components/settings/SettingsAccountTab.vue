@@ -20,6 +20,7 @@ import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import MediaUsageCard from './account/MediaUsageCard.vue';
 import ProfileFileCard from './account/ProfileFileCard.vue';
 import ShippedDefaultsCard from './account/ShippedDefaultsCard.vue';
 import { icons } from '@/design/icons';
@@ -827,6 +828,8 @@ onMounted(() => {
         </ul>
       </div>
     </FormSection>
+
+    <MediaUsageCard />
 
     <ProfileFileCard />
 

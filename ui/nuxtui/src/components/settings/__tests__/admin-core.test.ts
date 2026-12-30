@@ -58,6 +58,7 @@ function account(id: string, username: string, overrides: Partial<Account> = {})
     has_password: true,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     id,
     is_admin: false,
     revision: 4,
@@ -92,9 +93,9 @@ describe('admin-core backups', () => {
     expect(formatBytes(null)).toBe('n/a');
     expect(formatBytes(-1)).toBe('n/a');
     expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(2048)).toBe('2.00 KiB');
-    expect(formatBytes(184320)).toBe('180.0 KiB');
-    expect(formatBytes(1024 * 1024 * 1024)).toBe('1.00 GiB');
+    expect(formatBytes(2048)).toBe('2.00 KB');
+    expect(formatBytes(184320)).toBe('180.0 KB');
+    expect(formatBytes(1024 * 1024 * 1024)).toBe('1.00 GB');
   });
 
   it('describes pending restore state, staged matching, and fallback copy', () => {
@@ -127,8 +128,8 @@ describe('admin-core backups', () => {
     const row = { bytes: 184320, created_at: 1, files: 2, name: 'backup-1' };
     const detail: BackupDetailResponse = { backup: row, manifest };
     expect(manifestFileRows(detail)).toEqual([
-      { path: 'App_Core.db', sha256: 'c'.repeat(64), size: '40.0 KiB' },
-      { path: 'profile.db', sha256: 'd'.repeat(64), size: '140.0 KiB' },
+      { path: 'App_Core.db', sha256: 'c'.repeat(64), size: '40.0 KB' },
+      { path: 'profile.db', sha256: 'd'.repeat(64), size: '140.0 KB' },
     ]);
     expect(manifestFileRows(manifest)).toEqual(manifestFileRows(detail));
     expect(manifestFileRows(null)).toEqual([]);
@@ -309,7 +310,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
 
   it('validates edit and omits self role/active while including changed fields', () => {
     const target = account('acc-2', 'bob', { active: false, is_admin: false, has_password: false });
-    expect(validateEditAccount({ active: true, is_admin: false, username: '  ' })).toBe(
+    expect(validateEditAccount({ active: true, is_admin: false, username: '  ', media_limit_bytes: 0 })).toBe(
       'Username is required',
     );
 
@@ -317,21 +318,21 @@ describe('admin-core create/edit/reset/delete rules', () => {
     expect(
       buildUpdateAccountBody(
         { ...target, id: 'acc-1', username: 'admin', active: true, is_admin: true, revision: 7 },
-        { active: false, is_admin: false, username: 'root' },
+        { active: false, is_admin: false, username: 'root', media_limit_bytes: 0 },
         true,
       ),
     ).toEqual({ expected_revision: 7, username: 'root' });
     expect(
       buildUpdateAccountBody(
         { ...target, id: 'acc-1', username: 'admin', active: true, is_admin: true, revision: 7 },
-        { active: false, is_admin: false, username: 'admin' },
+        { active: false, is_admin: false, username: 'admin', media_limit_bytes: 1048576 },
         true,
       ),
-    ).toEqual({ expected_revision: 7 });
+    ).toEqual({ expected_revision: 7, media_limit_bytes: 1048576 });
 
     // Non-self: only changed fields.
     expect(
-      buildUpdateAccountBody(target, { active: true, is_admin: true, username: 'bobby' }, false),
+      buildUpdateAccountBody(target, { active: true, is_admin: true, username: 'bobby', media_limit_bytes: 0 }, false),
     ).toEqual({
       expected_revision: 4,
       username: 'bobby',
@@ -339,7 +340,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
       active: true,
     });
     expect(
-      buildUpdateAccountBody(target, { active: false, is_admin: false, username: 'bob' }, false),
+      buildUpdateAccountBody(target, { active: false, is_admin: false, username: 'bob', media_limit_bytes: 0 }, false),
     ).toEqual({ expected_revision: 4 });
   });
 

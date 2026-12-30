@@ -11,6 +11,7 @@ const ACCOUNT = {
   has_password: true,
   idle_logout_minutes: 15,
   ui: '',
+  media_limit_bytes: 0,
   created_at: 1,
   updated_at: 1,
   revision: 1,

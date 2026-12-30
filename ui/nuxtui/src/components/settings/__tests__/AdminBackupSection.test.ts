@@ -97,7 +97,7 @@ describe('AdminBackupSection loading and pending banner', () => {
     );
     expect(row(wrapper, 'backup-2').find('[data-backup-staged-tag]').exists()).toBe(false);
     expect(row(wrapper, 'backup-1').text()).toContain('backup-1');
-    expect(row(wrapper, 'backup-1').text()).toContain('180.0 KiB');
+    expect(row(wrapper, 'backup-1').text()).toContain('180.0 KB');
     expect(row(wrapper, 'backup-1').text()).toContain('2 files');
     // No download control is offered (server has no download route).
     expect(wrapper.text()).not.toContain('Download');
@@ -233,7 +233,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     expect(bodyQuery('[role="dialog"]').textContent).toContain('Backup details: backup-1');
     const content = bodyQuery('[data-backup-details-content]');
     expect(content.textContent).toContain('backup-1');
-    expect(content.textContent).toContain('180.0 KiB');
+    expect(content.textContent).toContain('180.0 KB');
     expect(content.textContent).toContain('chronicles-decree-backup v2');
     expect(content.textContent).toContain('0.1.0-mock');
     expect(content.textContent).toContain('Manifest files');

@@ -31,7 +31,7 @@ export function timestampLabel(ms: number | null | undefined): string {
 export function formatBytes(bytes: number | null | undefined): string {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'n/a';
   if (bytes < 1024) return `${bytes} B`;
-  const units = ['KiB', 'MiB', 'GiB', 'TiB'];
+  const units = ['KB', 'MB', 'GB', 'TB'];
   let value = bytes / 1024;
   let index = 0;
   while (value >= 1024 && index < units.length - 1) {
@@ -306,6 +306,8 @@ export interface EditAccountForm {
   username: string;
   is_admin: boolean;
   active: boolean;
+  /** 0 is no limit. */
+  media_limit_bytes: number;
 }
 
 /** A person's name for lists: the account behind an id, else the id itself. */
@@ -322,7 +324,7 @@ export function validateEditAccount(form: EditAccountForm): string | null {
 }
 
 /**
- * CAS PATCH payload: a changed username only; non-self also carries changed
+ * CAS PATCH payload: a changed username and media limit; non-self also carries changed
  * role/active flags; self always omits is_admin/active.
  */
 export function buildUpdateAccountBody(
@@ -333,6 +335,7 @@ export function buildUpdateAccountBody(
   const body: UpdateAccountRequestStrict = { expected_revision: target.revision };
   const username = form.username.trim();
   if (username !== target.username) body.username = username;
+  if (form.media_limit_bytes !== target.media_limit_bytes) body.media_limit_bytes = form.media_limit_bytes;
   if (!self) {
     if (form.is_admin !== target.is_admin) body.is_admin = form.is_admin;
     if (form.active !== target.active) body.active = form.active;

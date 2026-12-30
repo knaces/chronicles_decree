@@ -71,6 +71,7 @@ Pictures already have every limit but one. The rule is `internal/autolimit`; pic
 | Each speaker alone | `image.auto_per_speaker` | not used: music belongs to the story | - |
 | At the same time | Requests at once of the connection or API | the same field, shown in the form of this type | 1; empty = any |
 | In a day | `daily_max` of the connection | the same; `image_day` becomes a count per connection of any type | no limit |
+| Space of the profile | `media.Store`: `Room` before the paid call, then `WriteAdmitted` | the same | no limit |
 | The same one is already being made | dropped, for places | dropped, for moods | always |
 
 - **The only new limit is "how many of one name".** Backgrounds have it as [views of a place](../../server/docs/backgrounds.md#making-a-picture). Pictures of a moment (`<image>`, every Nth reply) have no name to count by, so it does not apply to them.

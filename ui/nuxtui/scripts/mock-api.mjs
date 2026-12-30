@@ -552,6 +552,7 @@ function accountDto(account) {
     has_password: account.has_password === true,
     idle_logout_minutes: account.idle_logout_minutes ?? 0,
     ui: account.ui ?? '',
+    media_limit_bytes: account.media_limit_bytes ?? 0,
     created_at: account.created_at,
     updated_at: account.updated_at,
     revision: account.revision,
@@ -2041,6 +2042,25 @@ handlers['account.ui'] = (ctx) => {
   return ok({ account: accountDto(ctx.auth.account) });
 };
 
+// What the own media take; other accounts of the mock hold none.
+const MOCK_MEDIA = { images: 31_457_280, audio: 5_242_880, 'gallery/universe': 15_728_640 };
+const mockMediaBytes = Object.values(MOCK_MEDIA).reduce((sum, bytes) => sum + bytes, 0);
+
+handlers['account.media'] = (ctx) => {
+  const chat = state.chats[0];
+  const universe = state.universes?.[0];
+  return ok({
+    bytes: mockMediaBytes,
+    limit_bytes: ctx.auth.account.media_limit_bytes ?? 0,
+    kinds: MOCK_MEDIA,
+    largest: [
+      ...(chat ? [{ kind: 'images', id: chat.id, bytes: MOCK_MEDIA.images }] : []),
+      ...(universe ? [{ kind: 'gallery/universe', id: universe.id, bytes: MOCK_MEDIA['gallery/universe'] }] : []),
+      ...(chat ? [{ kind: 'audio', id: chat.id, bytes: MOCK_MEDIA.audio }] : []),
+    ],
+  });
+};
+
 handlers['account.activity'] = () => empty();
 
 handlers['account.sessions.revokeOthers'] = (ctx) => {
@@ -2124,6 +2144,7 @@ handlers['admin.accounts.create'] = (ctx) => {
     is_admin: b.is_admin === true,
     active: !invite,
     has_password: !invite,
+    media_limit_bytes: getPath(applicationConfigValues(state.systemConfig?.values ?? {}), 'media.new_profile_limit_bytes') ?? 0,
     created_at: now,
     updated_at: now,
     revision: 1,
@@ -2207,6 +2228,7 @@ handlers['admin.accounts.update'] = (ctx) => {
   target.is_admin = nextAdmin;
   target.active = nextActive;
   target.has_password = nextHasPassword;
+  if (b.media_limit_bytes !== undefined && b.media_limit_bytes !== null) target.media_limit_bytes = b.media_limit_bytes;
   target.updated_at = now;
   target.revision += 1;
   if (passwordChanged || (wasActive && !nextActive)) {
@@ -2274,7 +2296,7 @@ handlers['admin.accounts.stats'] = (ctx) =>
         last_active_at: Math.max(0, ...live.map((s) => s.created_at)),
         devices: live.length,
         chats: own ? state.chats.length : 0,
-        bytes: own ? 52_428_800 : 0,
+        media_bytes: own ? mockMediaBytes : 0,
       };
     }),
   });

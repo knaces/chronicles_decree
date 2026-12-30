@@ -46,7 +46,7 @@
 | Durable action rows | generation manager | sole writer of `chat_action` (via chat sessions) and `owner_action` (profile tx); terminal records retained by bounded TTL; restart marks non-terminal rows `error` `job_lost` |
 | Entity gallery media index | media manager | sole writer of `entity_media`; normalization caps; entity delete cleanup hook; catalog assets through `catalog.AssetPort` |
 | Chat images | image manager | sole writer of `chat_image` via held chat sessions and shared allocator helpers; conditional status transitions/revisions |
-| Media bytes | media store (`internal/media`) | root `<spaceDataDir>/media/`; relative paths `<kind>/<owner>/<name><ext>` (`images/<chatID>/...`, `gallery/<entityKind>/<entityID>/...`, future `audio/<chatID>/...`); containment guard |
+| Media bytes | media store (`internal/media`), which also holds the [media limit](media-limit.md) | root `<spaceDataDir>/media/`; relative paths `<kind>/<owner>/<name><ext>` (`images/<chatID>/...`, `gallery/<entityKind>/<entityID>/...`, future `audio/<chatID>/...`); containment guard |
 | Entity-scope cleanup | owning entity manager | deleting a chat/entity removes scoped rows in the same logical operation |
 
 ## Invariants

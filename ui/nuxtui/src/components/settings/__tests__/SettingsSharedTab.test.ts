@@ -132,7 +132,7 @@ describe('SettingsSharedTab', () => {
     const row = rows[0]!;
     expect(row.attributes('data-shared-name')).toBe('starter.json');
     expect(row.text()).toContain('starter.json');
-    expect(row.text()).toContain('2.00 KiB');
+    expect(row.text()).toContain('2.00 KB');
     expect(row.text()).toContain(formatTimestamp(MODIFIED_PUBLIC));
 
     const link = row.find('[data-shared-download]');

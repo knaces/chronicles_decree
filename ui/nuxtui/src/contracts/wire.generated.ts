@@ -113,6 +113,7 @@ export const AccountSchema = z.looseObject({
   id: z.string(),
   idle_logout_minutes: z.number().int(),
   is_admin: z.boolean(),
+  media_limit_bytes: z.number().int(),
   revision: z.number().int(),
   ui: z.string(),
   updated_at: z.number().int(),
@@ -127,6 +128,21 @@ export const AccountLoadSchema = z.looseObject({
   waiting: z.number().int(),
 });
 export type AccountLoad = z.infer<typeof AccountLoadSchema>;
+
+export const MediaOwnerSizeSchema = z.looseObject({
+  bytes: z.number().int(),
+  id: z.string(),
+  kind: z.string(),
+});
+export type MediaOwnerSize = z.infer<typeof MediaOwnerSizeSchema>;
+
+export const AccountMediaResponseSchema = z.looseObject({
+  bytes: z.number().int(),
+  kinds: z.record(z.string(), z.number().int()),
+  largest: z.array(MediaOwnerSizeSchema),
+  limit_bytes: z.number().int(),
+});
+export type AccountMediaResponse = z.infer<typeof AccountMediaResponseSchema>;
 
 export const AccountResponseSchema = z.looseObject({
   account: AccountSchema,
@@ -160,10 +176,10 @@ export type AccountSessionsResponse = z.infer<typeof AccountSessionsResponseSche
 
 export const AccountStatsSchema = z.looseObject({
   account_id: z.string(),
-  bytes: z.number().int(),
   chats: z.number().int(),
   devices: z.number().int(),
   last_active_at: z.number().int(),
+  media_bytes: z.number().int(),
 });
 export type AccountStats = z.infer<typeof AccountStatsSchema>;
 
@@ -4067,6 +4083,7 @@ export const UpdateAccountRequestSchema = z.looseObject({
   clear_password: z.boolean().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
+  media_limit_bytes: z.number().int().nullable().optional(),
   password: z.string().nullable().optional(),
   username: z.string().nullable().optional(),
 });
@@ -4077,6 +4094,7 @@ export const UpdateAccountRequestStrictSchema = z.strictObject({
   clear_password: z.boolean().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
+  media_limit_bytes: z.number().int().nullable().optional(),
   password: z.string().nullable().optional(),
   username: z.string().nullable().optional(),
 });

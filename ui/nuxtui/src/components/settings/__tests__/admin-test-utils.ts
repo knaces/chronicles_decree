@@ -10,6 +10,7 @@ import type { Component } from 'vue';
 import { BehaviorSubject, of } from 'rxjs';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Pinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import type {
@@ -28,6 +29,7 @@ function defaultActor(): Account {
     has_password: true,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     id: 'acc-admin',
     is_admin: true,
     revision: 1,
@@ -100,6 +102,7 @@ export function makeAccount(
     has_password: true,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     id,
     is_admin: false,
     revision: 1,
@@ -283,6 +286,14 @@ export async function settle(): Promise<void> {
   await nextTick();
 }
 
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [
+    { path: '/', component: { render: () => null } },
+    { path: '/server/:tab?', name: 'server', component: { render: () => null } },
+  ],
+});
+
 export async function mountAdminSection(
   component: Component,
   options: { flush?: boolean; pinia?: Pinia } = {},
@@ -291,7 +302,7 @@ export async function mountAdminSection(
   setActivePinia(pinia);
   const app = mount(UApp, {
     props: { toaster: null },
-    global: { plugins: [pinia] },
+    global: { plugins: [pinia, router] },
     slots: { default: () => h(component) },
     attachTo: document.body,
   });

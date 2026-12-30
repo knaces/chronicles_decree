@@ -39,6 +39,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [streaming.md](streaming.md) | Modern HTTP streaming contract, events, resume, cancel |
 | [guided.md](guided.md) | Guided scopes, templates/schemas, validation, stepper |
 | [images-media.md](images-media.md) | Image rows, pipeline, variants, media store, galleries |
+| [media-limit.md](media-limit.md) | How much space the media files of a profile may take: what counts, where it is checked |
 | [command-expressions.md](command-expressions.md) | Math, comparison, conditions, and stored state in commands and post instructions |
 | [expressions.md](expressions.md) | Pictures for the feeling of a reply: gallery tags, choosing, command |
 | [backgrounds.md](backgrounds.md) | Pictures behind the messages: `/background`, `/scene`, finding a place, making one |

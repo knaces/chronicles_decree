@@ -1,5 +1,6 @@
 import { ChatSchema } from '../contracts/wire.generated';
 import type {
+  AccountMediaResponse,
   AccountResponse,
   AccountSessionsResponse,
   AdminAuditResponse,
@@ -655,6 +656,7 @@ const rpcMethodHandlers = {
         return res.account;
       },
       'account.uis': async () => requestRoute<UIsResponse>('account.uis'),
+      'account.media': () => requestRoute<AccountMediaResponse>('account.media'),
       'account.password.change': async (p, ctx) => {
         const res = await requestRoute('account.password.change', { body: reqBody(p) });
         await ctx.refreshAuth({ rerun: true });

@@ -88,6 +88,11 @@ export function loadFigures(before: AdminLoadResponse | null, now: AdminLoadResp
   ];
 }
 
+/** Space the pictures and audio take, of the limit where there is one. */
+export function mediaLabel(bytes: number, limit: number): string {
+  return limit > 0 ? `${formatBytes(bytes)} of ${formatBytes(limit)}` : formatBytes(bytes);
+}
+
 export function signOutConfirmMessage(username: string, self: boolean): string {
   return self
     ? 'Sign out all your other devices? Their open windows go to the sign-in page. This window stays signed in.'
@@ -101,12 +106,12 @@ export function signOutFeedback(username: string, revoked: number): string {
 /** What a delete takes away, before anyone agrees to it. */
 export function deleteAccountConfirmMessage(
   account: Pick<Account, 'username'>,
-  stats: Pick<AccountStats, 'chats' | 'bytes'> | undefined,
+  stats: Pick<AccountStats, 'chats' | 'media_bytes'> | undefined,
 ): string {
   const chats = stats ? counted(stats.chats, 'chat') : 'all chats';
-  const size = stats ? ` (${formatBytes(stats.bytes)} in all)` : '';
+  const size = stats ? ` (${formatBytes(stats.media_bytes)})` : '';
   return [
-    `Everything of ${account.username} is deleted for good${size}: ${chats}, the library with its universes, characters and lorebooks, all pictures, the settings and the saved API keys.`,
+    `Everything of ${account.username} is deleted for good: ${chats}, the library with its universes, characters and lorebooks, all pictures and audio${size}, the settings and the saved API keys.`,
     'This cannot be undone. Running work is stopped and open windows are signed out. Server backups made before still contain the account.',
     'To keep everything and only stop the person from signing in, turn off Active under Edit instead.',
   ].join('\n\n');

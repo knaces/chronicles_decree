@@ -81,6 +81,7 @@ function accountFixture(overrides: Partial<Account> = {}): Account {
     has_password: true,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     id: 'acc-1',
     is_admin: true,
     revision: 1,

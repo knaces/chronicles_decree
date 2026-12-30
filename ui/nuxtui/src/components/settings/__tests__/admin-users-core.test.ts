@@ -36,6 +36,6 @@ describe('admin user overview texts', () => {
     // A restarted server counts from zero again.
     expect(processorShare(reading(0, 5000), reading(1000, 10))).toBeNull();
     const figures = Object.fromEntries(loadFigures(null, reading(0, 0)).map((entry) => [entry.key, entry.value]));
-    expect(figures).toEqual({ online: '1', work: 'none', processor: '...', memory: '1.00 KiB', disk: 'unknown' });
+    expect(figures).toEqual({ online: '1', work: 'none', processor: '...', memory: '1.00 KB', disk: 'unknown' });
   });
 });

@@ -24,7 +24,7 @@
 | A chat whose database cannot be read (`details.reason`: older, newer, damaged) | 422 | `chat_unreadable` |
 | The account's own data is too old or too new for this version | 503 | `not_configured` |
 | Cancelled request / deadline | 408 / 504 | - |
-| Too large / unsupported media / queue full / throttle | 413 / 415 / 429 | `ui_state_too_large`, `extension_too_large`, `validation` (request body `{limit}`), `queue_full`, `throttled` |
+| Too large / unsupported media / queue full / throttle | 413 / 415 / 429 | `ui_state_too_large`, `extension_too_large`, `validation` (request body `{limit}`), `media_limit` ([media-limit.md](media-limit.md)), `queue_full`, `throttled` |
 | Upstream provider failure | 502 | `upstream` |
 | Unknown | 500 | `internal` (logged; never leaks internals) |
 

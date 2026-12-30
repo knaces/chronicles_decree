@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
     has_password: false,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     created_at: 1,
     updated_at: 1,
     revision: 1,

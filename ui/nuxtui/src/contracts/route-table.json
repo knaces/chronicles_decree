@@ -4,6 +4,7 @@
   { "id": "account.idleLogout", "method": "PUT", "path": "/account/idle-logout", "request": "IdleLogoutRequestStrictSchema", "response": "AccountResponseSchema" },
   { "id": "account.ui", "method": "PUT", "path": "/account/ui", "request": "AccountUIRequestStrictSchema", "response": "AccountResponseSchema" },
   { "id": "account.uis", "method": "GET", "path": "/uis", "response": "UIsResponseSchema" },
+  { "id": "account.media", "method": "GET", "path": "/account/media", "response": "AccountMediaResponseSchema" },
   { "id": "account.password.change", "method": "POST", "path": "/account/password", "request": "ChangePasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.password.clear", "method": "POST", "path": "/account/password/clear", "request": "ClearPasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.sessions.list", "method": "GET", "path": "/account/sessions", "response": "AccountSessionsResponseSchema" },

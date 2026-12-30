@@ -68,6 +68,7 @@ export const KNOWN_ERROR_CODES = [
   'ui_state_conflict',
   'ui_state_too_large',
   'extension_too_large',
+  'media_limit',
   'queue_full',
   'throttled',
   'upstream',

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 // These cards have their own tests.
 vi.mock('../account/ShippedDefaultsCard.vue', () => ({ default: { render: () => null } }));
+vi.mock('../account/MediaUsageCard.vue', () => ({ default: { render: () => null } }));
 vi.mock('../account/ProfileFileCard.vue', () => ({ default: { render: () => null } }));
 
 vi.mock('@/stores', async () => {
@@ -81,6 +82,7 @@ function makeAccount(overrides: Record<string, unknown> = {}) {
     has_password: true,
     idle_logout_minutes: 0,
     ui: '',
+    media_limit_bytes: 0,
     created_at: CREATED_AT,
     updated_at: CREATED_AT + 5,
     revision: 4,

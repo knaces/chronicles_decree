@@ -5,6 +5,7 @@ import { UI_ID } from '../shared/ui-id';
 import type { EmptyResponse, JsonObject, JsonValue } from '../contracts/common';
 import type {
   AcceptInvitationRequestStrict,
+  AccountMediaResponse,
   Account,
   AccountStatsResponse,
   AccountUsageResponse,
@@ -1583,6 +1584,8 @@ const accountApi = {
   /** The installed interfaces and which one the account lands in. */
   uis: (): Promise<UIsResponse> => rpc('account.uis'),
   setUi: (ui: string): Promise<Account> => rpc('account.ui', { body: { ui } }),
+  /** What the media files of the profile take, and its limit. */
+  media: (): Promise<AccountMediaResponse> => rpc('account.media'),
   /** When someone last used any window of this browser (ms). */
   observeLastActive: (): Observable<number | undefined> => observeMeta<number>(META_LAST_ACTIVE),
   noteActivity: (): Promise<void> => setMeta(META_LAST_ACTIVE, Date.now()),

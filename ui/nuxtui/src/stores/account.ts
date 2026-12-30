@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { sync } from '@/sync';
 import type {
   Account,
+  AccountMediaResponse,
   AccountSessionsResponse,
   ChangePasswordRequestStrict,
   ClearPasswordRequestStrict,
@@ -28,6 +29,7 @@ export const useAccountStore = defineStore('account', () => {
   const sessionsLoader = createResourceLoader<AccountSessionsResponse>({
     read: () => sync.account.sessions.list(),
   });
+  const mediaLoader = createResourceLoader<AccountMediaResponse>({ read: () => sync.account.media() });
   const sessions = computed(() => sessionsLoader.value.value?.sessions ?? []);
   const currentFamilyId = computed(() => sessionsLoader.value.value?.current_family_id ?? null);
 
@@ -39,6 +41,11 @@ export const useAccountStore = defineStore('account', () => {
   /** Load GET /account/sessions once unless `force`; single-flight. */
   function loadSessions(force = false): Promise<void> {
     return sessionsLoader.load(force);
+  }
+
+  /** Load GET /account/media once unless `force`; single-flight. */
+  function loadMedia(force = false): Promise<void> {
+    return mediaLoader.load(force);
   }
 
   /**
@@ -64,6 +71,7 @@ export const useAccountStore = defineStore('account', () => {
     // Late settlements of in-flight loads must not repopulate a revoked session.
     accountLoader.reset({ clearValue: true });
     sessionsLoader.reset({ clearValue: true });
+    mediaLoader.reset({ clearValue: true });
     const session = useSessionStore();
     await session.refreshStatus();
     return { ok: true, value: true };
@@ -154,9 +162,13 @@ export const useAccountStore = defineStore('account', () => {
     sessionsLoaded: sessionsLoader.loaded,
     sessionsLoading: sessionsLoader.loading,
     sessionsError: sessionsLoader.error,
+    media: mediaLoader.value,
+    mediaLoading: mediaLoader.loading,
+    mediaError: mediaLoader.error,
     // loaders
     loadAccount,
     loadSessions,
+    loadMedia,
     // actions
     changePassword,
     setIdleLogout,
