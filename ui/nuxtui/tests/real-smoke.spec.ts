@@ -2467,7 +2467,7 @@ test('own tracks are measured, played by mood, and chosen by the reply', async (
       .toEqual([5, undefined]);
 
     await page.getByRole('combobox', { name: 'Who chooses the music' }).click();
-    await page.getByRole('option', { name: 'The story' }).click();
+    await page.getByRole('option', { name: 'The story', exact: true }).click();
     await page.getByRole('button', { name: 'Close the player' }).click();
     stub.enqueue({ paceMs: 5, steps: [{ kind: 'text', text: 'Steps in the dark.<music>tense</music>' }, { kind: 'done' }] });
     await sendChatMessage(page, 'I listen.');
