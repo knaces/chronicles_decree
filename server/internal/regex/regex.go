@@ -206,6 +206,10 @@ func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
 		if strings.TrimSpace(r.BoundaryBegin) != "" || strings.TrimSpace(r.BoundaryEnd) != "" {
 			return nil, fmt.Errorf("regex rule %q: boundaries are request/response only", label)
 		}
+		if r.Command != "" {
+			// A prompt is built many times; each build would run it again.
+			return nil, fmt.Errorf("regex rule %q: request rules have no command", label)
+		}
 		if !r.Instruction && !r.Lore && !r.Scenario && !r.History {
 			return nil, fmt.Errorf("regex rule %q: choose at least one block group", label)
 		}
@@ -343,22 +347,6 @@ func (e *Engine) ApplyRequest(text, target, group string, age int) string {
 		text = cr.replace(text)
 	}
 	return text
-}
-
-// CommandsRequest collects command matches from matching request-side rules
-// without changing the text.
-func (e *Engine) CommandsRequest(text, target, group string, age int) []Command {
-	if e == nil || len(e.rules) == 0 || text == "" {
-		return nil
-	}
-	var commands []Command
-	for _, cr := range e.applying(SectionRequest, target) {
-		if cr.rule.Command == "" || !cr.rule.MatchesGroup(group, age) {
-			continue
-		}
-		commands = append(commands, cr.commands(text)...)
-	}
-	return commands
 }
 
 // ApplyResponse applies matching response-side rules to generated text in rule

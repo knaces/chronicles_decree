@@ -209,8 +209,8 @@ func TestExplicitDefaultOlderThanAllowedWithoutHistory(t *testing.T) {
 	}
 }
 
-// TestCommandsAndCaptureOnce pins command expansion, the replace, request
-// command scanning, and first-match-only behavior.
+// TestCommandsAndCaptureOnce pins command expansion, the replace, and
+// first-match-only behavior.
 func TestCommandsAndCaptureOnce(t *testing.T) {
 	t.Parallel()
 	engine, errs := regex.Compile([]regex.Rule{
@@ -218,11 +218,6 @@ func TestCommandsAndCaptureOnce(t *testing.T) {
 			Name: "image_tag", Find: `<image>(.*?)</image>`, Replace: "",
 			Flags: "s", Targets: []string{regex.TargetToUserResponse},
 			Command: "/image raw $1", CaptureOnce: true,
-		},
-		{
-			Name: "prompt-only", Find: `PROMPT`, Replace: "",
-			Targets: []string{regex.TargetUserMessage}, History: true,
-			Command: "image raw $0",
 		},
 	})
 	if len(errs) != 0 {
@@ -237,17 +232,6 @@ func TestCommandsAndCaptureOnce(t *testing.T) {
 	}
 	if commands[0].Rule != "image_tag" || commands[0].Match != "<image>red fox</image>" {
 		t.Fatalf("command metadata = %+v", commands[0])
-	}
-
-	requestCommands := engine.CommandsRequest("PROMPT", regex.TargetUserMessage, regex.GroupHistory, 0)
-	if len(requestCommands) != 1 || requestCommands[0].Text != "image raw PROMPT" {
-		t.Fatalf("request commands = %+v", requestCommands)
-	}
-	if requestCommands[0].Rule != "prompt-only" || requestCommands[0].Match != "PROMPT" {
-		t.Fatalf("request command metadata = %+v", requestCommands[0])
-	}
-	if got := engine.ApplyRequest("PROMPT", regex.TargetUserMessage, regex.GroupHistory, 0); got != "" {
-		t.Fatalf("request replace = %q", got)
 	}
 }
 
@@ -650,6 +634,11 @@ func TestValidationCategories(t *testing.T) {
 			want: []string{`rule "reqBoundaryHalf"`, "boundaries are request/response only"},
 		},
 		{
+			name: "request command",
+			rule: regex.Rule{Name: "reqCommand", Find: "a", Replace: "b", Targets: []string{regex.TargetUserMessage}, Instruction: true, Command: "/image $0"},
+			want: []string{`rule "reqCommand"`, "request rules have no command"},
+		},
+		{
 			name: "request without block group",
 			rule: regex.Rule{Name: "noGroup", Find: "a", Replace: "b", Targets: []string{regex.TargetUserMessage}},
 			want: []string{`rule "noGroup"`, "block group"},
@@ -959,9 +948,6 @@ func TestNilEngine(t *testing.T) {
 	}
 	if got, commands := engine.ApplyResponsePartial("a", regex.TargetToUserResponse); got != "a" || commands != nil {
 		t.Fatalf("partial = %q, %+v", got, commands)
-	}
-	if commands := engine.CommandsRequest("a", regex.TargetUserMessage, regex.GroupInstruction, 0); commands != nil {
-		t.Fatalf("commands = %+v", commands)
 	}
 	if gates := engine.ResponseGates(regex.TargetToUserResponse); gates != nil {
 		t.Fatalf("gates = %+v", gates)
