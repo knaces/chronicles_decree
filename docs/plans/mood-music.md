@@ -136,6 +136,8 @@ Each stage is useful alone. Tracks cost money only from stage 3 on, and only wit
 - Recognizing the mood of an uploaded track: the user tags it, also by file name.
 - A second model that judges the mood: the reply's own signals are enough for flavor.
 
-## Open decision
+## No music in the app itself
 
-- Whether the app ships a small set of tracks, so that music works from the first click. Nine moods of two minutes are about 13 MB in the repository and every download. Until the user decides: none.
+- The app ships no tracks, and the shipped universes stay without: taste in music is highly subjective (the user), and those cards are too general for one sound to fit.
+- **For testing:** a folder of a few short tracks with mood tags, kept with the tests and out of the packages. Only sounds that may be public, since the repository is.
+- **Music comes with a defined universe:** one with a clear setting, made together with its pictures and tracks and shared as one `.zip`. The first is also the worked example for this feature, as [universe-pictures](../../server/docs/card-pictures.md#worked-example-pictures) is for pictures. Whether it is shipped or only offered, for example in the card repository, is decided when it exists.
