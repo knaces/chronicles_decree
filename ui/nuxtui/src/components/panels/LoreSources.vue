@@ -126,7 +126,6 @@ async function pick(id: unknown): Promise<void> {
           size="sm"
           variant="ghost"
           class="touch-target max-w-full"
-          :disabled="saving !== ''"
           :ui="{ content: 'min-w-64' }"
           @update:open="$event && void collections.ensureLoaded('lorebooks')"
           @update:model-value="pick"

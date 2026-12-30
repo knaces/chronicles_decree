@@ -113,7 +113,8 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
           <USelectMenu
             :filter-fields="PICKER_FIELDS"
             data-prompts-add
-            :model-value="undefined"
+            multiple
+            :model-value="[]"
             :items="unused"
             value-key="value"
             label-key="label"
@@ -121,10 +122,10 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
             :icon="icons.plus"
             :placeholder="unused.length > 0 ? 'Add an entry' : 'No other entries in the promptbook'"
             :loading="collections.loading.promptbook"
-            :disabled="!canChange || unused.length === 0"
+            :disabled="unused.length === 0"
             aria-label="Add a promptbook entry to this chat"
             class="mt-3 w-full max-w-80"
-            @update:model-value="prompts.add($event as string | undefined)"
+            @update:model-value="prompts.add(($event as string[])[0])"
           >
             <template #item-description="{ item }"><CreatorsNotes :text="item.description" /></template>
           </USelectMenu>

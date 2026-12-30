@@ -1,6 +1,7 @@
 // What a chat's side panels keep in its settings: switches, each a map from a name
 // to on or off, lists, and changes to lore entries. They share one revision, so they save one at a time.
 import { ref } from 'vue';
+import { until } from '@vueuse/core';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { JsonObject } from '@/contracts/common';
 import { useChatStore } from '@/stores';
@@ -10,6 +11,7 @@ export type SwitchSetting = 'toggles.instructions' | 'toggles.promptbook' | 'tog
 
 /** What is being saved, as `<setting>:<name>`; empty while nothing is. */
 const saving = ref('');
+let line: Promise<unknown> = Promise.resolve();
 
 /** Save settings of the open chat at once. */
 export function useChatSettingSaver() {
@@ -33,7 +35,16 @@ export function useChatSettingSaver() {
       saving.value = '';
     }
   }
-  return { saving, store };
+  /** Store after what is being saved, one after the other; `build` sees what is stored by then. */
+  function storeNext(build: () => Record<string, unknown>, name: string, failed: string): Promise<boolean> {
+    const turn = line.then(async () => {
+      while (saving.value) await until(saving).toBe('', { flush: 'sync' });
+      return store(build(), name, failed);
+    });
+    line = turn.catch(() => false);
+    return turn;
+  }
+  return { saving, store, storeNext };
 }
 
 export function useChatSwitches(setting: SwitchSetting) {

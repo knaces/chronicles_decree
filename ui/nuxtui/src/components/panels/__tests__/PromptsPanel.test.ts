@@ -87,10 +87,14 @@ describe('the Prompts tab of Chat settings', () => {
 
   it('adds an entry the chat does not use yet', async () => {
     const panel = open({ 'promptbook.refs': ['p2'] });
-    const menu = panel.findComponent(USelectMenu as unknown as DefineComponent<{ items: { value: string }[] }>);
+    const menu = panel.findComponent(USelectMenu as unknown as DefineComponent<{ items: { value: string }[]; multiple: boolean }>);
     expect(menu.props('items').map(({ value }) => value)).toEqual(['p1', 'p3']);
-    menu.vm.$emit('update:modelValue', 'p3');
+    // The menu stays open for more; one picked during a save waits for it.
+    expect(menu.props('multiple')).toBe(true);
+    menu.vm.$emit('update:modelValue', ['p3']);
+    menu.vm.$emit('update:modelValue', ['p1']);
     await flushPromises();
+    expect(chat.updateSettings).toHaveBeenCalledTimes(2);
     expect(chat.updateSettings).toHaveBeenCalledWith({ 'promptbook.refs': ['p2', 'p3'] });
   });
 

@@ -66,7 +66,7 @@ export const useLoreRows = createSharedComposable(() => {
   const collections = useCollectionsStore();
   const library = useLibraryStore();
   const chatToast = useChatToast();
-  const { saving, store } = useChatSettingSaver();
+  const { saving, store, storeNext } = useChatSettingSaver();
   /** Save chat settings; an empty value is cleared. `label` names it when that fails. */
   function save(values: Record<string, object>, name: string, label: string): Promise<boolean> {
     const kept = Object.entries(values).map(([key, value]) => [key, Object.keys(value).length > 0 ? value : null]);
@@ -308,7 +308,9 @@ export const useLoreRows = createSharedComposable(() => {
   function setAttached(ids: string[], label: string): Promise<boolean> {
     return save({ 'lorebook.refs': ids }, 'refs', label);
   }
-  const attach = (id: string, name: string): Promise<boolean> => setAttached([...attached.value, id], name);
+  function attach(id: string, name: string): Promise<boolean> {
+    return storeNext(() => ({ 'lorebook.refs': [...attached.value, id] }), 'refs', `${name} could not be saved`);
+  }
   async function detach(book: LoreSource): Promise<void> {
     const before = attached.value;
     const chatId = chat.activeChatId;

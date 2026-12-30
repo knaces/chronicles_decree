@@ -51,7 +51,7 @@ export function useChatPrompts(chatId: () => string) {
   const chat = useChatStore();
   const collections = useCollectionsStore();
   const settings = useSettingsStore();
-  const { saving, store } = useChatSettingSaver();
+  const { saving, store, storeNext } = useChatSettingSaver();
   const { values, universeId, card } = useChatCard(chatId);
   const characters = useChatCharacters(chatId);
 
@@ -161,8 +161,9 @@ export function useChatPrompts(chatId: () => string) {
   function place(ref: string, beforeRef: string | null): Promise<boolean> {
     return store({ [REFS]: placeBefore(refs.value, ref, beforeRef) }, `order:${ref}`, 'The order could not be saved');
   }
+  /** From a menu that stays open: several picked quickly are all added. */
   function add(id: string | undefined): void {
-    if (id) void store({ [REFS]: [...refs.value, id] }, `add:${id}`, 'The entry could not be added');
+    if (id) void storeNext(() => ({ [REFS]: [...new Set([...refs.value, id])] }), `add:${id}`, 'The entry could not be added');
   }
   /** An entry that comes back later is on again. */
   function takeOut(row: PromptRow): void {
