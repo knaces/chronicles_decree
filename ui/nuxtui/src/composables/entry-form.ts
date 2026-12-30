@@ -754,17 +754,34 @@ export function entryJoinSentence(spec: LoreSpecValue): string {
   return probability !== undefined ? 'Never joins: a 0% chance is its only trigger.' : 'No trigger is on, so it never joins.';
 }
 
-export type EntryTriggerKind = 'always' | 'keywords' | 'relevance' | 'timed' | 'off' | 'never';
+export type EntryTriggerKind = 'always' | 'cadence' | 'keywords' | 'probability' | 'relevance' | 'off' | 'never';
 
-/** The main way an entry joins, for its icon; the join sentence has the rest. */
-export function entryTriggerKind(spec: LoreSpecValue): EntryTriggerKind {
-  if (!spec.enabled) return 'off';
-  if (/never joins/i.test(entryJoinSentence(spec))) return 'never';
-  if (entryIsAlwaysActive(spec) && spec.scope.recursion_only === 0) return 'always';
-  // Joining by turn leaves nothing for the keywords after it.
-  if (spec.on_turn_count !== 1 && spec.match.keyword.list.length > 0) return 'keywords';
-  if (spec.on_turn_count === 0 && spec.match.relevance === true) return 'relevance';
-  return spec.scope.recursion_only > 0 ? 'keywords' : 'timed';
+/** Whether nothing can bring the entry in as it is set. */
+export function entryNeverJoins(spec: LoreSpecValue): boolean {
+  return /never joins/i.test(entryJoinSentence(spec));
+}
+
+/**
+ * What can bring the entry in, in the order the server checks it: cadence,
+ * keywords, chance, relevance, or the chance first when it is rolled before the
+ * others. A trigger that can never decide is left out: after "every turn"
+ * nothing else is asked. `always` is every turn without exception.
+ */
+export function entryTriggerKinds(spec: LoreSpecValue): EntryTriggerKind[] {
+  if (!spec.enabled) return ['off'];
+  if (entryNeverJoins(spec)) return ['never'];
+  if (spec.scope.recursion_only > 0) return ['keywords'];
+  if (entryIsAlwaysActive(spec)) return ['always'];
+  const chance = (spec.probability ?? 0) > 0;
+  const gate = spec.probability_gate === true && chance;
+  const everyTurn = spec.on_turn_count === 1;
+  const kinds: EntryTriggerKind[] = [];
+  if (gate) kinds.push('probability');
+  if (spec.on_turn_count > 0) kinds.push('cadence');
+  if (!everyTurn && spec.match.keyword.list.length > 0) kinds.push('keywords');
+  if (!everyTurn && chance && !gate) kinds.push('probability');
+  if (!everyTurn && spec.match.relevance === true) kinds.push('relevance');
+  return kinds;
 }
 
 /** Serialize a spec for the JSON editor segment. */

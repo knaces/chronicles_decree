@@ -327,6 +327,10 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
     },
   ],
   // A profile reset asks again, for who you play first; the tallest state is the list. Last, as the question stays.
+  OptionalContentDialog: [
+    '/library/universes/u1',
+    (page) => page.locator('[data-content-size-optional]').click(),
+  ],
   StarterDialog: [
     '/chat/c1',
     async (page) => {

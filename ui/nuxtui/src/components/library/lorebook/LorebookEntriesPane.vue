@@ -956,7 +956,6 @@ watch(
             class="touch-target shrink-0 px-0.5"
             @update:model-value="setChecked(asEntry(item).id, $event)"
           />
-          <LoreTrigger :spec="asEntry(item).spec" />
           <UButton
             :data-lorebook-entry-select="asEntry(item).id"
             :aria-selected="isSelected(asEntry(item)) ? 'true' : 'false'"
@@ -981,6 +980,7 @@ watch(
               </span>
             </span>
           </UButton>
+          <LoreTrigger :spec="asEntry(item).spec" />
           <USwitch
             :data-lorebook-entry-enabled="asEntry(item).id"
             :model-value="isEntryEnabled(asEntry(item))"

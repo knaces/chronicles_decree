@@ -8,6 +8,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { icons } from '@/design/icons';
+import type { IconRef } from '@/design/icons';
 import FieldHelp from './FieldHelp.vue';
 import { useSection } from './sections';
 
@@ -17,6 +18,8 @@ const props = defineProps<{
   summary: string;
   help: string;
   order?: number;
+  /** The sign this trigger has in lists. */
+  icon?: IconRef;
   disabled?: boolean;
 }>();
 const emit = defineEmits<{ 'update:on': [boolean] }>();
@@ -51,6 +54,7 @@ function toggle(next: boolean): void {
         data-step-switch
         @update:model-value="toggle"
       />
+      <UIcon v-if="props.icon" :name="props.icon" class="size-4 shrink-0" :class="props.on ? 'text-toned' : 'text-dimmed'" aria-hidden="true" />
       <h4 class="m-0 shrink-0 text-sm font-semibold text-highlighted">{{ props.title }}</h4>
       <FieldHelp :text="props.help" :label="props.title" />
       <UBadge v-if="error" label="Check this" color="error" variant="subtle" size="sm" class="shrink-0" />

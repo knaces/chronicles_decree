@@ -8,7 +8,7 @@ import {
   entryFormOutput,
   entryIsTransient,
   entryJoinSentence,
-  entryTriggerKind,
+  entryTriggerKinds,
   entryRecordsDirty,
   normalizeLoreSpec,
   parseSpecJson,
@@ -619,18 +619,23 @@ describe('entryIsTransient', () => {
   });
 });
 
-describe('entryTriggerKind', () => {
+describe('entryTriggerKinds', () => {
+  const rain = { keyword: { list: ['rain'] } };
   it.each([
-    [{ on_turn_count: 1 }, 'always'],
-    [{ on_turn_count: 1, match: { keyword: { list: ['rain'] } } }, 'always'],
-    [{ on_turn_count: 1, probability: 50, probability_gate: true }, 'timed'],
-    [{ on_turn_count: 3 }, 'timed'],
-    [{ on_turn_count: 0, match: { keyword: { list: ['rain'] }, relevance: true } }, 'keywords'],
-    [{ on_turn_count: 0, match: { relevance: true } }, 'relevance'],
-    [{ on_turn_count: 0 }, 'never'],
-    [{ on_turn_count: 1, enabled: false }, 'off'],
-  ])('%j is %s', (spec, kind) => {
-    expect(entryTriggerKind(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(kind);
+    [{ on_turn_count: 1 }, ['always']],
+    [{ on_turn_count: 1, probability: 40, match: rain }, ['always']],
+    [{ on_turn_count: 1, probability: 50, probability_gate: true }, ['probability', 'cadence']],
+    [{ on_turn_count: 1, transient: true, cooldown: 2 }, ['cadence']],
+    [{ on_turn_count: 3, probability: 40, match: { ...rain, relevance: true } }, ['cadence', 'keywords', 'probability', 'relevance']],
+    [{ on_turn_count: 3, probability: 40, probability_gate: true, match: rain }, ['probability', 'cadence', 'keywords']],
+    [{ on_turn_count: 0, probability: 40 }, ['probability']],
+    [{ on_turn_count: 0, probability: 0, match: rain }, ['keywords']],
+    [{ on_turn_count: 0, match: { relevance: true } }, ['relevance']],
+    [{ on_turn_count: 0 }, ['never']],
+    [{ on_turn_count: 0, probability: 0 }, ['never']],
+    [{ on_turn_count: 1, enabled: false }, ['off']],
+  ])('%j has %j', (spec, kinds) => {
+    expect(entryTriggerKinds(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toEqual(kinds);
   });
 });
 

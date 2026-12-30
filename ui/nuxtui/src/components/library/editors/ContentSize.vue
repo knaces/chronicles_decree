@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // The summary on top of a card or character editor: what goes along with every
-// message, its share of the context, and what is only sent when it is chosen or
-// triggered. In an editor each part opens the tab that holds it.
+// message and its share of the context; what is only sent when it is chosen or
+// triggered has a list of its own. In an editor each part opens the tab that holds it.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useDebounceFn } from '@vueuse/core';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
 import { PROMPT_PARTS } from '@/components/context/context-parts';
+import OptionalContentDialog from './OptionalContentDialog.vue';
+import { icons } from '@/design/icons';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { aboutTokens } from '@/components/panels/lore-helpers';
 import { CHAT_CONNECTION_ROLE, useSettingsStore, useTokenCountsStore } from '@/stores';
@@ -33,11 +35,20 @@ const counter = computed(() =>
   [connection.value?.id, connection.value?.model, connection.value?.tokenizer].join('|'),
 );
 
+const listOpen = ref(false);
+const optionalCount = computed(() => props.parts.optional.reduce((sum, group) => sum + group.items.length, 0));
+function openTab(tab: string): void {
+  listOpen.value = false;
+  emit('open', tab);
+}
+
 const texts = computed(() => [
   ...new Set(
     [
-      ...[...props.parts.always, ...props.parts.chosen].flatMap((part) => part.texts),
+      ...props.parts.always.flatMap((part) => part.texts),
       ...props.parts.scenarios.map((scenario) => scenario.text),
+      // Counted only once somebody looks: a card can hold hundreds.
+      ...(listOpen.value ? props.parts.optional.flatMap((group) => group.items.map((item) => item.text)) : []),
     ].filter((text) => text.trim()),
   ),
 ]);
@@ -73,7 +84,7 @@ const count = useDebounceFn(async (seq: number) => {
 }, 400);
 
 watch(
-  [() => JSON.stringify(props.parts), counter],
+  [() => JSON.stringify(props.parts), counter, listOpen],
   ([, tokenizer], [, before]) => {
     if (tokenizer !== before) known.value = new Map();
     sequence += 1;
@@ -143,7 +154,7 @@ const bar = computed(() => {
 });
 
 function label(part: SizePart): string {
-  if (part.texts.length === 0 || pending.value || failed.value) return part.label;
+  if (pending.value || failed.value) return part.label;
   return `${part.label}: ${aboutTokens(tokensOf(part.texts))}`;
 }
 </script>
@@ -224,34 +235,27 @@ function label(part: SizePart): string {
       </UButton>
       <span v-if="shown.always.length === 0 && !largest" class="text-meta text-muted">Nothing yet</span>
     </div>
-    <div v-if="shown.chosen.length > 0" class="flex min-w-0 flex-wrap items-center gap-1.5">
-      <span class="text-meta text-muted">Only when chosen or triggered</span>
-      <template v-if="props.reading">
-        <UBadge
-          v-for="part in shown.chosen"
-          :key="part.key"
-          :data-content-size-part="part.key"
-          :label="label(part)"
-          color="neutral"
-          variant="subtle"
-          class="max-w-full"
-          :ui="{ label: 'whitespace-normal wrap-anywhere' }"
-        />
-      </template>
-      <template v-else>
-        <UButton
-          v-for="part in shown.chosen"
-          :key="part.key"
-          :data-content-size-part="part.key"
-          :label="label(part)"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          class="touch-target max-w-full text-left"
-          :ui="{ label: 'whitespace-normal wrap-anywhere' }"
-          @click="emit('open', part.tab)"
-        />
-      </template>
-    </div>
+    <UButton
+      v-if="optionalCount > 0"
+      data-content-size-optional
+      :label="`Optional / triggered (${optionalCount})`"
+      :icon="icons.list"
+      size="xs"
+      color="neutral"
+      variant="soft"
+      aria-haspopup="dialog"
+      class="touch-target self-start"
+      @click="listOpen = true"
+    />
+    <OptionalContentDialog
+      v-if="listOpen"
+      :groups="shown.optional"
+      :free="shown.free"
+      :tokens="known"
+      :failed="failed"
+      :reading="props.reading"
+      @close="listOpen = false"
+      @open="openTab"
+    />
   </section>
 </template>

@@ -61,6 +61,8 @@ export const icons = {
   meaning: 'i-lucide-waypoints',
   palette: 'i-lucide-palette',
   clock: 'i-lucide-clock',
+  repeat: 'i-lucide-repeat',
+  dices: 'i-lucide-dices',
   lock: 'i-lucide-lock',
   lockOpen: 'i-lucide-lock-open',
   pencil: 'i-lucide-pencil',

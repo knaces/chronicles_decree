@@ -18,6 +18,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import TriggerStep from '@/components/container/TriggerStep.vue';
+import { TRIGGER_ICONS } from '@/composables/trigger-icons';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { LONG_TEXT_PROPS } from '@/components/library/editors/editor-helpers';
 import FormField from '@/components/container/FormField.vue';
@@ -917,6 +918,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
             v-if="name === 'cadence'"
             data-trigger-step="cadence"
             title="Cadence"
+            :icon="effectiveSpec.on_turn_count === 1 ? TRIGGER_ICONS.always : TRIGGER_ICONS.cadence"
             :order="index + 1"
             :on="on.cadence"
             :summary="summaries.cadence"
@@ -941,6 +943,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
             v-else-if="name === 'keywords'"
             data-trigger-step="keywords"
             title="Keywords"
+            :icon="TRIGGER_ICONS.keywords"
             :order="index + 1"
             :on="on.keywords"
             :summary="summaries.keywords"
@@ -1057,6 +1060,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
             v-else
             data-trigger-step="probability"
             title="Probability"
+            :icon="TRIGGER_ICONS.probability"
             :order="index + 1"
             :on="on.probability"
             :summary="summaries.probability"
