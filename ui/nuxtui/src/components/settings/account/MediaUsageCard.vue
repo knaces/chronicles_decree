@@ -127,7 +127,7 @@ function linkOf({ type, id }: MediaHolder) {
             :data-media-holder="holder.id"
             class="flex min-w-0 items-center justify-between gap-3 text-sm"
           >
-            <ULink :to="holder.to" class="touch-target flex min-w-0 items-center py-1">
+            <ULink :to="holder.to" class="touch-target flex min-w-0 items-center py-1 underline">
               <span class="truncate">{{ holder.name }}</span>
             </ULink>
             <span class="shrink-0 tabular-nums text-muted">{{ holder.type }}, {{ formatBytes(holder.bytes) }}</span>

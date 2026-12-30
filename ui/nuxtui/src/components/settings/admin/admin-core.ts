@@ -130,7 +130,7 @@ export function backupMetaLabel(backup: Pick<Backup, 'bytes' | 'files' | 'create
 
 export const CREATE_INVITE_NOTE = 'Invited accounts set their password when accepting the invitation';
 export const EDIT_SELF_HINT =
-  'Sign in as another admin to change your role or active status. You can still update your own username here.';
+  'Sign in as another admin to change your role or active status. You can still change your own username and media limit here.';
 export const EDIT_PENDING_INVITE_HINT =
   'Pending invitation accounts need a password before they can be activated; use Reset password or have them accept the invitation.';
 export const EDIT_GUARD_HINT =

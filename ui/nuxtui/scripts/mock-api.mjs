@@ -2047,7 +2047,7 @@ const MOCK_MEDIA = { images: 31_457_280, audio: 5_242_880, 'gallery/universe': 1
 const mockMediaBytes = Object.values(MOCK_MEDIA).reduce((sum, bytes) => sum + bytes, 0);
 
 handlers['account.media'] = (ctx) => {
-  const chat = state.chats[0];
+  const chat = Object.values(state.chats)[0];
   const universe = state.universes?.[0];
   return ok({
     bytes: mockMediaBytes,
@@ -2295,7 +2295,7 @@ handlers['admin.accounts.stats'] = (ctx) =>
         account_id: a.id,
         last_active_at: Math.max(0, ...live.map((s) => s.created_at)),
         devices: live.length,
-        chats: own ? state.chats.length : 0,
+        chats: own ? Object.keys(state.chats).length : 0,
         media_bytes: own ? mockMediaBytes : 0,
       };
     }),
