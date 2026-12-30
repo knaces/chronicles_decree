@@ -9,13 +9,14 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/account` | session | Current authenticated account |
 | POST | `/account/activity` | session | Report that someone uses a window of this session |
 | PUT | `/account/idle-logout` | session | Set after how many minutes without activity the account's sessions end (0 off) |
+| GET | `/account/media` | session | What the media files of the current profile take, by kind and by the largest owners, and its limit |
 | POST | `/account/password` | session | Change the current account password and revoke all session families |
 | POST | `/account/password/clear` | session | Clear the current account password when it is the only account |
 | GET | `/account/sessions` | session | List the current account's session families |
 | POST | `/account/sessions/revoke-others` | session | Revoke every other session family of the current account |
 | DELETE | `/account/sessions/{id}` | session | Revoke one of the current account's session families |
 | PUT | `/account/ui` | session | Choose the interface the account lands in |
-| GET | `/admin/account-stats` | admin | Last activity, signed-in devices, chats and storage of every account |
+| GET | `/admin/account-stats` | admin | Last activity, signed-in devices, chats and media size of every account |
 | GET | `/admin/accounts` | admin | List all accounts |
 | POST | `/admin/accounts` | admin | Create an active passworded account or an inactive invited account |
 | DELETE | `/admin/accounts/{id}` | admin | Delete an account and its space files |

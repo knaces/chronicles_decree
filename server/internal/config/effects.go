@@ -48,6 +48,8 @@ func DefaultAppConfigEffects() *SystemConfigEffects {
 	e.Register("sharing.", "")
 	// Read whenever someone opens the server's address.
 	e.Register("ui.", "")
+	// Read when an administrator adds an account.
+	e.Register("media.", "")
 	// Compression policy is resolved per scan/status read.
 	e.Register("compression.server.", "")
 	e.Register("compression.browser.", "")

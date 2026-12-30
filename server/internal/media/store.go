@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/safefs"
@@ -15,8 +16,16 @@ import (
 // Store owns media bytes under one profile media root. Relative paths are
 // always slash-separated and validated by the containment guard before any
 // filesystem access; existing symlink components are rejected.
+//
+// It is also the one place that knows how much the files take, and that refuses
+// a new one at the profile's media limit (usage.go).
 type Store struct {
-	root string
+	root  string
+	limit func(ctx context.Context) (int64, error)
+
+	// mu makes a change of the files and of the count one step.
+	mu   sync.Mutex
+	used Usage // nil until somebody asks, and after a change of unknown size
 }
 
 // NewStore creates a media store rooted at root (usually <ProfileDir>/media).
@@ -135,12 +144,46 @@ func openVerifiedFile(root, rel string) (*os.File, os.FileInfo, error) {
 }
 
 // Write atomically stores data at rel via a temp file and rename; temp files
-// are cleaned up on every failure path.
+// are cleaned up on every failure path. It refuses a file that does not fit the
+// media limit.
 func (s *Store) Write(ctx context.Context, rel string, data []byte) error {
+	return s.write(ctx, rel, data, false)
+}
+
+// WriteAdmitted is Write for a file that was let in before (Room, Fits) or that
+// was here already and is put back.
+func (s *Store) WriteAdmitted(ctx context.Context, rel string, data []byte) error {
+	return s.write(ctx, rel, data, true)
+}
+
+func (s *Store) write(ctx context.Context, rel string, data []byte, admitted bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.writeAtomic(ctx, rel, bytes.NewReader(data))
+	full, err := s.resolve(rel)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	replaced := fileSize(full)
+	if !admitted {
+		if err := s.fitsLocked(ctx, int64(len(data)), replaced); err != nil {
+			return err
+		}
+	}
+	err = s.writeAtomic(ctx, rel, bytes.NewReader(data))
+	s.changedLocked(rel, int64(len(data))-replaced, err)
+	return err
+}
+
+// fileSize is the size of a file, 0 when there is none.
+func fileSize(full string) int64 {
+	info, err := os.Lstat(full)
+	if err != nil || !info.Mode().IsRegular() {
+		return 0
+	}
+	return info.Size()
 }
 
 type ctxReader struct {
@@ -252,12 +295,12 @@ func (s *Store) Open(ctx context.Context, rel string) (*os.File, int64, error) {
 }
 
 // Copy atomically copies srcRel to dstRel. Copying a path onto itself is a
-// validated no-op.
+// validated no-op. The media limit never refuses a copy, but the copy counts.
 func (s *Store) Copy(ctx context.Context, srcRel, dstRel string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	src, _, err := s.Open(ctx, srcRel)
+	src, size, err := s.Open(ctx, srcRel)
 	if err != nil {
 		return err
 	}
@@ -273,7 +316,12 @@ func (s *Store) Copy(ctx context.Context, srcRel, dstRel string) error {
 	if srcFull == dstFull {
 		return nil
 	}
-	return s.writeAtomic(ctx, dstRel, src)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	replaced := fileSize(dstFull)
+	err = s.writeAtomic(ctx, dstRel, src)
+	s.changedLocked(dstRel, size-replaced, err)
+	return err
 }
 
 // Delete removes rel. Missing files are a successful no-op (idempotent).
@@ -285,6 +333,8 @@ func (s *Store) Delete(ctx context.Context, rel string) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	info, err := os.Lstat(full)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -298,10 +348,11 @@ func (s *Store) Delete(ctx context.Context, rel string) error {
 	if info.IsDir() {
 		return apperr.Validation("media path is a directory", rel)
 	}
-	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
-		return err
+	if err = os.Remove(full); os.IsNotExist(err) {
+		err = nil
 	}
-	return nil
+	s.changedLocked(rel, -info.Size(), err)
+	return err
 }
 
 // DeleteChatOwner removes the chat's image and audio directories (idempotent).
@@ -338,6 +389,8 @@ func (s *Store) deleteOwnerDir(ctx context.Context, relDir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	info, err := os.Lstat(full)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -351,8 +404,6 @@ func (s *Store) deleteOwnerDir(ctx context.Context, relDir string) error {
 	if !info.IsDir() {
 		return apperr.Validation("media owner path is not a directory", relDir)
 	}
-	if err := os.RemoveAll(full); err != nil {
-		return err
-	}
-	return nil
+	s.used = nil
+	return os.RemoveAll(full)
 }

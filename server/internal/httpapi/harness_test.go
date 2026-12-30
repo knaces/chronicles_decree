@@ -142,6 +142,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		ModelInfo:        modelInfo,
 		Tokenizer:        tokFactory,
 		ShowProviderText: authMgr.MayViewProviderText,
+		MediaLimit:       authMgr.MediaLimit,
 	}
 	if opts.compression {
 		spaceOpts.AppValues = func(ctx context.Context) (map[string]any, error) {

@@ -418,6 +418,9 @@ func (m *Manager) SaveToGallery(ctx context.Context, chatID, imageID, kind, enti
 	if m.deps.Media == nil {
 		return media.Asset{}, apperr.NotConfigured("media manager is not configured")
 	}
+	if err := m.deps.Store.Room(ctx); err != nil {
+		return media.Asset{}, err
+	}
 	f, img, err := m.OpenBytes(ctx, chatID, imageID)
 	if err != nil {
 		return media.Asset{}, err

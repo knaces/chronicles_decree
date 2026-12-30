@@ -25,6 +25,9 @@ func RegisterAccountSessionRoutes(reg *Registry, deps Deps) {
 	Register[IdleLogoutRequest, AccountResponse](reg, http.MethodPut, "/account/idle-logout",
 		"Set after how many minutes without activity the account's sessions end (0 off)", AccessSession, h.setIdleLogout)
 
+	Register[NoRequest, AccountMediaResponse](reg, http.MethodGet, "/account/media",
+		"What the media files of the current profile take, by kind and by the largest owners, and its limit", AccessSession, h.accountMedia)
+
 	Register[ActivityRequest, Empty](reg, http.MethodPost, "/account/activity",
 		"Report that someone uses a window of this session", AccessSession, h.noteActivity)
 }

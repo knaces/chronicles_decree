@@ -47,7 +47,7 @@ func statusForCode(code apperr.Code) int {
 		return http.StatusGone
 	case apperr.CodeConflict, apperr.CodeBusy, apperr.CodeIdempotencyConflict, apperr.CodeUIStateConflict:
 		return http.StatusConflict
-	case apperr.CodeUIStateTooLarge, apperr.CodeExtensionTooLarge:
+	case apperr.CodeUIStateTooLarge, apperr.CodeExtensionTooLarge, apperr.CodeMediaLimit:
 		return http.StatusRequestEntityTooLarge
 	case apperr.CodeQueueFull, apperr.CodeThrottled:
 		return http.StatusTooManyRequests

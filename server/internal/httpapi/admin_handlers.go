@@ -33,6 +33,10 @@ func (h *handlers) createAccount(c *Call, req CreateAccountRequest) (AccountResp
 	if err != nil {
 		return AccountResponse{}, err
 	}
+	mediaLimit, err := h.newProfileMediaLimit(c.Context)
+	if err != nil {
+		return AccountResponse{}, err
+	}
 	acct, err := h.deps.Auth.CreateAccount(c.Context, c.Auth, auth.CreateAccountParams{
 		Username:      req.Username,
 		IsAdmin:       req.IsAdmin,
@@ -40,6 +44,8 @@ func (h *handlers) createAccount(c *Call, req CreateAccountRequest) (AccountResp
 		Invite:        req.Invite,
 		ActorPassword: req.ActorPassword,
 		UI:            start,
+
+		MediaLimitBytes: mediaLimit,
 	})
 	if err != nil {
 		return AccountResponse{}, err
@@ -57,6 +63,8 @@ func (h *handlers) updateAccount(c *Call, req UpdateAccountRequest) (AccountResp
 		Active:        req.Active,
 		Password:      req.Password,
 		ClearPassword: req.ClearPassword,
+
+		MediaLimitBytes: req.MediaLimitBytes,
 	}
 	if req.ClearPassword {
 		if err := auth.CheckClearFrom(c.Client); err != nil {

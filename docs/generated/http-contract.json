@@ -54,6 +54,23 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/account/media",
+      "access": "session",
+      "summary": "What the media files of the current profile take, by kind and by the largest owners, and its limit",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AccountMediaResponse",
+        "shape": "AccountMediaResponse"
+      }
+    },
+    {
       "method": "POST",
       "path": "/account/password",
       "access": "session",
@@ -159,7 +176,7 @@
       "method": "GET",
       "path": "/admin/account-stats",
       "access": "admin",
-      "summary": "Last activity, signed-in devices, chats and storage of every account",
+      "summary": "Last activity, signed-in devices, chats and media size of every account",
       "stream": false,
       "request": {
         "kind": "none",
@@ -4873,6 +4890,13 @@
           "nested": []
         },
         {
+          "json": "media_limit_bytes",
+          "go": "MediaLimitBytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "revision",
           "go": "Revision",
           "type": "int64",
@@ -4936,6 +4960,42 @@
         }
       ]
     },
+    "AccountMediaResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "bytes",
+          "go": "Bytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kinds",
+          "go": "Kinds",
+          "type": "map[string]int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "largest",
+          "go": "Largest",
+          "type": "[]MediaOwnerSize",
+          "required": true,
+          "nested": [
+            "MediaOwnerSize"
+          ]
+        },
+        {
+          "json": "limit_bytes",
+          "go": "LimitBytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "AccountResponse": {
       "custom": false,
       "empty": false,
@@ -4985,13 +5045,6 @@
           "nested": []
         },
         {
-          "json": "bytes",
-          "go": "Bytes",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
           "json": "chats",
           "go": "Chats",
           "type": "int",
@@ -5008,6 +5061,13 @@
         {
           "json": "last_active_at",
           "go": "LastActiveAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "media_bytes",
+          "go": "MediaBytes",
           "type": "int64",
           "required": true,
           "nested": []
@@ -10017,6 +10077,33 @@
         }
       ]
     },
+    "MediaOwnerSize": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "bytes",
+          "go": "Bytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ModelCatalogResponse": {
       "custom": false,
       "empty": false,
@@ -13703,6 +13790,13 @@
           "json": "is_admin",
           "go": "IsAdmin",
           "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "media_limit_bytes",
+          "go": "MediaLimitBytes",
+          "type": "*int64",
           "required": false,
           "nested": []
         },

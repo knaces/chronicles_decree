@@ -111,6 +111,13 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			return nil, nil
 		}
 	}
+	if err := m.deps.Store.Room(ctx); err != nil {
+		if e, ok := apperr.From(err); ok && e.Code == apperr.CodeMediaLimit && payload.ReplyRowID != "" {
+			job.AddAttemptError("", string(e.Code), "No picture: "+e.Message)
+			return nil, nil
+		}
+		return nil, err
+	}
 
 	// Create the queued row in one chat write transaction. An in-place
 	// regenerate creates none and works on a copy of its source row.
@@ -402,7 +409,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	if err != nil {
 		return fail(err)
 	}
-	if err := m.deps.Store.Write(ctx, rel, generated.Data); err != nil {
+	if err := m.deps.Store.WriteAdmitted(ctx, rel, generated.Data); err != nil {
 		settleCtx := context.WithoutCancel(ctx)
 		_ = m.deps.Store.Delete(settleCtx, rel)
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
@@ -866,6 +873,9 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	}
 	if m.deps.Media == nil {
 		return nil, apperr.NotConfigured("media manager is not configured")
+	}
+	if err := m.deps.Store.Room(ctx); err != nil {
+		return nil, err
 	}
 	if m.deps.GenerateImage == nil {
 		return nil, apperr.NotConfigured("image generation provider is not configured")

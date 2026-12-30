@@ -934,10 +934,13 @@ No test functions.
 - TestLoreIsFoundByMeaning
 - TestLorebookEntriesReorderHTTP
 - TestLorebookSizes
+- TestMediaLimitOfPictures
+- TestMediaLimitOfSpeech
 - TestMemberRemovedWhileReplying
 - TestMethodNotAllowedJSONWithAllow
 - TestModelListFollowsTheConnectionType
 - TestNewNotesKeepTheirOrderAndSpaces
+- TestNewProfilesStartWithTheDefaultMediaLimit
 - TestNewerProfileHTTPHasAPlainMessage
 - TestNoStaticHostReturnsJSON404
 - TestNotesOfAMemberBelongToTheChat
@@ -1212,6 +1215,7 @@ No test functions.
 - TestDetectImageMIMEAndExt
 - TestGalleryAcceptsClosedImageMIMEs
 - TestGalleryExportImportRoundTripAndValidation
+- TestGalleryImportAtTheMediaLimit
 - TestGalleryImportCompensationCleanerAndReset
 - TestGalleryManagerAddCleansUpOnRowFailure
 - TestGalleryManagerCRUDAndNormalization
@@ -1224,6 +1228,8 @@ No test functions.
 - TestShortIDs
 - TestStoreContainment
 - TestStoreContextCancellation
+- TestStoreCountsEveryChange
+- TestStoreMediaLimit
 - TestStoreRejectsLstatOpenSwap
 - TestStoreSymlinkEscape
 - TestStoreWriteReadOpenCopyDelete

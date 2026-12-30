@@ -58,6 +58,8 @@ type CreateAccountParams struct {
 	ActorPassword string
 	// UI is the interface the account starts with.
 	UI string
+	// MediaLimitBytes is the media limit it starts with; 0 no limit.
+	MediaLimitBytes int64
 }
 
 // CreateAccount creates an account on behalf of an active admin. Active
@@ -70,6 +72,9 @@ type CreateAccountParams struct {
 func (m *Manager) CreateAccount(ctx context.Context, actor AuthContext, params CreateAccountParams) (Account, error) {
 	uname, err := validateUsername(params.Username)
 	if err != nil {
+		return Account{}, err
+	}
+	if err := validateMediaLimit(params.MediaLimitBytes); err != nil {
 		return Account{}, err
 	}
 	var newPasswordHash string
@@ -167,8 +172,8 @@ func (m *Manager) CreateAccount(ctx context.Context, actor AuthContext, params C
 			active = 0
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO account (id, username, is_admin, active, password_hash, ui, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,?,1)`,
-			id, uname, boolInt(params.IsAdmin), active, newPasswordHash, params.UI, nowMs, nowMs); err != nil {
+			`INSERT INTO account (id, username, is_admin, active, password_hash, ui, media_limit_bytes, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,?,?,1)`,
+			id, uname, boolInt(params.IsAdmin), active, newPasswordHash, params.UI, params.MediaLimitBytes, nowMs, nowMs); err != nil {
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("username already exists", nil)
 			}
@@ -194,6 +199,26 @@ func (m *Manager) CreateAccount(ctx context.Context, actor AuthContext, params C
 		return Account{}, normalizeErr(err)
 	}
 	return out, nil
+}
+
+func validateMediaLimit(bytes int64) error {
+	if bytes < 0 {
+		return apperr.Validation("the media limit must be 0 (none) or more", "media_limit_bytes")
+	}
+	return nil
+}
+
+// MediaLimit is the most bytes the media of an account may take; 0 no limit.
+func (m *Manager) MediaLimit(ctx context.Context, id string) (int64, error) {
+	var limit int64
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT media_limit_bytes FROM account WHERE id = ?`, id).Scan(&limit)
+		if errors.Is(err, storage.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return limit, normalizeErr(err)
 }
 
 // requireActiveAdmin verifies the actor is a currently active admin.
@@ -260,6 +285,11 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		}
 		newUsername = u
 	}
+	if patch.MediaLimitBytes != nil {
+		if err := validateMediaLimit(*patch.MediaLimitBytes); err != nil {
+			return Account{}, err
+		}
+	}
 	var newPasswordHash string
 	if patch.Password != nil {
 		if err := validatePassword(*patch.Password, m.policy.PasswordMinLength); err != nil {
@@ -309,6 +339,9 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		if patch.Active != nil {
 			next.Active = *patch.Active
 		}
+		if patch.MediaLimitBytes != nil {
+			next.MediaLimitBytes = *patch.MediaLimitBytes
+		}
 		passwordChanged := patch.Password != nil
 		if passwordChanged {
 			next.passwordHash = newPasswordHash
@@ -334,8 +367,8 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 			return apperr.Conflict("account must have a password before activation", target.Account)
 		}
 		matched, err := storage.ExecCAS(ctx, tx,
-			`UPDATE account SET username = ?, is_admin = ?, active = ?, password_hash = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
-			next.Username, boolInt(next.IsAdmin), boolInt(next.Active), next.passwordHash, nowMs, id, expectedRevision)
+			`UPDATE account SET username = ?, is_admin = ?, active = ?, password_hash = ?, media_limit_bytes = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
+			next.Username, boolInt(next.IsAdmin), boolInt(next.Active), next.passwordHash, next.MediaLimitBytes, nowMs, id, expectedRevision)
 		if err != nil {
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("username already exists", nil)
@@ -368,12 +401,13 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		next.Revision = target.Revision + 1
 		out = next.Account
 		m.auditTx(ctx, tx, target.ID, AuditEventAccountUpdated, map[string]any{
-			"actor_id":         actor.Account.ID,
-			"username":         next.Username,
-			"is_admin":         next.IsAdmin,
-			"active":           next.Active,
-			"password_changed": passwordChanged,
-			"password_cleared": passwordCleared,
+			"actor_id":          actor.Account.ID,
+			"username":          next.Username,
+			"is_admin":          next.IsAdmin,
+			"active":            next.Active,
+			"password_changed":  passwordChanged,
+			"password_cleared":  passwordCleared,
+			"media_limit_bytes": next.MediaLimitBytes,
 		})
 		if passwordCleared {
 			m.auditTx(ctx, tx, target.ID, AuditEventPasswordCleared, map[string]any{

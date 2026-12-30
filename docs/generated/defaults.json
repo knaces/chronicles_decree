@@ -5,7 +5,7 @@
   "catalogs": [
     {
       "id": "app",
-      "version": "11",
+      "version": "12",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -255,6 +255,16 @@
             },
             "type": "object"
           },
+          "media": {
+            "additionalProperties": false,
+            "properties": {
+              "new_profile_limit_bytes": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "server": {
             "additionalProperties": false,
             "properties": {
@@ -433,6 +443,9 @@
         "http": {
           "max_body_bytes": 268435456,
           "trusted_proxies": []
+        },
+        "media": {
+          "new_profile_limit_bytes": 0
         },
         "server": {
           "listen": "127.0.0.1:8080"
@@ -7870,6 +7883,9 @@
     "http": {
       "max_body_bytes": 268435456,
       "trusted_proxies": []
+    },
+    "media": {
+      "new_profile_limit_bytes": 0
     },
     "server": {
       "listen": "127.0.0.1:8080"

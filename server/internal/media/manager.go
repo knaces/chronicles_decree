@@ -442,13 +442,23 @@ func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []
 }
 
 // AddGenerated is Add for a generated picture and keeps how it was made. With
-// first it goes in front of the others, which makes it the avatar.
+// first it goes in front of the others, which makes it the avatar. The caller
+// asked the store for Room before the picture was made.
 func (m *Manager) AddGenerated(ctx context.Context, kind, id string, data []byte, tags []string, note string, made Made, first bool) (Asset, error) {
 	assets, err := m.add(ctx, kind, id, [][]byte{data}, tags, note, &made, first)
 	if err != nil {
 		return Asset{}, err
 	}
 	return assets[0], nil
+}
+
+// Usage is what all media of the profile take, chats included.
+func (m *Manager) Usage(ctx context.Context) (Usage, error) {
+	store, err := m.requireStore()
+	if err != nil {
+		return nil, err
+	}
+	return store.Usage(ctx)
 }
 
 // Update replaces asset tags/note metadata with CAS on expectedRevision. An
@@ -763,6 +773,20 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	if err != nil {
 		return err
 	}
+	// The files of the gallery it replaces go only after the commit.
+	var size, freed int64
+	for _, asset := range planned {
+		size += int64(len(asset.data))
+	}
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM entity_media WHERE entity_kind = ? AND entity_id = ?`,
+		kind, id).Scan(&freed); err != nil {
+		return err
+	}
+	if size > freed {
+		if err := store.Fits(ctx, size, freed); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM entity_media WHERE entity_kind = ? AND entity_id = ?`, kind, id); err != nil {
 		return err
 	}
@@ -798,7 +822,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 		for i := len(files) - 1; i >= 0; i-- {
 			w := files[i]
 			if w.hadBackup {
-				_ = store.Write(cleanupCtx, w.rel, w.backup)
+				_ = store.WriteAdmitted(cleanupCtx, w.rel, w.backup)
 			} else {
 				_ = store.Delete(cleanupCtx, w.rel)
 			}
@@ -823,7 +847,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			rollbackLocal()
 			return rerr
 		}
-		if err := store.Write(ctx, rel, asset.data); err != nil {
+		if err := store.WriteAdmitted(ctx, rel, asset.data); err != nil {
 			rollbackLocal()
 			return err
 		}

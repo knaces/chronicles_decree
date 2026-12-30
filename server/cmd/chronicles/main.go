@@ -335,6 +335,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		ModelInfo:        modelInfo,
 		Tokenizer:        tokFactory,
 		ShowProviderText: authMgr.MayViewProviderText,
+		MediaLimit:       authMgr.MediaLimit,
 		AppValues: func(ctx context.Context) (map[string]any, error) {
 			return resolver.Application(ctx)
 		},

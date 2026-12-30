@@ -111,8 +111,12 @@ func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tag
 			_ = store.Delete(context.WithoutCancel(ctx), rel)
 		}
 	}
+	write := store.Write
+	if made != nil {
+		write = store.WriteAdmitted
+	}
 	for i, asset := range assets {
-		if err := store.Write(ctx, asset.StoragePath, images[i]); err != nil {
+		if err := write(ctx, asset.StoragePath, images[i]); err != nil {
 			removeWritten()
 			return nil, err
 		}

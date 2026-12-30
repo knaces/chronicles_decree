@@ -69,7 +69,7 @@ func TestAdminUsers(t *testing.T) {
 		LastActiveAt int64  `json:"last_active_at"`
 		Devices      int    `json:"devices"`
 		Chats        int    `json:"chats"`
-		Bytes        int64  `json:"bytes"`
+		MediaBytes   int64  `json:"media_bytes"`
 	}
 	statsOf := func(id string) stats {
 		t.Helper()
@@ -125,7 +125,7 @@ func TestAdminUsers(t *testing.T) {
 	}
 
 	// Looking at an account that was never used leaves no trace of a space.
-	if s := statsOf(idle.ID); s.LastActiveAt != 0 || s.Devices != 0 || s.Chats != 0 || s.Bytes != 0 || usageOf(idle.ID).Totals.Calls != 0 {
+	if s := statsOf(idle.ID); s.LastActiveAt != 0 || s.Devices != 0 || s.Chats != 0 || s.MediaBytes != 0 || usageOf(idle.ID).Totals.Calls != 0 {
 		t.Fatalf("unused account = %+v", s)
 	}
 	if _, err := os.Stat(h.userDir(idle.ID)); !os.IsNotExist(err) {
@@ -147,7 +147,7 @@ func TestAdminUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := statsOf(bobAcct.ID); s.LastActiveAt == 0 || s.Devices != 1 || s.Bytes == 0 {
+	if s := statsOf(bobAcct.ID); s.LastActiveAt == 0 || s.Devices != 1 || s.MediaBytes != 0 {
 		t.Fatalf("active account = %+v", s)
 	}
 	if u := usageOf(bobAcct.ID); u.Totals.Calls != 1 {

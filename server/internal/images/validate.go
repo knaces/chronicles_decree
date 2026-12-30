@@ -66,10 +66,18 @@ func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, ty
 			if err != nil {
 				return err
 			}
+			if p.ReplyRowID == "" { // one nobody asked for ends with a note instead
+				if err := m.deps.Store.Room(ctx); err != nil {
+					return err
+				}
+			}
 			return m.validateChatImageAction(ctx, owner.ID, p)
 		case "image.regenerate":
 			rp, ov, err := generation.DecodeImageRegeneratePayload(payload)
 			if err != nil {
+				return err
+			}
+			if err := m.deps.Store.Room(ctx); err != nil {
 				return err
 			}
 			return m.validateChatRegenerateAction(ctx, owner.ID, rp.ImageID, ov)
@@ -82,6 +90,9 @@ func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, ty
 		}
 		p, err := generation.DecodeImagePayload(payload)
 		if err != nil {
+			return err
+		}
+		if err := m.deps.Store.Room(ctx); err != nil {
 			return err
 		}
 		return m.validateEntityImageAction(ctx, string(owner.Kind), owner.ID, p)

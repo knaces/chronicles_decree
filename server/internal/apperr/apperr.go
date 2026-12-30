@@ -26,6 +26,7 @@ const (
 	CodeUIStateConflict     Code = "ui_state_conflict"
 	CodeUIStateTooLarge     Code = "ui_state_too_large"
 	CodeExtensionTooLarge   Code = "extension_too_large"
+	CodeMediaLimit          Code = "media_limit"
 	CodeQueueFull           Code = "queue_full"
 	CodeThrottled           Code = "throttled"
 	CodeGuidedInvalid       Code = "guided_invalid"

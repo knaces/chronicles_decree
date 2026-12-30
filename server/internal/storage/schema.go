@@ -715,6 +715,13 @@ var tierMigrations = map[Tier][]migration{
 			version:    10,
 			statements: []string{`ALTER TABLE account ADD COLUMN ui TEXT NOT NULL DEFAULT ''`},
 		},
+		{
+			// v11: an administrator can limit the media files of an account.
+			version: 11,
+			statements: []string{
+				`ALTER TABLE account ADD COLUMN media_limit_bytes INTEGER NOT NULL DEFAULT 0 CHECK (media_limit_bytes >= 0)`,
+			},
+		},
 	},
 	Profile: {
 		{

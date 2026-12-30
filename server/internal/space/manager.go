@@ -66,6 +66,9 @@ type Options struct {
 	// matching by words alone. Companion is the sidecar's model of a name.
 	Vectors   *vectors.Service
 	Companion func(model string) vectors.Embedder
+	// MediaLimit is the most bytes an account's media may take, 0 for no limit;
+	// nil limits nobody.
+	MediaLimit func(ctx context.Context, accountID string) (int64, error)
 }
 
 // ErrOpenFailed wraps every failure to open a profile space (unreadable or
@@ -285,6 +288,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
 	}
 	mediaStore := media.NewStore(MediaDir(m.dataDir, accountID))
+	if limit := m.opts.MediaLimit; limit != nil {
+		mediaStore.SetLimit(func(ctx context.Context) (int64, error) { return limit(ctx, accountID) })
+	}
 	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes))
 	wireMediaHooks(seeds, characters, universes, mediaMgr)
 

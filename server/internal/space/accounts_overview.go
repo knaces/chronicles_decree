@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/usage"
 )
@@ -50,8 +51,8 @@ func (m *Manager) StopWork(ctx context.Context, accountID string) error {
 	return entry.space.Generation.StopAll(ctx)
 }
 
-// AccountSize counts an account's chats and the bytes of all its files.
-func (m *Manager) AccountSize(accountID string) (chats int, bytes int64, err error) {
+// AccountSize counts an account's chats and the bytes of its media.
+func (m *Manager) AccountSize(ctx context.Context, accountID string) (chats int, mediaBytes int64, err error) {
 	if err := validateAccountID(accountID); err != nil {
 		return 0, 0, err
 	}
@@ -59,19 +60,8 @@ func (m *Manager) AccountSize(accountID string) (chats int, bytes int64, err err
 	if err != nil {
 		return 0, 0, err
 	}
-	err = filepath.WalkDir(ProfileDir(m.dataDir, accountID), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			var info fs.FileInfo
-			if info, err = d.Info(); err == nil {
-				bytes += info.Size()
-			}
-		}
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil // no space yet, or deleted since the listing
-		}
-		return err
-	})
-	return len(ids), bytes, err
+	used, err := media.Measure(ctx, MediaDir(m.dataDir, accountID))
+	return len(ids), used.Total(), err
 }
 
 func (m *Manager) chatFiles(accountID string) ([]string, error) {

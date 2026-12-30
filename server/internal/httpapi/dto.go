@@ -16,10 +16,12 @@ type Account struct {
 	// IdleLogoutMinutes ends a session after this time without activity; 0 never.
 	IdleLogoutMinutes int64 `json:"idle_logout_minutes"`
 	// UI is the interface the account lands in; empty while it never got one.
-	UI        string `json:"ui"`
-	CreatedAt int64  `json:"created_at"`
-	UpdatedAt int64  `json:"updated_at"`
-	Revision  int64  `json:"revision"`
+	UI string `json:"ui"`
+	// MediaLimitBytes is the most its media files may take; 0 no limit.
+	MediaLimitBytes int64 `json:"media_limit_bytes"`
+	CreatedAt       int64 `json:"created_at"`
+	UpdatedAt       int64 `json:"updated_at"`
+	Revision        int64 `json:"revision"`
 }
 
 func accountFromAuth(a auth.Account) Account {
@@ -31,6 +33,7 @@ func accountFromAuth(a auth.Account) Account {
 		HasPassword:       a.HasPassword,
 		IdleLogoutMinutes: a.IdleLogoutMinutes,
 		UI:                a.UI,
+		MediaLimitBytes:   a.MediaLimitBytes,
 		CreatedAt:         a.CreatedAt,
 		UpdatedAt:         a.UpdatedAt,
 		Revision:          a.Revision,
@@ -178,6 +181,8 @@ type UpdateAccountRequest struct {
 	Active           *bool   `json:"active,omitempty"`
 	Password         *string `json:"password,omitempty"`
 	ClearPassword    bool    `json:"clear_password,omitempty"`
+	// MediaLimitBytes is the media limit; 0 takes it away.
+	MediaLimitBytes *int64 `json:"media_limit_bytes,omitempty"`
 }
 
 // DeleteAccountRequest is DELETE /admin/accounts/{id}.

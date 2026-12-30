@@ -18,7 +18,7 @@ type AccountStats struct {
 	LastActiveAt int64 `json:"last_active_at"`
 	Devices      int   `json:"devices"` // sessions that are signed in
 	Chats        int   `json:"chats"`
-	Bytes        int64 `json:"bytes"` // all files of the account
+	MediaBytes   int64 `json:"media_bytes"`
 }
 
 // AccountStatsResponse is GET /admin/account-stats.
@@ -57,7 +57,7 @@ func RegisterAdminUsersRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 
 	Register[NoRequest, AccountStatsResponse](reg, http.MethodGet, "/admin/account-stats",
-		"Last activity, signed-in devices, chats and storage of every account", AccessAdmin, h.accountStats)
+		"Last activity, signed-in devices, chats and media size of every account", AccessAdmin, h.accountStats)
 
 	Register[NoRequest, AccountUsageResponse](reg, http.MethodGet, "/admin/accounts/{id}/usage",
 		"Totals of the model calls an account has on record", AccessAdmin, h.accountUsage)
@@ -80,13 +80,13 @@ func (h *handlers) accountStats(c *Call, _ NoRequest) (AccountStatsResponse, err
 	}
 	out := AccountStatsResponse{Accounts: make([]AccountStats, 0, len(accounts))}
 	for _, a := range accounts {
-		chats, bytes, err := h.deps.Spaces.AccountSize(a.ID)
+		chats, bytes, err := h.deps.Spaces.AccountSize(c.Context, a.ID)
 		if err != nil {
 			return AccountStatsResponse{}, err
 		}
 		out.Accounts = append(out.Accounts, AccountStats{
 			AccountID: a.ID, LastActiveAt: activity[a.ID].LastActiveAt, Devices: activity[a.ID].Devices,
-			Chats: chats, Bytes: bytes,
+			Chats: chats, MediaBytes: bytes,
 		})
 	}
 	return out, nil

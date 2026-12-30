@@ -10,14 +10,14 @@ Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 11 | application | configs/app.jsonc |
+| app | 12 | application | configs/app.jsonc |
 | profile | 28 | profile | configs/profile.jsonc |
 | scroll | 9 | profile | configs/scroll.jsonc |
 | cache | 4 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
-- Version: 11
+- Version: 12
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -73,6 +73,8 @@ Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 | http | object | yes | additionalProperties: false |
 | http.max_body_bytes | integer | yes | minimum: 1 |
 | http.trusted_proxies | array(string) | yes | - |
+| media | object | yes | additionalProperties: false |
+| media.new_profile_limit_bytes | integer | yes | minimum: 0 |
 | server | object | yes | additionalProperties: false |
 | server.listen | string | yes | - |
 | sharing | object | yes | additionalProperties: false |
@@ -127,6 +129,7 @@ Catalog hash: `247ae052c1bdbcd4da147bb08ca7bd2bce2dd298e72e918e9ef4b67252ff8e6a`
 | compression.server.timeout_secs | 60 |
 | http.max_body_bytes | 268435456 |
 | http.trusted_proxies | [] |
+| media.new_profile_limit_bytes | 0 |
 | server.listen | "127.0.0.1:8080" |
 | sharing.public_links | false |
 | ui.hidden | [] |

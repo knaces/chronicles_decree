@@ -65,6 +65,28 @@ Type: `AccountResponse`
 |---|---|---|---|---|
 | `account` | Account | `Account` | yes | nested shape: Account |
 
+## GET /account/media
+
+- Access: `session`
+- Summary: What the media files of the current profile take, by kind and by the largest owners, and its limit
+- Request type: `NoRequest`
+- Response type: `AccountMediaResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `AccountMediaResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `bytes` | Bytes | `int64` | yes | - |
+| `kinds` | Kinds | `map[string]int64` | yes | - |
+| `largest` | Largest | `[]MediaOwnerSize` | yes | nested shape: MediaOwnerSize |
+| `limit_bytes` | LimitBytes | `int64` | yes | - |
+
 ## POST /account/password
 
 - Access: `session`
@@ -188,7 +210,7 @@ Type: `AccountResponse`
 ## GET /admin/account-stats
 
 - Access: `admin`
-- Summary: Last activity, signed-in devices, chats and storage of every account
+- Summary: Last activity, signed-in devices, chats and media size of every account
 - Request type: `NoRequest`
 - Response type: `AccountStatsResponse`
 
@@ -286,6 +308,7 @@ Type: `UpdateAccountRequest`
 | `clear_password` | ClearPassword | `bool` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `is_admin` | IsAdmin | `*bool` | no | - |
+| `media_limit_bytes` | MediaLimitBytes | `*int64` | no | - |
 | `password` | Password | `*string` | no | - |
 | `username` | Username | `*string` | no | - |
 
@@ -6249,6 +6272,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `id` | ID | `string` | yes | - |
 | `idle_logout_minutes` | IdleLogoutMinutes | `int64` | yes | - |
 | `is_admin` | IsAdmin | `bool` | yes | - |
+| `media_limit_bytes` | MediaLimitBytes | `int64` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `ui` | UI | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
@@ -6268,10 +6292,10 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `account_id` | AccountID | `string` | yes | - |
-| `bytes` | Bytes | `int64` | yes | - |
 | `chats` | Chats | `int` | yes | - |
 | `devices` | Devices | `int` | yes | - |
 | `last_active_at` | LastActiveAt | `int64` | yes | - |
+| `media_bytes` | MediaBytes | `int64` | yes | - |
 
 ### ActionOwner
 
@@ -6682,6 +6706,14 @@ Nested struct shapes referenced by route request and response field tables.
 | `model` | Model | `string` | no | - |
 | `provider` | Provider | `string` | no | - |
 | `raw` | Raw | `map[string]any` | no | - |
+
+### MediaOwnerSize
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `bytes` | Bytes | `int64` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
 
 ### ModelInfoDTO
 

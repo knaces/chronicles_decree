@@ -172,6 +172,9 @@ func (m *Manager) speak(ctx context.Context, job *generation.JobHandle, chatID, 
 	if err == nil || !errors.Is(err, storage.ErrNoRows) {
 		return out, err
 	}
+	if err := m.deps.Store.Room(ctx); err != nil {
+		return out, err
+	}
 	data, mime, ext, err := m.generate(ctx, job, conn, part)
 	if err != nil {
 		return out, err
@@ -181,7 +184,7 @@ func (m *Manager) speak(ctx context.Context, job *generation.JobHandle, chatID, 
 	if err != nil {
 		return out, err
 	}
-	if err := m.deps.Store.Write(ctx, path, data); err != nil {
+	if err := m.deps.Store.WriteAdmitted(ctx, path, data); err != nil {
 		return out, err
 	}
 	err = m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
