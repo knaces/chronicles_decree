@@ -28,8 +28,9 @@ func TestChatGPTFrame(t *testing.T) {
 		Message{Role: "assistant", Content: "yo"}, Message{Role: "system", Content: "tail"},
 	)
 	want := map[string]any{
-		"model": "m", "store": false, "stream": true, "instructions": "a\n\nb",
+		"model": "m", "store": false, "stream": true,
 		"input": []any{
+			item("developer", "a"), item("developer", "b"),
 			item("user", []any{
 				map[string]any{"type": "input_text", "text": "hi"},
 				map[string]any{"type": "input_file", "filename": "x.pdf", "file_data": "data:application/pdf;base64,QQ=="},
@@ -41,7 +42,7 @@ func TestChatGPTFrame(t *testing.T) {
 		t.Fatalf("body = %v", got)
 	}
 	got = frame(Message{Role: "system", Content: "only"})
-	if got["instructions"] != nil || !reflect.DeepEqual(got["input"], []any{item("developer", "only")}) {
+	if !reflect.DeepEqual(got["input"], []any{item("developer", "only")}) {
 		t.Fatalf("body = %v", got)
 	}
 

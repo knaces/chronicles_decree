@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"io"
-	"strings"
 )
 
 // ProtocolChatGPT is the Responses API paid by a user's ChatGPT plan: the login
@@ -37,18 +36,13 @@ type responsesItem struct {
 	Content any    `json:"content"`
 }
 
-// Frame sends the system text the prompt opens with as instructions, and later
-// system messages as developer ones: system items are refused. The plan only
-// answers as a stream and keeps nothing.
+// Frame sends every message in its place, system ones as developer ones: system
+// items are refused. The opening ones do not go into the instructions field,
+// with which the plan reads much less of an unchanged prompt from its cache.
+// The plan only answers as a stream and keeps nothing.
 func (chatGPTProtocol) Frame(req *Request) (map[string]any, error) {
-	messages := req.Messages
-	var opening []string
-	for len(messages) > 0 && messages[0].Role == "system" && len(messages[0].Files) == 0 {
-		opening = append(opening, messages[0].Content)
-		messages = messages[1:]
-	}
-	input := make([]responsesItem, 0, len(messages))
-	for _, msg := range messages {
+	input := make([]responsesItem, 0, len(req.Messages))
+	for _, msg := range req.Messages {
 		item := responsesItem{Role: msg.Role, Content: msg.Content}
 		if item.Role == "system" {
 			item.Role = "developer"
@@ -64,16 +58,7 @@ func (chatGPTProtocol) Frame(req *Request) (map[string]any, error) {
 		}
 		input = append(input, item)
 	}
-	if len(input) == 0 {
-		// A prompt of instructions alone still needs something to answer.
-		input = append(input, responsesItem{Role: "developer", Content: strings.Join(opening, "\n\n")})
-		opening = nil
-	}
-	body := map[string]any{"model": req.Model, "input": input, "store": false, "stream": true}
-	if len(opening) > 0 {
-		body["instructions"] = strings.Join(opening, "\n\n")
-	}
-	return body, nil
+	return map[string]any{"model": req.Model, "input": input, "store": false, "stream": true}, nil
 }
 
 // MapTyped keeps the options the plan takes. Temperature, top P, a reply limit
