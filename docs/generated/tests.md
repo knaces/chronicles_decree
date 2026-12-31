@@ -1373,6 +1373,7 @@ No test functions.
 - TestApiCRUDCASDeleteGuardsAndSecrets
 - TestAudioSeconds
 - TestCacheBreakpointGate
+- TestCacheKeyHeaderOnlyForChatGPT
 - TestChatGPTPlanChat
 - TestChatGPTSignInStaysWithChatGPT
 - TestChatRequestNamesTheConversation
