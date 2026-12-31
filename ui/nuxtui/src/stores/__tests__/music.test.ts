@@ -4,13 +4,13 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import { BehaviorSubject } from 'rxjs';
 
-const mocks = vi.hoisted(() => ({ record: null as any, chat: null as any, sound: null as any, speech: null as any, music: vi.fn(), make: vi.fn(), keep: vi.fn(), drop: vi.fn() }));
+const mocks = vi.hoisted(() => ({ record: null as any, chat: null as any, sound: null as any, speech: null as any, music: vi.fn(), make: vi.fn(), keep: vi.fn(), drop: vi.fn(), keepSound: vi.fn() }));
 
 vi.mock('@/sync', () => ({
   sync: {
     observeRecord: () => mocks.record,
     chats: { music: mocks.music, makeMusic: mocks.make, keepTrack: mocks.keep },
-    media: { delete: mocks.drop, trackBytes: vi.fn(), trackSound: vi.fn() },
+    media: { delete: mocks.drop, trackBytes: vi.fn(async () => new ArrayBuffer(1)), trackSound: mocks.keepSound },
   },
 }));
 vi.mock('../chat', async () => {
@@ -107,6 +107,20 @@ describe('music of a chat', () => {
     audio.currentTime = 48.5;
     audio.dispatchEvent(new Event('timeupdate'));
     expect(music.current?.id).toBe('b');
+  });
+
+  it('measures a track nobody has measured when it is first played, and only that one', async () => {
+    const samples = new Float32Array(1000).fill(0.5, 0, 500);
+    vi.stubGlobal('OfflineAudioContext', class {
+      decodeAudioData = async () => ({ numberOfChannels: 1, sampleRate: 100, getChannelData: () => samples });
+    });
+    useMusicStore();
+    const unmeasured = [track('a', 'calm'), track('c', 'tense')].map((one) => ({ ...one, sound: null }));
+    mocks.record.next({ data: { mode: 'me', categories: [], tracks: unmeasured, now: { play: 'x', at: 1, by_hand: true, track_ids: ['a'] } } });
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.keepSound.mock.calls).toEqual([['a', expect.objectContaining({ seconds: 10, ends: 5 })]]);
+    vi.stubGlobal('OfflineAudioContext', undefined);
   });
 
   it('steps back while a voice reads', async () => {

@@ -2452,19 +2452,19 @@ test('own tracks are measured, played by mood, and chosen by the reply', async (
       { name: 'mood tense, Low strings.wav', mimeType: 'audio/wav', buffer: toneWav(6, 110) },
     ]);
     await expect(page.locator('[data-track]')).toHaveCount(2);
+    // Measured as they are added: the tone ends a second before the file does.
+    await expect
+      .poll(async () => {
+        const list = await apiOk<{ assets: { sound?: { seconds: number; ends: number } }[] }>(page, 'GET', '/music');
+        return list.assets.map((asset) => asset.sound && Math.round(asset.sound.ends));
+      })
+      .toEqual([5, 5]);
 
     await gotoChat(page, origin, world.chatId);
     await page.locator('[data-composer-overflow]').click();
     await page.getByRole('menuitem', { name: 'Music', exact: true }).click();
     await page.locator('[data-music-mood="calm"]').click();
     await expect(page.locator('[data-music-track]')).toHaveText('Slow river');
-    // Measured when it is first played: the tone ends a second before the file does.
-    await expect
-      .poll(async () => {
-        const list = await apiOk<{ assets: { sound?: { seconds: number; ends: number } }[] }>(page, 'GET', '/music');
-        return list.assets.map((asset) => asset.sound && Math.round(asset.sound.ends)).sort();
-      })
-      .toEqual([5, undefined]);
 
     await page.getByRole('combobox', { name: 'Who chooses the music' }).click();
     await page.getByRole('option', { name: 'The story', exact: true }).click();

@@ -7,7 +7,7 @@
 - A track is a gallery asset with a sound type (`entity_media`, [images-media](images-media.md)): MP3, Ogg, FLAC, WAV or AAC, at most 20 MiB. Its name is the asset's note, taken from the file name.
 - Three galleries hold tracks: that of a universe, the user's own music (kind `profile`, id `music`), and that of a chat (kind `chat`) for tracks made in it. Tracks and pictures of a universe are listed apart, and code that wants a picture never gets a track.
 - **Mood** is the tag `mood:<name>`, **category** the tag `category:<name>`. A track may have several of each, and the names are free. Any other tag is for card rules. Categories are for the user's own music only.
-- **Sound** (`seconds`, `loudness`, `ends`) is measured once by a browser and kept with the track. It is no edit: the revision stays.
+- **Sound** (`seconds`, `loudness`, `ends`) is measured once by a browser, when the track is added in a list or else when it is first played, and kept with the track. It is no edit: the revision stays.
 
 ## Which tracks play
 
