@@ -100,6 +100,7 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 		connectionOptionsMap(target.connection.Options), req.Breakpoints)
 	apiReq.NoStreamOptions = refusesStreamOptions(target.apiRow.BaseURL)
 	target.headers = sessionHeaders(target.headers, target.apiRow.BaseURL, req.Tag.ChatID, req.ConnectionID)
+	target.headers = chatGPTHeaders(target.headers, target.apiRow.Protocol, apiReq)
 	errs := m.errorReporter(target.auth, target.headers)
 	call := m.trackCall(ctx, req, target, apiReq)
 	stream, err := m.client.OpenChat(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)

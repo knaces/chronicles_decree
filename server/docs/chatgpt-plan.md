@@ -35,7 +35,7 @@ Access tokens last an hour and are renewed 5 minutes ahead, one renewal at a tim
 
 ## Requests
 
-`POST /responses` with `store: false`, always as a stream. The system text a prompt opens with becomes `instructions`, later system messages become `developer` ones, because system items are refused. Of the options only `reasoning_effort` and the prompt cache key are sent: the plan refuses temperature, top P, a reply limit, and `previous_response_id`. It answers chats only. No cost is shown, as nothing is billed per token.
+`POST /responses` with `store: false`, always as a stream. The system text a prompt opens with becomes `instructions`, later system messages become `developer` ones, because system items are refused. Of the options only `reasoning_effort` and the prompt cache key are sent: the plan refuses temperature, top P, a reply limit, and `previous_response_id`. It answers chats only. The prompt cache key also goes along as the `session_id` header: with the key in the body alone the plan replaces it with a new one on every request, and nothing is read from the cache (measured in another program of the same author, 2026-12-30: three calls of 7.2k tokens read 0, 0, 0 before and 0, 7206, 7225 after). OpenAI's pages do not mention the header. Calls without a key, such as guided adds, send neither. No cost is shown, as nothing is billed per token.
 
 ## Failure modes
 

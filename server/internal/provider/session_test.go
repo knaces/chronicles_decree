@@ -3,6 +3,8 @@ package provider
 import (
 	"strings"
 	"testing"
+
+	"chronicles-decree/server/internal/api"
 )
 
 func TestSessionHeadersOnlyForOpenCode(t *testing.T) {
@@ -38,5 +40,26 @@ func TestChatRequestNamesTheConversation(t *testing.T) {
 	}
 	if req, err = buildChatRequest(conn, OpenChatRequest{}); err != nil || req.Session != "" {
 		t.Fatalf("session without a chat = %+v err=%v", req, err)
+	}
+}
+
+// The cache key goes along as a header for a ChatGPT plan and nobody else.
+func TestCacheKeyHeaderOnlyForChatGPT(t *testing.T) {
+	req := &api.Request{Typed: map[string]any{"prompt_cache_key": "k"}}
+	if got := chatGPTHeaders(nil, api.ProtocolChatGPT, req); got["session_id"] != "k" {
+		t.Fatalf("headers = %v", got)
+	}
+	for _, protocol := range []string{api.ProtocolOpenAI, api.ProtocolOpenRouter, api.ProtocolNanoGPT} {
+		if got := chatGPTHeaders(nil, protocol, req); got != nil {
+			t.Fatalf("%s gained headers: %v", protocol, got)
+		}
+	}
+	req.Params = map[string]any{"prompt_cache_key": "mine"}
+	if got := chatGPTHeaders(nil, api.ProtocolChatGPT, req); got["session_id"] != "mine" {
+		t.Fatalf("the header differs from the body: %v", got)
+	}
+	own := map[string]string{"Session_ID": "own"}
+	if got := chatGPTHeaders(own, api.ProtocolChatGPT, req); len(got) != 1 || got["Session_ID"] != "own" {
+		t.Fatalf("configured header replaced: %v", got)
 	}
 }

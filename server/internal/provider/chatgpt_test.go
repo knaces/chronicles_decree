@@ -30,10 +30,11 @@ func TestChatGPTPlanChat(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, nil)
 	ctx := context.Background()
-	var auth, path string
+	var auth, path, session string
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auth, path = r.Header.Get("Authorization"), r.URL.Path
+		auth, path, session = r.Header.Get("Authorization"), r.URL.Path, r.Header.Get("session_id")
+		body = nil
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n"+
@@ -82,6 +83,19 @@ func TestChatGPTPlanChat(t *testing.T) {
 	}
 	if body["store"] != false || body["stream"] != true || body["prompt_cache_key"] != "key" {
 		t.Errorf("body = %v", body)
+	}
+
+	if session != "key" {
+		t.Errorf("the cache key's header = %q", session)
+	}
+	// A call beside the story has no key, and must not share the story's.
+	if _, err := env.m.OpenChatOnce(ctx, provider.OpenChatRequest{
+		ConnectionID: conn.ID, Messages: []api.Message{{Role: "user", Content: "hi"}}, Tag: provider.CallTag{ChatID: "chat"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if session != "" || body["prompt_cache_key"] != nil {
+		t.Errorf("a call without a key sent %q, %v", session, body["prompt_cache_key"])
 	}
 
 	connInput.Name, connInput.Type = "pictures", "image"

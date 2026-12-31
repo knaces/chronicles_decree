@@ -10,6 +10,8 @@ import (
 	"maps"
 	"net/url"
 	"strings"
+
+	"chronicles-decree/server/internal/api"
 )
 
 // openCodeSessionHeader is mandatory on OpenCode's chat endpoints.
@@ -27,20 +29,47 @@ func sessionHeaders(headers map[string]string, baseURL, chatID, connectionID str
 	if host != "opencode.ai" && !strings.HasSuffix(host, ".opencode.ai") {
 		return headers
 	}
-	for name := range headers {
-		if strings.EqualFold(name, openCodeSessionHeader) {
-			return headers
-		}
-	}
 	seed := chatID
 	if seed == "" {
 		seed = connectionID
+	}
+	return withHeader(headers, openCodeSessionHeader, sessionID(seed))
+}
+
+// chatGPTSessionHeader carries the prompt cache key of a request paid by a
+// ChatGPT plan. With the key in the body alone the plan puts one of its own in
+// its place, new for every request, and nothing is ever read from the cache.
+const chatGPTSessionHeader = "session_id"
+
+// chatGPTHeaders returns headers with the request's prompt cache key added for
+// a ChatGPT plan. A call without a key gets none, so it never takes the place
+// of the chat's cached prompt. A header the user configured wins.
+func chatGPTHeaders(headers map[string]string, protocol string, req *api.Request) map[string]string {
+	if protocol != api.ProtocolChatGPT {
+		return headers
+	}
+	key, _ := req.Typed["prompt_cache_key"].(string)
+	if own, set := req.Params["prompt_cache_key"]; set {
+		key, _ = own.(string)
+	}
+	if key == "" {
+		return headers
+	}
+	return withHeader(headers, chatGPTSessionHeader, key)
+}
+
+// withHeader returns a copy of headers with one added, unless it is there.
+func withHeader(headers map[string]string, name, value string) map[string]string {
+	for have := range headers {
+		if strings.EqualFold(have, name) {
+			return headers
+		}
 	}
 	out := maps.Clone(headers)
 	if out == nil {
 		out = map[string]string{}
 	}
-	out[openCodeSessionHeader] = sessionID(seed)
+	out[name] = value
 	return out
 }
 
