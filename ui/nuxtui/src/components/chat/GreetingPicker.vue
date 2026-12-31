@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Picks one greeting of a scenario. Greetings have no names, so each is one line
 // with its opening words. With room, the full text sits beside the list in a box
-// of a fixed height: pointing at a line or moving to it with the arrow keys shows
-// it there, a click or Enter picks it. In a narrow place the picked line opens
-// its text below itself. A single greeting is only its text.
+// of a fixed height: the picked greeting's, or that of the line under the pointer or
+// the arrow keys for as long as they are on it. A click or Enter picks a line. In a
+// narrow place the picked line opens its text below itself. A single greeting is
+// only its text.
 import { computed, ref, watch } from 'vue';
-import { useTimeoutFn } from '@vueuse/core';
 import UAccordion from '@nuxt/ui/components/Accordion.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UListbox from '@nuxt/ui/components/Listbox.vue';
@@ -59,17 +59,9 @@ function textOf(index: number): string {
   return props.greetings[index]?.trim() ?? '';
 }
 
-// On the way to the text beside the list the pointer crosses other lines. A line
-// passed while moving towards the text shows only once the pointer rests on it.
-const showSoon = useTimeoutFn((index: number) => (looked.value = index), 200, { immediate: false });
-
 function onPointerMove(event: PointerEvent): void {
-  showSoon.stop();
   const line = (event.target as Element).closest('[role="option"]')?.querySelector<HTMLElement>('[data-greeting-line]');
-  if (!line) return;
-  const index = Number(line.dataset.greetingLine);
-  if (event.movementX > 0) showSoon.start(index);
-  else looked.value = index;
+  looked.value = line ? Number(line.dataset.greetingLine) : null;
 }
 
 function onHighlight(line: { value: unknown } | undefined): void {
@@ -77,7 +69,6 @@ function onHighlight(line: { value: unknown } | undefined): void {
 }
 
 function reset(): void {
-  showSoon.stop();
   looked.value = null;
 }
 
@@ -97,7 +88,6 @@ watch(() => props.greetings, reset);
     ref="root"
     data-greeting-picker
     class="flex min-w-0 flex-col gap-1.5"
-    @mouseleave="reset"
     @focusout="onFocusOut"
   >
     <div class="flex items-center gap-1 text-sm font-medium text-default">
@@ -131,6 +121,7 @@ watch(() => props.greetings, reset);
         class="rounded-none border-e border-default ring-0"
         :ui="{ content: 'max-h-none', item: 'cursor-pointer items-center hover:before:bg-accented/75 data-[state=checked]:font-medium data-[state=checked]:before:bg-primary/10', itemTrailingIcon: 'text-primary' }"
         @pointermove="onPointerMove"
+        @pointerleave="reset"
         @highlight="onHighlight"
         @update:model-value="pick"
       >
@@ -148,7 +139,6 @@ watch(() => props.greetings, reset);
         :aria-label="`Text of greeting ${shown + 1}`"
         tabindex="0"
         class="p-3 text-sm wrap-anywhere focus-visible:-outline-offset-2"
-        @pointerenter="showSoon.stop()"
       >
         <MarkdownProse v-if="shownText" data-greeting-text :text="shownText" :macros="macros" />
         <p v-else data-greeting-empty class="m-0 text-muted">{{ EMPTY_TEXT }}</p>
