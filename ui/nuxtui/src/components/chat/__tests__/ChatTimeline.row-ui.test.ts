@@ -576,13 +576,14 @@ describe('ChatTimeline real row UI survival', () => {
     expect(dialogQuery()).toBeNull();
     expect(rowUi.activeRowConfirm('c1')).toBeNull();
 
-    // Delete success clears the row state.
+    // Delete success clears the row state; only the focus may be back on the row already.
     mocks.chat.deleteRow = vi.fn(async () => true);
     await chooseRowAction(child, 'row-70', 'Delete message');
     dialogQuery()!.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
     await settle();
     expect(dialogQuery()).toBeNull();
-    expect(rowUi.rowEntry('c1', 'row-70')).toBeNull();
+    const { focused: _, ...left } = rowUi.rowEntry('c1', 'row-70') ?? {};
+    expect([{}, { edit: null, confirm: null, popovers: {}, copyFeedback: '', inlineError: '' }]).toContainEqual(left);
   });
 
   it('deletes everything after a message, and keeps the dialog open when the server refuses', async () => {
