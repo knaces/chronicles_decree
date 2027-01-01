@@ -27,8 +27,8 @@ type AuxChatRequest struct {
 // is never recorded into scroll.
 type AuxChatResult = provider.ChatResult
 
-// auxLease is the admission occupancy one auxiliary call holds while in
-// flight.
+// auxLease is the admission occupancy of one auxiliary call while in flight, or
+// of a job between its admission and its start.
 type auxLease struct {
 	connBucket string
 	apiID      string
@@ -142,6 +142,13 @@ func (m *Manager) admitAuxiliaryLocked(hint AdmissionHint, settings ProfileSetti
 	if busy != "" {
 		return auxLease{}, apperr.Busy(busy + " for an auxiliary call")
 	}
+	m.wg.Add(1)
+	return m.occupyLocked(hint, pool), nil
+}
+
+// occupyLocked counts one call against the limits its headroom check passed.
+// Caller holds m.mu since that check.
+func (m *Manager) occupyLocked(hint AdmissionHint, pool *poolState) auxLease {
 	lease := auxLease{connBucket: hint.ConnBucket, apiID: hint.APIID, pool: pool}
 	if lease.pool != nil {
 		lease.pool.active++
@@ -153,8 +160,19 @@ func (m *Manager) admitAuxiliaryLocked(hint AdmissionHint, settings ProfileSetti
 	if lease.apiID != "" {
 		m.auxAPICounts[lease.apiID]++
 	}
-	m.wg.Add(1)
-	return lease, nil
+	return lease
+}
+
+// vacateLocked ends what occupyLocked counted. Caller holds m.mu.
+func (m *Manager) vacateLocked(lease auxLease) {
+	if m.auxCount > 0 {
+		m.auxCount--
+	}
+	releaseCount(m.auxConnCounts, lease.connBucket)
+	releaseCount(m.auxAPICounts, lease.apiID)
+	if lease.pool != nil && lease.pool.active > 0 {
+		lease.pool.active--
+	}
 }
 
 func releaseCount(counts map[string]int, key string) {
@@ -170,14 +188,7 @@ func (m *Manager) releaseAuxiliary(lease auxLease) {
 	defer m.wake()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.auxCount > 0 {
-		m.auxCount--
-	}
-	releaseCount(m.auxConnCounts, lease.connBucket)
-	releaseCount(m.auxAPICounts, lease.apiID)
-	if lease.pool != nil && lease.pool.active > 0 {
-		lease.pool.active--
-	}
+	m.vacateLocked(lease)
 	m.notifyCapacityLocked()
 	m.wg.Done()
 }

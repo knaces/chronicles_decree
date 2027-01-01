@@ -151,12 +151,20 @@ func (m *Manager) tryStartCandidate(ctx context.Context, c scheduleCandidate, hi
 			}
 		}
 	}
-	if _, busy := m.connectionHeadroomLocked(rm, hint, settings, now); busy != "" {
+	pool, busy := m.connectionHeadroomLocked(rm, hint, settings, now)
+	if busy != "" {
 		m.mu.Unlock()
 		return false
 	}
+	// The start writes to the database without m.mu; the place is taken until
+	// the job itself counts, so no auxiliary call gets it meanwhile.
+	lease := m.occupyLocked(hint, pool)
 	m.mu.Unlock()
-	if err := m.startActionLocked(ctx, rec, hint, settings); err != nil {
+	if err := m.startActionLocked(ctx, rec, hint, settings, lease); err != nil {
+		m.mu.Lock()
+		m.vacateLocked(lease)
+		m.notifyCapacityLocked()
+		m.mu.Unlock()
 		m.dropGoneActionLocked(ctx, rec)
 		return false
 	}
@@ -185,7 +193,9 @@ func (m *Manager) dropGoneActionLocked(ctx context.Context, rec *actionRecord) {
 	m.wake()
 }
 
-func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint AdmissionHint, settings ProfileSettings) error {
+// startActionLocked starts an admitted action. The job takes over the place
+// that lease holds; on an error the caller still has it. Caller holds opMu.
+func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint AdmissionHint, settings ProfileSettings, lease auxLease) error {
 	if m.isClosed() {
 		return apperr.Busy("generation manager is closed")
 	}
@@ -260,6 +270,7 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	j.apiID = hint.APIID
 	j.poolKey = hint.PoolKey
 	j.home = hint
+	m.vacateLocked(lease)
 	if hint.PoolKey != "" {
 		pool := m.ensurePoolLocked(hint.PoolKey, settings, now)
 		pool.active++

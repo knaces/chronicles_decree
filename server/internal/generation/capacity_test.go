@@ -193,3 +193,46 @@ func TestConnectionCapIgnoresOtherConnectionsInThePool(t *testing.T) {
 		t.Fatal("second call on b admitted over its own cap")
 	}
 }
+
+// Between the check of the limits and the start of the job, a call outside of
+// jobs must not get the last place.
+func TestStartingJobHoldsItsPlace(t *testing.T) {
+	settings := defaultProfileSettings()
+	hint := AdmissionHint{ConnBucket: "conn-a", PoolKey: "pool-a", APIID: "api-a", MaxConcurrency: 1, APIMaxConcurrency: 1}
+	runner := newGateRunner(false)
+	var env *testEnv
+	var during error
+	refuse := true
+	env = newTestEnv(t, envConfig{
+		settings:      &settings,
+		textRun:       runner.run,
+		admissionHint: func(context.Context, AdmissionHintRequest) (AdmissionHint, error) { return hint, nil },
+		jobHold: func() (func(), bool) {
+			var lease auxLease
+			if lease, during = env.mgr.admitAuxiliary(hint, settings); during == nil {
+				defer env.mgr.releaseAuxiliary(lease)
+			}
+			return func() {}, !refuse
+		},
+	})
+	t.Cleanup(runner.releaseAll)
+	owner := chatOwner(env.newChat("place"))
+	env.mustSubmit(SubmitRequest{Owner: owner, Type: "send", Payload: payloadOf(t, map[string]any{"text": "hi"}), IdempotencyKey: "place-1"})
+	if during == nil {
+		t.Fatal("an auxiliary call took the place of a job that was starting")
+	}
+	// A start that fails gives the place back.
+	lease, err := env.mgr.admitAuxiliary(hint, settings)
+	if err != nil {
+		t.Fatalf("place after a failed start: %v", err)
+	}
+	refuse = false
+	env.mgr.releaseAuxiliary(lease)
+	env.waitFor("job running", func() bool { return runner.count() == 1 })
+	env.mgr.mu.Lock()
+	rm, active := env.mgr.runningMetricsLocked(), env.mgr.pools["pool-a"].active
+	env.mgr.mu.Unlock()
+	if rm.count != 1 || rm.connCounts["conn-a"] != 1 || rm.apiCounts["api-a"] != 1 || active != 1 {
+		t.Fatalf("running job counts as %+v, pool %d, want 1 each", rm, active)
+	}
+}
