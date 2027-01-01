@@ -453,6 +453,27 @@ describe('ChatComposer send states', () => {
     expect(app.text()).toContain('Generation in progress. Enter adds a new line');
   });
 
+  it('runs a command typed during a reply, and never sends it as a message', async () => {
+    Object.assign(mocks.chat, {
+      isGenerating: true, sendState: 'running_with_text', canSend: false, canStop: true,
+      composerPhase: 'running', draftText: '/music none',
+    });
+    mountComposer();
+    await settle();
+    expect(primaryButton().textContent).not.toContain('Stop');
+    expect(primaryButton().disabled).toBe(false);
+    pressKey('Enter', { ctrlKey: true });
+    await settle();
+    expect(mocks.chat.runCommand).toHaveBeenLastCalledWith('/music none');
+    mocks.chat.draftText = '/music calm';
+    await settle();
+    primaryButton().click();
+    await settle();
+    expect(mocks.chat.runCommand).toHaveBeenLastCalledWith('/music calm');
+    expect(mocks.chat.stopAndSend).not.toHaveBeenCalled();
+    expect(mocks.chat.stop).not.toHaveBeenCalled();
+  });
+
   it('calls stopAndSend directly when confirmStop is off', async () => {
     mocks.uiState.prefs.confirmStop = false;
     mocks.chat.isGenerating = true;

@@ -521,10 +521,14 @@ const slashContext = computed(() =>
 
 const slashItems = computed<SlashMenuItem[]>(() => {
   if (!slashContext.value) return [];
-  const items = buildSlashItems(slashContext.value.query, quickReplyList.value, cardCommands.value);
+  return offeredItems(slashContext.value.query);
+});
+
+function offeredItems(query: string): SlashMenuItem[] {
+  const items = buildSlashItems(query, quickReplyList.value, cardCommands.value);
   // One at a time writes in a party chat; Reply now in the party panel asks for one.
   return chat.isPartyChat ? items.filter((item) => item.id !== 'command:party') : items;
-});
+}
 
 // Card commands come with the chat's extension definitions; read them when a
 // slash is typed, so a changed card shows up.
@@ -608,9 +612,7 @@ function selectSlashItem(item: SlashMenuItem): void {
 
 const commandsPaletteOpen = ref(false);
 const paletteIndex = ref(0);
-const paletteItems = computed<SlashMenuItem[]>(() =>
-  buildSlashItems('', quickReplyList.value, cardCommands.value),
-);
+const paletteItems = computed<SlashMenuItem[]>(() => offeredItems(''));
 
 function openCommandsPalette(): void {
   paletteIndex.value = 0;
@@ -649,6 +651,11 @@ function selectPaletteItem(item: SlashMenuItem): void {
 /** The running reply keeps the message back; in a party chat it just waits its turn. */
 const heldByReply = computed(() => chat.isGenerating && !chat.canSend);
 
+/** A command acts by itself: nothing has to stop for it. */
+const commandWhileRunning = computed(
+  () => heldByReply.value && chat.sendState === 'running_with_text' && parseSlashInput(chat.draftText) !== null,
+);
+
 const stopDisabled = computed(
   () =>
     submitting.value ||
@@ -675,6 +682,7 @@ const stopLabel = computed(() => {
 // Stop & Send (+ plain Stop); queued/offline/blocked Send disabled + Stop slot.
 const primaryAction = computed<'send' | 'stop' | 'stop_and_send'>(() => {
   if (heldByReply.value) {
+    if (commandWhileRunning.value) return 'send';
     if (chat.sendState === 'running_with_text') return 'stop_and_send';
     if (
       chat.sendState === 'queued' ||
@@ -699,7 +707,7 @@ const primaryLabel = computed(() => {
 
 const primaryDisabled = computed(() => {
   if (primaryAction.value === 'send') {
-    return !chat.canSend || submitting.value;
+    return (!chat.canSend && !commandWhileRunning.value) || submitting.value;
   }
   if (primaryAction.value === 'stop') return stopDisabled.value;
   return stopAndSendDisabled.value;
@@ -739,7 +747,7 @@ const statusReason = computed(() => {
   ) {
     return chat.sendDisabledReason;
   }
-  if (chat.sendState === 'running_with_text') {
+  if (chat.sendState === 'running_with_text' && !commandWhileRunning.value) {
     return 'Generation in progress. Enter adds a new line; Stop & Send queues your message after stopping.';
   }
   // no_connection guidance (with the Connections link) is owned by ConnectionPicker.
@@ -1095,7 +1103,7 @@ async function submitDraft(): Promise<void> {
 
 async function forceSend(): Promise<void> {
   if (submitting.value) return;
-  if (heldByReply.value) {
+  if (heldByReply.value && !commandWhileRunning.value) {
     if (
       hasText.value &&
       chat.sendState === 'running_with_text' &&
