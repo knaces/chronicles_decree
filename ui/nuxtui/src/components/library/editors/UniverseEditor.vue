@@ -70,7 +70,6 @@ import {
   withPart,
   universeEchoFromCard,
 } from './editor-helpers';
-import { errorWithReasons } from '@/shared/errors';
 import { bundledCharacterKey } from '@/shared/universe-characters';
 import type { MetadataPatch, UniverseDraftValue } from './editor-helpers';
 import { useLibraryEditor } from './use-library-editor';
@@ -148,6 +147,8 @@ const {
   cancelDelete,
   onDeleteOpen,
   confirmDelete,
+  fieldDraftError,
+  genericError,
 } = useLibraryEditor<UniverseDraftValue, Card>({
   context: () => props.context,
   kind: 'universe',
@@ -181,20 +182,12 @@ const title = computed(() => `Universe: ${entityLabel.value || 'universe'}`);
 const nameLocalError = computed(() =>
   value.value && value.value.name.trim().length === 0 ? 'Name is required' : '',
 );
-const duplicateDraftError = computed(() =>
-  draft.error.value?.code === 'duplicate_name' ? draft.error.value : null,
-);
 const nameFieldError = computed(
-  () => nameLocalError.value || duplicateDraftError.value?.message || '',
-);
-const genericError = computed(() =>
-  draft.error.value && draft.error.value.code !== 'duplicate_name'
-    ? errorWithReasons(draft.error.value)
-    : '',
+  () => nameLocalError.value || fieldDraftError.value?.message || '',
 );
 const footerError = computed(() => {
   if (genericError.value) return genericError.value;
-  if (duplicateDraftError.value) return duplicateDraftError.value.message;
+  if (fieldDraftError.value) return fieldDraftError.value.message;
   if (characterNamesInvalid.value) return 'Give every character a name of its own before saving.';
   if (regexInvalid.value) return 'Fix the regex rules marked in red before saving.';
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
@@ -203,7 +196,7 @@ const footerError = computed(() => {
 const saveDisabled = computed<boolean>(
   () =>
     Boolean(nameLocalError.value) ||
-    duplicateDraftError.value !== null ||
+    fieldDraftError.value !== null ||
     characterNamesInvalid.value ||
     regexInvalid.value ||
     json.invalid.value ||
@@ -508,8 +501,9 @@ function landedIn(list: string): { open: number[]; scrollTo: number } | null {
           color="error"
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
+          class="touch-target touch-square"
           @click="handleSave"
-         class="touch-target touch-square"/>
+        />
       </div>
     </template>
 

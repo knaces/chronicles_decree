@@ -64,6 +64,8 @@ const {
   cancelDelete,
   onDeleteOpen,
   confirmDelete,
+  fieldDraftError,
+  genericError,
 } = useLibraryEditor<QuickReplyDraftValue, QuickReply>({
   context: () => props.context,
   kind: 'quick_reply',
@@ -91,12 +93,6 @@ const localErrors = computed(() =>
     ? quickReplyFieldErrors(value.value, collections.quickReplies, entityId.value)
     : {},
 );
-const fieldDraftError = computed(() => {
-  const code = draft.error.value?.code;
-  return code === 'duplicate_name' || code === 'duplicate_shortcut'
-    ? draft.error.value
-    : null;
-});
 
 function fieldError(field: 'name' | 'shortcut' | 'text'): string {
   const local = localErrors.value[field];
@@ -111,9 +107,6 @@ function fieldError(field: 'name' | 'shortcut' | 'text'): string {
   return '';
 }
 
-const genericError = computed(() =>
-  draft.error.value && !fieldDraftError.value ? draft.error.value.message : '',
-);
 const hasFieldErrors = computed(
   () =>
     Object.values(localErrors.value).some((message) => message.length > 0) ||
@@ -184,8 +177,9 @@ function setMetadata(patch: MetadataPatch): void {
           color="error"
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
+          class="touch-target touch-square"
           @click="handleSave"
-         class="touch-target touch-square"/>
+        />
       </div>
     </template>
 

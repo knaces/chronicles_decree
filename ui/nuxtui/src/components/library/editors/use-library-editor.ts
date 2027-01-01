@@ -7,6 +7,7 @@ import type { DraftEcho } from '@/stores/drafts';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { CollectionKind } from '@/stores/collections';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
+import { errorWithReasons } from '@/shared/errors';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { SurfaceContext } from '@/surfaces/types';
 import { editorEntityId } from './editor-helpers';
@@ -131,6 +132,15 @@ export function useLibraryEditor<T extends { name: string }, E extends { id: str
 
   // --- Draft and footer ---
 
+  /** The save was refused over one field, which shows the reason itself. */
+  const fieldDraftError = computed(() => {
+    const code = draft.error.value?.code;
+    return code === 'duplicate_name' || code === 'duplicate_shortcut' ? draft.error.value : null;
+  });
+  const genericError = computed(() =>
+    draft.error.value && !fieldDraftError.value ? errorWithReasons(draft.error.value) : '',
+  );
+
   const conflictMessage = computed(() => {
     const conflict = draft.conflict.value;
     return conflict ? { message: conflict.message, current: conflict.current } : null;
@@ -200,6 +210,8 @@ export function useLibraryEditor<T extends { name: string }, E extends { id: str
     retryLoad,
     entityLabel,
     conflictMessage,
+    fieldDraftError,
+    genericError,
     updateDraft,
     handleSave,
     handleReload,

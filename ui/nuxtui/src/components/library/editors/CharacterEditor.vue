@@ -91,6 +91,8 @@ const {
   cancelDelete,
   onDeleteOpen,
   confirmDelete,
+  fieldDraftError,
+  genericError,
 } = useLibraryEditor<CharacterDraftValue, Sheet>({
   context: () => props.context,
   kind: 'character',
@@ -116,20 +118,12 @@ const title = computed(() => `Character: ${entityLabel.value || 'character'}`);
 const nameLocalError = computed(() =>
   value.value && value.value.name.trim().length === 0 ? 'Name is required' : '',
 );
-const duplicateDraftError = computed(() =>
-  draft.error.value?.code === 'duplicate_name' ? draft.error.value : null,
-);
 const nameFieldError = computed(
-  () => nameLocalError.value || duplicateDraftError.value?.message || '',
-);
-const genericError = computed(() =>
-  draft.error.value && draft.error.value.code !== 'duplicate_name'
-    ? draft.error.value.message
-    : '',
+  () => nameLocalError.value || fieldDraftError.value?.message || '',
 );
 const footerError = computed(() => {
   if (genericError.value) return genericError.value;
-  if (duplicateDraftError.value) return duplicateDraftError.value.message;
+  if (fieldDraftError.value) return fieldDraftError.value.message;
   if (regexInvalid.value) return 'Fix the regex rules marked in red before saving.';
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
   return '';
@@ -137,7 +131,7 @@ const footerError = computed(() => {
 const saveDisabled = computed<boolean>(
   () =>
     Boolean(nameLocalError.value) ||
-    duplicateDraftError.value !== null ||
+    fieldDraftError.value !== null ||
     regexInvalid.value ||
     json.invalid.value ||
     draft.saving.value,
@@ -196,6 +190,7 @@ function onJsonInput(next: unknown): void {
           color="error"
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
+          class="touch-target touch-square"
           @click="handleSave"
         />
       </div>

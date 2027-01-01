@@ -67,6 +67,8 @@ const {
   cancelDelete,
   onDeleteOpen,
   confirmDelete,
+  fieldDraftError,
+  genericError,
 } = useLibraryEditor<PromptbookDraftValue, PromptbookEntry>({
   context: () => props.context,
   kind: 'promptbook',
@@ -89,26 +91,18 @@ const localErrors = computed(() =>
     ? promptbookFieldErrors(value.value, collections.promptbookEntries, entityId.value)
     : {},
 );
-const duplicateDraftError = computed(() =>
-  draft.error.value?.code === 'duplicate_name' ? draft.error.value : null,
-);
 
 function fieldError(field: string): string {
   const local = localErrors.value[field];
   if (local) return local;
-  if (field === 'name' && duplicateDraftError.value) return duplicateDraftError.value.message;
+  if (field === 'name' && fieldDraftError.value) return fieldDraftError.value.message;
   return '';
 }
 
-const genericError = computed(() =>
-  draft.error.value && draft.error.value.code !== 'duplicate_name'
-    ? draft.error.value.message
-    : '',
-);
 const hasFieldErrors = computed(
   () =>
     Object.values(localErrors.value).some((message) => message.length > 0) ||
-    duplicateDraftError.value !== null,
+    fieldDraftError.value !== null,
 );
 const saveDisabled = computed<boolean>(() => hasFieldErrors.value || draft.saving.value);
 function setName(next: unknown): void {
@@ -164,8 +158,9 @@ function setMetadata(patch: MetadataPatch): void {
           color="error"
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
+          class="touch-target touch-square"
           @click="handleSave"
-         class="touch-target touch-square"/>
+        />
       </div>
     </template>
 
