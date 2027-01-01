@@ -86,11 +86,13 @@ func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte,
 
 // newAsset is a file on its way into a gallery.
 type newAsset struct {
-	data  []byte
-	tags  []string
-	note  string
-	made  *Made
-	sound *Sound
+	data []byte
+	tags []string
+	note string
+	// shortID is kept when the gallery has it free.
+	shortID string
+	made    *Made
+	sound   *Sound
 	// track is set for a sound; anything else has to be a picture.
 	track bool
 	// admitted is set when the store was asked for Room before it was made.
@@ -174,7 +176,11 @@ func (m *Manager) addTo(ctx context.Context, kind, id string, files []newAsset, 
 			return err
 		}
 		for i := range assets {
-			assets[i].ShortID = NewShortID(taken, assets[i].Tags, assets[i].IsTrack())
+			if own, err := ParseShortID(files[i].shortID); err == nil && own != "" && !taken[own] {
+				assets[i].ShortID, taken[own] = own, true
+			} else {
+				assets[i].ShortID = NewShortID(taken, assets[i].Tags, assets[i].IsTrack())
+			}
 			asset := assets[i]
 			tagsJSON, err := json.Marshal(asset.Tags)
 			if err != nil {

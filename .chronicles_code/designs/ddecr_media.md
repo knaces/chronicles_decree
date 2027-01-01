@@ -364,7 +364,7 @@ The client plays; the server only says which tracks fit.
 
 ### Archives <!-- id: ddecr_media.43 -->
 
-A universe exported as `.zip` leaves its tracks out unless `?music=1` asks for them, because tracks are often not the user's to share. They lie in `media/` with the pictures.
+A universe exported as `.zip` leaves its tracks out unless `?music=1` asks for them, because tracks are often not the user's to share. They lie in `media/` with the pictures. A chat's archive takes its pictures and its own tracks along, and `?pictures=0` or a missing `music=1` leaves them out; the export dialog of a chat has a switch for each, both on. Such a file says what it left out, so overwriting a chat with it keeps what the chat has.
 
 refs: server/internal/media/
 

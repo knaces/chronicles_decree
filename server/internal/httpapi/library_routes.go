@@ -145,7 +145,7 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/bundles/export/{kind}/{id}",
 		"Export one entity as a JSON bundle", AccessSession, h.exportBundle)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/bundles/archive/{kind}/{id}",
-		"Export one universe, character, or chat as a zip archive", AccessSession, h.exportArchive)
+		"Export one universe, character, or chat as a zip archive (?music=1 adds its tracks, ?pictures=0 leaves its pictures out)", AccessSession, h.exportArchive)
 	Register[BundleImportRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import",
 		"Import a JSON bundle atomically", AccessSession, h.importBundle)
 	RegisterStream[NoRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import-archive",
@@ -649,8 +649,10 @@ func (h *handlers) copyChatLorebook(c *Call, _ NoRequest) (BundleImportResponse,
 func (h *handlers) exportArchive(c *Call, _ NoRequest) error {
 	kind := c.Params["kind"]
 	id := c.Params["id"]
-	music := c.Request.URL.Query().Get("music") == "1"
-	data, filename, err := c.Space.Catalog.ExportArchiveWith(c.Context, kind, id, catalog.ArchiveExport{Music: music})
+	query := c.Request.URL.Query()
+	data, filename, err := c.Space.Catalog.ExportArchiveWith(c.Context, kind, id, catalog.ArchiveExport{
+		Music: query.Get("music") == "1", NoPictures: query.Get("pictures") == "0",
+	})
 	if err != nil {
 		return err
 	}

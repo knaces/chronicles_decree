@@ -7,9 +7,11 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -170,18 +172,62 @@ func (m *Manager) KeepChatTrack(ctx context.Context, chatID, assetID string, cat
 // CopyChatTracks gives a branch the tracks of its chat. The branch may not be
 // registered yet.
 func (m *Manager) CopyChatTracks(ctx context.Context, fromChat, toChat string) error {
-	assets, err := m.Tracks(ctx, KindChat, fromChat)
+	assets, files, err := m.ExportChatTracks(ctx, fromChat)
 	if err != nil {
 		return err
 	}
-	for _, asset := range assets {
-		data, from, err := m.readTrack(ctx, KindChat, fromChat, asset.ID)
-		if err != nil {
-			return err
+	// A branch is never refused, as with its pictures.
+	return m.ImportChatTracks(ctx, toChat, nil, assets, files, true)
+}
+
+func portableTrackPath(asset Asset) (string, bool) {
+	ext, ok := trackExt[asset.MIME]
+	return "music/" + asset.ID + "." + ext, ok
+}
+
+// ExportChatTracks returns the tracks made in a chat and their files. A track
+// whose file is gone is left out.
+func (m *Manager) ExportChatTracks(ctx context.Context, chatID string) ([]Asset, []bundle.File, error) {
+	all, err := m.Tracks(ctx, KindChat, chatID)
+	if err != nil {
+		return nil, nil, err
+	}
+	assets, files := []Asset{}, []bundle.File{}
+	for _, asset := range all {
+		path, ok := portableTrackPath(asset)
+		if !ok {
+			continue
 		}
-		if _, err := m.addTo(ctx, KindChat, toChat, []newAsset{{
-			data: data, note: from.Note, tags: from.Tags, made: from.Made, sound: from.Sound, track: true,
-			admitted: true, // a branch is never refused, as with its pictures
+		data, _, err := m.readTrack(ctx, KindChat, chatID, asset.ID)
+		if apperr.Is(err, apperr.CodeNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		assets, files = append(assets, asset), append(files, bundle.File{Path: path, Data: data})
+	}
+	return assets, files, nil
+}
+
+// ImportChatTracks gives a chat exported tracks. rows are its message ids by the
+// ones in the file; nil keeps them. Admitted tracks pass the media limit.
+func (m *Manager) ImportChatTracks(ctx context.Context, chatID string, rows map[string]string, assets []Asset, files []bundle.File, admitted bool) error {
+	for _, asset := range assets {
+		path, ok := portableTrackPath(asset)
+		at := slices.IndexFunc(files, func(f bundle.File) bool { return f.Path == path })
+		if !ok || at < 0 {
+			return apperr.Validation("a chat track has no file", asset.ID)
+		}
+		made := asset.Made
+		if made != nil && rows != nil {
+			moved := *made
+			moved.ChatID, moved.ReplyRowID = chatID, rows[made.ReplyRowID]
+			made = &moved
+		}
+		if _, err := m.addTo(ctx, KindChat, chatID, []newAsset{{
+			data: files[at].Data, note: asset.Note, tags: asset.Tags, shortID: asset.ShortID, made: made, sound: asset.Sound,
+			track: true, admitted: admitted,
 		}}, false); err != nil {
 			return err
 		}

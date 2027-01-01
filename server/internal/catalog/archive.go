@@ -23,13 +23,13 @@ func archiveLimits(whole bool) bundle.Limits {
 }
 
 // ArchiveExport says what an archive holds. The zero value is the archive of
-// one entity to share: with its gallery, and for a chat only its text.
+// one entity to share, with its pictures.
 type ArchiveExport struct {
-	// Whole is for a file of the whole profile: a chat keeps its connections and
-	// its pictures, and the archive may be larger.
+	// Whole is for a file of the whole profile: a chat keeps its connections,
+	// and the archive may be larger.
 	Whole      bool
 	NoPictures bool
-	// Music adds the tracks of a universe.
+	// Music adds the tracks of a universe or of a chat.
 	Music bool
 	// Seen is given the card file.
 	Seen func(card []byte)
@@ -65,7 +65,7 @@ func (s *Service) ExportArchiveWith(ctx context.Context, kind, id string, opts A
 		return nil, "", err
 	}
 	files := append([]bundle.File{card}, assets...)
-	if kind != bundle.KindChat || opts.Whole { // a shared chat exports even when it is too large to import back
+	if kind != bundle.KindChat || opts.Whole || len(assets) > 0 { // the text of a chat exports even when it is too large to import back
 		if err := bundle.CheckLimits(files, archiveLimits(opts.Whole)); err != nil {
 			return nil, "", err
 		}
@@ -81,7 +81,7 @@ func (s *Service) ExportArchiveWith(ctx context.Context, kind, id string, opts A
 type ArchiveImport struct {
 	Mode   library.Mode
 	Source Source
-	// Whole and NoPictures are those of ArchiveExport.
+	// Whole and NoPictures are those of ArchiveExport; Chat has its own.
 	Whole      bool
 	NoPictures bool
 	// Rewrite changes the item before it is read.
@@ -111,11 +111,11 @@ func (s *Service) ImportArchiveWith(ctx context.Context, raw []byte, opts Archiv
 			return ImportResult{}, err
 		}
 	}
-	if opts.NoPictures {
-		archive.Files = nil
-	}
 	if archive.Kind == bundle.KindChat {
 		return s.importChat(ctx, archive.Item, archive.Files, opts.Chat)
+	}
+	if opts.NoPictures {
+		archive.Files = nil
 	}
 	item, err := s.prepareArchiveItem(archive, opts.Source)
 	if err != nil {

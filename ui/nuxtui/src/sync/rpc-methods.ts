@@ -1723,7 +1723,7 @@ const rpcMethodHandlers = {
         const id = reqString(p, 'id');
         const response = await requestRaw('bundles.archive.export', {
           params: { kind, id },
-          ...(p.music === true ? { query: { music: '1' } } : {}),
+          query: { ...(p.music === true ? { music: '1' } : {}), ...(p.pictures === false ? { pictures: '0' } : {}) },
         });
         const bytes = await response.arrayBuffer();
         return { bytes, contentType: response.headers.get('content-type') ?? 'application/zip' };

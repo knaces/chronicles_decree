@@ -142,7 +142,7 @@ func (x *exporter) entry(ctx context.Context, e *entry, index int, parts Parts) 
 	case bundle.KindUniverse, bundle.KindCharacter, bundle.KindChat:
 		method = zip.Store // packed already
 		data, name, err = x.m.deps.Catalog.ExportArchiveWith(ctx, e.Kind, e.ID, catalog.ArchiveExport{
-			Whole: true, NoPictures: !parts.Has(PartPictures), Seen: x.seen,
+			Whole: true, NoPictures: !parts.Has(PartPictures), Music: parts.Has(PartMusic), Seen: x.seen,
 		})
 	case kindTrack:
 		method = zip.Store

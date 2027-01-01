@@ -26,7 +26,7 @@ export const PROFILE_PARTS = [
     label: 'Pictures',
     description: 'The galleries of the library, with the music of universes, and the pictures in chats.',
   },
-  { value: 'music', label: 'Music', description: 'Your own tracks, with their moods and categories.' },
+  { value: 'music', label: 'Music', description: 'Your own tracks, with their moods and categories, and those made in chats.' },
 ] as const;
 
 export type ProfilePart = (typeof PROFILE_PARTS)[number]['value'];

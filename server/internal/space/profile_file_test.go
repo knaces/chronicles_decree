@@ -114,7 +114,7 @@ func newProfileFixture(t *testing.T) profileFixture {
 	if doc, err = json.Marshal(in); err != nil {
 		t.Fatal(err)
 	}
-	port := chatExportPort{chat: sp.Chat, party: sp.Party, extensions: sp.Extensions, images: sp.Images, providers: sp.Providers}
+	port := chatExportPort{chat: sp.Chat, party: sp.Party, extensions: sp.Extensions, images: sp.Images, media: sp.Media, providers: sp.Providers}
 	id, _, unresolved, err := port.ImportChat(ctx, doc, nil, chatImportWhole)
 	if err != nil || len(unresolved) > 0 {
 		t.Fatalf("seed chat: %v, %v", err, unresolved)
@@ -125,7 +125,7 @@ func newProfileFixture(t *testing.T) profileFixture {
 	err = sp.Chat.WriteTx(ctx, id, func(tx storage.Tx) error {
 		pictures := []images.Image{{ID: f.image, ShortID: "k3f", Tags: []string{"pier"}, Position: 3072, AnchorTurnID: &f.row,
 			Status: images.StatusReady, Origin: images.OriginManual, Prompt: "the pier", MIME: "image/png", CreatedAt: 1, UpdatedAt: 1}}
-		return sp.Images.ImportTx(ctx, tx, chat.Imported{ChatID: id, Rows: map[string]string{f.row: f.row}}, pictures, pictureFiles(f.image))
+		return sp.Images.ImportTx(ctx, tx, chat.Imported{ChatID: id, Rows: map[string]string{f.row: f.row}}, pictures, pictureFiles(f.image), false)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -512,6 +512,75 @@ func TestProfileFileChatsThatAreHere(t *testing.T) {
 	}
 	if _, err := src.sp.Images.Get(ctx, got[0].ID, src.image); err != nil {
 		t.Errorf("picture: %v", err)
+	}
+}
+
+// A chat that is overwritten from a file without its pictures and music keeps
+// its own. A picture whose message the file lacks goes to the gallery.
+func TestOverwrittenChatKeepsWhatTheFileLeavesOut(t *testing.T) {
+	ctx := context.Background()
+	f := newProfileFixture(t)
+	path := exportParts(t, f.sp, "chats")
+	if _, err := f.sp.Chat.AppendRow(ctx, f.chat, chat.RowInput{Role: "user", Text: "Later."}); err != nil {
+		t.Fatal(err)
+	}
+	rows := ok[chat.Transcript](t)(f.sp.Chat.Export(ctx, f.chat, true, nil)).Rows
+	later, extra := rows[len(rows)-1].ID, library.NewID()
+	if err := f.sp.Chat.WriteTx(ctx, f.chat, func(tx storage.Tx) error {
+		return f.sp.Images.ImportTx(ctx, tx, chat.Imported{ChatID: f.chat, Rows: map[string]string{later: later}}, []images.Image{{
+			ID: extra, ShortID: "later", Position: 9000, AnchorTurnID: &later, Status: images.StatusReady, Origin: images.OriginManual, MIME: "image/png",
+		}}, pictureFiles(extra), false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	made := ok[media.Asset](t)(f.sp.Media.AddMadeTrack(ctx, media.KindChat, f.chat, []byte("ID3aaaa"), "calm", []string{"calm"}, media.Made{ChatID: f.chat, ReplyRowID: f.row}))
+
+	if tally := tallyOf(importParts(t, f.sp, path, library.ModeOverwrite, "chats"), "chats"); tally.Overwritten != 1 {
+		t.Fatalf("overwrite: %+v", tally)
+	}
+	now := chatsNamed(t, f.sp, "First night")[0].ID
+	kept := ok[images.Image](t)(f.sp.Images.Get(ctx, now, f.image))
+	if kept.Removed || kept.AnchorTurnID == nil {
+		t.Errorf("picture of a message that is still there = %+v", kept)
+	}
+	if gone := ok[images.Image](t)(f.sp.Images.Get(ctx, now, extra)); !gone.Removed || gone.AnchorTurnID != nil {
+		t.Errorf("picture of a message that is gone = %+v", gone)
+	}
+	tracks := ok[[]media.Asset](t)(f.sp.Media.Tracks(ctx, media.KindChat, now))
+	if len(tracks) != 1 || tracks[0].ShortID != made.ShortID || tracks[0].Made.ChatID != now || tracks[0].Made.ReplyRowID != *kept.AnchorTurnID {
+		t.Errorf("tracks = %+v", tracks)
+	}
+}
+
+// A chat file holds the pictures and the music unless they are left out.
+func TestChatFilePicturesAndMusic(t *testing.T) {
+	ctx := context.Background()
+	f := newProfileFixture(t)
+	if _, err := f.sp.Media.AddMadeTrack(ctx, media.KindChat, f.chat, []byte("ID3aaaa"), "calm", nil, media.Made{ChatID: f.chat}); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		opts             catalog.ArchiveExport
+		pictures, tracks int
+	}{
+		"everything": {catalog.ArchiveExport{Music: true}, 1, 1},
+		"no music":   {catalog.ArchiveExport{}, 1, 0},
+		"text only":  {catalog.ArchiveExport{NoPictures: true}, 0, 0},
+	} {
+		raw, _, err := f.sp.Catalog.ExportArchiveWith(ctx, bundle.KindChat, f.chat, tc.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := f.sp.Catalog.ImportArchive(ctx, raw, library.ModeCopy, catalog.Source{})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		id := in.Results[0].ID
+		pictures, _, err := f.sp.Images.Export(ctx, id)
+		tracks := ok[[]media.Asset](t)(f.sp.Media.Tracks(ctx, media.KindChat, id))
+		if err != nil || len(pictures) != tc.pictures || len(tracks) != tc.tracks {
+			t.Errorf("%s: %d pictures, %d tracks, %v", name, len(pictures), len(tracks), err)
+		}
 	}
 }
 

@@ -1462,10 +1462,10 @@ const libraryApi = {
       rpc('library.bundles.import', { body }),
     exportBundle: (kind: string, id: string): Promise<JSONBundle> =>
       rpc('library.bundles.export', { kind, id }),
-    exportArchive: async (kind: string, id: string, music = false): Promise<Blob> => {
+    exportArchive: async (kind: string, id: string, music = false, pictures = true): Promise<Blob> => {
       const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>(
         'library.bundles.exportArchive',
-        { kind, id, music },
+        { kind, id, music, pictures },
       );
       return new Blob([res.bytes], { type: res.contentType });
     },

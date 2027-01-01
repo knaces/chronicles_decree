@@ -40,7 +40,7 @@ const (
 	PartLibrary     = "library"
 	PartChats       = "chats"
 	PartPictures    = "pictures"
-	PartMusic       = "music" // the user's own tracks
+	PartMusic       = "music" // the user's own tracks and those of chats
 )
 
 var allParts = []string{PartSettings, PartConnections, PartKeys, PartLibrary, PartChats, PartPictures, PartMusic}

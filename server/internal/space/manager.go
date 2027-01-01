@@ -509,7 +509,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err != nil {
 		return fail(fmt.Errorf("space: build images manager for %q: %w", accountID, err))
 	}
-	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr, images: imagesMgr, providers: prov})
+	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr, images: imagesMgr, media: mediaMgr, providers: prov})
 	speechMgr := speech.NewManager(speech.Deps{
 		Chat:              chatManager,
 		Store:             mediaStore,

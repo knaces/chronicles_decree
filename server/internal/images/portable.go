@@ -58,8 +58,10 @@ func (m *Manager) Export(ctx context.Context, chatID string) ([]Image, []bundle.
 
 // ImportTx writes exported pictures into a new chat. They keep their ids, which
 // belong to the chat, so what its messages say about them holds. The caller
-// removes the files with DeleteChat when the import fails.
-func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, into chat.Imported, pictures []Image, files []bundle.File) error {
+// removes the files with DeleteChat when the import fails. Kept pictures come
+// from the chat that the import overwrites: one that finds its turn or place no
+// more goes to the gallery.
+func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, into chat.Imported, pictures []Image, files []bundle.File, kept bool) error {
 	if err := requireStore(m); err != nil {
 		return err
 	}
@@ -77,9 +79,6 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, into chat.Importe
 		if err != nil {
 			return err
 		}
-		if err := m.deps.Chat.EnsureHistoryPositionFreeTx(ctx, tx, img.Position, ""); err != nil {
-			return err
-		}
 		if img.ShortID, err = media.ParseShortID(img.ShortID); err != nil {
 			return err
 		}
@@ -92,8 +91,18 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, into chat.Importe
 			if img.AnchorTurnID = nil; ok {
 				img.AnchorTurnID = &row
 			}
+			img.Removed = img.Removed || kept && !ok
+		}
+		if !img.Removed {
+			err := m.deps.Chat.EnsureHistoryPositionFreeTx(ctx, tx, img.Position, "")
+			if img.Removed = kept && apperr.Is(err, apperr.CodeConflict); err != nil && !img.Removed {
+				return err
+			}
 		}
 		img.ReplyRowID = into.Rows[img.ReplyRowID]
+		if img.Removed {
+			img.AnchorTurnID, img.ReplyRowID = nil, ""
+		}
 		if !known[img.VariantOf] {
 			img.VariantOf = ""
 		}
@@ -105,7 +114,11 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, into chat.Importe
 		if err := insertImageTx(ctx, tx, &img); err != nil {
 			return fmt.Errorf("chat picture %s: %w", img.ShortID, err)
 		}
-		if err := m.deps.Store.Write(ctx, img.StoragePath, files[at].Data); err != nil {
+		write := m.deps.Store.Write
+		if kept {
+			write = m.deps.Store.WriteAdmitted
+		}
+		if err := write(ctx, img.StoragePath, files[at].Data); err != nil {
 			return err
 		}
 	}

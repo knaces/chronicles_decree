@@ -19,14 +19,19 @@ type ChatImport struct {
 	KeepDates bool
 	// KeepConnections keeps the connections it names that are here.
 	KeepConnections bool
+	// NoPictures and NoMusic leave those of the file out.
+	NoPictures bool
+	NoMusic    bool
+	// Overwrites is the chat here that the import takes the place of. Pictures
+	// and music that do not come from the file are taken from it.
+	Overwrites string
 }
 
 // ChatPort reads chat-owned data for export and copy. ExportChat returns the
-// chat name and its portable document, for whole also with its connections and
-// pictures; ChatLorebook returns one chat lorebook in the lorebook bundle item
+// chat name, its portable document and the files beside it; ChatLorebook returns one chat lorebook in the lorebook bundle item
 // shape.
 type ChatPort interface {
-	ExportChat(ctx context.Context, chatID string, whole, pictures bool) (name string, document any, files []bundle.File, err error)
+	ExportChat(ctx context.Context, chatID string, opts ArchiveExport) (name string, document any, files []bundle.File, err error)
 	// ImportChat adds the exported document as a new chat. unresolved lists
 	// references this profile does not have.
 	ImportChat(ctx context.Context, document []byte, files []bundle.File, opts ChatImport) (id, name string, unresolved []string, err error)
@@ -50,7 +55,7 @@ func (s *Service) chatArchiveEntity(ctx context.Context, id string, opts Archive
 	if err != nil {
 		return nil, "", nil, err
 	}
-	name, document, files, err := port.ExportChat(ctx, id, opts.Whole, opts.Whole && !opts.NoPictures)
+	name, document, files, err := port.ExportChat(ctx, id, opts)
 	return document, name, files, err
 }
 

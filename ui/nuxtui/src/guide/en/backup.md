@@ -4,7 +4,7 @@
 
 - **A backup of everything**: [Server > Backup](app:/server/backup), then **Create backup**. Only an administrator can do this. If you use the app alone, that is you.
 - **Your profile as one file**: [Settings > Account](app:/settings/account?section=Export%20and%20import), then **Export**. You choose what goes in: settings, connections, library, chats, pictures.
-- **One chat**: **Export chat** in the menu beside its name.
+- **One chat**: **Export chat** in the menu beside its name. Its pictures and the music made in it go along unless you switch them off.
 
 ## Move to another computer
 

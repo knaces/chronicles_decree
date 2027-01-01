@@ -179,10 +179,10 @@ export const useChatsStore = defineStore('chats', () => {
     return true;
   }
 
-  /** The whole chat as a tar.zip archive; the component downloads it. */
-  async function exportArchive(id: string): Promise<Blob | null> {
+  /** The chat as an archive; the component downloads it. */
+  async function exportArchive(id: string, parts: { pictures: boolean; music: boolean }): Promise<Blob | null> {
     error.value = null;
-    const result = await runStoreMutation(() => sync.library.bundles.exportArchive('chat', id), {
+    const result = await runStoreMutation(() => sync.library.bundles.exportArchive('chat', id, parts.music, parts.pictures), {
       onError: (ui) => {
         error.value = ui;
       },

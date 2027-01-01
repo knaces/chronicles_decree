@@ -15,7 +15,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
 import ChatContextBar from '@/components/chat/ChatContextBar.vue';
-import { downloadBlob, safeExportSlug } from '@/components/library/editors/download';
+import ChatExportDialog from '@/components/chat/ChatExportDialog.vue';
 import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
 import ChatScenarioDialog from '@/components/chat/ChatScenarioDialog.vue';
 import { useChatCard } from '@/composables/chat-card';
@@ -91,6 +91,7 @@ const toolMenuItems = computed<DropdownMenuItem[][]>(() => [
 // --- Chat menu actions -----------------------------------------------------
 
 const renameOpen = ref(false);
+const exportOpen = ref(false);
 const scenarioOpen = ref(false);
 
 const deleteOpen = ref(false);
@@ -214,17 +215,6 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
-async function exportChat(id: string): Promise<void> {
-  const blob = await chats.exportArchive(id);
-  if (blob) {
-    downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.zip`);
-    return;
-  }
-  if (chats.error) chat.reportActionError(chats.error);
-  // Shown here; keep it out of the Chats list error state.
-  chats.clearError();
-}
-
 const chatMenuItems = computed<DropdownMenuItem[]>(() => {
   const id = chatId.value;
   return [
@@ -259,7 +249,7 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
       icon: icons.download,
       disabled: !id,
       onSelect: () => {
-        void exportChat(id);
+        exportOpen.value = true;
       },
     },
     { type: 'separator' },
@@ -358,6 +348,8 @@ onBeforeUnmount(() => {
       :name="deleteName"
       :revision="deleteRevision"
     />
+
+    <ChatExportDialog v-model:open="exportOpen" :chat-id="chatId" :name="chatName" />
 
     <ChatScenarioDialog
       v-model:open="scenarioOpen"

@@ -244,7 +244,12 @@ describe('ChatsView row menu', () => {
     const app = mountView();
     await settle();
     await pick(app, 'Export');
-    expect(app.find('[data-chats-export-error]').text()).toContain('disk full');
+    document.body.querySelector<HTMLElement>('[data-chat-export-music]')!.click();
+    await nextTick();
+    document.body.querySelector<HTMLElement>('[data-confirm-dialog-confirm]')!.click();
+    await settle();
+    expect(mocks.chats.exportArchive).toHaveBeenCalledWith('c1', { pictures: true, music: false });
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('disk full');
     expect(app.find('[data-chats-error]').exists()).toBe(false);
   });
 });

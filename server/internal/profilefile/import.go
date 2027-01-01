@@ -399,7 +399,8 @@ func (im *importer) chat(ctx context.Context, e entry, raw []byte) (library.Acti
 			return h.Kind == e.Kind && h.CreatedAt == e.CreatedAt && h.Name == e.Name
 		})
 	}
-	opts := catalog.ChatImport{KeepDates: true, KeepConnections: true}
+	opts := catalog.ChatImport{KeepDates: true, KeepConnections: true,
+		NoPictures: !im.takes(PartPictures), NoMusic: !im.takes(PartMusic)}
 	action, existing := library.ActionAdded, ""
 	if at >= 0 {
 		existing = im.here[at].ID
@@ -408,7 +409,7 @@ func (im *importer) chat(ctx context.Context, e entry, raw []byte) (library.Acti
 		case library.ModeSkip:
 			return library.ActionSkipped, existing, nil
 		case library.ModeOverwrite:
-			action = library.ActionOverwritten
+			action, opts.Overwrites = library.ActionOverwritten, existing
 		case library.ModeCopy:
 			action = library.ActionRenamed
 			chats, err := im.m.deps.Chat.List(ctx)
@@ -422,7 +423,7 @@ func (im *importer) chat(ctx context.Context, e entry, raw []byte) (library.Acti
 		}
 	}
 	res, err := im.m.deps.Catalog.ImportArchiveWith(ctx, raw, catalog.ArchiveImport{
-		Whole: true, NoPictures: !im.takes(PartPictures), Chat: opts,
+		Whole: true, Chat: opts,
 		Rewrite: func(entity []byte) ([]byte, error) {
 			if action == library.ActionRenamed {
 				same, err := im.sameMessages(ctx, existing, entity)
