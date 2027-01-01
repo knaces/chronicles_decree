@@ -26,8 +26,8 @@ single owner for open issues, unscheduled backlog, and deferred decisions. Desig
   Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only.
 - [ ] 10 Action types and open studies
   Action-type allowlist tightening (client `ActionRequest` vs server allowlist; contract-coordinated) + 3 unstarted deep-dives (card extension authoring, prompt-cache keepalive UI fit, selection-delete semantics).
-- [ ] 11 Vectors, lore by meaning, web search
-  Designed: [retrieval.md](../../docs/plans/retrieval.md). Vectors are a low-priority option: the user expects little from them.
+- [ ] 11 Vectors for recall, and web search in a chat
+  Designed in [retrieval](../../docs/plans/retrieval.md); lore by meaning is built, off by default. Vectors are a low-priority option: the user expects little from them.
 - [ ] 12 Guided research follow-ups
   Lorebook steps search the web and read pages ([guided (ddecr_library.10)](../designs/ddecr_library.md)). Not tried with a real OpenRouter or NanoGPT account. Not built: a search service the user configures (for local models), research for universe and character steps (`KindSpec.Research`), a separate page reader for wikis that refuse automated readers.
 - [ ] 13 Research online (one switch)

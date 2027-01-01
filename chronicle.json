@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "config": {
+    "roleGroups": {
+      "ChatGPT": {
+        "roles": [
+          {
+            "id": "planner",
+            "modelProfileId": "gpt-6.3-astra"
+          }
+        ]
+      }
+    },
+    "activeRoleGroup": "ChatGPT",
+    "projectConfig": {
+      "subprojects": {
+        "server": { "path": "server", "verification": { "commands": { "typecheck": "go vet ./...", "targetTest": "go test ./..." } } },
+        "ui": { "path": "ui/nuxtui", "verification": { "commands": { "typecheck": "npm run typecheck", "targetTest": "npm test" } } },
+        "companion": { "path": "companion", "verification": { "commands": { "targetTest": "npm test" } } }
+      }
+    }
+  }
+}
