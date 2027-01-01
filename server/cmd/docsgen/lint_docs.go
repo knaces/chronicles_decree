@@ -9,16 +9,16 @@ import (
 )
 
 var skipDocDirs = map[string]bool{
-	".venv":          true,
-	".git":           true,
-	".claude":        true, // worktrees of other sessions
-	"node_modules":   true,
-	".worktrees":     true, // other checkouts
+	".venv":            true,
+	".git":             true,
+	".claude":          true, // worktrees of other sessions
+	"node_modules":     true,
+	".worktrees":       true, // other checkouts
 	".chronicles_code": true, // designs and plans, in Chronicle Code's format
-	".gotmp":         true,
-	"dist":           true,
-	"build":          true,
-	"docs/generated": true,
+	".gotmp":           true,
+	"dist":             true,
+	"build":            true,
+	"docs/generated":   true,
 }
 
 var designDocFiles = map[string]bool{
