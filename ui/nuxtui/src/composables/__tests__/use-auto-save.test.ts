@@ -49,6 +49,21 @@ describe('useAutoSave', () => {
     expect(save).toHaveBeenCalledTimes(4);
   });
 
+  it('saves what is changed in the next record while the last one is still being saved', async () => {
+    const { value, stored, save, auto, wrapper } = setup();
+    let finish!: () => void;
+    save.mockImplementationOnce(() => new Promise((done) => (finish = () => done({}))));
+    value.value = 'b';
+    await wait(CHOICE_PAUSE_MS);
+    auto.forget();
+    value.value = 'other record';
+    await wait(CHOICE_PAUSE_MS);
+    finish();
+    await wait(0);
+    expect(stored.value).toBe('other record');
+    wrapper.unmount();
+  });
+
   it('takes back one step after the other, starting with what is not saved yet', async () => {
     const { value, stored, auto, wrapper } = setup();
     for (const next of ['b', 'c']) {

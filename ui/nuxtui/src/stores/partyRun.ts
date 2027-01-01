@@ -115,14 +115,15 @@ export const usePartyRunStore = defineStore('partyRun', () => {
     return (await chat.updateSettings(patch)) !== null;
   }
 
-
   const worldError = ref<string | null>(null);
+  watch(chatId, () => (worldError.value = null));
   /** One reply of the universe, whether or not it takes turns by itself. */
   async function worldReacts(): Promise<boolean> {
     const id = chatId.value;
     if (!id || chat.isGenerating) return false;
     worldError.value = null;
     const result = await chat.askWorld();
+    if (chatId.value !== id) return result.ok;
     worldAsked.value = result.ok && chat.isGenerating;
     if (!result.ok) worldError.value = result.reason ?? result.error?.message ?? 'The world could not react';
     return result.ok;

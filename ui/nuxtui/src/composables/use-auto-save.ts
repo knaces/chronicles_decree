@@ -69,7 +69,11 @@ export function useAutoSave(source: AutoSaveSource): AutoSave {
       undoing = false;
       state.value = 'saving';
       const result = await source.save();
-      if (at !== epoch) return;
+      // Another record is shown: what was changed there meanwhile is next.
+      if (at !== epoch) {
+        last = '';
+        continue;
+      }
       error.value = result.error ?? '';
       state.value = result.error === undefined ? 'saved' : 'failed';
       if (result.error !== undefined) {

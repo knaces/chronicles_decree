@@ -28,10 +28,8 @@ const origin = computed(() => {
 
 async function run(work: Promise<{ value?: CompressedTextView; error?: string }>): Promise<boolean> {
   const row = props.row.id;
-  busy.value = true;
   const result = await work;
   if (props.row.id !== row) return false;
-  busy.value = false;
   error.value = result.error ?? '';
   if (result.value) stored.value = result.value;
   return !result.error;
@@ -43,6 +41,7 @@ watch(
     if (id !== old?.[1]) {
       stored.value = null;
       draft.value = null;
+      busy.value = false;
     }
     void run(chat.readCompressed(props.chatId, props.row.id));
   },
@@ -50,7 +49,12 @@ watch(
 );
 
 async function save(text: string): Promise<void> {
-  if (await run(chat.writeCompressed(props.chatId, props.row.id, text))) draft.value = null;
+  const row = props.row.id;
+  busy.value = true;
+  const saved = await run(chat.writeCompressed(props.chatId, row, text));
+  if (props.row.id !== row) return;
+  busy.value = false;
+  if (saved) draft.value = null;
 }
 </script>
 

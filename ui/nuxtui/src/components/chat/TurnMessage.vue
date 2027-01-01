@@ -100,8 +100,12 @@ const feeling = computed(() => expressions.value?.row(props.row.id) ?? null);
 const feelingItems = computed<DropdownMenuItem[]>(() => {
   const view = feeling.value;
   if (!view) return [];
-  const set = (name: string): void =>
-    void chat.runCommand(`/expression turn=${props.row.id} ${name}`);
+  const set = async (name: string): Promise<void> => {
+    const [chatID, rowID] = [chatId.value, props.row.id];
+    const result = await chat.runCommand(`/expression turn=${rowID} ${name}`);
+    const failed = result ? result.kind === 'error' : chat.commandError !== null;
+    if (failed) rowUi.setInlineError(chatID, rowID, chat.commandError?.message ?? 'Could not set the expression');
+  };
   return [
     ...view.choices.map((choice) => ({
       label: choice.name,
