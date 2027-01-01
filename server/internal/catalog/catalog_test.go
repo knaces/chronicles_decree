@@ -662,7 +662,7 @@ func (f *fakeAssets) ExportAssets(ctx context.Context, kind, id string, _ bool) 
 	return f.files, nil
 }
 
-func (f *fakeAssets) HasAssetsTx(context.Context, storage.Tx, string, string) (bool, error) {
+func (f *fakeAssets) HasAssetsTx(context.Context, storage.Tx, string, string, []bundle.File) (bool, error) {
 	return len(f.imported) > 0, nil
 }
 

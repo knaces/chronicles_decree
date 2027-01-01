@@ -123,7 +123,7 @@ func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts silly
 			}
 			filled := false
 			if decision.Action == library.ActionDuplicate && len(item.assets) > 0 {
-				held, err := s.assets.HasAssetsTx(ctx, tx, item.kind, existingID)
+				held, err := s.assets.HasAssetsTx(ctx, tx, item.kind, existingID, item.assets)
 				if err != nil {
 					return err
 				}

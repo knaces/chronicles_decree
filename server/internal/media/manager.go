@@ -753,9 +753,14 @@ func entityAssetPathsTx(ctx context.Context, tx storage.Tx, kind, id, which stri
 	return out, nil
 }
 
-// HasAssetsTx reports whether an entity has a picture.
-func (m *Manager) HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) (bool, error) {
-	paths, err := entityAssetPathsTx(ctx, tx, kind, id, pictures)
+// HasAssetsTx reports whether an entity holds something that an import of files
+// would replace.
+func (m *Manager) HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) (bool, error) {
+	replaced := pictures
+	if slices.ContainsFunc(files, func(f bundle.File) bool { _, _, sound := DetectAudioMIME(f.Data); return sound }) {
+		replaced = anything
+	}
+	paths, err := entityAssetPathsTx(ctx, tx, kind, id, replaced)
 	return len(paths) > 0, err
 }
 
@@ -1137,8 +1142,9 @@ func (m *Manager) AssetCleanerTx(ctx context.Context, tx storage.Tx, kind, id st
 	}, nil)
 }
 
-// ResetTx deletes every entity_media row via tx (profile reset hook "media")
-// and registers post-commit removal of the affected gallery owner directories.
+// ResetTx deletes the galleries of the libraries and the user's own music via tx
+// (profile reset hook "media"); chats stay, and so do the tracks made in them. It
+// registers post-commit removal of the affected gallery owner directories.
 func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
 	if tx == nil {
 		return apperr.Internal(errors.New("media: transaction is required"))
@@ -1147,7 +1153,7 @@ func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
 		kind string
 		id   string
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT entity_kind, entity_id FROM entity_media ORDER BY entity_kind, entity_id`)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT entity_kind, entity_id FROM entity_media WHERE entity_kind <> ? ORDER BY entity_kind, entity_id`, KindChat)
 	if err != nil {
 		return err
 	}
@@ -1167,7 +1173,7 @@ func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM entity_media`); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM entity_media WHERE entity_kind <> ?`, KindChat); err != nil {
 		return err
 	}
 	if len(owners) == 0 || m.store == nil {

@@ -30,8 +30,9 @@ import (
 // caller's profile transaction (it must only use the passed tx for SQL).
 type AssetPort interface {
 	ExportAssets(ctx context.Context, kind, id string, withMusic bool) ([]bundle.File, error)
-	// HasAssetsTx reports whether the entity has a file.
-	HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) (bool, error)
+	// HasAssetsTx reports whether the entity holds something that an import of
+	// files would replace.
+	HasAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) (bool, error)
 	ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error
 	// FirstPicture is the picture that leads the gallery the files make.
 	FirstPicture(files []bundle.File) (data []byte, mime string, err error)

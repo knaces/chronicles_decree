@@ -83,8 +83,8 @@ func (s *Service) exportAssets(ctx context.Context, kind, id string, entity any,
 }
 
 // importAssetsTx stores files from exportAssets for the entity written in tx.
-// With onlyEmpty a gallery that has pictures stays as it is. It reports whether
-// any were stored.
+// With onlyEmpty a gallery that holds anything they would replace stays as it
+// is. It reports whether any were stored.
 func (s *Service) importAssetsTx(ctx context.Context, tx storage.Tx, item preparedItem, id string, onlyEmpty bool) (bool, error) {
 	own, byKey, err := splitAssets(item)
 	if err != nil {
@@ -96,7 +96,7 @@ func (s *Service) importAssetsTx(ctx context.Context, tx storage.Tx, item prepar
 			return nil
 		}
 		if onlyEmpty {
-			if held, err := s.assets.HasAssetsTx(ctx, tx, item.kind, owner); err != nil || held {
+			if held, err := s.assets.HasAssetsTx(ctx, tx, item.kind, owner, files); err != nil || held {
 				return err
 			}
 		}

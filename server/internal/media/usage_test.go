@@ -136,6 +136,23 @@ func TestGalleryImportAtTheMediaLimit(t *testing.T) {
 	checkCount(t, f.store, 500)
 }
 
+// A chat goes on at the media limit, so its branch gets the tracks made in it.
+func TestBranchTracksAtTheMediaLimit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newGalleryFixture(t)
+	f.allow(media.KindChat, "c1")
+	track := []byte("ID3" + strings.Repeat("x", 97))
+	if _, err := f.mgr.AddMadeTrack(ctx, media.KindChat, "c1", track, "calm", nil, media.Made{}); err != nil {
+		t.Fatal(err)
+	}
+	limited(f.store, 100)
+	if err := f.mgr.CopyChatTracks(ctx, "c1", "c2"); err != nil {
+		t.Fatal(err)
+	}
+	checkCount(t, f.store, 200)
+}
+
 // A picture whose delete fails comes back also when the media are over the
 // limit, which the user may have lowered since.
 func TestFailedDeleteRestoresPictureOverTheLimit(t *testing.T) {

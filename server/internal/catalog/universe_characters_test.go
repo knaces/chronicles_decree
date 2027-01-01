@@ -253,3 +253,31 @@ func TestExportDuringAnEditFitsItsCard(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 }
+
+// A file that came in before brings back nothing where music was added since.
+func TestImportAgainKeepsAddedTracks(t *testing.T) {
+	ctx := context.Background()
+	f, m, _ := newMediaFixture(t)
+	card, err := f.universes.Create(ctx, universe.CardInput{Name: "Mira", Data: universe.CardData{Note: "n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(name, data string) {
+		t.Helper()
+		if _, err := m.AddTracks(ctx, "universe", card.ID, []media.TrackFile{{Name: name, Data: []byte(data)}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("mood calm.mp3", "ID3aaaa")
+	raw, _, err := f.service.ExportArchiveWith(ctx, bundle.KindUniverse, card.ID, catalog.ArchiveExport{Music: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add("mood tense.mp3", "ID3bbbb")
+	if _, err := f.service.ImportArchive(ctx, raw, library.ModeSkip, catalog.Source{}); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := m.Tracks(ctx, "universe", card.ID); err != nil || len(left) != 2 {
+		t.Errorf("tracks = %+v, %v, want both", left, err)
+	}
+}

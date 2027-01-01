@@ -181,6 +181,7 @@ func (m *Manager) CopyChatTracks(ctx context.Context, fromChat, toChat string) e
 		}
 		if _, err := m.addTo(ctx, KindChat, toChat, []newAsset{{
 			data: data, note: from.Note, tags: from.Tags, made: from.Made, sound: from.Sound, track: true,
+			admitted: true, // a branch is never refused, as with its pictures
 		}}, false); err != nil {
 			return err
 		}

@@ -498,7 +498,7 @@ func (r *recordingAssets) ExportAssets(context.Context, string, string, bool) ([
 	return nil, nil
 }
 
-func (r *recordingAssets) HasAssetsTx(context.Context, storage.Tx, string, string) (bool, error) {
+func (r *recordingAssets) HasAssetsTx(context.Context, storage.Tx, string, string, []bundle.File) (bool, error) {
 	return len(r.files) > 0, nil
 }
 

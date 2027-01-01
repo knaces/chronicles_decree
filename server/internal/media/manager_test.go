@@ -805,7 +805,11 @@ func TestGalleryImportCompensationCleanerAndReset(t *testing.T) {
 		t.Fatalf("AssetCleanerTx bad kind = %v", err)
 	}
 
-	// ResetTx deletes every entity_media row.
+	// ResetTx deletes the galleries of the libraries; a chat stays with its tracks.
+	f.allow(media.KindChat, "chat1")
+	if _, err := f.mgr.AddMadeTrack(ctx, media.KindChat, "chat1", []byte("ID3aaaa"), "calm", nil, media.Made{}); err != nil {
+		t.Fatal(err)
+	}
 	uniAsset, err := f.mgr.Add(ctx, "universe", "u1", testPNG, nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -820,6 +824,9 @@ func TestGalleryImportCompensationCleanerAndReset(t *testing.T) {
 	}
 	if list, err := f.mgr.List(ctx, "universe", "u1"); err != nil || len(list) != 0 {
 		t.Fatalf("u1 rows after reset = %+v, %v", list, err)
+	}
+	if list, err := f.mgr.Tracks(ctx, media.KindChat, "chat1"); err != nil || len(list) != 1 {
+		t.Fatalf("tracks of a chat after reset = %+v, %v", list, err)
 	}
 	if _, err := f.mgr.Get(ctx, "universe", "u1", uniAsset.ID); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("reset kept asset row: %v", err)

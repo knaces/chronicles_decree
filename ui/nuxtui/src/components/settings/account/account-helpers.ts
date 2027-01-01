@@ -156,7 +156,8 @@ export function buildResetProfileMessage(
 ): string {
   const items = [
     'profile config overrides, guided overrides, and seeded defaults (missing seeds are reapplied)',
-    'libraries: universes, characters, lorebooks, promptbook entries, and quick replies (shipped templates are reapplied)',
+    'libraries: universes, characters, lorebooks, promptbook entries, and quick replies, with their pictures and music (shipped templates are reapplied)',
+    'your own music',
     'compression, image, scroll, and queue settings, defaults and shipped templates, and UI-state preferences for this profile',
   ];
   if (!keepConnections) items.push('all API connections and connection role assignments');
