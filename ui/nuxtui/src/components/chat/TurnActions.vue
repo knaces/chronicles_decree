@@ -448,7 +448,8 @@ function countLabel(kind: string, count: number): string {
 }
 
 function parts(rows: number, images: number): string {
-  return [countLabel('rows', rows), ...(images > 0 ? [countLabel('images', images)] : [])].join(' and ');
+  const kept = images > 0 ? ` ${countLabel('images', images)} ${images === 1 ? 'stays' : 'stay'} in the chat's gallery.` : '';
+  return `${countLabel('rows', rows)}.${kept}`;
 }
 
 function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
@@ -474,9 +475,9 @@ function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
       if (rows === 0) return `Writes a reply to your message.${askedText}${laterText}`;
       return `Writes everything after your message again: ${countLabel('rows', rows)}. Whoever answers again keeps the current text as another swipe.${askedText}${laterText}`;
     case 'delete_response':
-      return `Delete the replies of this turn: ${parts(rows, images)}. This cannot be undone.`;
+      return `Delete the replies of this turn: ${parts(rows, images)} This cannot be undone.`;
     case 'delete_turn':
-      return `Delete this whole turn: ${parts(rows, images)}. This cannot be undone.`;
+      return `Delete this whole turn: ${parts(rows, images)} This cannot be undone.`;
     default:
       return 'Are you sure?';
   }

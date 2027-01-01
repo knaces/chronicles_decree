@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -675,43 +676,52 @@ func TestDeleteImageRowWithBadPath(t *testing.T) {
 	}
 }
 
-// Pictures go with the turns they belong to. A group root stays for a variant
-// that belongs to a turn that stays, and a picture being made refuses it all.
-func TestDeleteTurnsRemovesTheirPictures(t *testing.T) {
+// Pictures leave the story with their turn and stay in the gallery, also one that
+// is still being made. A group root stays for a variant that belongs to a turn
+// that stays, and a picture that failed has nothing to keep.
+func TestRemoveTurnsKeepsTheirPicturesInTheGallery(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	ch := env.createChat("turns")
 	kept := env.appendRow(ch.ID, "user", "one", nil).ID
 	gone := env.appendRow(ch.ID, "user", "two", nil).ID
-	own := env.seedImage(ch.ID, Image{ID: "own", Position: 10000, AnchorTurnID: &gone}, testPNG)
+	env.seedImage(ch.ID, Image{ID: "own", Position: 10000, AnchorTurnID: &gone, ReplyRowID: "r"}, testPNG)
 	env.seedImage(ch.ID, Image{ID: "stays", Position: 10001, AnchorTurnID: &kept}, testPNG)
 	env.seedImage(ch.ID, Image{ID: "root", Position: 10002, AnchorTurnID: &gone}, testPNG)
 	env.seedImage(ch.ID, Image{ID: "moved", Position: 10003, AnchorTurnID: &kept, VariantOf: "root"}, testPNG)
 	env.seedImage(ch.ID, Image{ID: "detached", Position: 10004}, testPNG)
-	remove := func() error {
-		return env.chat.WriteTx(ctx, ch.ID, func(tx storage.Tx) error {
-			return env.mgr.DeleteTurnsTx(ctx, tx, []string{gone})
-		})
-	}
-
-	env.rawUpdateStatus(ch.ID, own.ID, StatusGenerating)
-	if err := remove(); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("delete while a picture is made = %v", err)
-	}
-	if n := len(env.rawImages(ch.ID)); n != 5 {
-		t.Fatalf("refused delete left %d pictures", n)
-	}
-
-	env.rawUpdateStatus(ch.ID, own.ID, StatusReady)
-	if err := remove(); err != nil {
+	env.seedImage(ch.ID, Image{ID: "making", Position: 10005, AnchorTurnID: &gone}, nil)
+	env.rawUpdateStatus(ch.ID, "making", StatusGenerating)
+	env.seedImage(ch.ID, Image{ID: "failed", Position: 10006, AnchorTurnID: &gone}, nil)
+	env.rawUpdateStatus(ch.ID, "failed", StatusError)
+	if err := env.chat.WriteTx(ctx, ch.ID, func(tx storage.Tx) error {
+		return env.mgr.RemoveTurnsTx(ctx, tx, []string{gone})
+	}); err != nil {
 		t.Fatal(err)
 	}
-	var left []string
+	removed := map[string]bool{}
 	for _, img := range env.rawImages(ch.ID) {
-		left = append(left, img.ID)
+		removed[img.ID] = img.Removed
+		if img.Removed && (img.AnchorTurnID != nil || img.ReplyRowID != "") {
+			t.Errorf("removed picture still belongs to a turn: %+v", img)
+		}
 	}
-	if want := []string{"stays", "root", "moved", "detached"}; !slices.Equal(left, want) {
-		t.Fatalf("pictures left = %v, want %v", left, want)
+	want := map[string]bool{"own": true, "stays": false, "root": false, "moved": false, "detached": false, "making": true}
+	if !maps.Equal(removed, want) {
+		t.Fatalf("pictures = %v, want %v", removed, want)
 	}
-	requireBytesMissing(t, env, own.StoragePath)
+	own, err := env.mgr.Get(ctx, ch.ID, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, _, err := env.mgr.OpenBytes(ctx, ch.ID, own.ID); err != nil {
+		t.Fatalf("the file is gone: %v", err)
+	} else {
+		_ = f.Close()
+	}
+	// A turn brings it back, at the end.
+	back, err := env.mgr.SetAnchor(ctx, ch.ID, own.ID, own.Revision, &kept)
+	if err != nil || back.Removed || back.Position <= 10004 {
+		t.Fatalf("picture given a turn = %+v, %v", back, err)
+	}
 }

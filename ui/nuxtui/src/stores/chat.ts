@@ -479,6 +479,8 @@ export const useChatStore = defineStore('chat', () => {
     readOutbox();
   }
 
+  const isImageAction = (row: OutboxRow): boolean => jobKindFor(row.actionType ?? '') === 'image';
+
   const failedActionRows = computed(() => {
     const id = activeChatId.value;
     if (!id) return [];
@@ -490,7 +492,7 @@ export const useChatStore = defineStore('chat', () => {
           row.group === `chat:${id}:turn` ||
           row.group === `chat:${id}:cancel`) &&
         // These report where they were asked for.
-        !isSideJobKind(jobKindFor(row.actionType ?? '')),
+        (isImageAction(row) || !isSideJobKind(jobKindFor(row.actionType ?? ''))),
     );
   });
 
@@ -559,7 +561,8 @@ export const useChatStore = defineStore('chat', () => {
   function readOutbox(): void {
     const id = activeChatId.value;
     if (!id) return;
-    for (const row of outboxRowsForActiveChat()) {
+    const images = outboxRows.value.filter((row) => row.chatId === id && isImageAction(row));
+    for (const row of [...outboxRowsForActiveChat(), ...images]) {
       let sent = pendingSends.value.find((entry) => entry.messageKey === row.messageKey);
       if (!sent && !settledSends.has(row.messageKey)) {
         const text = unsettledSendText(row, id);
@@ -1600,7 +1603,8 @@ export const useChatStore = defineStore('chat', () => {
   ): Promise<ActionResult<string>> {
     const id = activeChatId.value;
     if (!id) return { ok: false, reason: 'No active chat' };
-    if (failedTurnRows.value.length > 0) {
+    const image = jobKindFor(actionType) === 'image';
+    if (image ? failedActionRows.value.some(isImageAction) : failedTurnRows.value.length > 0) {
       // The paused group would hold this action forever; never drop an unsent
       // message on behalf of an unrelated action.
       const blocked: UiError = { message: COMPOSER_REASONS.failedAction, code: 'blocked' };
@@ -1833,7 +1837,15 @@ export const useChatStore = defineStore('chat', () => {
 
   /** Chat `image` action with an explicit payload (validated server-side). */
   async function generateImage(payload: JsonObject): Promise<ActionResult<string>> {
-    return submitChatAction((id, options) => sync.imageChat(id, payload, options), 'image');
+    // It may wait behind other pictures, so it names its turn now. A message
+    // still on its way has no turn yet: the picture follows it to the server.
+    const sending = pendingSends.value[pendingSends.value.length - 1]?.messageKey;
+    const turn = sending ? undefined : currentTurn.value?.boundary?.id;
+    return submitChatAction(
+      (id, options) =>
+        sync.imageChat(id, turn ? { anchor_turn_id: turn, ...payload } : payload, { ...options, afterMessageKey: sending }),
+      'image',
+    );
   }
 
   /**

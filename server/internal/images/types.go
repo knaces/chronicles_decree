@@ -52,6 +52,7 @@ type Image struct {
 	Origin       string   `json:"origin"`
 	ReplyRowID   string   `json:"reply_row_id,omitempty"` // set on an automatic picture: the reply it was made for
 	Background   bool     `json:"background,omitempty"`   // made to stand behind the chat, not in it
+	Removed      bool     `json:"removed,omitempty"`      // its turn or reply version is gone; only the chat's gallery has it
 	Prompt       string   `json:"prompt"`
 	Negative     string   `json:"negative"`
 	Focus        string   `json:"focus"`

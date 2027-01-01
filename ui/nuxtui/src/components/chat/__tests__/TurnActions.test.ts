@@ -451,7 +451,7 @@ describe('TurnActions live confirm counts', () => {
     await clickOverflowItem(child, 'Delete turn');
     await nextTick();
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Delete this whole turn: 2 messages and 1 image.',
+      'Delete this whole turn: 2 messages. 1 image stays in the chat\'s gallery.',
     );
   });
 });

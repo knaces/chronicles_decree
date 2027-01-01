@@ -93,7 +93,7 @@ func (m *Manager) SceneInTheMaking(ctx context.Context, chatID, place string) (s
 	}
 	var backgrounds []Image
 	err = m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) (err error) {
-		backgrounds, err = queryImagesTx(ctx, tx, ` WHERE background = 1`)
+		backgrounds, err = queryImagesTx(ctx, tx, ` WHERE background = 1 AND removed = 0`)
 		return err
 	})
 	if err != nil {

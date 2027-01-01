@@ -493,7 +493,7 @@ export function shouldToastTerminal(
     return false;
   // Its result or failure shows where it was asked for. A rewording changes its
   // reply, so only a failure is news; a rule may have asked for it.
-  if (job.kind === 'reword' ? job.state !== 'error' : isSideJobKind(job.kind)) return false;
+  if (job.kind === 'reword' ? job.state !== 'error' : job.kind !== 'image' && isSideJobKind(job.kind)) return false;
   if (ctx.acknowledged) return false;
   if (ctx.activityVisible) return false;
   if (isTextJobKind(job.kind)) {

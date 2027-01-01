@@ -396,9 +396,9 @@ export function canGenerateReply(tailState: TailState, busy: boolean): boolean {
 }
 
 /**
- * Drop automatic pictures whose reply is gone: a regenerate deletes them on the
- * server. The job reports that (`image_deleted`); this covers one still being
- * made when its reply was replaced. Judged only once the picture's turn is loaded, and
+ * Drop automatic pictures whose reply is gone. The server takes them out of the
+ * story (`removed`, without a reply); this covers the moment before its answer
+ * and one still being made when its reply was replaced. Judged only once the picture's turn is loaded, and
  * with the server's exceptions (still being made, or has variants).
  */
 export function withoutOrphanedImages(

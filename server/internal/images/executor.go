@@ -141,6 +141,9 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 				return apperr.Validation("invalid action payload", "raw mode requires a prompt")
 			}
 			anchor, err := m.resolveAnchorTx(ctx, tx, payload.AnchorTurnID, nil, false)
+			if apperr.Is(err, apperr.CodeNotFound) {
+				return context.Canceled // its turn was deleted while it waited
+			}
 			if err != nil {
 				return err
 			}
@@ -230,6 +233,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		row.Origin = originForMode(mode)
 		row.Prompt = strings.TrimSpace(prompt)
 		row.Status = StatusQueued
+		row.Removed = false
 		row.StoragePath = ""
 		row.MIME = ""
 		row.FileWidth, row.FileHeight = 0, 0
@@ -686,7 +690,11 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
-	snap.Rows = rowsThroughReply(snap.Rows, row.ReplyRowID)
+	turn := row.ReplyRowID
+	if turn == "" && row.AnchorTurnID != nil {
+		turn = *row.AnchorTurnID
+	}
+	snap.Rows = rowsThroughTurn(snap.Rows, turn)
 	// Use the admission snapshot for the image prompt pieces and effective
 	// style so later profile/chat edits never alter an admitted job.
 	snap.ImagePrompts.Style = admit.Style

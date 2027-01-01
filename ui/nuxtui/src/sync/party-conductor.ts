@@ -134,8 +134,7 @@ async function readScene(chatId: string, now: number): Promise<PartyScene | null
       (job) =>
         isLiveJobState(job.state) &&
         // The next member would drop a rewording under way, so the party waits for it.
-        (job.kind === 'reword' || !isSideJobKind(job.kind)) &&
-        job.kind !== 'image',
+        (job.kind === 'reword' || !isSideJobKind(job.kind)),
     );
   const failed = turn.some((row) => row.state === 'failed' && row.messageKey !== run.asked?.key);
   return {

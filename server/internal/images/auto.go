@@ -6,14 +6,15 @@ import (
 	"errors"
 	"strings"
 
+	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
 
-// AutoImage follows one committed reply. It removes the automatic pictures of
-// reply versions that no longer exist (a background stays for when the story
+// AutoImage follows one committed reply. It takes the automatic pictures of
+// reply versions that no longer exist out of the story (a background stays for when the story
 // returns to its place), then returns the payloads of the image
 // actions that are due: the one of the chat's rule and those that waited for
 // room. The rule counts turns as the limit does, so a new version of a pictured
@@ -28,7 +29,7 @@ func (m *Manager) AutoImage(ctx context.Context, job *generation.JobHandle, repl
 	if !ok {
 		return nil, nil
 	}
-	if err := m.dropStaleImages(ctx, job, s.rows); err != nil {
+	if err := m.removeStaleImages(ctx, job, s.rows); err != nil {
 		return nil, err
 	}
 	var due []json.RawMessage
@@ -65,10 +66,10 @@ func (m *Manager) announce(ctx context.Context, job *generation.JobHandle, rowID
 	return nil
 }
 
-// dropStaleImages deletes the automatic pictures that no version of any reply
-// refers to. A picture still being made, or one the user made variants of,
-// stays. The job's stream names each deleted picture.
-func (m *Manager) dropStaleImages(ctx context.Context, job *generation.JobHandle, rows []chat.Row) error {
+// removeStaleImages takes the automatic pictures that no version of any reply
+// refers to out of the story. A picture still being made, or one the user made
+// variants of, stays. The job's stream names each of them.
+func (m *Manager) removeStaleImages(ctx context.Context, job *generation.JobHandle, rows []chat.Row) error {
 	chatID := job.ChatID()
 	if requireStore(m) != nil {
 		return nil
@@ -87,12 +88,29 @@ func (m *Manager) dropStaleImages(ctx context.Context, job *generation.JobHandle
 			AND NOT EXISTS (SELECT 1 FROM chat_image v WHERE v.variant_of = chat_image.id)`)
 		return err
 	})
+	if err != nil {
+		return err
+	}
 	for _, img := range images {
-		if !kept[img.ID] {
-			err = errors.Join(err, m.dropImage(ctx, job, img))
+		if kept[img.ID] {
+			continue
+		}
+		var now Image
+		err := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) (err error) {
+			if err = m.removeImageTx(ctx, tx, img); err == nil {
+				now, err = getImageTx(ctx, tx, img.ID)
+			}
+			return err
+		})
+		if apperr.Is(err, apperr.CodeNotFound) {
+			job.EmitArtifact("image_deleted", map[string]any{"id": img.ID})
+		} else if err != nil {
+			return err
+		} else {
+			job.EmitArtifact("image", now)
 		}
 	}
-	return err
+	return nil
 }
 
 func (m *Manager) dropImage(ctx context.Context, job *generation.JobHandle, img Image) error {
@@ -114,15 +132,15 @@ func (m *Manager) pictureHidden(ctx context.Context, chatID, rowID, imageID stri
 	return hidden, err
 }
 
-// rowsThroughReply ends the history with the turn of the pictured reply, so a
-// message sent or a scenario begun while the picture waited is not in it. An
-// empty id keeps all.
-func rowsThroughReply(rows []scroll.Row, replyRowID string) []scroll.Row {
-	if replyRowID == "" {
+// rowsThroughTurn ends the history with the turn of the given row, so a message
+// sent or a scenario begun while the picture waited is not in it. An empty id
+// keeps all.
+func rowsThroughTurn(rows []scroll.Row, rowID string) []scroll.Row {
+	if rowID == "" {
 		return rows
 	}
 	for i, row := range rows {
-		if row.ID != replyRowID {
+		if row.ID != rowID {
 			continue
 		}
 		for i++; i < len(rows) && !strings.EqualFold(rows[i].Role, "user") && rows[i].Origin != "greeting"; i++ {

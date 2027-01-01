@@ -300,7 +300,7 @@ function adoptAnchor(anchorId: string | null | undefined): void {
 
 const anchorItems = computed<AnchorOption[]>(() => {
   const items: AnchorOption[] = [
-    { value: ANCHOR_DETACHED_VALUE, label: 'Detached' },
+    { value: ANCHOR_DETACHED_VALUE, label: anchorLabel([], null, image.value?.removed) },
     ...buildAnchorOptions(turns.value),
   ];
   const current = image.value?.anchor_turn_id ?? '';
@@ -943,7 +943,7 @@ onBeforeUnmount(() => {
               <p class="text-xs text-muted">
                 Current anchor:
                 <span data-inspector-anchor-current class="font-medium text-default">
-                  {{ anchorLabel(turns, image.anchor_turn_id) }}
+                  {{ anchorLabel(turns, image.anchor_turn_id, image.removed) }}
                 </span>
               </p>
               <div class="flex flex-wrap items-end gap-2">

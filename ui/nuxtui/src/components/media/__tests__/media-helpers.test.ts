@@ -381,6 +381,12 @@ describe('galleryTurns', () => {
       turns,
     );
     expect(groups.map(galleryTurnLabel)).toEqual(['Turn not loaded', 'Turn 5', 'Unanchored images']);
+    const left = { ...(image('d', 2, null) as object), removed: true } as never;
+    expect(galleryTurns([left, image('c', 9, null), image('b', 5, 'r5')], turns).map(galleryTurnLabel)).toEqual([
+      'Turn 5',
+      'Unanchored images',
+      'No longer in the story',
+    ]);
     expect(turnLocation('c 1', { rowId: 'r5', turnOrdinal: 5 })).toEqual({
       path: '/chat/c%201',
       query: { turn: '5', row: 'r5' },

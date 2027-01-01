@@ -7723,7 +7723,10 @@ function chatParamsRow(ctx) {
 
 function dropRows(chat, ids) {
   chat.rows = chat.rows.filter((r) => !ids.has(r.id));
-  chat.images = (chat.images ?? []).filter((img) => !ids.has(img.anchor_turn_id));
+  // Their pictures leave the story and stay in the gallery.
+  for (const img of chat.images ?? []) {
+    if (ids.has(img.anchor_turn_id)) Object.assign(img, { removed: true, anchor_turn_id: null, reply_row_id: '', position: img.position + 1 });
+  }
   deriveChatRows(chat);
   touchChat(chat);
 }
@@ -8898,6 +8901,7 @@ handlers['chats.images.anchor'] = (ctx) => {
   }
   image.anchor_turn_id = anchor;
   image.updated_at = tick();
+  if (anchor && image.removed) Object.assign(image, { removed: false, position: nextFreePosition(chat) });
   image.revision += 1;
   touchChat(chat);
   return ok(chatImageDto(image));

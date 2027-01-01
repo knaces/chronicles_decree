@@ -55,6 +55,9 @@ func (m *Manager) BranchHookTx(ctx context.Context, in chat.BranchHookTx) error 
 	}
 
 	for _, img := range source {
+		if img.Removed {
+			continue
+		}
 		included := false
 		if img.AnchorTurnID != nil && copied[strings.TrimSpace(*img.AnchorTurnID)] {
 			included = true

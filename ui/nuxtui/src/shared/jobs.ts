@@ -36,7 +36,7 @@ export function isTextAction(type: string | null | undefined): boolean {
 }
 
 /** Work with a queue lane of its own: it never counts as the chat being busy. */
-const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft', 'reword', 'music']);
+const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft', 'reword', 'music', 'image']);
 
 export function isSideJobKind(kind: string | null | undefined): boolean {
   return kind != null && SIDE_JOB_KINDS.has(kind);

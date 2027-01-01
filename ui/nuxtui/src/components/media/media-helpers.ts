@@ -179,7 +179,7 @@ export interface TurnOpenTarget {
 }
 
 export interface MediaTurnGroup {
-  /** `turn:<turn key>`, `anchor:<anchor id>`, or `unanchored`. */
+  /** `turn:<turn key>`, `anchor:<anchor id>`, `unanchored`, or `removed`. */
   key: string;
   label: string;
   turnKey: string | null;
@@ -200,10 +200,16 @@ export function turnForAnchor(turns: readonly TurnVM[], anchorId: string | null 
   return null;
 }
 
+/** Pictures of turns and versions that were deleted or written again. */
+const REMOVED_LABEL = 'No longer in the story';
+
+const isTurnless = (group: MediaTurnGroup): boolean => group.key === 'unanchored' || group.key === 'removed';
+
 /**
  * Group images into turn sections by `anchor_turn_id` matched against turn
  * boundary and row ids. Unmatched anchors form `anchor:<id>` groups after
- * turns; unanchored images form `unanchored`, always last.
+ * turns; then come the unanchored images and, last, those that are no longer
+ * part of the story.
  */
 export function groupImagesByTurn(
   images: readonly ImageRow[],
@@ -274,8 +280,8 @@ export function groupImagesByTurn(
     const entry = ensure({
       turnOrder: Number.POSITIVE_INFINITY,
       group: {
-        key: 'unanchored',
-        label: 'Unanchored images',
+        key: image.removed ? 'removed' : 'unanchored',
+        label: image.removed ? REMOVED_LABEL : 'Unanchored images',
         turnKey: null,
         turnOrdinal: null,
         anchorTurnId: null,
@@ -295,7 +301,7 @@ export function groupImagesByTurn(
     };
   });
   const rank = (group: MediaTurnGroup): number =>
-    group.key === 'unanchored' ? 2 : group.openTurn ? 0 : 1;
+    group.key === 'removed' ? 3 : group.key === 'unanchored' ? 2 : group.openTurn ? 0 : 1;
   ranked.sort((a, b) => {
     const ra = rank(a.group);
     const rb = rank(b.group);
@@ -309,14 +315,14 @@ export function groupImagesByTurn(
 /**
  * Turn groups in story order for stepping through a chat's pictures. Groups
  * whose turn is not loaded sort by their pictures' positions, so they stay
- * before the loaded turns; unanchored pictures stay last.
+ * before the loaded turns; pictures without a turn stay last.
  */
 export function galleryTurns(
   images: readonly ImageRow[],
   turns: readonly TurnVM[],
 ): MediaTurnGroup[] {
   const first = (group: MediaTurnGroup): number =>
-    group.key === 'unanchored' ? Number.POSITIVE_INFINITY : (group.images[0]?.position ?? 0);
+    isTurnless(group) ? Number.POSITIVE_INFINITY : (group.images[0]?.position ?? 0);
   return groupImagesByTurn(images, turns).sort((a, b) => first(a) - first(b) || 0);
 }
 
@@ -327,7 +333,7 @@ export function newestPictureTurns(
   count: number,
 ): MediaTurnGroup[] {
   return galleryTurns(images, turns)
-    .filter((group) => group.key !== 'unanchored')
+    .filter((group) => !isTurnless(group))
     .slice(-count)
     .reverse();
 }
@@ -372,9 +378,13 @@ export function buildAnchorOptions(turns: readonly TurnVM[]): AnchorOption[] {
   return options;
 }
 
-/** Human label for a current anchor: its turn, an unloaded message, or Detached. */
-export function anchorLabel(turns: readonly TurnVM[], anchorId: string | null | undefined): string {
-  if (!anchorId) return 'Detached';
+/** Human label for a current anchor: its turn, an unloaded message, or none. */
+export function anchorLabel(
+  turns: readonly TurnVM[],
+  anchorId: string | null | undefined,
+  removed = false,
+): string {
+  if (!anchorId) return removed ? REMOVED_LABEL : 'Detached';
   const turn = turnForAnchor(turns, anchorId);
   return turn ? `Turn ${turn.turnOrdinal}` : 'A message not loaded here';
 }

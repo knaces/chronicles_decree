@@ -161,11 +161,18 @@ func (m *Manager) SetAnchor(ctx context.Context, chatID, imageID string, expecte
 			}
 			anchor = &id
 		}
+		// A removed picture that gets a turn is part of the story again.
+		position, removed := current.Position, current.Removed && anchor == nil
+		if current.Removed && !removed {
+			if position, err = m.deps.Chat.NextHistoryPositionTx(ctx, chatID, tx); err != nil {
+				return err
+			}
+		}
 		now := m.nowMs()
 		updated, err := m.casMutateImageTx(ctx, tx, current.ID, expectedRevision,
-			`UPDATE chat_image SET anchor_turn_id = ?, updated_at = ?, revision = revision + 1
+			`UPDATE chat_image SET anchor_turn_id = ?, position = ?, removed = ?, updated_at = ?, revision = revision + 1
 			 WHERE id = ? AND revision = ?`,
-			anchorValue(anchor), now, current.ID, expectedRevision)
+			anchorValue(anchor), position, removed, now, current.ID, expectedRevision)
 		if err != nil {
 			return err
 		}
@@ -277,6 +284,9 @@ func (m *Manager) Move(ctx context.Context, chatID, imageID string, expectedRevi
 			if err != nil {
 				return err
 			}
+		}
+		if current.Removed {
+			return apperr.Validation("invalid image move", "the picture is no longer part of the story; give it a turn first")
 		}
 		var newPos int64
 		switch {
@@ -394,10 +404,26 @@ func (m *Manager) Delete(ctx context.Context, chatID, imageID string, expectedRe
 	})
 }
 
-// DeleteTurnsTx deletes the pictures anchored to deleted turns inside the
-// transaction that deletes the turns. A picture still being made refuses it. A
-// group root stays while a variant of it belongs to a turn that stays.
-func (m *Manager) DeleteTurnsTx(ctx context.Context, tx storage.Tx, boundaryIDs []string) error {
+// removeImageTx takes a picture out of the story. It stays in the chat's gallery
+// until the user deletes it; one without a file has nothing to keep and is
+// deleted. One still being made finishes for the gallery. Its place in the
+// history is free again, and it stands just beside it so that paging by position
+// finds both it and the picture that comes there next.
+func (m *Manager) removeImageTx(ctx context.Context, tx storage.Tx, img Image) error {
+	if img.StoragePath == "" && !isActiveImageStatus(img.Status) {
+		return m.deleteImageRowTx(ctx, tx, img)
+	}
+	_, err := tx.Exec(ctx, `UPDATE chat_image SET removed = 1, anchor_turn_id = NULL, reply_row_id = '',
+		position = (SELECT MIN(p.position) + 1 FROM chat_image AS p WHERE p.position >= chat_image.position
+			AND NOT EXISTS (SELECT 1 FROM chat_image AS n WHERE n.position = p.position + 1)),
+		updated_at = ?, revision = revision + 1 WHERE id = ?`, m.nowMs(), img.ID)
+	return err
+}
+
+// RemoveTurnsTx takes the pictures anchored to deleted turns out of the story
+// inside the transaction that deletes the turns. A group root stays while a
+// variant of it belongs to a turn that stays.
+func (m *Manager) RemoveTurnsTx(ctx context.Context, tx storage.Tx, boundaryIDs []string) error {
 	all, err := queryImagesTx(ctx, tx, ` ORDER BY position ASC, id ASC`)
 	if err != nil {
 		return err
@@ -415,10 +441,7 @@ func (m *Manager) DeleteTurnsTx(ctx context.Context, tx storage.Tx, boundaryIDs 
 		if !gone(img) || keptRoots[img.ID] {
 			continue
 		}
-		if isActiveImageStatus(img.Status) {
-			return apperr.Conflict("a picture of these messages is still being made; stop it or wait for it", img)
-		}
-		if err := m.deleteImageRowTx(ctx, tx, img); err != nil {
+		if err := m.removeImageTx(ctx, tx, img); err != nil {
 			return err
 		}
 	}

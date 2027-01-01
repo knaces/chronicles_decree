@@ -200,6 +200,7 @@ export function chatImageDto(img) {
     tags: [...(img.tags ?? [])],
     position: img.position,
     anchor_turn_id: img.anchor_turn_id === undefined ? null : img.anchor_turn_id,
+    ...(img.removed ? { removed: true } : {}),
     variant_of: img.variant_of ?? '',
     status: img.status,
     origin: img.origin ?? '',
@@ -312,7 +313,7 @@ export function deriveChatRows(chat) {
 export function maxHistoryPosition(chat) {
   let max = null;
   for (const row of chat.rows) if (max === null || row.position > max) max = row.position;
-  for (const img of chat.images ?? []) if (max === null || img.position > max) max = img.position;
+  for (const img of chat.images ?? []) if (!img.removed && (max === null || img.position > max)) max = img.position;
   return max;
 }
 
@@ -2636,15 +2637,18 @@ function runMusicJob(job, action, spec) {
   });
 }
 
-/** The queue lane of an action: reading aloud and drafts run beside the rest. */
-const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft', reword: 'reword', music: 'music', 'music.generate': 'music' };
+/** The queue lane of an action: reading aloud, pictures and drafts run beside the rest. */
+const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft', reword: 'reword', music: 'music', 'music.generate': 'music', image: 'image', 'image.regenerate': 'image' };
 const laneOf = (action) => SIDE_LANES[action.type] ?? 'main';
 
 function scheduleOwner(owner) {
-  for (const name of ['main', 'speech', 'draft', 'reword', 'music']) {
+  for (const name of ['main', 'speech', 'draft', 'reword', 'music', 'image']) {
     const lane = nonTerminalActions(owner).filter((a) => laneOf(a) === name);
     if (lane.some((a) => a.state === 'running')) continue;
-    if (lane.length > 0) startAction(lane[0]);
+    if (lane.length === 0) continue;
+    // A picture shows the reply that was being written when it was asked for.
+    const waits = name === 'image' && nonTerminalActions(owner).some((a) => laneOf(a) === 'main' && a.seq < lane[0].seq);
+    if (!waits) startAction(lane[0]);
   }
 }
 

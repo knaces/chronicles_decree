@@ -1328,6 +1328,13 @@ func notesAsEntry(expr string) string {
 			'position', (SELECT coalesce(max(json_extract(e.value, '$.position')), -1) + 1 FROM json_each(` + entries + `) AS e),
 			'spec', json(json_extract(` + expr + `, '$.notes'))))) END, '$.notes')`
 }
+		{
+			// v23: pictures whose turn is gone stay in the chat's gallery.
+			version: 23,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))`,
+			},
+		},
 
 // castNotesAsEntries is notesAsEntry for every character of the card data in expr.
 func castNotesAsEntries(expr string) string {

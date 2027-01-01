@@ -693,7 +693,7 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 }
 
 // turnsReplacedTx removes what hung on the later turns that a regenerate took
-// away for good. What is still being made for one stays: the new reply stands.
+// away for good.
 func (m *Manager) turnsReplacedTx(ctx context.Context, tx storage.Tx, replaced []Row) error {
 	var boundaryIDs []string
 	for _, row := range replaced {
@@ -704,10 +704,7 @@ func (m *Manager) turnsReplacedTx(ctx context.Context, tx storage.Tx, replaced [
 	if m.hooks.TurnsDeleted == nil || len(boundaryIDs) == 0 {
 		return nil
 	}
-	if err := m.hooks.TurnsDeleted(ctx, tx, boundaryIDs); err != nil && !apperr.Is(err, apperr.CodeConflict) {
-		return err
-	}
-	return nil
+	return m.hooks.TurnsDeleted(ctx, tx, boundaryIDs)
 }
 
 // Continue generates more text after a non-empty completed tail. A primary

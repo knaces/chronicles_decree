@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   partyGet: vi.fn(),
   rows$: undefined as unknown as BehaviorSubject<unknown[]>,
   continueChat: vi.fn(async () => ({ messageKey: 'mk-cont' })),
+  imageChat: vi.fn(async () => ({ messageKey: 'mk-image' })),
 }));
 
 vi.mock('@/sync', async () => {
@@ -96,6 +97,7 @@ vi.mock('@/sync', async () => {
     setDraft: vi.fn(async () => undefined),
     clearDraft: vi.fn(async () => undefined),
     continueChat: mocks.continueChat,
+    imageChat: mocks.imageChat,
     sendChat: vi.fn(async () => ({ messageKey: 'mk-send-1' })),
     stopChat: vi.fn(async () => ({ messageKey: 'mk-cancel-1' })),
     stopAndSendChat: vi.fn(async () => ({
@@ -204,5 +206,31 @@ describe('a second press while the first waits', () => {
     expect.soft(chat.isGenerating, 'busy').toBe(true);
     await chat.continueTail();
     expect(mocks.continueChat).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a picture', () => {
+  it('names the turn it was asked for, or follows the message still on its way', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    mocks.rows$.next([
+      { id: 'u1', chatId: 'c1', role: 'user', text: 'hi', position: 1, turn: 1, revision: 1, created_at: 1, updated_at: 1, meta: {} },
+      { id: 'a1', chatId: 'c1', role: 'assistant', text: 'yo', position: 2, turn: 1, revision: 1, created_at: 1, updated_at: 1, meta: {} },
+    ]);
+    await vi.waitFor(() => expect(chat.canContinue).toBe(true));
+    await chat.generateImage({ mode: 'scene' });
+    expect(mocks.imageChat).toHaveBeenLastCalledWith(
+      'c1',
+      { anchor_turn_id: 'u1', mode: 'scene' },
+      expect.objectContaining({ afterMessageKey: undefined }),
+    );
+    mocks.outbox$.next([strandedRow({ state: 'pending', jobId: undefined })]);
+    await vi.waitFor(() => expect(chat.pendingSends).toHaveLength(1));
+    await chat.generateImage({ mode: 'scene' });
+    expect(mocks.imageChat).toHaveBeenLastCalledWith(
+      'c1',
+      { mode: 'scene' },
+      expect.objectContaining({ afterMessageKey: 'chat:c1:send:3' }),
+    );
   });
 });

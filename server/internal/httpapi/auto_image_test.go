@@ -161,29 +161,30 @@ func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 		t.Fatalf("edited = %+v (%v)", edited, err)
 	}
 
-	// The picture of a deleted version goes with the next reply.
+	// The picture of a deleted version leaves the story with the next reply; the
+	// gallery keeps it.
 	if _, err := f.sp.Chat.RemoveVariant(f.ctx, chatID, edited.ID, edited.Revision, 0); err != nil {
 		t.Fatal(err)
 	}
 	resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{}, "r2")
-	var deleted, queued []string
+	var removed, queued []string
 	for _, fr := range readE2EFrames(t, resp, nil) {
 		if fr.Event == "artifact" {
-			if p := e2eFrameData[generation.ArtifactPayload](t, fr); p.Kind == "image_deleted" {
-				deleted = append(deleted, p.Row.(map[string]any)["id"].(string))
+			if p := e2eFrameData[generation.ArtifactPayload](t, fr); p.Kind == "image" && p.Row.(map[string]any)["removed"] == true {
+				removed = append(removed, p.Row.(map[string]any)["id"].(string))
 			} else if p.Kind == "action" {
 				queued = append(queued, p.Row.(map[string]any)["type"].(string))
 			}
 		}
 	}
-	if !slices.Equal(deleted, []string{first.ID}) {
-		t.Fatalf("pictures named as deleted = %v, want %s", deleted, first.ID)
+	if !slices.Equal(removed, []string{first.ID}) {
+		t.Fatalf("pictures named as removed = %v, want %s", removed, first.ID)
 	}
 	// The stream names the picture's action, which nobody posted.
 	if !slices.Equal(queued, []string{"image"}) {
 		t.Fatalf("actions named = %v", queued)
 	}
-	f.readyImages(t, chatID, 2)
+	f.readyImages(t, chatID, 3)
 
 	// A chat can switch the profile's rule off.
 	f.patchSettings(t, chatID, map[string]any{"image.auto_every": 0})

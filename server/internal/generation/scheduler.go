@@ -55,11 +55,11 @@ func (m *Manager) runningMetricsLocked() runningMetrics {
 	return rm
 }
 
-// laneKey names the queue an action runs in. Reading aloud, making
-// music, drafting the user's message and rewording a reply have side lanes beside
-// the owner's, so they and the owner's other actions never wait for each other.
+// laneKey names the queue an action runs in. Reading aloud, making music, a
+// chat's pictures, drafting the user's message and rewording a reply have side
+// lanes beside the owner's, so the owner's other actions never wait for them.
 func laneKey(owner Owner, kind JobKind) string {
-	if kind == KindTTS || kind == KindMusic || kind == KindDraft || kind == KindReword {
+	if kind == KindTTS || kind == KindMusic || kind == KindImage || kind == KindDraft || kind == KindReword {
 		return ownerKey(owner) + "|" + string(kind)
 	}
 	return ownerKey(owner)
@@ -74,8 +74,12 @@ func (m *Manager) scheduleCandidates() []scheduleCandidate {
 			ownerRunning[laneKey(j.ownerValue, j.kindValue)] = true
 		}
 	}
+	firstText := make(map[string]int64) // the oldest live text action of each owner
 	for _, rec := range m.actions {
 		if rec.TextAction {
+			if seq, ok := firstText[ownerKey(rec.Owner)]; !ok || rec.Seq < seq {
+				firstText[ownerKey(rec.Owner)] = rec.Seq
+			}
 			// A reply can change only between text actions, so a rewording
 			// waits for the one that asked for it.
 			ownerRunning[laneKey(rec.Owner, KindReword)] = true
@@ -96,6 +100,9 @@ func (m *Manager) scheduleCandidates() []scheduleCandidate {
 		}
 		if rec.State != stateQueued || rec.IsCancel || rec.Kind == "" {
 			continue
+		}
+		if seq, ok := firstText[ownerKey(rec.Owner)]; ok && rec.Kind == KindImage && seq < rec.Seq {
+			continue // it shows the reply that was being written when it was asked for
 		}
 		out = append(out, scheduleCandidate{
 			rec:        rec,
@@ -245,6 +252,9 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 			return err
 		}
 		updated = ok
+		if ok && rec.Type == "image" {
+			return m.pinPictureTx(ctx, tx, rec.Payload)
+		}
 		return nil
 	})
 	if err != nil {

@@ -430,6 +430,19 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 		if err != nil {
 			return err
 		}
+		if typ == "image" && !slices.ContainsFunc(rows, func(r Action) bool { return isTextAction(r.Type) }) {
+			if err := m.pinPictureTx(ctx, tx, payloadMap); err != nil {
+				return err
+			}
+			if canonical, err = canonicalJSONMap(payloadMap); err != nil {
+				return err
+			}
+		}
+		if spec.TextAction {
+			if err := m.pinWaitingPicturesTx(ctx, tx, owner); err != nil {
+				return err
+			}
+		}
 		// A draft answers the newest reply, so it waits for none in progress.
 		if spec.TextAction || spec.Kind == KindDraft {
 			if err := m.checkTextGuard(rows); err != nil {
@@ -578,17 +591,54 @@ func (m *Manager) checkChatType(ctx context.Context, chatID, typ string, canonic
 	return nil
 }
 
-func (m *Manager) checkTextGuard(rows []Action) error {
-	isText := func(t string) bool {
-		return t == "send" || t == "regenerate" || t == "continue" || t == "party"
+func isTextAction(typ string) bool {
+	return typ == "send" || typ == "regenerate" || typ == "continue" || typ == "party"
+}
+
+// pinPictureTx names the newest turn in a picture's payload that names none, so
+// a turn added while it waits or is made does not take it over.
+func (m *Manager) pinPictureTx(ctx context.Context, tx storage.Tx, payload map[string]any) error {
+	if turn, _ := payload["anchor_turn_id"].(string); m.chat == nil || strings.TrimSpace(turn) != "" {
+		return nil
 	}
+	turn, err := m.chat.LatestBoundaryRowIDTx(ctx, tx)
+	if err == nil && turn != nil {
+		payload["anchor_turn_id"] = *turn
+	}
+	return err
+}
+
+// pinWaitingPicturesTx runs before a text action that may add a turn. Pictures
+// asked for during the reply before it have no turn yet.
+func (m *Manager) pinWaitingPicturesTx(ctx context.Context, tx storage.Tx, owner Owner) error {
+	var waiting []*actionRecord
+	m.mu.Lock()
+	for _, rec := range m.actions {
+		if rec.Owner == owner && rec.Type == "image" && rec.State == stateQueued {
+			waiting = append(waiting, rec)
+		}
+	}
+	m.mu.Unlock()
+	for _, rec := range waiting {
+		if err := m.pinPictureTx(ctx, tx, rec.Payload); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) checkTextGuard(rows []Action) error {
 	var textRows []Action
 	// Side lanes are never ahead of a text action.
 	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool {
-		return r.Type == "speech" || r.Type == "draft" || r.Type == "reword" || r.Type == "music"
+		switch r.Type {
+		case "speech", "draft", "reword", "music", "image", "image.regenerate":
+			return true
+		}
+		return false
 	})
 	for _, r := range rows {
-		if isText(r.Type) {
+		if isTextAction(r.Type) {
 			textRows = append(textRows, r)
 		}
 	}

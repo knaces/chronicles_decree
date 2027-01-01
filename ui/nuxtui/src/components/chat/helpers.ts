@@ -207,7 +207,7 @@ export function stabilizeTurns(
 
 // --- Image counts ----------------- ---------------------------------------
 
-/** Count the images a delete of these rows takes along: those of a deleted turn. */
+/** Count the images that leave the story with these rows: those of a deleted turn. */
 export function countRowImages(
   images: readonly Pick<ImageRow, 'anchor_turn_id'>[],
   rowIds: readonly string[],

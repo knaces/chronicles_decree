@@ -15,7 +15,7 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // Outbox state machine: unique semantic messageKey (dedupe/idempotency) plus
 // group lock (one inflight row per group, lowest seq first) over Dexie.
 // IndexedDB transactions serialize claims across tabs/popouts.
-// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:speech`, `chat:<id>:draft`, `chat:<id>:saves`,
+// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:speech`, `chat:<id>:draft`, `chat:<id>:image`, `chat:<id>:saves`,
 // `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
 // `<owner>:actions` and `<owner>:cancel`, voice previews `guided:speech`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
@@ -143,7 +143,7 @@ function isNoteText(row: OutboxRow): boolean {
 }
 
 function repliesTo(row: OutboxRow): string | undefined {
-  return row.group === `chat:${row.chatId}:turn` || row.group === `chat:${row.chatId}:draft`
+  return ['turn', 'draft', 'image'].some((lane) => row.group === `chat:${row.chatId}:${lane}`)
     ? row.chatId
     : undefined;
 }

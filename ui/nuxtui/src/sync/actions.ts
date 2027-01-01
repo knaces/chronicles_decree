@@ -32,19 +32,23 @@ export interface QueuedActionInput {
   chatId?: string;
   /** The text of this send is the chat's draft. */
   fromDraft?: boolean;
+  /** Wait until the server has this action. */
+  afterMessageKey?: string;
   about?: JsonObject;
 }
 
 /**
  * One queue lane per owner. A cancel has a lane of its own: it never waits
  * behind the generation it cancels. So have reading aloud, drafting the user's
- * message, rewording a reply and making music: they never hold up a reply.
+ * message, rewording a reply, making music and a chat's pictures: they never
+ * hold up a reply.
  */
 function actionGroup({ routeId, routeParams, type, chatId }: QueuedActionInput): string {
   const cancel = type === 'cancel';
   const id = String(routeParams?.id ?? '');
   switch (routeId) {
     case 'chats.actions.submit':
+      if (type === 'image' || type === 'image.regenerate') return `chat:${chatId ?? id}:image`;
       if (type === 'speech' || type === 'draft' || type === 'reword' || type === 'music') return `chat:${chatId ?? id}:${type}`;
       return `chat:${chatId ?? id}:${cancel ? 'cancel' : 'turn'}`;
     case 'guided.actions.submit':
@@ -74,6 +78,7 @@ function actionIntent(input: QueuedActionInput): EnqueueIntentInput {
     payload: toCloneSafe(input.payload, 'payload') as JsonObject,
     chatId,
     fromDraft: input.fromDraft,
+    afterMessageKey: input.afterMessageKey,
     about: input.about && (toCloneSafe(input.about, 'about') as JsonObject),
   };
 }

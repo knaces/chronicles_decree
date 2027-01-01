@@ -24,7 +24,9 @@ Fill in **Appearance** of the [character](app:/library/characters). It goes into
 
 ## All pictures of a chat
 
-They are in the [Gallery](app:panel/chat.media).
+They are in the [Gallery](app:panel/chat.media). When you delete a message or ask for another version, its pictures stay there under **No longer in the story** until you delete them.
+
+A picture is made in the background: you can go on writing meanwhile.
 
 ## Read new replies by themselves
 

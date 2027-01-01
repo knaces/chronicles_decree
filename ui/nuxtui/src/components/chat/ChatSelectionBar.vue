@@ -34,7 +34,7 @@ const deleteError = ref<string | null>(null);
 
 const confirmMessage = computed(() => {
   const current = info.value;
-  return `Delete ${current.selectedCount} selected message(s) (contiguous range of ${current.rangeRowIds.length} row(s)) and ${current.imageCount} image(s)? This cannot be undone.`;
+  return `Delete ${current.selectedCount} selected message(s) (contiguous range of ${current.rangeRowIds.length} row(s))? This cannot be undone.${current.imageCount > 0 ? ` ${current.imageCount} image(s) stay in the chat's gallery.` : ''}`;
 });
 
 function orderedSelectedIds(): string[] {

@@ -1636,7 +1636,7 @@ describe('ChatWorkspace selection toolbar and delete confirm', () => {
     const dialog = document.body.querySelector('[role="dialog"][data-state="open"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain(
-      'Delete 2 selected message(s) (contiguous range of 2 row(s)) and 1 image(s)? This cannot be undone.',
+      'Delete 2 selected message(s) (contiguous range of 2 row(s))? This cannot be undone. 1 image(s) stay in the chat\'s gallery.',
     );
     const confirm = document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]');
     confirm?.click();

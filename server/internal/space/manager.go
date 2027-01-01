@@ -400,7 +400,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		if imagesMgr == nil {
 			return nil
 		}
-		return imagesMgr.DeleteTurnsTx(ctx, tx, boundaryIDs)
+		return imagesMgr.RemoveTurnsTx(ctx, tx, boundaryIDs)
 	}
 	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, imgRollbackHook)
 	// The tracks made in a chat are its own, as its pictures are.

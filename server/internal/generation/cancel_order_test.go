@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 )
 
-// Owner actions run one at a time in submission order, so a streaming text
-// reply is always the action Stop cancels, even with an image queued behind it.
+// A streaming text reply is the action Stop cancels, even with an image queued
+// behind it.
 func TestCancelStopsRunningTextBeforeQueuedImage(t *testing.T) {
 	gate := newGateRunner(false)
 	defer gate.releaseAll()
@@ -54,16 +55,16 @@ func TestCancelTargetsNamedAction(t *testing.T) {
 	}
 
 	image := submit(owner, "image", `{"mode":"raw","prompt":"p"}`, "i")
-	reply := submit(owner, "send", `{"text":"a"}`, "s")
+	queued := submit(owner, "image", `{"mode":"raw","prompt":"q"}`, "q")
 	foreign := submit(other, "send", `{"text":"b"}`, "f")
 
-	if out := cancel(reply.ID, "c1"); out["action_id"] != reply.ID || out["cancelled_queued"] != true {
-		t.Fatalf("cancel queued reply outcome = %+v", out)
+	if out := cancel(queued.ID, "c1"); out["action_id"] != queued.ID || out["cancelled_queued"] != true {
+		t.Fatalf("cancel queued image outcome = %+v", out)
 	}
-	if got := state(owner, reply.ID); got != stateCancelled {
-		t.Fatalf("reply state = %q, want cancelled", got)
+	if got := state(owner, queued.ID); got != stateCancelled {
+		t.Fatalf("queued image state = %q, want cancelled", got)
 	}
-	for key, id := range map[string]string{"c2": reply.ID, "c3": "missing", "c4": foreign.ID} {
+	for key, id := range map[string]string{"c2": queued.ID, "c3": "missing", "c4": foreign.ID} {
 		if out := cancel(id, key); out["noop"] != true {
 			t.Fatalf("cancel %s outcome = %+v, want noop", id, out)
 		}
@@ -109,5 +110,54 @@ func TestSpeechRunsBesideTheReply(t *testing.T) {
 	act, err := env.mgr.GetAction(context.Background(), owner, speech.Action.ID)
 	if err != nil || act.State != stateRunning {
 		t.Fatalf("speech = %+v, %v, want still running", act.State, err)
+	}
+}
+
+// The next message does not wait for a picture, and Stop means the reply. A
+// picture asked for during a reply waits for it and belongs to its turn, though
+// the message after it starts first.
+func TestPictureRunsBesideTheNextMessage(t *testing.T) {
+	text, pictures := newGateRunner(false), newGateRunner(false)
+	defer text.releaseAll()
+	defer pictures.releaseAll()
+	env := newTestEnv(t, envConfig{textRun: text.run})
+	turns := make(chan any, 2)
+	if err := env.mgr.RegisterExecutor(KindImage, funcExecutor(func(ctx context.Context, job *JobHandle) (map[string]any, error) {
+		turns <- job.Payload()["anchor_turn_id"]
+		return pictures.run(ctx, job)
+	})); err != nil {
+		t.Fatal(err)
+	}
+	chatID := env.newChat("pictures")
+	owner := chatOwner(chatID)
+	say := func(text string) string {
+		t.Helper()
+		row, err := env.chats.AppendRow(context.Background(), chatID, chat.RowInput{Role: "user", Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.ID
+	}
+	submit := func(typ, payload, key string) Action {
+		t.Helper()
+		return env.mustSubmit(SubmitRequest{Owner: owner, Type: typ, Payload: json.RawMessage(payload), IdempotencyKey: key}).Action
+	}
+
+	first := say("one")
+	submit("image", `{"mode":"raw","prompt":"p"}`, "i1")
+	reply := submit("send", `{"text":"a"}`, "a")
+	env.waitFor("both running", func() bool { return text.count() == 1 && pictures.count() == 1 })
+	second := say("two")
+	submit("image", `{"mode":"raw","prompt":"q"}`, "i2")
+	if out := submit("cancel", `{}`, "c").Outcome; out["action_id"] != reply.ID {
+		t.Fatalf("cancel outcome = %+v, want the reply %s", out, reply.ID)
+	}
+	submit("send", `{"text":"b"}`, "b")
+	env.waitFor("the next message", func() bool { return text.count() == 2 })
+	say("three")
+	pictures.releaseAll()
+	env.waitFor("the second picture", func() bool { return pictures.count() == 2 })
+	if a, b := <-turns, <-turns; a != first || b != second {
+		t.Fatalf("turns = %v, %v; want %s, %s", a, b, first, second)
 	}
 }

@@ -59,6 +59,18 @@ beforeEach(async () => {
   await clearAllTables();
 });
 
+describe('pictures of a chat', () => {
+  it('wait in a lane of their own, and only for the message they follow', async () => {
+    const send = await sync.sendChat('c1', { text: 'Hello' });
+    const { group } = await sync.imageChat('c1', { mode: 'scene' }, { afterMessageKey: send.messageKey });
+    expect(group).toBe('chat:c1:image');
+    const now = Date.now();
+    expect((await claimOutboxRows({ now })).map((row) => row.actionType)).toEqual(['send']);
+    await db.outbox.where('messageKey').equals(send.messageKey).modify({ actionId: 'act1' });
+    expect((await claimOutboxRows({ now: now + 1 })).map((row) => row.actionType)).toEqual(['image']);
+  });
+});
+
 describe('reading aloud', () => {
   it('waits in a lane of its own', async () => {
     const { group } = await sync.speakRow('c1', 'r1');

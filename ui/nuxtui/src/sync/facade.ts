@@ -713,6 +713,8 @@ export interface ChatActionOptions {
   /** The text of this send is the chat's draft. */
   fromDraft?: boolean;
 }
+  /** Wait until the server has this action. */
+  afterMessageKey?: string;
 
 function submitChatAction(
   chatId: string,
@@ -886,6 +888,7 @@ function submitAction(
       chatId: options.chatId,
       fromDraft: options.fromDraft,
       about: options.about,
+      afterMessageKey: options.afterMessageKey,
     }),
   );
 }

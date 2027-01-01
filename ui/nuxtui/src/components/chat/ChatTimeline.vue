@@ -156,7 +156,7 @@ function baselineRowTracking(): void {
 const turns = computed<TurnVM[]>(() => chat.turns ?? []);
 const rows = computed(() => chat.rows ?? []);
 // Backgrounds stand behind the messages, and in the Media panel.
-const images = computed<ImageRow[]>(() => (chat.images ?? []).filter((image) => !image.background));
+const images = computed<ImageRow[]>(() => (chat.images ?? []).filter((image) => !image.background && !image.removed));
 const turnsLength = computed(() => turns.value.length);
 
 // Hold stable TurnVM references per key so unchanged rows keep prop identity

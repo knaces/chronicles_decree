@@ -65,7 +65,8 @@ func TestPartySpeaksBeforeImageInItsPlace(t *testing.T) {
 	check("Scene", "new main", "three", "four")
 }
 
-// A regenerate of an earlier turn takes the later turns with their pictures.
+// A regenerate of an earlier turn takes the pictures of the later turns out of
+// the story, where they no longer take a place.
 func TestRegenerateRemovesPicturesOfLaterTurns(t *testing.T) {
 	f := newE2EFixture(t)
 	chatID := f.newChat(t, "Pictures")
@@ -74,17 +75,22 @@ func TestRegenerateRemovesPicturesOfLaterTurns(t *testing.T) {
 	second := f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "two"})
 	f.imageAt(t, chatID, 900000)
 	if err := f.sp.Chat.WriteTx(f.ctx, chatID, func(tx storage.Tx) error {
-		_, err := tx.Exec(f.ctx, `UPDATE chat_image SET anchor_turn_id = ?`, second.ID)
+		_, err := tx.Exec(f.ctx, `UPDATE chat_image SET anchor_turn_id = ?, storage_path = 'images/c/img.png'`, second.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	f.queueTexts("new r1")
 	f.runAction(t, chatID, "regenerate", map[string]any{"keepThrough": first.ID, "stages": []map[string]any{{"stage": "main"}}}, "r")
-	var left int
+	var left, last int64
 	if err := f.sp.Chat.ReadTx(f.ctx, chatID, func(tx storage.Tx) error {
-		return tx.QueryRow(f.ctx, `SELECT COUNT(*) FROM chat_image`).Scan(&left)
-	}); err != nil || left != 0 {
-		t.Errorf("pictures left = %d, %v", left, err)
+		if err := tx.QueryRow(f.ctx, `SELECT COUNT(*) FROM chat_image WHERE removed = 1 AND anchor_turn_id IS NULL`).Scan(&left); err != nil {
+			return err
+		}
+		var err error
+		last, err = f.sp.Chat.NextHistoryPositionTx(f.ctx, chatID, tx)
+		return err
+	}); err != nil || left != 1 || last > 10000 {
+		t.Errorf("removed pictures = %d, next position = %d, %v", left, last, err)
 	}
 }
