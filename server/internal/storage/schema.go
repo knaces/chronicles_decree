@@ -633,6 +633,24 @@ func cleanupTrigger(rows, what, kind, table string) string {
 BEGIN DELETE FROM ` + rows + ` WHERE kind = '` + kind + `' AND entity_id = OLD.id; END`
 }
 
+// canonicalHeaders spells the names of a table's extra headers as Go's
+// http.CanonicalHeaderKey does ("x-API-key" becomes "X-Api-Key"). Of one header
+// in several spellings the last is kept.
+func canonicalHeaders(table string) string {
+	return `UPDATE ` + table + ` SET extra_headers_json = (
+		SELECT json_group_object(name, value) FROM (
+			SELECT (
+				WITH RECURSIVE spell(at, done) AS (
+					SELECT 0, ''
+					UNION ALL
+					SELECT at + 1, done || CASE WHEN at = 0 OR substr(h.key, at, 1) = '-'
+						THEN upper(substr(h.key, at + 1, 1)) ELSE lower(substr(h.key, at + 1, 1)) END
+					FROM spell WHERE at < length(h.key))
+				SELECT done FROM spell ORDER BY at DESC LIMIT 1) AS name, h.value AS value, max(h.id)
+			FROM json_each(extra_headers_json) AS h GROUP BY name))
+	WHERE extra_headers_json <> '{}'`
+}
+
 // chatBooksOff selects the lorebooks a chat of v18 had switched off.
 const chatBooksOff = `SELECT t.key FROM chat_settings, json_each(chat_settings.data_json, '$."toggles.lorebook"') AS t WHERE t.value = 0`
 
@@ -1011,6 +1029,15 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE connection SET type = type_v27`,
 				`ALTER TABLE connection DROP COLUMN type_v27`,
 				`ALTER TABLE image_day RENAME TO made_day`,
+			},
+		},
+		{
+			// v29: extra headers are stored under their canonical names, and a list
+			// holds each header once.
+			version: 29,
+			statements: []string{
+				canonicalHeaders("api_config"),
+				canonicalHeaders("connection"),
 			},
 		},
 	},

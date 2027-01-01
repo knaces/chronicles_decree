@@ -500,6 +500,10 @@ var forbiddenHeaders = map[string]bool{
 	"upgrade":             true,
 }
 
+// CanonicalHeaderName is the one spelling a header is stored and sent under
+// ("x-api-key" becomes "X-Api-Key").
+func CanonicalHeaderName(name string) string { return http.CanonicalHeaderKey(name) }
+
 // ValidateHeaders validates configured extra headers: names must be HTTP
 // tokens, values must not contain CR/LF or control bytes, and forbidden
 // (Host, Content-Length, hop-by-hop) headers are rejected, and so is one header

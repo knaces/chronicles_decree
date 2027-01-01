@@ -386,6 +386,7 @@ func (m *Manager) overwriteConnectionTx(ctx context.Context, tx storage.Tx, curr
 	}
 	for _, name := range omitted {
 		if header, ok := strings.CutPrefix(name, "extra_headers."); ok {
+			header = api.CanonicalHeaderName(header)
 			if value, kept := current.ExtraHeaders[header]; kept {
 				headers[header] = value
 			}

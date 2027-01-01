@@ -1240,7 +1240,10 @@ function normalizeHeaderMap(raw, field) {
     if (nameErr) throw bad(`invalid ${field}`, nameErr);
     const valueErr = headerValueError(name, value);
     if (valueErr) throw bad(`invalid ${field}`, valueErr);
-    out[name] = value;
+    // Stored under Go's canonical name, so one header has one key.
+    const stored = name.toLowerCase().replace(/(^|-)[a-z]/g, (start) => start.toUpperCase());
+    if (stored in out) throw bad(`extra headers: header "${name.toLowerCase()}" is given twice`, field);
+    out[stored] = value;
   }
   return out;
 }

@@ -442,13 +442,15 @@ func canonicalPartyMap(raw map[string]any) (map[string]any, error) {
 	return parsePartyMap(data)
 }
 
+// validateExtraHeaders checks the headers to store and returns them under their
+// canonical names, so that one header has one key in every stored list.
 func validateExtraHeaders(headers map[string]string) (map[string]string, error) {
+	if err := api.ValidateHeaders(headers); err != nil {
+		return nil, apperr.Validation("extra headers: "+err.Error(), "extra_headers")
+	}
 	out := make(map[string]string, len(headers))
 	for name, value := range headers {
-		out[name] = value
-	}
-	if err := api.ValidateHeaders(out); err != nil {
-		return nil, apperr.Validation("invalid extra_headers", err.Error())
+		out[api.CanonicalHeaderName(name)] = value
 	}
 	return out, nil
 }

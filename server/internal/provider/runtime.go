@@ -35,15 +35,12 @@ func validateStoredEndpointMode(apiRow API) error {
 	}
 }
 
-// mergedHeaders lays the connection's headers over those of its API. Header
-// names are the same in any spelling of upper and lower case.
+// mergedHeaders lays the connection's headers over those of its API. Both are
+// stored under canonical names.
 func mergedHeaders(apiRow API, conn *Connection) map[string]string {
 	out := vals.CloneMapNonNil(apiRow.ExtraHeaders)
 	if conn != nil {
-		for name, value := range conn.ExtraHeaders {
-			maps.DeleteFunc(out, func(have, _ string) bool { return strings.EqualFold(have, name) })
-			out[name] = value
-		}
+		maps.Copy(out, conn.ExtraHeaders)
 	}
 	return out
 }

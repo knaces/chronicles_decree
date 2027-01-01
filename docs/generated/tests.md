@@ -1383,7 +1383,6 @@ No test functions.
 - TestChatRequestNamesTheConversation
 - TestClientHostFollowsTheUser
 - TestConcurrentReferenceGuardsStayConsistent
-- TestConnectionHeaderReplacesTheSameOneInAnotherSpelling
 - TestConnectionPartySchemaValidation
 - TestConnectionScrollStrictWriteAndTypeSwitch
 - TestConnectionValidationOptionsAndMerge
@@ -1392,6 +1391,7 @@ No test functions.
 - TestDeleteConnectionReferenceGuard
 - TestEnableWebSearch
 - TestEstimateUsesTheProvidersListedPrices
+- TestExtraHeadersAreStoredUnderOneName
 - TestFetchImageURLGuards
 - TestGenerateImageCustomHeadersAndSecret
 - TestGenerateImageDefaultsAndConnectionDimensions
@@ -1927,6 +1927,7 @@ No test functions.
 - TestReadQueryOnlyRejectsWritesAndRestores
 - TestRowsAffectedCASAwareness
 - TestSchemaSQL
+- TestStoredHeadersGetCanonicalNames
 - TestSystemSchemaEntities
 - TestW5ActionAndMediaSchemas
 - TestWriteCommitAndRollback

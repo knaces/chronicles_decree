@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -633,6 +634,75 @@ func TestProviderIdentityKey(t *testing.T) {
 	}
 	if key := provider.ProviderIdentityKey(apiRow, nonIdentity, "work"); key != base {
 		t.Fatalf("non-identity fields split identity: %s vs %s", key, base)
+	}
+}
+
+// One header has one stored name on every way in, so a list cannot hold it twice
+// and the connection's value replaces the API's.
+func TestExtraHeadersAreStoredUnderOneName(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	twice := map[string]string{"X-Title": "a", "x-title": "b"}
+	refused := func(what string, err error) {
+		t.Helper()
+		if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(err.Error(), "given twice") {
+			t.Errorf("%s with one header twice = %v, want a validation error", what, err)
+		}
+	}
+
+	in := validAPIInput()
+	in.ExtraHeaders = twice
+	_, err := env.m.CreateAPI(ctx, in)
+	refused("create API", err)
+	in.ExtraHeaders = map[string]string{"x-title": "api", "X-OTHER": "kept"}
+	row, err := env.m.CreateAPI(ctx, in)
+	if err != nil || !reflect.DeepEqual(row.ExtraHeaders, map[string]string{"X-Title": "api", "X-Other": "kept"}) {
+		t.Fatalf("API headers = %v, %v", row.ExtraHeaders, err)
+	}
+	_, err = env.m.UpdateAPI(ctx, row.ID, row.Revision, provider.APIPatch{ExtraHeaders: twice})
+	refused("update API", err)
+
+	connIn := validConnectionInput(row.ID)
+	connIn.ExtraHeaders = twice
+	_, err = env.m.CreateConnection(ctx, connIn)
+	refused("create connection", err)
+	connIn.ExtraHeaders = map[string]string{"X-TITLE": "connection", "x-api-key": "sk-headersecret123456"}
+	conn, err := env.m.CreateConnection(ctx, connIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{ExtraHeaders: twice})
+	refused("update connection", err)
+	snap, err := env.m.ResolveConnection(ctx, conn.ID)
+	want := map[string]string{"X-Title": "connection", "X-Other": "kept", "X-Api-Key": "sk-headersecret123456"}
+	if err != nil || !reflect.DeepEqual(snap.ExtraHeaders, want) {
+		t.Fatalf("sent headers = %v, %v; want %v", snap.ExtraHeaders, err, want)
+	}
+
+	file, err := env.m.ExportConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.ExtraHeaders = twice
+	_, err = env.m.PrepareImport(ctx, file)
+	refused("import", err)
+	// A file may spell the left-out header in its own way.
+	file.ExtraHeaders, file.Omitted = map[string]string{"x-title": "file"}, []string{"extra_headers.x-api-KEY"}
+	prepared, err := env.m.PrepareImport(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := env.m.ImportTx(ctx, tx, prepared, library.ModeOverwrite)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err = env.m.GetConnection(ctx, conn.ID)
+	want = map[string]string{"X-Title": "file", "X-Api-Key": "sk-headersecret123456"}
+	if err != nil || !reflect.DeepEqual(conn.ExtraHeaders, want) {
+		t.Fatalf("overwritten headers = %v, %v; want %v", conn.ExtraHeaders, err, want)
 	}
 }
 

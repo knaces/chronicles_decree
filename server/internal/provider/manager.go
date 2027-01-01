@@ -1279,13 +1279,6 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		account = info.Account
 	}
 	options := connectionOptionsMap(conn.Options)
-	extraHeaders := map[string]string{}
-	for k, v := range apiRow.ExtraHeaders {
-		extraHeaders[k] = v
-	}
-	for k, v := range conn.ExtraHeaders {
-		extraHeaders[k] = v
-	}
 	scroll := vals.CloneMap(conn.Scroll)
 	if scroll == nil {
 		scroll = map[string]any{}
@@ -1310,7 +1303,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		Counter:             m.tok.ForConnection(conn.Tokenizer, conn.Model),
 		Options:             vals.CloneMap(options),
 		ProviderConfig:      conn.ProviderConfig,
-		ExtraHeaders:        extraHeaders,
+		ExtraHeaders:        mergedHeaders(apiRow, &conn),
 		Scroll:              scroll,
 		Party:               party,
 

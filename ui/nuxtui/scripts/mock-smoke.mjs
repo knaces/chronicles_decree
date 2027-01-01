@@ -1592,6 +1592,18 @@ async function main() {
     },
   });
   expectError('p5 API forbidden extra_headers -> 400 validation', p5ApiBadHeaders, 400, 'validation');
+  const p5ApiTwice = await request('POST', '/apis', {
+    body: {
+      name: 'P5 Twice API',
+      protocol: 'openai',
+      base_url: 'https://example.test/v1',
+      endpoint_mode: 'api',
+      auth_mode: 'bearer',
+      max_concurrency: 1,
+      extra_headers: { 'X-Title': 'a', 'x-title': 'b' },
+    },
+  });
+  expectError('p5 API one header in two spellings -> 400 validation', p5ApiTwice, 400, 'validation');
   const p5ApiCreate = await request('POST', '/apis', {
     body: {
       name: 'P5 API',
@@ -1603,7 +1615,7 @@ async function main() {
       auth_mode: 'header',
       auth_header: 'X-Auth',
       secret_name: 'openai-key',
-      extra_headers: { 'X-Api': 'a' },
+      extra_headers: { 'x-API': 'a' },
       max_concurrency: 3,
     },
   });
