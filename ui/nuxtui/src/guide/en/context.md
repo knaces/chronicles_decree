@@ -29,6 +29,10 @@ What helps, in this order:
 2. Shorter instructions, or fewer entries in the [Prompts panel](app:panel/chat.prompts).
 3. Less lore that is always sent. [Look at the lorebooks](app:chat/lorebooks) of this chat.
 
+## I changed the compression settings
+
+They count for the turns shortened from then on. To redo older ones, press **Compress again** in [Settings > Compression](app:/settings/compression).
+
 ## Is more always better?
 
 No. You pay for all that is sent, with every reply, and many models lose track of details in a very long context. Above 64k the gain is small for most stories.

@@ -60,6 +60,7 @@ func (m *Manager) WriteCompressed(ctx context.Context, chatID, turnID, source, t
 			Kind:          scroll.ChangeCompression,
 			OldestTouched: turnID,
 			RefID:         turnID,
+			AtRebuild:     true,
 		})
 	}
 	return written, nil

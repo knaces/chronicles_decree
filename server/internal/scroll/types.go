@@ -829,6 +829,9 @@ type Change struct {
 	// KeepsPrompt is set on a ChangeSettings that touched no text or size of
 	// the prompt, or only the connection, whose sizes every pull compares.
 	KeepsPrompt bool `json:"-"`
+	// AtRebuild is set on a ChangeCompression by an engine: a prompt that placed
+	// an older compressed text keeps it until its next rebuild.
+	AtRebuild bool `json:"-"`
 	// Tail is set on a ChangeDeleted that removed the end of the chat.
 	Tail *TailCut `json:"-"`
 }

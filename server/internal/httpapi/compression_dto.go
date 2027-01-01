@@ -34,6 +34,11 @@ type CompressionWriteResponse struct {
 	Written bool `json:"written"`
 }
 
+// CompressionAgainResponse says how many compressed texts are written again.
+type CompressionAgainResponse struct {
+	Turns int `json:"turns"`
+}
+
 // CompressionReleaseRequest releases one claimed turn's lease.
 type CompressionReleaseRequest struct {
 	ChatID     string `json:"chat_id"`

@@ -6,36 +6,20 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-// StoredTurns lists turn ids in a chat database that currently carry stored
-// compressed state or a compression lease, ordered deterministically by turn
-// id. It is the read-only listing used by clear and maintenance callers; rows
-// and leases are never mutated.
-func StoredTurns(ctx context.Context, db *storage.DB) ([]string, error) {
-	out := []string{}
-	err := db.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx,
-			`SELECT id AS turn_id
-			 FROM chat_row
-			 WHERE compressed_text != '' OR compressed_at != 0 OR compressed_model != ''
-			 UNION
-			 SELECT turn_id
-			 FROM compression_lease
-			 ORDER BY turn_id ASC`)
+// MarkAgainTx marks compressed texts to be written again: without a time they
+// are candidates of a scan, and prompts use them until then. Texts of the model
+// keep are left alone.
+func MarkAgainTx(ctx context.Context, tx storage.Tx, turnIDs []string, keep string) (int, error) {
+	marked := 0
+	for _, id := range turnIDs {
+		changed, err := storage.ExecCAS(ctx, tx,
+			`UPDATE chat_row SET compressed_at = 0 WHERE id = ? AND compressed_text <> '' AND compressed_model <> ?`, id, keep)
 		if err != nil {
-			return err
+			return 0, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var turnID string
-			if err := rows.Scan(&turnID); err != nil {
-				return err
-			}
-			out = append(out, turnID)
+		if changed {
+			marked++
 		}
-		return rows.Err()
-	})
-	if err != nil {
-		return nil, err
 	}
-	return out, nil
+	return marked, nil
 }

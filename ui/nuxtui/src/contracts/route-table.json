@@ -150,6 +150,7 @@
   { "id": "chats.starred.delete", "method": "DELETE", "path": "/chats/{id}/starred/{noteID}", "request": "StarredDeleteRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "chats.starred.update", "method": "PATCH", "path": "/chats/{id}/starred/{noteID}", "request": "StarredPatchRequestStrictSchema", "response": "StarredResponseSchema" },
   { "id": "chats.state", "method": "GET", "path": "/chats/{id}/state", "query": ["limit"], "response": "ChatStateResponseSchema" },
+  { "id": "compression.again", "method": "POST", "path": "/compression/again", "request": "EmptyRequestSchema", "response": "CompressionAgainResponseSchema" },
   { "id": "compression.claim", "method": "POST", "path": "/compression/claim", "request": "CompressionClaimRequestStrictSchema", "response": "CompressionClaimResultSchema" },
   { "id": "compression.release", "method": "POST", "path": "/compression/release", "request": "CompressionReleaseRequestStrictSchema" },
   { "id": "compression.preview", "method": "POST", "path": "/compression/preview", "request": "CompressionPreviewRequestStrictSchema", "response": "CompressionPreviewResponseSchema" },

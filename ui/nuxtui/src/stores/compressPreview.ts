@@ -60,3 +60,8 @@ export async function previewCompression(text: string): Promise<CompressPreviewR
     return { ok: false, error: toUiError(cause) };
   }
 }
+
+/** Has the stored texts a next prompt could use written again; returns how many. */
+export async function compressAgain(): Promise<number> {
+  return (await sync.compression.again()).turns;
+}

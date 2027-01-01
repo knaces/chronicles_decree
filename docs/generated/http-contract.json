@@ -1043,7 +1043,7 @@
       "method": "GET",
       "path": "/bundles/archive/{kind}/{id}",
       "access": "session",
-      "summary": "Export one universe, character, or chat as a zip archive",
+      "summary": "Export one universe, character, or chat as a zip archive (?music=1 adds its tracks, ?pictures=0 leaves its pictures out)",
       "stream": true,
       "request": {
         "kind": "none",
@@ -2516,6 +2516,23 @@
         "kind": "json",
         "type": "usage.UsageDetail",
         "shape": "usage.UsageDetail"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/compression/again",
+      "access": "session",
+      "summary": "Write the compressed texts that coming prompts can use again under the current settings",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "CompressionAgainResponse",
+        "shape": "CompressionAgainResponse"
       }
     },
     {
@@ -6838,6 +6855,13 @@
           "nested": []
         },
         {
+          "json": "removed",
+          "go": "Removed",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "reply_row_id",
           "go": "ReplyRowID",
           "type": "string",
@@ -7860,6 +7884,19 @@
           "nested": [
             "companion.Status"
           ]
+        }
+      ]
+    },
+    "CompressionAgainResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "turns",
+          "go": "Turns",
+          "type": "int",
+          "required": true,
+          "nested": []
         }
       ]
     },

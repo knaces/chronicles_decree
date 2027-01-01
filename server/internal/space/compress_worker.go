@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -100,44 +101,39 @@ func (s *Space) EnqueueCompression(chatID string) {
 	s.compression.runner.Enqueue(chatID)
 }
 
-// ClearCompressionTurn clears one turn's compressed state and lease through
-// the chat manager owner wrapper. It works without a started compression
-// worker. Missing chats/data return typed NotFound; nil space returns
-// NotConfigured.
-func (s *Space) ClearCompressionTurn(ctx context.Context, chatID, turnID string) (bool, error) {
-	if s == nil || s.Chat == nil {
-		return false, apperr.NotConfigured("compression is not configured")
-	}
-	return s.Chat.ClearCompressed(ctx, chatID, turnID)
-}
-
-// ClearChatCompression clears stored compression state and leases for every
-// turn in a chat through the chat manager owner wrappers, returning the number
-// of turns whose state changed. It lists stored turns (never raw SQL), checks
-// ctx per turn, and never calls a provider. Missing chats/data return typed
-// NotFound; nil space returns NotConfigured.
-func (s *Space) ClearChatCompression(ctx context.Context, chatID string) (int, error) {
-	if s == nil || s.Chat == nil {
+// CompressAgain marks the compressed texts that a coming prompt can use to be
+// written again under the settings of now, and returns how many. The ones there
+// stay in use until the new ones are written, and those come into use at the
+// next rebuild. A chat without a prompt since the start has none.
+func (s *Space) CompressAgain(ctx context.Context) (int, error) {
+	if s == nil || s.compressionResolve == nil || s.Chat == nil || s.Scroll == nil {
 		return 0, apperr.NotConfigured("compression is not configured")
 	}
-	turns, err := s.Chat.StoredCompressionTurns(ctx, chatID)
+	cfg, err := s.compressionResolve(ctx)
 	if err != nil {
 		return 0, err
 	}
-	changedCount := 0
-	for _, turnID := range turns {
-		if err := ctx.Err(); err != nil {
-			return changedCount, err
-		}
-		changed, err := s.Chat.ClearCompressed(ctx, chatID, turnID)
-		if err != nil {
-			return changedCount, err
-		}
-		if changed {
-			changedCount++
-		}
+	if !slices.ContainsFunc(cfg.Engines, func(e compressor.EngineConfig) bool { return e.Enabled }) {
+		return 0, apperr.NotConfigured("no compression method is turned on")
 	}
-	return changedCount, nil
+	chats, err := s.Chat.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, ch := range chats {
+		rows := s.Scroll.CompressibleRows(ch.ID)
+		if len(rows) == 0 {
+			continue
+		}
+		marked, err := s.Chat.CompressAgain(ctx, ch.ID, slices.Collect(maps.Keys(rows)))
+		if err != nil {
+			return count, err
+		}
+		count += marked
+		s.EnqueueCompression(ch.ID)
+	}
+	return count, nil
 }
 
 // now returns the worker clock (space clock, else wall time).

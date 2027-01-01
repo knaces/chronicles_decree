@@ -14,6 +14,7 @@ import { isSimpleConfigControl } from '@/components/config-form/config-form-help
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
+import CompressAgain from './CompressAgain.vue';
 import TriedModels from './TriedModels.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import {
@@ -114,6 +115,7 @@ function onLlmConnection(value: unknown): void {
           order set under Engines; what it does not take goes to the next method. Every turn it
           handles is a paid call, so a cheap or local model fits best.
         </p>
+        <CompressAgain v-if="group.section === 'Engines'" :disabled="form.dirty || form.saving" />
         <UAlert
           v-if="group.section === 'LLM method' && llmEntry?.enabled && !llmConnectionId"
           data-compression-llm-no-connection

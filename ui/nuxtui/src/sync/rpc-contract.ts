@@ -95,6 +95,7 @@ export const RPC_METHOD_IDS = [
   'chats.starred.update',
   'chats.starred.write',
   'chats.update',
+  'compression.again',
   'compression.claim',
   'compression.preview',
   'compression.release',

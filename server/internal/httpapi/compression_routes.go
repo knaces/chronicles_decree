@@ -22,6 +22,12 @@ func RegisterCompressionRoutes(reg *Registry, deps Deps) {
 		"Compress a text for review without storing it", AccessSession, h.compressionPreview)
 	Register[CompressionWriteRequest, CompressionWriteResponse](reg, http.MethodPost, "/compression/write",
 		"Write compressed text for a leased turn through the CAS path", AccessSession, h.compressionWrite)
+	Register[Empty, CompressionAgainResponse](reg, http.MethodPost, "/compression/again",
+		"Write the compressed texts that coming prompts can use again under the current settings", AccessSession,
+		func(c *Call, _ Empty) (CompressionAgainResponse, error) {
+			turns, err := c.Space.CompressAgain(c.Context)
+			return CompressionAgainResponse{Turns: turns}, err
+		})
 	Register[CompressionReleaseRequest, CompressionReleaseResponse](reg, http.MethodPost, "/compression/release",
 		"Release a compression lease", AccessSession, h.compressionRelease)
 }

@@ -77,6 +77,7 @@ import type {
   ProblemReportRequestStrict,
   ProblemReportResponse,
   CompressionPreviewResponse,
+  CompressionAgainResponse,
   CompressionClaimResult,
   CompressionReleaseRequestStrict,
   CompressionWriteRequestStrict,
@@ -712,9 +713,9 @@ export interface ChatActionOptions {
   group?: string;
   /** The text of this send is the chat's draft. */
   fromDraft?: boolean;
-}
   /** Wait until the server has this action. */
   afterMessageKey?: string;
+}
 
 function submitChatAction(
   chatId: string,
@@ -887,8 +888,8 @@ function submitAction(
       group: options.group,
       chatId: options.chatId,
       fromDraft: options.fromDraft,
-      about: options.about,
       afterMessageKey: options.afterMessageKey,
+      about: options.about,
     }),
   );
 }
@@ -1253,6 +1254,8 @@ const compressionApi = {
     rpc('compression.write', { body }),
   release: (body: CompressionReleaseRequestStrict): Promise<void> =>
     rpc<void>('compression.release', { body }),
+  // Has compressed texts written again under the settings of now.
+  again: (): Promise<CompressionAgainResponse> => rpc('compression.again'),
   // Compresses one text for review; stores nothing.
   preview: (body: CompressionPreviewRequestStrict): Promise<CompressionPreviewResponse> =>
     rpc('compression.preview', { body }),

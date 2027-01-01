@@ -923,6 +923,7 @@ const rpcMethodHandlers = {
       'compression.claim': async (p, ctx) => {
         return requestRoute('compression.claim', { body: reqBody(p) });
       },
+      'compression.again': async () => requestRoute('compression.again', { body: {} }),
       'compression.write': async (p, ctx) => {
         return requestRoute('compression.write', { body: reqBody(p) });
       },

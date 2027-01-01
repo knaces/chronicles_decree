@@ -1413,6 +1413,7 @@ export const ChatImageResponseSchema = z.looseObject({
   position: z.number().int(),
   prompt: z.string(),
   provider: z.string(),
+  removed: z.boolean().optional(),
   reply_row_id: z.string().optional(),
   revision: z.number().int(),
   seed: z.number().int(),
@@ -1829,6 +1830,11 @@ export const CompanionActionResponseSchema = z.looseObject({
   status: CompanionStatusSchema,
 });
 export type CompanionActionResponse = z.infer<typeof CompanionActionResponseSchema>;
+
+export const CompressionAgainResponseSchema = z.looseObject({
+  turns: z.number().int(),
+});
+export type CompressionAgainResponse = z.infer<typeof CompressionAgainResponseSchema>;
 
 export const CompressionBrowserSettingsSchema = z.looseObject({
   drop_consecutive: z.boolean(),

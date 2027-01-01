@@ -13,7 +13,7 @@ import (
 // WriteCompressed conditionally writes the compressed form of a turn in one
 // transaction. The write succeeds only when the lease token is valid for the
 // active lease (or the lease is absent/expired and no token is supplied), the
-// row text still equals source, and the row is still uncompressed. A stale
+// row text still equals source, and the row is still uncompressed or marked to be compressed again. A stale
 // source, lost lease, or already-compressed row is a no-op returning false.
 func WriteCompressed(ctx context.Context, db *storage.DB, turnID, source, text, leaseToken, model string, now time.Time) (bool, error) {
 	if strings.TrimSpace(text) == "" {
@@ -22,10 +22,11 @@ func WriteCompressed(ctx context.Context, db *storage.DB, turnID, source, text, 
 	nowMs := now.UnixMilli()
 	written := false
 	err := db.Write(ctx, func(tx storage.Tx) error {
-		var rowText, rowCompressed string
+		var rowText string
+		var open bool
 		err := tx.QueryRow(ctx,
-			`SELECT text, compressed_text FROM chat_row WHERE id = ?`, turnID).
-			Scan(&rowText, &rowCompressed)
+			`SELECT text, compressed_text = '' OR compressed_at = 0 FROM chat_row WHERE id = ?`, turnID).
+			Scan(&rowText, &open)
 		if err != nil {
 			if errors.Is(err, storage.ErrNoRows) {
 				return apperr.NotFound("turn not found")
@@ -46,7 +47,7 @@ func WriteCompressed(ctx context.Context, db *storage.DB, turnID, source, text, 
 			return nil
 		}
 
-		if rowText != source || rowCompressed != "" {
+		if rowText != source || !open {
 			return nil
 		}
 
@@ -54,7 +55,7 @@ func WriteCompressed(ctx context.Context, db *storage.DB, turnID, source, text, 
 			`UPDATE chat_row
 			 SET compressed_text = ?, compressed_at = ?, compressed_model = ?,
 			     revision = revision + 1, updated_at = ?
-			 WHERE id = ? AND text = ? AND compressed_text = ''`,
+			 WHERE id = ? AND text = ? AND (compressed_text = '' OR compressed_at = 0)`,
 			text, nowMs, model, nowMs, turnID, source)
 		if err != nil {
 			return err

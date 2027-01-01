@@ -688,6 +688,9 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 	case ChangeAppended, ChangePartyFlow:
 		return
 	case ChangeSummary, ChangeCompression:
+		if change.AtRebuild {
+			return
+		}
 		// Derived text is an alternative for a row that may already be placed
 		// verbatim. Only an entry that placed the row's derived text is stale;
 		// any other entry picks the new text up at its next rebuild. Compressed

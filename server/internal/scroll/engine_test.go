@@ -210,11 +210,12 @@ func TestDerivedTextChangeRebuildsOnlyWhenPlaced(t *testing.T) {
 	}
 	for _, change := range []Change{
 		{Kind: ChangeSummary, RefID: verbatim}, {Kind: ChangeCompression, RefID: verbatim}, {Kind: ChangePartyFlow},
+		{Kind: ChangeCompression, RefID: placed, AtRebuild: true}, // compressed again
 	} {
 		change.ChatID = "chat1"
 		eng.ApplyChange(ctx, change)
 		if pull().Rebuilt {
-			t.Fatalf("%s for unplaced text rebuilt the entry", change.Kind)
+			t.Fatalf("%s rebuilt the entry", change.Kind)
 		}
 	}
 	for _, kind := range []ChangeKind{ChangeSummary, ChangeCompression} {

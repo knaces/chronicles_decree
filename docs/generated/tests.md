@@ -322,6 +322,7 @@ No test functions.
 - TestChatListUpdateDeleteAndDeleteRetry
 - TestChatLoreEntriesViews
 - TestChatLorebookEntriesCRUD
+- TestCompressAgain
 - TestCompressScanAndClearWrappersLockOrderAndMissing
 - TestCompressionLeaseAcquireRefreshConflictRelease
 - TestCompressionLeaseRequiresCommittedTurn
@@ -421,7 +422,6 @@ No test functions.
 - TestStarredReferenceOnlyCreatePublishesNothing
 - TestStoreCloseClosesHandlesAndIsIdempotent
 - TestStoreLazyOpenMigratesChatSchemaAndReusesHandle
-- TestStoredCompressionTurnsListsCompressedAndLeased
 - TestVariantRemoveLastSelectedAndBeforeSelected
 - TestVariantSelectEditRemoveOnLastTurn
 - TestVariantSelectionSurvivesSummaryWrite
@@ -692,6 +692,7 @@ No test functions.
 - TestParseTurnSectionsAndWrappers
 - TestPartyDisabledValidation
 - TestPartyPromptLayering
+- TestPictureRunsBesideTheNextMessage
 - TestPoolRecoversForElapsedTime
 - TestPoolWithoutCeiling
 - TestPreStartTerminalActionReplayShape
@@ -860,6 +861,7 @@ No test functions.
 - TestDeletingAChatStopsItsSpeech
 - TestDeletingSpokenAudio
 - TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
+- TestDescriptionKeepsTheSurfacesItNames
 - TestDraftBesideAReply
 - TestDraftWritesTheUsersNextMessageOutsideTheChat
 - TestDuplicateAndAccountProfileRoutes
@@ -1113,7 +1115,7 @@ No test functions.
 - TestDeleteImageRollbackKeepsBytes
 - TestDeleteImageRow
 - TestDeleteImageRowWithBadPath
-- TestDeleteTurnsRemovesTheirPictures
+- TestDeletedTurnAndItsUnfinishedPictures
 - TestExecutorChatFailureCancelAndLateTransitions
 - TestExecutorChatRawExplicitPersistsBeforeProvider
 - TestExecutorChatSceneTextgenAndExplicitSkip
@@ -1138,7 +1140,8 @@ No test functions.
 - TestRefusedImageCallsAreRetried
 - TestRegenerateInPlace
 - TestRegenerateInPlaceOfRowDeletedMeanwhile
-- TestRowsThroughReply
+- TestRemoveTurnsKeepsTheirPicturesInTheGallery
+- TestRowsThroughTurn
 - TestSceneInTheMakingFindsOneThatStartsMeanwhile
 - TestSetAnchorImageRow
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
@@ -1146,6 +1149,7 @@ No test functions.
 - TestUniverseEntityImageValidationAndTargetLock
 - TestUpdateImageRow
 - TestValidateActionTypedAndBackendSelection
+- TestWaitingPictureKeepsItsTurn
 - TestWrittenPicturePromptsGetTheLooksTheyName
 
 ## internal/jsonschema
@@ -1739,6 +1743,7 @@ No test functions.
 - TestCardStartsWithValuesAndPictures
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
+- TestChatFilePicturesAndMusic
 - TestChatHoldsTheDefaultsItWasMadeWith
 - TestCheckDatabase
 - TestClaimCompressionDisabledAndConflictSkip
@@ -1754,8 +1759,7 @@ No test functions.
 - TestCompressionAdapterScanWritesModelAndReleasesLeases
 - TestCompressionAdapterSkipsLeasedAndConflictingCandidates
 - TestCompressionAdapterSkipsMissingLockedAndClosedChats
-- TestCompressionClearChatCountsClearsAndPublishes
-- TestCompressionProfileResetKeepsStoredTextUntilExplicitClear
+- TestCompressionProfileResetKeepsStoredText
 - TestCompressionRunnerDisabledConfigsDoNotCompress
 - TestCompressionRunnerProfileDisableAfterStartStopsFutureScans
 - TestCompressionRunnerStartsAndCompressesOnWake
@@ -1832,6 +1836,7 @@ No test functions.
 - TestNotifyBusPubSub
 - TestOneUnreadableChatStopsNothingElse
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
+- TestOverwrittenChatKeepsWhatTheFileLeavesOut
 - TestPartySwitchesKeepThePrompt
 - TestPathHelpers
 - TestPicturesExample
@@ -1938,6 +1943,7 @@ No test functions.
 - TestReadQueryOnlyRejectsWritesAndRestores
 - TestRowsAffectedCASAwareness
 - TestSchemaSQL
+- TestStoredDescriptionsReachEveryReply
 - TestSystemSchemaEntities
 - TestW5ActionAndMediaSchemas
 - TestWriteCommitAndRollback

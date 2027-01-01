@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -983,122 +982,7 @@ func TestCompressionAdapterSkipsMissingLockedAndClosedChats(t *testing.T) {
 	})
 }
 
-func TestCompressionClearChatCountsClearsAndPublishes(t *testing.T) {
-	ctx := context.Background()
-	sp, _, _, _ := newInternalSpace(t)
-	created := createCompressionTestChat(t, sp, "Clear Chat")
-	rCompressed := appendCompressionTestRow(t, sp, created.ID, "assistant", "compressed row for clear path", 10)
-	rLeaseOnly := appendCompressionTestRow(t, sp, created.ID, "assistant", "lease-only row for clear path", 20)
-	rBoth := appendCompressionTestRow(t, sp, created.ID, "assistant", "compressed and leased row for clear path", 30)
-	appendCompressionTestRow(t, sp, created.ID, "assistant", "clean row with no compression state", 40)
-
-	lease, err := sp.Chat.AcquireCompressionLease(ctx, created.ID, rCompressed.ID, "browser", 60000)
-	if err != nil {
-		t.Fatalf("AcquireCompressionLease compressed: %v", err)
-	}
-	if written, err := sp.Chat.WriteCompressed(ctx, created.ID, rCompressed.ID, rCompressed.Text, "compressed one", lease.Token, "model-a"); err != nil || !written {
-		t.Fatalf("WriteCompressed compressed = %v, %v; want true, nil", written, err)
-	}
-	if err := sp.Chat.ReleaseCompressionLease(ctx, created.ID, rCompressed.ID, lease.Token); err != nil {
-		t.Fatalf("ReleaseCompressionLease compressed: %v", err)
-	}
-	if _, err := sp.Chat.AcquireCompressionLease(ctx, created.ID, rLeaseOnly.ID, "browser", 60000); err != nil {
-		t.Fatalf("AcquireCompressionLease lease-only: %v", err)
-	}
-	bothLease, err := sp.Chat.AcquireCompressionLease(ctx, created.ID, rBoth.ID, "browser", 60000)
-	if err != nil {
-		t.Fatalf("AcquireCompressionLease both: %v", err)
-	}
-	if written, err := sp.Chat.WriteCompressed(ctx, created.ID, rBoth.ID, rBoth.Text, "compressed both", bothLease.Token, "model-b"); err != nil || !written {
-		t.Fatalf("WriteCompressed both = %v, %v; want true, nil", written, err)
-	}
-
-	events, unsub := sp.Notify.Subscribe(chat.TopicChanged)
-	defer unsub()
-
-	count, err := sp.ClearChatCompression(ctx, created.ID)
-	if err != nil || count != 3 {
-		t.Fatalf("ClearChatCompression = %d, %v; want 3, nil", count, err)
-	}
-	for _, row := range []chat.Row{rCompressed, rLeaseOnly, rBoth} {
-		st := compressionTestRowState(t, sp, created.ID, row.ID)
-		if st.CompressedText != "" || st.CompressedAt != 0 || st.CompressedModel != "" {
-			t.Fatalf("clear left compressed state on %s: %+v", row.ID, st)
-		}
-		if lease, ok := compressionTestLease(t, sp, created.ID, row.ID); ok {
-			t.Fatalf("clear left lease on %s: %+v", row.ID, lease)
-		}
-	}
-	if turns, err := sp.Chat.StoredCompressionTurns(ctx, created.ID); err != nil || len(turns) != 0 {
-		t.Fatalf("StoredCompressionTurns after clear = %v, %v; want empty", turns, err)
-	}
-	changes := drainCompressionChanges(events)
-	expectedIDs := []string{rCompressed.ID, rLeaseOnly.ID, rBoth.ID}
-	sort.Strings(expectedIDs)
-	if len(changes) != len(expectedIDs) {
-		t.Fatalf("clear changes = %+v, want %d ChangeCompression events", changes, len(expectedIDs))
-	}
-	for i, ch := range changes {
-		if ch.Kind != scroll.ChangeCompression || ch.ChatID != created.ID ||
-			ch.OldestTouched != expectedIDs[i] || ch.RefID != expectedIDs[i] {
-			t.Fatalf("clear change[%d] = %+v, want turn %s", i, ch, expectedIDs[i])
-		}
-	}
-
-	count, err = sp.ClearChatCompression(ctx, created.ID)
-	if err != nil || count != 0 {
-		t.Fatalf("ClearChatCompression repeat = %d, %v; want 0, nil", count, err)
-	}
-	if repeatChanges := drainCompressionChanges(events); len(repeatChanges) != 0 {
-		t.Fatalf("repeat clear published %+v", repeatChanges)
-	}
-
-	clearRow := appendCompressionTestRow(t, sp, created.ID, "assistant", "single turn clear delegation row", 50)
-	turnLease, err := sp.Chat.AcquireCompressionLease(ctx, created.ID, clearRow.ID, "browser", 60000)
-	if err != nil {
-		t.Fatalf("AcquireCompressionLease single: %v", err)
-	}
-	if written, err := sp.Chat.WriteCompressed(ctx, created.ID, clearRow.ID, clearRow.Text, "compressed turn", turnLease.Token, "model-c"); err != nil || !written {
-		t.Fatalf("WriteCompressed single = %v, %v; want true, nil", written, err)
-	}
-	drainCompressionChanges(events)
-
-	changed, err := sp.ClearCompressionTurn(ctx, created.ID, clearRow.ID)
-	if err != nil || !changed {
-		t.Fatalf("ClearCompressionTurn = %v, %v; want true, nil", changed, err)
-	}
-	stClear := compressionTestRowState(t, sp, created.ID, clearRow.ID)
-	if stClear.CompressedText != "" || stClear.CompressedAt != 0 || stClear.CompressedModel != "" {
-		t.Fatalf("ClearCompressionTurn left state: %+v", stClear)
-	}
-	if lease, ok := compressionTestLease(t, sp, created.ID, clearRow.ID); ok {
-		t.Fatalf("ClearCompressionTurn left lease: %+v", lease)
-	}
-	turnChanges := drainCompressionChanges(events)
-	if len(turnChanges) != 1 || turnChanges[0].Kind != scroll.ChangeCompression || turnChanges[0].RefID != clearRow.ID {
-		t.Fatalf("ClearCompressionTurn changes = %+v", turnChanges)
-	}
-	if changed, err := sp.ClearCompressionTurn(ctx, created.ID, clearRow.ID); err != nil || changed {
-		t.Fatalf("ClearCompressionTurn repeat = %v, %v; want false, nil", changed, err)
-	}
-
-	if _, err := sp.ClearChatCompression(ctx, "missing-chat"); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("ClearChatCompression missing chat err = %v, want not_found", err)
-	}
-	if _, err := sp.ClearCompressionTurn(ctx, "missing-chat", "turn"); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("ClearCompressionTurn missing chat err = %v, want not_found", err)
-	}
-	var nilSpace *Space
-	if _, err := nilSpace.ClearChatCompression(ctx, created.ID); !apperr.Is(err, apperr.CodeNotConfigured) {
-		t.Fatalf("nil space ClearChatCompression err = %v, want not_configured", err)
-	}
-	if _, err := nilSpace.ClearCompressionTurn(ctx, created.ID, clearRow.ID); !apperr.Is(err, apperr.CodeNotConfigured) {
-		t.Fatalf("nil space ClearCompressionTurn err = %v, want not_configured", err)
-	}
-	nilSpace.EnqueueCompression(created.ID)
-}
-
-func TestCompressionProfileResetKeepsStoredTextUntilExplicitClear(t *testing.T) {
+func TestCompressionProfileResetKeepsStoredText(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
 	if sp.compression != nil {
@@ -1123,24 +1007,6 @@ func TestCompressionProfileResetKeepsStoredTextUntilExplicitClear(t *testing.T) 
 	st := compressionTestRowState(t, sp, created.ID, row.ID)
 	if st.CompressedText != "stored compressed body" || st.CompressedModel != "test-model" {
 		t.Fatalf("profile reset cleared stored compression: %+v", st)
-	}
-	turns, err := sp.Chat.StoredCompressionTurns(ctx, created.ID)
-	if err != nil || len(turns) != 1 || turns[0] != row.ID {
-		t.Fatalf("StoredCompressionTurns after reset = %v, %v; want [%s]", turns, err, row.ID)
-	}
-
-	// No worker is configured, so the explicit clear path cannot call a provider.
-	count, err := sp.ClearChatCompression(ctx, created.ID)
-	if err != nil || count != 1 {
-		t.Fatalf("ClearChatCompression after reset = %d, %v; want 1, nil", count, err)
-	}
-	st = compressionTestRowState(t, sp, created.ID, row.ID)
-	if st.CompressedText != "" || st.CompressedAt != 0 || st.CompressedModel != "" {
-		t.Fatalf("explicit clear left state after reset: %+v", st)
-	}
-	turns, err = sp.Chat.StoredCompressionTurns(ctx, created.ID)
-	if err != nil || len(turns) != 0 {
-		t.Fatalf("StoredCompressionTurns after explicit clear = %v, %v; want empty", turns, err)
 	}
 }
 
@@ -1248,12 +1114,8 @@ func TestCompressionWorkerCloseWithBlockedProviderCleansLease(t *testing.T) {
 		release2()
 		_ = m2.Close(ctx)
 	}()
-	turns, err := sp2.Chat.StoredCompressionTurns(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("StoredCompressionTurns after close: %v", err)
-	}
-	if len(turns) != 0 {
-		t.Fatalf("lease leaked after Space.Close: %v", turns)
+	if lease, ok := compressionTestLease(t, sp2, created.ID, row.ID); ok {
+		t.Fatalf("lease leaked after Space.Close: %+v", lease)
 	}
 	st := compressionTestRowState(t, sp2, created.ID, row.ID)
 	if st.CompressedText != "" || st.CompressedModel != "" {
@@ -1278,8 +1140,8 @@ func TestCompressionWorkerDisabledWithoutAppValues(t *testing.T) {
 	if lease, ok := compressionTestLease(t, sp, created.ID, row.ID); ok {
 		t.Fatalf("background lease created without worker: %+v", lease)
 	}
-	if count, err := sp.ClearChatCompression(ctx, created.ID); err != nil || count != 0 {
-		t.Fatalf("ClearChatCompression without worker = %d, %v; want 0, nil", count, err)
+	if _, err := sp.CompressAgain(ctx); !apperr.Is(err, apperr.CodeNotConfigured) {
+		t.Fatalf("CompressAgain without worker = %v, want not_configured", err)
 	}
 }
 

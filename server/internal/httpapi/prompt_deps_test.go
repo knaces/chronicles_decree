@@ -463,9 +463,9 @@ func TestDefaultPromptDepsCompressionClearPath(t *testing.T) {
 
 	// Clear path works through the chat manager owner wrappers without a
 	// provider call and leaves the row uncompressed.
-	cleared, err := sp.ClearCompressionTurn(ctx, chatID, fx.assistantRow.ID)
+	cleared, err := sp.Chat.ClearCompressed(ctx, chatID, fx.assistantRow.ID)
 	if err != nil || !cleared {
-		t.Fatalf("ClearCompressionTurn = %v, %v; want true, nil", cleared, err)
+		t.Fatalf("ClearCompressed = %v, %v; want true, nil", cleared, err)
 	}
 	if row := chatRowByID(t, sp, chatID, fx.assistantRow.ID); row.CompressedText != "" ||
 		row.CompressedAt != 0 || row.CompressedModel != "" {

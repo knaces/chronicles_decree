@@ -84,7 +84,7 @@ func Scan(ctx context.Context, db *storage.DB, policy ScanPolicy, now time.Time)
 	var rows []Candidate
 	err := db.Read(ctx, func(tx storage.Tx) error {
 		q, err := tx.Query(ctx,
-			`SELECT r.id, r.role, r.position, r.text, r.compressed_text,
+			`SELECT r.id, r.role, r.position, r.text, CASE WHEN r.compressed_at = 0 THEN '' ELSE r.compressed_text END,
 			        CASE WHEN l.turn_id IS NOT NULL AND l.expires_at > ? THEN 1 ELSE 0 END
 			 FROM chat_row r
 			 LEFT JOIN compression_lease l ON l.turn_id = r.id

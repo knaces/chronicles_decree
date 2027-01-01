@@ -1364,7 +1364,7 @@ Type: `StepUpResponse`
 ## GET /bundles/archive/{kind}/{id}
 
 - Access: `session`
-- Summary: Export one universe, character, or chat as a zip archive
+- Summary: Export one universe, character, or chat as a zip archive (?music=1 adds its tracks, ?pictures=0 leaves its pictures out)
 - Request type: `NoRequest`
 - Response type: `[]uint8`
 
@@ -2426,6 +2426,7 @@ Type: `ChatImageResponse`
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `removed` | Removed | `bool` | no | - |
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
@@ -2476,6 +2477,7 @@ Type: `ChatImageResponse`
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `removed` | Removed | `bool` | no | - |
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
@@ -2602,6 +2604,7 @@ Type: `ChatImageResponse`
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `removed` | Removed | `bool` | no | - |
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
@@ -3489,6 +3492,25 @@ Type: `usage.UsageDetail`
 |---|---|---|---|---|
 | `call` | Call | `usage.UsageCall` | yes | nested shape: usage.UsageCall |
 | `request` | Request | `json.RawMessage` | no | - |
+
+## POST /compression/again
+
+- Access: `session`
+- Summary: Write the compressed texts that coming prompts can use again under the current settings
+- Request type: `Empty`
+- Response type: `CompressionAgainResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `CompressionAgainResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `turns` | Turns | `int` | yes | - |
 
 ## POST /compression/claim
 
@@ -6779,6 +6801,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `removed` | Removed | `bool` | no | - |
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |

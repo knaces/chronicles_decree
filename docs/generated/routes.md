@@ -67,7 +67,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/auth/setup` | public | Create the first admin account (loopback only, when no accounts exist) |
 | GET | `/auth/status` | public | Derived auth state, setup availability, and current session state |
 | POST | `/auth/step-up` | session | Re-verify the account password and rebind session signals |
-| GET | `/bundles/archive/{kind}/{id}` | session | Export one universe, character, or chat as a zip archive |
+| GET | `/bundles/archive/{kind}/{id}` | session | Export one universe, character, or chat as a zip archive (?music=1 adds its tracks, ?pictures=0 leaves its pictures out) |
 | GET | `/bundles/export/{kind}/{id}` | session | Export one entity as a JSON bundle |
 | POST | `/bundles/import` | session | Import a JSON bundle atomically |
 | POST | `/bundles/import-archive` | session | Import a zip archive atomically (?mode=&file=) |
@@ -154,6 +154,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}/state` | session | Get chat state: registry row, settings, newest rows, newest image page, active actions and jobs (?limit) |
 | GET | `/chats/{id}/usage` | session | Get one chat's model call usage overview and calls |
 | GET | `/chats/{id}/usage/{call}` | session | Get one recorded model call with the request that was sent |
+| POST | `/compression/again` | session | Write the compressed texts that coming prompts can use again under the current settings |
 | POST | `/compression/claim` | session | Lease eligible compression candidates to one browser session |
 | POST | `/compression/preview` | session | Compress a text for review without storing it |
 | POST | `/compression/release` | session | Release a compression lease |

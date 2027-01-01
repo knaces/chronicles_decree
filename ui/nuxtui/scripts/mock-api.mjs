@@ -3450,6 +3450,8 @@ handlers['compression.write'] = (ctx) => {
   return ok({ written: true });
 };
 
+handlers['compression.again'] = () => ok({ turns: 0 });
+
 handlers['compression.release'] = (ctx) => {
   if (!String(ctx.body.chat_id ?? '').trim()) throw bad('invalid chat id', 'chat_id is required');
   if (!String(ctx.body.turn_id ?? '').trim()) throw bad('invalid turn id', 'turn_id is required');
@@ -8899,9 +8901,9 @@ handlers['chats.images.anchor'] = (ctx) => {
     }
     anchor = row.id;
   }
+  if (anchor && image.removed) Object.assign(image, { removed: false, position: nextFreePosition(chat) });
   image.anchor_turn_id = anchor;
   image.updated_at = tick();
-  if (anchor && image.removed) Object.assign(image, { removed: false, position: nextFreePosition(chat) });
   image.revision += 1;
   touchChat(chat);
   return ok(chatImageDto(image));

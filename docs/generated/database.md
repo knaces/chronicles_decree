@@ -212,9 +212,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 28
+Schema version: 29
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29
 
 ### Tables
 
@@ -691,9 +691,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 22
+Schema version: 23
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
 
 ### Tables
 
@@ -774,6 +774,7 @@ No foreign keys.
 | background | INTEGER | yes | 0 | - |
 | file_width | INTEGER | yes | 0 | - |
 | file_height | INTEGER | yes | 0 | - |
+| removed | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

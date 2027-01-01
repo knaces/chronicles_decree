@@ -2,83 +2,41 @@ package chat
 
 import (
 	"context"
-	"errors"
-	"os"
-	"reflect"
-	"sort"
 	"testing"
-	"time"
 
-	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/compress"
 )
 
-func TestStoredCompressionTurnsListsCompressedAndLeased(t *testing.T) {
+// A text marked to be compressed again stays in use until the new one is there.
+// What the user wrote is not touched.
+func TestCompressAgain(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
-	created := env.createChat(CreateInput{Name: "Stored"})
-	env.appendRow(created.ID, RowInput{Role: "user", Text: "clean row"})
-	compressed := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "compressed row", Meta: RowMeta{Phase: "reply"}})
-	leaseOnly := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "lease-only row", Meta: RowMeta{Phase: "reply"}})
-	both := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "both row", Meta: RowMeta{Phase: "reply"}})
-
-	env.seedRowCompression(created.ID, compressed.ID, "", "compressed body", "model-x", 0)
-	if _, err := env.mgr.AcquireCompressionLease(ctx, created.ID, leaseOnly.ID, "browser", 60000); err != nil {
-		t.Fatalf("AcquireCompressionLease lease-only: %v", err)
+	id := env.createChat(CreateInput{Name: "Again"}).ID
+	engine := env.appendRow(id, RowInput{Role: "assistant", Text: "a row an engine compressed", Meta: RowMeta{Phase: "reply"}})
+	byHand := env.appendRow(id, RowInput{Role: "assistant", Text: "a row the user compressed", Meta: RowMeta{Phase: "reply"}})
+	plain := env.appendRow(id, RowInput{Role: "assistant", Text: "a row nobody compressed", Meta: RowMeta{Phase: "reply"}})
+	if ok, err := env.mgr.WriteCompressed(ctx, id, engine.ID, engine.Text, "old", "", "m"); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
-	env.seedRowCompression(created.ID, both.ID, "", "both body", "model-y", env.nowMs()+60000)
-
-	expected := []string{compressed.ID, leaseOnly.ID, both.ID}
-	sort.Strings(expected)
-
-	got, err := env.mgr.StoredCompressionTurns(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("StoredCompressionTurns: %v", err)
+	if err := env.mgr.SetCompressed(ctx, id, byHand.ID, "mine"); err != nil {
+		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, expected) {
-		t.Fatalf("StoredCompressionTurns = %v, want %v", got, expected)
+	n, err := env.mgr.CompressAgain(ctx, id, []string{engine.ID, byHand.ID, plain.ID, "gone"})
+	if err != nil || n != 1 {
+		t.Fatalf("marked %d, %v; want 1", n, err)
 	}
-	again, err := env.mgr.StoredCompressionTurns(ctx, created.ID)
-	if err != nil || !reflect.DeepEqual(again, expected) {
-		t.Fatalf("StoredCompressionTurns repeat = %v, %v; want %v", again, err, expected)
+	if got, err := env.mgr.GetRow(ctx, id, engine.ID); err != nil || got.CompressedText != "old" {
+		t.Fatalf("text in use = %q, %v", got.CompressedText, err)
 	}
-
-	// Missing chat returns typed NotFound without creating files.
-	if _, err := env.mgr.StoredCompressionTurns(ctx, "missing-chat"); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("StoredCompressionTurns missing chat err = %v, want not_found", err)
+	cands, err := env.mgr.ScanCompressed(ctx, id, compress.ScanPolicy{})
+	if err != nil || len(cands) != 2 || cands[0].TurnID != engine.ID || cands[1].TurnID != plain.ID {
+		t.Fatalf("candidates = %+v, %v", cands, err)
 	}
-	ghost := env.createChat(CreateInput{Name: "Ghost"})
-	ghostPath, err := env.store.Path(ghost.ID)
-	if err != nil {
-		t.Fatalf("store.Path ghost: %v", err)
+	if ok, err := env.mgr.WriteCompressed(ctx, id, engine.ID, engine.Text, "new", "", "m"); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
-	if err := env.store.Delete(ctx, ghost.ID); err != nil {
-		t.Fatalf("store.Delete ghost: %v", err)
-	}
-	filesBefore := len(env.chatFiles())
-	if _, err := env.mgr.StoredCompressionTurns(ctx, ghost.ID); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("StoredCompressionTurns missing file err = %v, want not_found", err)
-	}
-	if _, err := os.Stat(ghostPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("ghost chat file exists/recreated: %v", err)
-	}
-	if len(env.chatFiles()) != filesBefore {
-		t.Fatal("StoredCompressionTurns recreated chat files")
-	}
-
-	// Held session lock blocks the wrapper until the context ends.
-	held, err := env.store.Acquire(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("Acquire held: %v", err)
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, 40*time.Millisecond)
-	_, lockErr := env.mgr.StoredCompressionTurns(waitCtx, created.ID)
-	cancel()
-	held.Release()
-	if !errors.Is(lockErr, context.DeadlineExceeded) {
-		t.Fatalf("StoredCompressionTurns while session held err = %v, want deadline", lockErr)
-	}
-	after, err := env.mgr.StoredCompressionTurns(ctx, created.ID)
-	if err != nil || !reflect.DeepEqual(after, expected) {
-		t.Fatalf("StoredCompressionTurns after release = %v, %v; want %v", after, err, expected)
+	if ok, err := env.mgr.WriteCompressed(ctx, id, engine.ID, engine.Text, "late", "", "m"); err != nil || ok {
+		t.Fatalf("a second write went through: %v, %v", ok, err)
 	}
 }
