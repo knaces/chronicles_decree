@@ -34,6 +34,27 @@ export interface LibraryEditorSource<T, E> {
   saveDisabled: () => boolean;
 }
 
+/**
+ * What a refused save throws, taken out of the store. A conflict with another
+ * record is a taken name and not a newer version of this one, so nothing offers
+ * to load that record into this editor.
+ */
+export function takeSaveError(
+  library: ReturnType<typeof useLibraryStore>,
+  id: string,
+  fallback: string,
+  duplicateCode?: (current: unknown) => string | undefined,
+): { message: string; code?: string } {
+  const error = library.error ?? { message: fallback, code: 'save_failed' };
+  const conflict = library.conflict;
+  library.clearError();
+  if (!conflict || !isForeignConflict(conflict.current, id)) return error;
+  return {
+    message: conflict.message,
+    code: duplicateCode?.(conflict.current) ?? 'duplicate_name',
+  };
+}
+
 export function useLibraryEditor<T extends { name: string }, E extends { id: string; name: string; revision: number }>(
   source: LibraryEditorSource<T, E>,
 ) {
@@ -70,16 +91,9 @@ export function useLibraryEditor<T extends { name: string }, E extends { id: str
       const id = entityId.value;
       const updated = await source.save(id, next, expectedRevision);
       if (updated) return source.echo(updated);
-      const error = library.error ?? { message: `Failed to save ${noun}`, code: 'save_failed' };
-      const conflict = library.conflict;
-      library.clearError();
-      if (conflict && isForeignConflict(conflict.current, id)) {
-        throw {
-          message: conflict.message,
-          code: source.duplicateCode?.(conflict.current, next) ?? 'duplicate_name',
-        };
-      }
-      throw error;
+      throw takeSaveError(library, id, `Failed to save ${noun}`, (current) =>
+        source.duplicateCode?.(current, next),
+      );
     },
   });
   const value = draft.value;

@@ -285,6 +285,28 @@ describe('ConnectionEditor', () => {
     expect(toastText()).toContain('9 ms');
   });
 
+  it('keeps unfinished JSON while another field changes, and drops it on Cancel', async () => {
+    connHarness.connections.list.mockResolvedValue([initialConnection()]);
+    mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+    await openConnectionAdvanced();
+    const text = () => query<HTMLTextAreaElement>('[data-object-json="options"]').value;
+    const stored = text();
+
+    setInput('[data-object-json="options"]', '{"extra_params":');
+    setInput('[data-connection-name]', 'Renamed');
+    await settle();
+    expect(text()).toBe('{"extra_params":');
+    expect(query('[data-object-json-errors="options"]').textContent).toContain('Invalid JSON');
+
+    clickButton('[data-footer-cancel]');
+    await settle();
+    useDraftsStore().guardDiscard();
+    await settle();
+    expect(text()).toBe(stored);
+    expect(queryAll('[data-object-json-errors="options"]')).toHaveLength(0);
+  });
+
   it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {
     connHarness.connections.list.mockResolvedValue([initialConnection({ max_concurrency: -1 })]);
     const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });

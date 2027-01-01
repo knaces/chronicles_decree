@@ -35,7 +35,8 @@ import {
   buildBookUpdateBody,
 } from './lorebook-helpers';
 import type { BookDraftValue } from './lorebook-helpers';
-import { entityDisplayName, isForeignConflict } from '@/shared/entities';
+import { entityDisplayName } from '@/shared/entities';
+import { takeSaveError } from '@/components/library/editors/use-library-editor';
 import { useEditorDraft } from '@/components/library/editors/use-editor-draft';
 
 const props = withDefaults(
@@ -73,13 +74,7 @@ const draft = useEditorDraft<BookDraftValue, Book>({
       buildBookUpdateBody(value, expectedRevision),
     );
     if (!updated) {
-      const ui = library.error ?? { message: 'Failed to save lorebook', code: 'save_failed' };
-      const conflict = library.conflict;
-      library.clearError();
-      if (conflict && isForeignConflict(conflict.current, id)) {
-        throw { message: conflict.message, code: 'duplicate_name' };
-      }
-      throw ui;
+      throw takeSaveError(library, id, 'Failed to save lorebook');
     }
     await collections.refresh('lorebooks');
     emit('saved', updated);

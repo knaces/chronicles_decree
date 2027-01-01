@@ -57,7 +57,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 watch(
   () => props.modelValue,
-  (next) => {
+  (next, previous) => {
+    // A form hands over a new object with every edit of any field.
+    if (jsonEqual(next, previous)) return;
     if (text.value.trim() === '' && next === undefined) {
       setErrors([]);
       return;

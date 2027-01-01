@@ -11,6 +11,7 @@ import EntryEditor from '@/components/panels/EntryEditor.vue';
 import TagReaders from '@/components/panels/TagReaders.vue';
 import { useDraftsStore, useLibraryStore } from '@/stores';
 import type { DraftState } from '@/stores';
+import { takeSaveError } from '@/components/library/editors/use-library-editor';
 import { provideDraftKey } from '@/composables/use-unfinished-text';
 import { entryRecordsDirty } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
@@ -68,12 +69,7 @@ function openDraft(entry: EntryRecord): void {
         spec: value.spec,
       });
       if (!updated) {
-        const error = library.error ?? {
-          message: 'Failed to save entry',
-          code: 'save_failed',
-        };
-        library.clearError();
-        throw error;
+        throw takeSaveError(library, entry.id, 'Failed to save entry');
       }
       return draftEchoFromEntry(updated);
     },

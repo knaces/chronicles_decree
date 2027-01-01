@@ -971,6 +971,28 @@ describe('LorebookEditor', () => {
     expect(drafts.drafts[entryDraftKey('e1')]).toBeUndefined();
   });
 
+  it('says that a name is taken without offering to load the entry that has it', async () => {
+    const server = makeServer([
+      entryFixture('e1', 'Alpha', 0, { revision: 2, description: 'First clue' }),
+      entryFixture('e2', 'Beta', 1, { revision: 2, description: 'Second clue' }),
+    ]);
+    const { app, drafts } = mountEditor();
+    await settle();
+    await app.find('[data-lorebook-entry-select="e2"]').trigger('click');
+    await settle();
+    await app.find('[data-stub-edit-description]').trigger('click');
+    await settle();
+    harness.library.lorebooks.entries.update.mockRejectedValueOnce(
+      conflictError(clone(server.server.entries[0]!), 'lore entry "Alpha" already exists'),
+    );
+    await app.find('[data-stub-save]').trigger('click');
+    await settle();
+    expect(app.find('[data-lorebook-conflict]').exists()).toBe(false);
+    expect(app.find('[data-lorebook-entry-draft-error]').text()).toContain('already exists');
+    expect(app.find('[data-entry-editor-stub]').attributes('data-stub-description')).toBe('Second clue!');
+    expect(drafts.isDirty(entryDraftKey('e2'))).toBe(true);
+  });
+
   it('shows inline load error with Retry and recovers', async () => {
     makeServer([entryFixture('e1', 'Alpha', 0)]);
     harness.library.lorebooks.get.mockRejectedValueOnce({

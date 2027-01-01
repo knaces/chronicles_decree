@@ -409,6 +409,7 @@ async function handleOverwrite(): Promise<void> {
 
 async function handleCancel(): Promise<void> {
   await draft.cancel();
+  if (!draft.dirty.value) forgetChoices();
 }
 
 const deletion = useConnectionDeleteAction({
