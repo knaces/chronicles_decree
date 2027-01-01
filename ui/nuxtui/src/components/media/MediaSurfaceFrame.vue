@@ -8,6 +8,8 @@ defineProps<{
   open: boolean;
   fullscreen?: boolean;
   wide?: boolean;
+  /** Something typed is not saved: closing asks first. */
+  unsaved?: boolean;
 }>();
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
@@ -23,6 +25,7 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>();
     informational
     :fullscreen="fullscreen"
     :wide="wide"
+    :unsaved="unsaved"
     :open="open"
     :title="title"
     @update:open="emit('update:open', $event)"

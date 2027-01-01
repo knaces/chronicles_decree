@@ -734,6 +734,20 @@ describe('MediaInspector regenerate overrides', () => {
 });
 
 describe('MediaInspector unavailable states', () => {
+  it('asks before closing when something typed is not saved', async () => {
+    mocks.chat.images = [makeImage({ id: 'i1' })];
+    mountInspector(openTarget('i1'));
+    await flush();
+    setText('[data-inspector-prompt]', 'New prompt');
+    await flush();
+    headerClose()!.click();
+    await flush();
+    expect(mocks.media.closeInspector).not.toHaveBeenCalled();
+    q<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+    await flush();
+    expect(mocks.media.closeInspector).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a removed-image placeholder closed via the dialog header Close', async () => {
     mocks.chat.images = [];
     mountInspector(openTarget('gone'));

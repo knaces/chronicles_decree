@@ -586,6 +586,7 @@ onBeforeUnmount(() => {
   <MediaSurfaceFrame
     title="Image inspector"
     wide
+    :unsaved="metaDirty || isRegenMetadataDirty()"
     :window-host="windowHost"
     :open="open"
     @update:open="onOpenChange"
