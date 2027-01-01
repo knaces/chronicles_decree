@@ -265,8 +265,14 @@ func (h *handlers) entityMediaBytes(c *Call, kind string) error {
 		http.ServeContent(w, c.Request, "", time.Time{}, file)
 		return nil
 	}
+	// The file's own size: a card imported again can replace the picture under
+	// the same name after its row was read, here or for a backup.
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
 	w.Header().Set("Content-Type", asset.MIME)
-	w.Header().Set("Content-Length", strconv.FormatInt(asset.SizeBytes, 10))
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	w.WriteHeader(http.StatusOK)
 	_, err = io.Copy(w, file)
 	return err

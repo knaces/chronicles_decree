@@ -592,7 +592,7 @@ func (m *Manager) Delete(ctx context.Context, kind, id, assetID string, expected
 		if hadBackup {
 			backupBytes := backup
 			if herr := registerTxCompensation(tx, nil, func() {
-				_ = store.Write(context.WithoutCancel(ctx), storagePath, backupBytes)
+				_ = store.WriteAdmitted(context.WithoutCancel(ctx), storagePath, backupBytes)
 			}); herr != nil {
 				return herr
 			}

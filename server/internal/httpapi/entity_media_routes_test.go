@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -275,6 +278,22 @@ func TestEntityMediaLifecycleAndBytes(t *testing.T) {
 		if !bytes.Equal(resp.Body, png) {
 			t.Fatalf("%s bytes mismatch", path)
 		}
+	}
+
+	// A file replaced since its row was read, as a backup can hold it, is still
+	// sent whole.
+	longer := append(slices.Clone(png), 1, 2, 3)
+	file := filepath.Join(h.dataDir, "users", sess.Account.ID, "media", filepath.FromSlash(managed[0].StoragePath))
+	if err := os.WriteFile(file, longer, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp = h.request(t, client, http.MethodGet, charBase+"/"+managed[0].ID+"/bytes", nil, "", nil)
+	resp.expect(t, http.StatusOK)
+	if !bytes.Equal(resp.Body, longer) {
+		t.Fatalf("replaced picture = %d bytes, want %d", len(resp.Body), len(longer))
+	}
+	if err := os.WriteFile(file, png, 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	// Update tags/note with revision CAS.

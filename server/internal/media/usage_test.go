@@ -1,6 +1,7 @@
 package media_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -133,4 +134,37 @@ func TestGalleryImportAtTheMediaLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkCount(t, f.store, 500)
+}
+
+// A picture whose delete fails comes back also when the media are over the
+// limit, which the user may have lowered since.
+func TestFailedDeleteRestoresPictureOverTheLimit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newGalleryFixture(t)
+	f.allow("character", "char1")
+	asset, err := f.mgr.Add(ctx, "character", "char1", testPNG, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A reference checked only at the commit makes that fail, after the file is gone.
+	if err := f.db.Write(ctx, func(tx storage.Tx) error {
+		if _, err := tx.Exec(ctx, `CREATE TABLE holder (id TEXT REFERENCES entity_media(id) DEFERRABLE INITIALLY DEFERRED)`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO holder (id) VALUES (?)`, asset.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	limited(f.store, 1)
+	if err := f.mgr.Delete(ctx, "character", "char1", asset.ID, asset.Revision); err == nil {
+		t.Fatal("the delete went through")
+	}
+	if list, err := f.mgr.List(ctx, "character", "char1"); err != nil || len(list) != 1 {
+		t.Fatalf("rows = %+v, %v", list, err)
+	}
+	if data, err := f.store.Read(ctx, asset.StoragePath); err != nil || !bytes.Equal(data, testPNG) {
+		t.Fatalf("the picture is lost: %d bytes, %v", len(data), err)
+	}
 }
