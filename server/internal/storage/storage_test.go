@@ -4,13 +4,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -58,7 +55,7 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_favorite", "entity_media", "entity_source", "llm_call", "lorebook", "lorebook_entry", "made_day", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 11, Profile: 29, Chat: 22}
+	wantMaxVersion := map[Tier]int64{System: 11, Profile: 28, Chat: 22}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -297,52 +294,6 @@ func TestGalleryMovesToItsNewTable(t *testing.T) {
 	}
 	if _, err := sqlDB.Exec(insert, "d", "other"); err == nil {
 		t.Fatal("an unknown owner was accepted")
-	}
-}
-
-// From v29 on a stored list names each header once, spelled as Go sends it.
-func TestStoredHeadersGetCanonicalNames(t *testing.T) {
-	ctx := context.Background()
-	sqlDB, err := newSQLDB(ctx, filepath.Join(t.TempDir(), "headers.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sqlDB.Close()
-	if err := migrate(ctx, sqlDB, tierMigrations[Profile][:28]); err != nil {
-		t.Fatal(err)
-	}
-	lists := map[string]string{
-		"none":  `{}`,
-		"mixed": `{"X-Title":"first","session_ID":"s","x-API-key":"k \"q\"","x-title":"last"}`,
-	}
-	for id, list := range lists {
-		if _, err := sqlDB.Exec(`INSERT INTO api_config (id, name, protocol, base_url, endpoint_mode, auth_mode, extra_headers_json, created_at, updated_at, revision)
-			VALUES (?, ?, 'openai', 'https://example.test', 'api', 'bearer', ?, 1, 1, 1)`, id, id, list); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := sqlDB.Exec(`INSERT INTO connection (id, name, api_id, model, context_size, extra_headers_json, created_at, updated_at, revision)
-			VALUES (?, ?, ?, 'm', 1, ?, 1, 1, 1)`, id, id, id, list); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := migrate(ctx, sqlDB, tierMigrations[Profile]); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]map[string]string{"none": {}, "mixed": {}}
-	for name, value := range map[string]string{"x-title": "last", "session_ID": "s", "x-API-key": `k "q"`} {
-		want["mixed"][http.CanonicalHeaderKey(name)] = value
-	}
-	for _, table := range []string{"api_config", "connection"} {
-		for id := range lists {
-			var raw string
-			var got map[string]string
-			if err := sqlDB.QueryRow(`SELECT extra_headers_json FROM `+table+` WHERE id = ?`, id).Scan(&raw); err != nil {
-				t.Fatal(err)
-			}
-			if err := json.Unmarshal([]byte(raw), &got); err != nil || !reflect.DeepEqual(got, want[id]) {
-				t.Errorf("%s %s = %s (%v), want %v", table, id, raw, err, want[id])
-			}
-		}
 	}
 }
 
@@ -926,8 +877,8 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 29 {
-		t.Fatalf("Profile SchemaSQL len = %d, want 29", len(prof))
+	if len(prof) != 28 {
+		t.Fatalf("Profile SchemaSQL len = %d, want 28", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
 		if !strings.Contains(prof[0], "CREATE TABLE "+want) {

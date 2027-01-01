@@ -1927,7 +1927,6 @@ No test functions.
 - TestReadQueryOnlyRejectsWritesAndRestores
 - TestRowsAffectedCASAwareness
 - TestSchemaSQL
-- TestStoredHeadersGetCanonicalNames
 - TestSystemSchemaEntities
 - TestW5ActionAndMediaSchemas
 - TestWriteCommitAndRollback
