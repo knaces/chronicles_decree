@@ -294,8 +294,9 @@ func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (Compres
 	}
 	result := CompressionClaimResult{Enabled: true, Settings: settings, Claims: []CompressionClaim{}}
 	if !compressor.BrowserMayClaim(cfg, true) {
-		// The server engine comes first: claim only while it cannot work.
-		if ready, _ := s.serverCompressionReady(ctx, cfg); ready {
+		// The server engine comes first: claim only while it cannot work, and
+		// no other engine stands before the browser.
+		if ready, _ := s.serverCompressionReady(ctx, cfg); ready || !compressor.BrowserMayClaim(cfg, false) {
 			return result, nil
 		}
 	}

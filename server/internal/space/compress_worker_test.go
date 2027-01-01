@@ -1439,6 +1439,27 @@ func TestClaimCompressionHonorsServerFirstPriority(t *testing.T) {
 	}
 }
 
+// A paid model the user put first is not overtaken while the server cannot work.
+func TestClaimCompressionLeavesAnEarlierModelItsRows(t *testing.T) {
+	f := newCompressionTestFixture(t, true, nil)
+	cheap := createConnectionInternal(t, f.sp, seedProviderAPIInternal(t, f.sp), "cheap", 8192)
+	patchCompressionProfile(t, f.sp, map[string]any{
+		"compression.keep_turns":        0,
+		"compression.min_chars":         1,
+		"compression.llm.connection_id": cheap.ID,
+		"compression.engines": []any{
+			map[string]any{"id": "llm", "enabled": true},
+			map[string]any{"id": "browser", "enabled": true},
+		},
+	})
+	created := createCompressionTestChat(t, f.sp, "Model First")
+	appendCompressionTestRow(t, f.sp, created.ID, "assistant", "the model comes first", 10)
+	res, err := f.sp.ClaimCompression(t.Context(), "sess-llm")
+	if err != nil || !res.Enabled || len(res.Claims) != 0 {
+		t.Fatalf("claim = %+v, %v, want none", res, err)
+	}
+}
+
 func TestBrowserReadinessMapIsBounded(t *testing.T) {
 	f := newCompressionTestFixture(t, true, nil)
 	now := f.clk.Now()
