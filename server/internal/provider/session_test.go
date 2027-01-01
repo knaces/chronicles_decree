@@ -63,3 +63,17 @@ func TestCacheKeyHeaderOnlyForChatGPT(t *testing.T) {
 		t.Fatalf("configured header replaced: %v", got)
 	}
 }
+
+func TestConnectionHeaderReplacesTheSameOneInAnotherSpelling(t *testing.T) {
+	row := API{ExtraHeaders: map[string]string{"X-Title": "api", "X-Other": "kept"}}
+	got := mergedHeaders(row, &Connection{ExtraHeaders: map[string]string{"x-title": "connection"}})
+	if len(got) != 2 || got["x-title"] != "connection" || got["X-Other"] != "kept" {
+		t.Fatalf("headers = %v", got)
+	}
+	if len(row.ExtraHeaders) != 2 || row.ExtraHeaders["X-Title"] != "api" {
+		t.Fatalf("the API's own headers changed: %v", row.ExtraHeaders)
+	}
+	if _, err := validateExtraHeaders(map[string]string{"X-Title": "a", "x-title": "b"}); err == nil {
+		t.Fatal("one header in two spellings was accepted")
+	}
+}

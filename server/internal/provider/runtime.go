@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chatgpt"
 	"chronicles-decree/server/internal/modelinfo"
+	vals "chronicles-decree/server/internal/values"
 )
 
 func (m *Manager) protocolFor(apiRow API) (api.Protocol, error) {
@@ -33,14 +35,14 @@ func validateStoredEndpointMode(apiRow API) error {
 	}
 }
 
+// mergedHeaders lays the connection's headers over those of its API. Header
+// names are the same in any spelling of upper and lower case.
 func mergedHeaders(apiRow API, conn *Connection) map[string]string {
-	out := map[string]string{}
-	for k, v := range apiRow.ExtraHeaders {
-		out[k] = v
-	}
+	out := vals.CloneMapNonNil(apiRow.ExtraHeaders)
 	if conn != nil {
-		for k, v := range conn.ExtraHeaders {
-			out[k] = v
+		for name, value := range conn.ExtraHeaders {
+			maps.DeleteFunc(out, func(have, _ string) bool { return strings.EqualFold(have, name) })
+			out[name] = value
 		}
 	}
 	return out

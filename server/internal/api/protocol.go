@@ -502,9 +502,16 @@ var forbiddenHeaders = map[string]bool{
 
 // ValidateHeaders validates configured extra headers: names must be HTTP
 // tokens, values must not contain CR/LF or control bytes, and forbidden
-// (Host, Content-Length, hop-by-hop) headers are rejected.
+// (Host, Content-Length, hop-by-hop) headers are rejected, and so is one header
+// in two spellings: only one of the values could be sent.
 func ValidateHeaders(headers map[string]string) error {
+	seen := make(map[string]bool, len(headers))
 	for name, value := range headers {
+		key := strings.ToLower(name)
+		if seen[key] {
+			return fmt.Errorf("header %q is given twice", key)
+		}
+		seen[key] = true
 		if err := validateHeaderName(name); err != nil {
 			return err
 		}
