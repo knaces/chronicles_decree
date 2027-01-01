@@ -99,6 +99,7 @@ vi.mock('@/stores', async () => {
 
 import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import NewChatDialog from '../NewChatDialog.vue';
+import { NO_SCENARIO_VALUE } from '../new-chat-helpers';
 
 enableAutoUnmount(afterEach);
 
@@ -292,12 +293,12 @@ describe('NewChatDialog', () => {
       await flushPromises();
       expect(app.find('[data-greeting-text] [data-markdown-prose]').text()).toBe('Short.');
 
-      state.pickScenario('__no_scenario__');
+      state.pickScenario(NO_SCENARIO_VALUE);
       await nextTick();
       expect(app.find('[data-scenario-cover]').exists()).toBe(false);
       card.data = { scenarios: [...card.data.scenarios, { name: 'day' }] };
       await flushPromises();
-      expect(state.scenarioValue).toBe('__no_scenario__');
+      expect(state.scenarioValue).toBe(NO_SCENARIO_VALUE);
       expect(app.find('[data-new-chat-greeting]').exists()).toBe(false);
     } finally {
       card.data = original;
@@ -314,7 +315,7 @@ describe('NewChatDialog', () => {
       const state = dialogState(app);
       state.selectedUniverseId = 'u1';
       await flushPromises();
-      expect(state.scenarioValue).toBe('__no_scenario__');
+      expect(state.scenarioValue).toBe(NO_SCENARIO_VALUE);
       card.data = original;
       await flushPromises();
       expect(state.scenarioValue).toBe('night');

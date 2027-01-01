@@ -57,3 +57,14 @@ it('keeps the note and metadata of the card closed, without tokens or empty fiel
   expect(about.findAll('dt').map((name) => name.text())).toEqual(['Created by', 'Tags']);
   expect(about.text()).not.toContain('token');
 });
+
+it('says when the card no longer has the scenario of the chat', async () => {
+  const gone = () => panel.find('[data-card-scenario-gone]').exists();
+  chat.settings = { values: { ...chat.settings?.values, scenario: 'Night' } };
+  const [card] = collections.universes as [{ data: object }];
+  const panel = mountInApp(CardPanel);
+  expect(gone()).toBe(true);
+  collections.universes = [{ ...card, data: { ...card.data, scenarios: [{ name: 'Night' }] } }];
+  await flushPromises();
+  expect(gone()).toBe(false);
+});

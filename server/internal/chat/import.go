@@ -175,7 +175,7 @@ func (m *Manager) importSettings(ctx context.Context, in map[string]any, keepCon
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := m.validateTypedSettings(ctx, typed); err != nil {
+	if _, err := m.validateTypedSettings(ctx, typed, typedSettings{}); err != nil {
 		return nil, nil, err
 	}
 	return values, unresolved, nil

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"maps"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/scroll"
@@ -28,6 +29,7 @@ func (m *Manager) ReplaceConnection(ctx context.Context, chatID, from, to string
 		if err != nil {
 			return err
 		}
+		before := maps.Clone(values)
 		for _, key := range m.ConnectionRefKeys() {
 			if effectiveStringSetting(values, key) == from {
 				values[key] = to
@@ -35,7 +37,7 @@ func (m *Manager) ReplaceConnection(ctx context.Context, chatID, from, to string
 			}
 		}
 		if changed {
-			if err := m.validateConnectionRefSettings(ctx, values); err != nil {
+			if err := m.validateConnectionRefSettings(ctx, values, before); err != nil {
 				return err
 			}
 			data, err := json.Marshal(values)

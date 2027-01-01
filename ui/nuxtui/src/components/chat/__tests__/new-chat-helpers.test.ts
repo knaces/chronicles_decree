@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NO_SCENARIO_VALUE,
+  buildScenarioOptions,
   DEFAULT_CHAT_NAME,
   buildNewChatPayload,
   clampGreetingIndex,
@@ -179,4 +181,9 @@ describe('new chat payload builder', () => {
       buildNewChatPayload({ ...base, scenario: '', promptbookRefs: [] }),
     ).not.toHaveProperty('lorebook_refs');
   });
+});
+
+it('a scenario of any name is told apart from no scenario', () => {
+  const options = buildScenarioOptions([{ name: '__no_scenario__' }, { name: 'Dawn' }]);
+  expect(options.filter((option) => option.value === NO_SCENARIO_VALUE)).toHaveLength(1);
 });

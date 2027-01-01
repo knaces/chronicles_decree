@@ -64,8 +64,9 @@ export function uniqueScenarioNames(scenarios: unknown): string[] {
 }
 
 // Reka Select/Combobox forbid an empty-string item value; selects use a
-// non-empty sentinel for "No scenario" and map it to `''` in requests.
-export const NO_SCENARIO_VALUE = '__no_scenario__';
+// non-empty sentinel for "No scenario" and map it to `''` in requests. A scenario
+// can have any name but a blank one, so a space never means one.
+export const NO_SCENARIO_VALUE = ' ';
 
 /** Select options for a card's scenarios, led by "No scenario". */
 export function buildScenarioOptions(scenarios: unknown): SelectOption[] {

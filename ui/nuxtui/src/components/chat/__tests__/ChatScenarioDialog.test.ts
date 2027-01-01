@@ -44,7 +44,7 @@ beforeEach(() => {
 const query = (selector: string) => document.body.querySelector<HTMLElement>(selector);
 const effect = () => query('[data-chat-scenario-effect]')?.textContent ?? '';
 
-async function openDialog() {
+async function openDialog(scenario = 'Dawn') {
   const open = ref(false);
   const wrapper = mount(UApp, {
     props: { toaster: null },
@@ -54,7 +54,7 @@ async function openDialog() {
           open: open.value,
           'onUpdate:open': (next: boolean) => (open.value = next),
           universe: universe as any,
-          scenario: 'Dawn',
+          scenario,
         }),
     },
     attachTo: document.body,
@@ -99,6 +99,13 @@ describe('ChatScenarioDialog', () => {
       greeting_index: 1,
     });
     expect(open.value).toBe(false);
+  });
+
+  it('says when the card no longer has the scenario of the chat', async () => {
+    const { pick } = await openDialog('Night');
+    expect(query('[data-chat-scenario-gone]')?.textContent).toContain('no scenario named "Night"');
+    await pick('Dusk');
+    expect(query('[data-chat-scenario-gone]')).toBeNull();
   });
 
   it('says when no message changes and omits the greeting index', async () => {

@@ -354,6 +354,7 @@ No test functions.
 - TestManagerAllocatorImageSourceSessionHelpersAndCollisions
 - TestMaxHistoryPositionExport
 - TestOverlayReserveCommitSettleAndDrop
+- TestPatchKeepsWhatIsGone
 - TestPatchSettingsGreetingLiveAndSelectionGuards
 - TestPathValidation
 - TestPreviewTurnsLeaveOutTheOpeningGreeting
@@ -1382,6 +1383,7 @@ No test functions.
 - TestChatRequestNamesTheConversation
 - TestClientHostFollowsTheUser
 - TestConcurrentReferenceGuardsStayConsistent
+- TestConnectionHeaderReplacesTheSameOneInAnotherSpelling
 - TestConnectionPartySchemaValidation
 - TestConnectionScrollStrictWriteAndTypeSwitch
 - TestConnectionValidationOptionsAndMerge

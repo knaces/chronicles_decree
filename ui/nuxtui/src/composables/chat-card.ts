@@ -29,5 +29,13 @@ export function useChatCard(chatId: () => string) {
   );
   const scenarioName = computed(() => (scenario.value ? scenarioLabel(scenario.value) : ''));
 
-  return { values, universeId, scenario, card, cardName, scenarioName };
+  /** The card was edited since: it has no scenario of the name this chat holds. */
+  const scenarioGone = computed(
+    () =>
+      !!card.value?.data &&
+      scenario.value !== '' &&
+      !card.value.data.scenarios?.some((entry) => entry.name === scenario.value),
+  );
+
+  return { values, universeId, scenario, card, cardName, scenarioName, scenarioGone };
 }

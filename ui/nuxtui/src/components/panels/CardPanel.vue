@@ -28,7 +28,7 @@ const chat = useChatStore();
 const collections = useCollectionsStore();
 const openInApp = useOpenInApp();
 const chatId = computed(() => props.context?.chatId ?? chat.activeChatId ?? '');
-const { universeId, scenario, card, cardName, scenarioName } = useChatCard(() => chatId.value);
+const { universeId, scenario, card, cardName, scenarioName, scenarioGone } = useChatCard(() => chatId.value);
 
 watch(
   universeId,
@@ -95,6 +95,10 @@ function editCard(): void {
         <div class="min-w-0 flex-1 basis-40">
           <h2 data-card-name class="m-0 text-sm font-semibold wrap-anywhere text-highlighted">{{ cardName }}</h2>
           <p v-if="scenarioName" data-card-scenario class="m-0 text-sm wrap-anywhere text-muted">{{ scenarioName }}</p>
+          <p v-if="scenarioGone" data-card-scenario-gone class="m-0 text-sm wrap-anywhere text-warning">
+            The card has no scenario of this name any more, so its instructions are not sent. Pick one with Change
+            scenario in the chat menu.
+          </p>
         </div>
       </div>
 

@@ -44,6 +44,9 @@ const pickedName = computed(() => (picked.value === NO_SCENARIO_VALUE ? '' : pic
 const scenarios = computed(() => props.universe?.data?.scenarios ?? []);
 const scenarioOptions = computed(() => buildScenarioOptions(scenarios.value));
 const selected = computed(() => scenarios.value.find((entry) => entry.name === pickedName.value));
+const gone = computed(
+  () => !!props.universe?.data && props.scenario !== '' && !scenarios.value.some((entry) => entry.name === props.scenario),
+);
 const note = computed(() => selected.value?.note?.trim() ?? '');
 const greetings = computed(() => scenarioGreetings(selected.value));
 const changed = computed(() => pickedName.value !== props.scenario);
@@ -133,6 +136,9 @@ async function apply(): Promise<void> {
             :disabled="busy"
           />
         </template>
+        <p v-else-if="gone" data-chat-scenario-gone class="text-sm text-warning" role="status">
+          The card has no scenario named "{{ props.scenario }}" any more, so its instructions are not sent. Pick another one.
+        </p>
         <p v-else class="text-sm text-muted" role="status">This scenario is already active.</p>
 
         <p v-if="chat.isGenerating" class="text-sm text-muted" role="status">

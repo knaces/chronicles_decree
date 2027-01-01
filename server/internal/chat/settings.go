@@ -525,8 +525,9 @@ func sameStrings(a, b []string) bool {
 
 // validateConnectionRefSettings checks every registered key marked
 // ConnectionRef whose resulting value is a non-empty string through the same
-// connection existence hook used by the built-in connection_id key.
-func (m *Manager) validateConnectionRefSettings(ctx context.Context, values map[string]any) error {
+// connection existence hook used by the built-in connection_id key. A value that
+// current holds already is not checked again.
+func (m *Manager) validateConnectionRefSettings(ctx context.Context, values, current map[string]any) error {
 	m.settingsMu.RLock()
 	keys := make([]string, 0, len(m.connectionRefKeys))
 	for key := range m.connectionRefKeys {
@@ -543,7 +544,7 @@ func (m *Manager) validateConnectionRefSettings(ctx context.Context, values map[
 			continue
 		}
 		connID = strings.TrimSpace(connID)
-		if connID == "" {
+		if connID == "" || connID == effectiveStringSetting(current, key) {
 			continue
 		}
 		exists, err := m.connectionExists(ctx, connID)
@@ -561,7 +562,9 @@ func (m *Manager) validateConnectionRefSettings(ctx context.Context, values map[
 // promptbook/greeting references against hooks and validates greeting_index
 // against the resulting greetings snapshot. It returns the resolved universe
 // info (zero when no universe is selected) for greeting-row author derivation.
-func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (UniverseInfo, error) {
+// What current names already may be gone since (deleted, or renamed in the card):
+// it is not refused again, or no other setting of the chat could be saved.
+func (m *Manager) validateTypedSettings(ctx context.Context, ts, current typedSettings) (UniverseInfo, error) {
 	var info UniverseInfo
 	var resolved bool
 	if ts.hasUniverse && ts.universeID != "" {
@@ -570,11 +573,12 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 		if err != nil {
 			return UniverseInfo{}, err
 		}
-		if !resolved {
+		if !resolved && ts.universeID != current.universeID {
 			return UniverseInfo{}, invalidSetting(SettingUniverseID, "universe not found")
 		}
 	}
-	if ts.hasScenario && ts.scenario != "" {
+	sameScenario := ts.scenario == current.scenario && ts.universeID == current.universeID
+	if ts.hasScenario && ts.scenario != "" && !sameScenario {
 		if !ts.hasUniverse || ts.universeID == "" {
 			return UniverseInfo{}, invalidSetting(SettingScenario, "scenario requires universe_id")
 		}
@@ -592,7 +596,7 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 			return UniverseInfo{}, invalidSetting(SettingScenario, "scenario not found in universe card")
 		}
 	}
-	if ts.hasConnection && ts.connectionID != "" {
+	if ts.hasConnection && ts.connectionID != "" && ts.connectionID != current.connectionID {
 		ok, err := m.connectionExists(ctx, ts.connectionID)
 		if err != nil {
 			return UniverseInfo{}, err
@@ -606,6 +610,9 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 	}
 	if ts.hasRefs {
 		for _, ref := range ts.refs {
+			if slices.Contains(current.refs, ref) {
+				continue
+			}
 			ok, err := m.promptbookExists(ctx, ref)
 			if err != nil {
 				return UniverseInfo{}, err
@@ -617,6 +624,9 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 	}
 	if ts.hasLoreRefs {
 		for _, ref := range ts.loreRefs {
+			if slices.Contains(current.loreRefs, ref) {
+				continue
+			}
 			ok, err := m.lorebookExists(ctx, ref)
 			if err != nil {
 				return UniverseInfo{}, err
@@ -736,7 +746,7 @@ func (m *Manager) GetSettings(ctx context.Context, chatID string) (Settings, err
 // reject). Clear wins over a value for the same key; a cleared key that a chat
 // takes over when it is made gets the profile value of now. The resulting
 // universe/scenario/connection/promptbook/greetings references are validated
-// before writing. Greeting-row semantics:
+// before writing, except those the chat holds already. Greeting-row semantics:
 //   - A universe_id/scenario change resolves the new scenario's greetings
 //     (unless greetings/greeting_index are explicitly patched/cleared),
 //     resets greeting_index to 0, and applies scenario-switch rules when the
@@ -904,11 +914,11 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		if err != nil {
 			return err
 		}
-		nextUniverse, err := m.validateTypedSettings(ctx, nextTyped)
+		nextUniverse, err := m.validateTypedSettings(ctx, nextTyped, currentTyped)
 		if err != nil {
 			return err
 		}
-		if err := m.validateConnectionRefSettings(ctx, next); err != nil {
+		if err := m.validateConnectionRefSettings(ctx, next, currentValues); err != nil {
 			return err
 		}
 

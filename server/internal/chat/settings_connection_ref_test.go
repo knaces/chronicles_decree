@@ -125,3 +125,42 @@ func TestBuiltInConnectionIDValidationUnchanged(t *testing.T) {
 		t.Fatalf("connection_id after empty patch = %#v", settings.Values["connection_id"])
 	}
 }
+
+// What a chat names may be deleted, or renamed in the card. Its other settings
+// can still be saved; naming something else that is missing is refused.
+func TestPatchKeepsWhatIsGone(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	env.promptbooks["p1"] = true
+	env.connections["c1"] = true
+	env.addUniverse("u1", "Mira", UniverseScenario{Name: "night", Greetings: []string{"g1"}})
+	created := env.createChat(CreateInput{Name: "S", UniverseID: "u1", Scenario: "night"})
+	settings, err := env.mgr.PatchSettings(ctx, created.ID, 1,
+		map[string]any{"connection_id": "c1", "promptbook.refs": []string{"p1"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env.addUniverse("u1", "Mira", UniverseScenario{Name: "midnight"})
+	delete(env.promptbooks, "p1")
+	delete(env.connections, "c1")
+	settings, err = env.mgr.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{"actions.toggles.db": true}, nil)
+	if err != nil {
+		t.Fatalf("unrelated setting after a rename: %v", err)
+	}
+	if settings.Values["scenario"] != "night" || settings.Values["connection_id"] != "c1" {
+		t.Fatalf("values = %v", settings.Values)
+	}
+	for key, value := range map[string]any{
+		"scenario": "dusk", "connection_id": "c2", "promptbook.refs": []string{"p1", "p2"},
+	} {
+		if _, err := env.mgr.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{key: value}, nil); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("%s: err = %v, want validation", key, err)
+		}
+	}
+
+	delete(env.universes, "u1")
+	if _, err = env.mgr.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{"actions.toggles.db": false}, nil); err != nil {
+		t.Fatalf("unrelated setting after the card was deleted: %v", err)
+	}
+}

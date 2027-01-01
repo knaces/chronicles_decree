@@ -200,7 +200,7 @@ func (m *Manager) applyCreateSettings(ctx context.Context, defaults, chosen map[
 		}
 		own[key] = parsed
 	}
-	if err := m.validateConnectionRefSettings(ctx, own); err != nil {
+	if err := m.validateConnectionRefSettings(ctx, own, nil); err != nil {
 		return err
 	}
 	maps.Copy(defaults, own)
