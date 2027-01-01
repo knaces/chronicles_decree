@@ -149,14 +149,7 @@ func (m *Manager) CreateAccount(ctx context.Context, actor AuthContext, params C
 			// signed in.
 			var revoked int64
 			if actor.FamilyID != "" {
-				res, err := tx.Exec(ctx,
-					`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0 AND id <> ?`,
-					nowMs, nowMs, actorAcct.ID, actor.FamilyID)
-				if err != nil {
-					return err
-				}
-				revoked, err = res.RowsAffected()
-				if err != nil {
+				if revoked, err = revokeAccountTx(ctx, tx, actorAcct.ID, actor.FamilyID, nowMs); err != nil {
 					return err
 				}
 			}
@@ -386,9 +379,7 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 			return apperr.Conflict("account was modified", cur.Account)
 		}
 		if passwordChanged || (target.Active && !next.Active) {
-			if _, err := tx.Exec(ctx,
-				`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0`,
-				nowMs, nowMs, id); err != nil {
+			if _, err := revokeAccountTx(ctx, tx, id, "", nowMs); err != nil {
 				return err
 			}
 		}

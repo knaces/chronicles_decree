@@ -64,7 +64,7 @@ func (m *Manager) embedder(ctx context.Context, profile *config.ProfileConfig, p
 		status.Reason = err.Error()
 		return nil, status
 	}
-	if id := imageProfileString(values, vectorsConnectionID); id != "" {
+	if id := pathString(values, vectorsConnectionID); id != "" {
 		status.Source = "connection"
 		conn, err := prov.GetConnection(ctx, id)
 		if err != nil || conn.Type != "embedding" {

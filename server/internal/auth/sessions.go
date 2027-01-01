@@ -135,6 +135,18 @@ func revokeFamilyTx(ctx context.Context, tx storage.Tx, f familyRow, nowMs int64
 	return err
 }
 
+// revokeAccountTx ends the sessions of an account except keepFamily ("" keeps
+// none) and returns how many it ended.
+func revokeAccountTx(ctx context.Context, tx storage.Tx, accountID, keepFamily string, nowMs int64) (int64, error) {
+	res, err := tx.Exec(ctx,
+		`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0 AND id <> ?`,
+		nowMs, nowMs, accountID, keepFamily)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // SetupCode returns the one-time code for creating the first account from
 // another machine. Whoever starts the server prints it.
 func (m *Manager) SetupCode() string { return m.setupCode }
@@ -708,13 +720,7 @@ func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, n
 			}
 			return apperr.Conflict("account was modified concurrently", cur.Account)
 		}
-		res, err := tx.Exec(ctx,
-			`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0`,
-			nowMs, nowMs, acct.ID)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
+		n, err := revokeAccountTx(ctx, tx, acct.ID, "", nowMs)
 		if err != nil {
 			return err
 		}

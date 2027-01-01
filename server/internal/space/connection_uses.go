@@ -29,7 +29,7 @@ func (s *Space) ConnectionUses(ctx context.Context, id string) (ConnectionUses, 
 		return out, err
 	}
 	for _, ref := range profileConnectionRefs {
-		if used, ok := profileConnectionID(snap.Values, ref.key); ok && used == conn.ID {
+		if used, ok := profileStringValue(snap.Values, ref.key); ok && used == conn.ID {
 			out.Defaults = append(out.Defaults, ref.key)
 		}
 	}

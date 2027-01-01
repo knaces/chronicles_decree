@@ -65,13 +65,8 @@ func (m *Manager) SignOutAccount(ctx context.Context, actor AuthContext, id stri
 			}
 			return err
 		}
-		res, err := tx.Exec(ctx,
-			`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0 AND id <> ?`,
-			nowMs, nowMs, id, actor.FamilyID)
-		if err != nil {
-			return err
-		}
-		if revoked, err = res.RowsAffected(); err != nil {
+		var err error
+		if revoked, err = revokeAccountTx(ctx, tx, id, actor.FamilyID, nowMs); err != nil {
 			return err
 		}
 		m.auditTx(ctx, tx, id, AuditEventSessionsRevoked, map[string]any{

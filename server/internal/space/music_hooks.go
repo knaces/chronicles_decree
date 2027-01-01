@@ -61,8 +61,8 @@ func musicSettingsFunc(profile *config.ProfileConfig, defs *defaults.Manager, ch
 		if err != nil {
 			return music.Settings{}, err
 		}
-		out := music.Settings{Mode: imageProfileString(effective, music.SettingMode), Categories: stringSlicePath(effective, music.SettingCategories)}
-		imageChatString(own.Values, music.SettingMode, &out.Mode)
+		out := music.Settings{Mode: pathString(effective, music.SettingMode), Categories: stringSlicePath(effective, music.SettingCategories)}
+		chatString(own.Values, music.SettingMode, &out.Mode)
 		if value, ok := own.Values[music.SettingCategories]; ok {
 			out.Categories = stringSliceValue(value)
 		}
@@ -102,8 +102,8 @@ func musicMakingFunc(profile *config.ProfileConfig, defs *defaults.Manager, chat
 				return music.Making{}, err
 			}
 		}
-		out.ConnectionID = imageProfileString(effective, music.SettingConnectionID)
-		imageChatString(own.Values, music.SettingConnectionID, &out.ConnectionID)
+		out.ConnectionID = pathString(effective, music.SettingConnectionID)
+		chatString(own.Values, music.SettingConnectionID, &out.ConnectionID)
 		for key, target := range map[string]*int{
 			music.SettingAutoMax: &out.Limit.Max, music.SettingAutoTurns: &out.Limit.Every,
 			music.SettingAutoRest: &out.Limit.Rest, music.SettingPerMood: &out.Limit.PerName,

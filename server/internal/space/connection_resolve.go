@@ -81,19 +81,11 @@ func (r *connectionResolver) cacheGoneSecs(snap provider.ConnectionSnapshot, sc 
 	return int(policy.GoneAfterSecs())
 }
 
-func connectionSettingString(values map[string]any, key string) string {
+func settingString(values map[string]any, key string) string {
 	if values == nil {
 		return ""
 	}
 	s, _ := values[key].(string)
-	return strings.TrimSpace(s)
-}
-
-func overrideConnectionString(overrides map[string]any, key string) string {
-	if overrides == nil {
-		return ""
-	}
-	s, _ := overrides[key].(string)
 	return strings.TrimSpace(s)
 }
 
@@ -107,7 +99,7 @@ func partyBehavior(snap provider.ConnectionSnapshot) (specialize bool) {
 // missing value is returned empty; callers surface a typed not_configured
 // error and never substitute another connection.
 func effectiveChatConnectionID(settings map[string]any, effective map[string]any) string {
-	if id := connectionSettingString(settings, chat.SettingConnectionID); id != "" {
+	if id := settingString(settings, chat.SettingConnectionID); id != "" {
 		return id
 	}
 	return strings.TrimSpace(promptStringPath(effective, profileChatConnectionKey))
@@ -192,7 +184,7 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 	}
 	memberConn := ""
 	if memberOverrideKey != "" {
-		memberConn = overrideConnectionString(q.MemberOverrides, memberOverrideKey)
+		memberConn = settingString(q.MemberOverrides, memberOverrideKey)
 		if memberConn == "" {
 			memberConn = strings.TrimSpace(q.MemberConnectionID)
 		}

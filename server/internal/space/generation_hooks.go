@@ -10,7 +10,6 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/universe"
-	vals "chronicles-decree/server/internal/values"
 )
 
 const (
@@ -65,45 +64,22 @@ func (s *Space) HistorySettings(ctx context.Context, chatID string) (HistorySett
 		if err != nil {
 			return HistorySettings{}, err
 		}
-		applyHistoryPath(effective, historySettingMainTurns, &out.MainTurns)
-		applyHistoryPath(effective, historySettingOlderTurns, &out.OlderTurns)
-		applyHistoryPath(effective, historySettingMainImages, &out.MainImages)
-		applyHistoryPath(effective, historySettingOlderImages, &out.OlderImages)
+		intPath(effective, historySettingMainTurns, &out.MainTurns, 1)
+		intPath(effective, historySettingOlderTurns, &out.OlderTurns, 1)
+		intPath(effective, historySettingMainImages, &out.MainImages, 1)
+		intPath(effective, historySettingOlderImages, &out.OlderImages, 1)
 	}
 	if chatID != "" && s.Chat != nil {
 		settings, err := s.Chat.GetSettings(ctx, chatID)
 		if err != nil {
 			return HistorySettings{}, err
 		}
-		applyHistoryValue(settings.Values, historySettingMainTurns, &out.MainTurns)
-		applyHistoryValue(settings.Values, historySettingOlderTurns, &out.OlderTurns)
-		applyHistoryValue(settings.Values, historySettingMainImages, &out.MainImages)
-		applyHistoryValue(settings.Values, historySettingOlderImages, &out.OlderImages)
+		chatInt(settings.Values, historySettingMainTurns, &out.MainTurns)
+		chatInt(settings.Values, historySettingOlderTurns, &out.OlderTurns)
+		chatInt(settings.Values, historySettingMainImages, &out.MainImages)
+		chatInt(settings.Values, historySettingOlderImages, &out.OlderImages)
 	}
 	return out, nil
-}
-
-func applyHistoryPath(values map[string]any, path string, target *int) {
-	raw, ok := config.GetPath(values, path)
-	if !ok || raw == nil {
-		return
-	}
-	if n, ok := vals.IntValue(raw); ok && n >= 1 {
-		*target = n
-	}
-}
-
-func applyHistoryValue(values map[string]any, key string, target *int) {
-	if values == nil {
-		return
-	}
-	raw, ok := values[key]
-	if !ok || raw == nil {
-		return
-	}
-	if n, ok := vals.IntValue(raw); ok && n >= 1 {
-		*target = n
-	}
 }
 
 func defaultGenerationProfileSettings() generation.ProfileSettings {
@@ -153,18 +129,18 @@ func generationProfileSettings(profile *config.ProfileConfig, defs *defaults.Man
 		if v, ok := pathBool(effective, "generation.adaptive.enabled"); ok {
 			out.Adaptive.Enabled = v
 		}
-		genIntPath(effective, "generation.adaptive.min_concurrency", &out.Adaptive.MinConcurrency, 1)
-		genIntPath(effective, "generation.adaptive.pool_max", &out.Adaptive.PoolMax, 0)
-		genIntPath(effective, "generation.adaptive.increment_timer_secs", &out.Adaptive.IncrementTimerSecs, 1)
-		genIntPath(effective, "generation.adaptive.initial_cooldown_secs", &out.Adaptive.InitialCooldownSecs, 0)
-		genIntPath(effective, "generation.adaptive.max_cooldown_secs", &out.Adaptive.MaxCooldownSecs, 0)
-		genIntPath(effective, "generation.adaptive.max_retry_wait_secs", &out.Adaptive.MaxRetryWaitSecs, 0)
-		genIntPath(effective, "generation.adaptive.max_attempts", &out.Adaptive.MaxAttempts, 1)
+		intPath(effective, "generation.adaptive.min_concurrency", &out.Adaptive.MinConcurrency, 1)
+		intPath(effective, "generation.adaptive.pool_max", &out.Adaptive.PoolMax, 0)
+		intPath(effective, "generation.adaptive.increment_timer_secs", &out.Adaptive.IncrementTimerSecs, 1)
+		intPath(effective, "generation.adaptive.initial_cooldown_secs", &out.Adaptive.InitialCooldownSecs, 0)
+		intPath(effective, "generation.adaptive.max_cooldown_secs", &out.Adaptive.MaxCooldownSecs, 0)
+		intPath(effective, "generation.adaptive.max_retry_wait_secs", &out.Adaptive.MaxRetryWaitSecs, 0)
+		intPath(effective, "generation.adaptive.max_attempts", &out.Adaptive.MaxAttempts, 1)
 		return out, nil
 	}
 }
 
-func genIntPath(values map[string]any, path string, target *int, min int) {
+func intPath(values map[string]any, path string, target *int, min int) {
 	if v, ok := pathInt(values, path); ok && v >= min {
 		*target = v
 	}

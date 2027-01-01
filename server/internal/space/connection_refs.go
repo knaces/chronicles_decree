@@ -210,7 +210,7 @@ func (c *connectionReferenceChecker) profileReferencedTx(ctx context.Context, tx
 		return false, err
 	}
 	for _, ref := range profileConnectionRefs {
-		if id, ok := profileConnectionID(snap.Values, ref.key); ok && id == target {
+		if id, ok := profileStringValue(snap.Values, ref.key); ok && id == target {
 			return true, nil
 		}
 	}

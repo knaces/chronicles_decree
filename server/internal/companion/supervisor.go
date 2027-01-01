@@ -474,6 +474,22 @@ func (m *Manager) SetUsed(ctx context.Context, used bool) error {
 	return m.shutdownChild(ctx, proc, token, m.shutdownGrace)
 }
 
+// manageableLocked reports why the user cannot start, stop or restart the
+// companion here; nil when they can. The caller holds mu.
+func (m *Manager) manageableLocked() error {
+	switch {
+	case m.closed:
+		return apperr.Internal(errors.New("companion: manager is closed"))
+	case m.off:
+		return errOff()
+	case !m.cfg.Enabled:
+		return apperr.Validation("companion autolaunch is disabled", "set app.companion.autolaunch to true to manage the sidecar")
+	case m.process == nil && (m.status.State == StateExternal || m.status.Liveness):
+		return apperr.Conflict("companion is externally managed", m.statusCopyLocked())
+	}
+	return nil
+}
+
 // StartManaged resumes/launches the managed child. External sidecars and
 // autolaunch-disabled configs are rejected.
 func (m *Manager) StartManaged(ctx context.Context) (Status, error) {
@@ -486,25 +502,12 @@ func (m *Manager) StartManaged(ctx context.Context) (Status, error) {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	m.mu.Lock()
-	cfg := m.cfg
-	closed := m.closed
 	proc := m.process
-	state := m.status.State
-	liveness := m.status.Liveness
 	lockedStatus := m.statusCopyLocked()
-	off := m.off
+	err := m.manageableLocked()
 	m.mu.Unlock()
-	if closed {
-		return lockedStatus, apperr.Internal(errors.New("companion: manager is closed"))
-	}
-	if off {
-		return lockedStatus, errOff()
-	}
-	if !cfg.Enabled {
-		return lockedStatus, apperr.Validation("companion autolaunch is disabled", "set app.companion.autolaunch to true to manage the sidecar")
-	}
-	if proc == nil && (state == StateExternal || liveness) {
-		return lockedStatus, apperr.Conflict("companion is externally managed", lockedStatus)
+	if err != nil {
+		return lockedStatus, err
 	}
 	if proc != nil {
 		return lockedStatus, nil
@@ -532,31 +535,12 @@ func (m *Manager) StopManaged(ctx context.Context) (Status, error) {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	m.mu.Lock()
-	cfg := m.cfg
-	closed := m.closed
 	proc := m.process
 	token := m.currentToken
-	state := m.status.State
-	liveness := m.status.Liveness
-	if closed {
+	if err := m.manageableLocked(); err != nil {
 		st := m.statusCopyLocked()
 		m.mu.Unlock()
-		return st, apperr.Internal(errors.New("companion: manager is closed"))
-	}
-	if m.off {
-		st := m.statusCopyLocked()
-		m.mu.Unlock()
-		return st, errOff()
-	}
-	if !cfg.Enabled {
-		st := m.statusCopyLocked()
-		m.mu.Unlock()
-		return st, apperr.Validation("companion autolaunch is disabled", "set app.companion.autolaunch to true to manage the sidecar")
-	}
-	if proc == nil && (state == StateExternal || liveness) {
-		st := m.statusCopyLocked()
-		m.mu.Unlock()
-		return st, apperr.Conflict("companion is externally managed", st)
+		return st, err
 	}
 	m.paused = true
 	if proc != nil {
@@ -586,31 +570,12 @@ func (m *Manager) RestartManaged(ctx context.Context) (Status, error) {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	m.mu.Lock()
-	cfg := m.cfg
-	closed := m.closed
 	proc := m.process
 	token := m.currentToken
-	state := m.status.State
-	liveness := m.status.Liveness
-	if closed {
+	if err := m.manageableLocked(); err != nil {
 		st := m.statusCopyLocked()
 		m.mu.Unlock()
-		return st, apperr.Internal(errors.New("companion: manager is closed"))
-	}
-	if m.off {
-		st := m.statusCopyLocked()
-		m.mu.Unlock()
-		return st, errOff()
-	}
-	if !cfg.Enabled {
-		st := m.statusCopyLocked()
-		m.mu.Unlock()
-		return st, apperr.Validation("companion autolaunch is disabled", "set app.companion.autolaunch to true to manage the sidecar")
-	}
-	if proc == nil && (state == StateExternal || liveness) {
-		st := m.statusCopyLocked()
-		m.mu.Unlock()
-		return st, apperr.Conflict("companion is externally managed", st)
+		return st, err
 	}
 	m.process = nil
 	m.currentToken = ""

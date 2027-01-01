@@ -99,7 +99,7 @@ func (p imageSettingsProvider) effectiveProfileValues(ctx context.Context) (map[
 	return effectiveProfileValues(ctx, p.profile, p.defs)
 }
 
-func imageProfileString(values map[string]any, path string) string {
+func pathString(values map[string]any, path string) string {
 	raw, ok := config.GetPath(values, path)
 	if !ok || raw == nil {
 		return ""
@@ -108,17 +108,7 @@ func imageProfileString(values map[string]any, path string) string {
 	return strings.TrimSpace(s)
 }
 
-func imageProfileInt(values map[string]any, path string, target *int) {
-	raw, ok := config.GetPath(values, path)
-	if !ok || raw == nil {
-		return
-	}
-	if n, ok := vals.IntValue(raw); ok && n >= 1 {
-		*target = n
-	}
-}
-
-func imageProfileFloat(values map[string]any, path string, target *float64) {
+func pathFloat(values map[string]any, path string, target *float64) {
 	raw, ok := config.GetPath(values, path)
 	if !ok || raw == nil {
 		return
@@ -128,7 +118,7 @@ func imageProfileFloat(values map[string]any, path string, target *float64) {
 	}
 }
 
-func imageChatString(values map[string]any, key string, target *string) {
+func chatString(values map[string]any, key string, target *string) {
 	if values == nil {
 		return
 	}
@@ -141,7 +131,7 @@ func imageChatString(values map[string]any, key string, target *string) {
 	}
 }
 
-func imageChatInt(values map[string]any, key string, target *int) {
+func chatInt(values map[string]any, key string, target *int) {
 	if values == nil {
 		return
 	}
@@ -154,7 +144,7 @@ func imageChatInt(values map[string]any, key string, target *int) {
 	}
 }
 
-func imageChatFloat(values map[string]any, key string, target *float64) {
+func chatFloat(values map[string]any, key string, target *float64) {
 	if values == nil {
 		return
 	}
@@ -176,9 +166,9 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 		return images.ImageSettings{}, err
 	}
 	out := images.ImageSettings{
-		ConnectionID: imageProfileString(effective, imageSettingConnectionID),
+		ConnectionID: pathString(effective, imageSettingConnectionID),
 	}
-	imageProfileInt(effective, imageSettingAutoEvery, &out.AutoEvery)
+	intPath(effective, imageSettingAutoEvery, &out.AutoEvery, 1)
 	limit := func(values func(key string) any) {
 		for key, target := range map[string]*int{
 			imageSettingAutoMax: &out.AutoLimit.Max, imageSettingAutoTurns: &out.AutoLimit.Every, imageSettingAutoRest: &out.AutoLimit.Rest,
@@ -196,28 +186,28 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 		}
 	}
 	limit(func(key string) any { v, _ := config.GetPath(effective, key); return v })
-	imageProfileInt(effective, imageSettingMaxTokens, &out.MaxTokens)
-	imageProfileInt(effective, imageSettingMaxTurns, &out.MaxTurns)
-	imageProfileInt(effective, imageSettingWidth, &out.Width)
-	imageProfileInt(effective, imageSettingHeight, &out.Height)
-	imageProfileInt(effective, imageSettingSteps, &out.Steps)
-	imageProfileFloat(effective, imageSettingCfg, &out.Cfg)
+	intPath(effective, imageSettingMaxTokens, &out.MaxTokens, 1)
+	intPath(effective, imageSettingMaxTurns, &out.MaxTurns, 1)
+	intPath(effective, imageSettingWidth, &out.Width, 1)
+	intPath(effective, imageSettingHeight, &out.Height, 1)
+	intPath(effective, imageSettingSteps, &out.Steps, 1)
+	pathFloat(effective, imageSettingCfg, &out.Cfg)
 	if strings.TrimSpace(chatID) != "" && p.chat != nil {
 		settings, err := p.chat.GetSettings(ctx, chatID)
 		if err != nil {
 			return images.ImageSettings{}, err
 		}
-		imageChatString(settings.Values, imageSettingConnectionID, &out.ConnectionID)
+		chatString(settings.Values, imageSettingConnectionID, &out.ConnectionID)
 		if n, ok := vals.IntValue(settings.Values[imageSettingAutoEvery]); ok {
 			out.AutoEvery = n // 0 switches the profile's rule off for this chat
 		}
 		limit(func(key string) any { return settings.Values[key] })
-		imageChatInt(settings.Values, imageSettingMaxTokens, &out.MaxTokens)
-		imageChatInt(settings.Values, imageSettingMaxTurns, &out.MaxTurns)
-		imageChatInt(settings.Values, imageSettingWidth, &out.Width)
-		imageChatInt(settings.Values, imageSettingHeight, &out.Height)
-		imageChatInt(settings.Values, imageSettingSteps, &out.Steps)
-		imageChatFloat(settings.Values, imageSettingCfg, &out.Cfg)
+		chatInt(settings.Values, imageSettingMaxTokens, &out.MaxTokens)
+		chatInt(settings.Values, imageSettingMaxTurns, &out.MaxTurns)
+		chatInt(settings.Values, imageSettingWidth, &out.Width)
+		chatInt(settings.Values, imageSettingHeight, &out.Height)
+		chatInt(settings.Values, imageSettingSteps, &out.Steps)
+		chatFloat(settings.Values, imageSettingCfg, &out.Cfg)
 	}
 	return out, nil
 }
@@ -259,7 +249,7 @@ func (p imageSettingsProvider) ImageTextConnectionID(ctx context.Context, chatID
 	if err != nil {
 		return "", err
 	}
-	return imageProfileString(effective, imageSettingTextConnectionID), nil
+	return pathString(effective, imageSettingTextConnectionID), nil
 }
 
 // StyleLayers resolves the style bias layers below target connection: profile

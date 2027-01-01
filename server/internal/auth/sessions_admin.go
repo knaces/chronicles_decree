@@ -141,14 +141,8 @@ func (m *Manager) RevokeOtherSessions(ctx context.Context, ac AuthContext) (int6
 	nowMs := m.nowMs()
 	var revoked int64
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		res, err := tx.Exec(ctx,
-			`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0 AND id <> ?`,
-			nowMs, nowMs, ac.Account.ID, ac.FamilyID)
-		if err != nil {
-			return err
-		}
-		revoked, err = res.RowsAffected()
-		if err != nil {
+		var err error
+		if revoked, err = revokeAccountTx(ctx, tx, ac.Account.ID, ac.FamilyID, nowMs); err != nil {
 			return err
 		}
 		m.auditTx(ctx, tx, ac.Account.ID, AuditEventSessionsRevoked, map[string]any{

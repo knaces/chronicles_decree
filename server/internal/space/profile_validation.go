@@ -3,7 +3,6 @@ package space
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/config"
@@ -42,24 +41,6 @@ var profileConnectionRefs = []profileConnectionRef{
 	{key: vectorsConnectionID, wantType: "embedding"},
 }
 
-// profileConnectionID reads one trimmed non-empty string connection reference
-// from profile values; absent, empty, and non-string values report false.
-func profileConnectionID(values map[string]any, key string) (string, bool) {
-	raw, ok := config.GetPath(values, key)
-	if !ok || raw == nil {
-		return "", false
-	}
-	value, ok := raw.(string)
-	if !ok {
-		return "", false
-	}
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return "", false
-	}
-	return trimmed, true
-}
-
 // profileConnectionRefValidator validates non-empty profile connection
 // references against the provider manager before a profile patch commits.
 // Missing connections fail with a validation error naming the leaf key; a
@@ -70,7 +51,7 @@ func profileConnectionRefValidator(providers *provider.Manager) config.Validator
 			return apperr.Internal(errors.New("space: profile connection validator requires a provider manager"))
 		}
 		for _, ref := range profileConnectionRefs {
-			id, ok := profileConnectionID(values, ref.key)
+			id, ok := profileStringValue(values, ref.key)
 			if !ok {
 				continue
 			}
@@ -91,8 +72,8 @@ func profileConnectionRefValidator(providers *provider.Manager) config.Validator
 		}
 		// Party text role pair is written together: response and generation
 		// keys are either both set or both absent/cleared.
-		_, hasResponse := profileConnectionID(values, "party.role.response_connection_id")
-		_, hasGeneration := profileConnectionID(values, "party.role.generation_connection_id")
+		_, hasResponse := profileStringValue(values, "party.role.response_connection_id")
+		_, hasGeneration := profileStringValue(values, "party.role.generation_connection_id")
 		if hasResponse != hasGeneration {
 			return apperr.Validation("invalid profile config",
 				"party.role.response_connection_id and party.role.generation_connection_id must be set together")

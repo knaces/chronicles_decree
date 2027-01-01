@@ -325,7 +325,7 @@ func TestProfileFileMovesAWholeProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := profileConnectionID(cfg.Values, "chat.connection_id"); got != conns[0].ID {
+	if got, _ := profileStringValue(cfg.Values, "chat.connection_id"); got != conns[0].ID {
 		t.Errorf("profile connection = %q", got)
 	}
 	if prefOf(t, dst, "theme") != `"dark"` || prefOf(t, dst, "lastPersonaId") != `"`+persona.ID+`"` ||
@@ -399,7 +399,7 @@ func TestProfileFileLeavesOutWhatWasNotChosen(t *testing.T) {
 	if got, _ := config.GetPath(cfg.Values, chat.SettingInternetPictures); got != "ask" {
 		t.Errorf("internet pictures = %v", got)
 	}
-	if got, _ := profileConnectionID(cfg.Values, "chat.connection_id"); got != conn.ID {
+	if got, _ := profileStringValue(cfg.Values, "chat.connection_id"); got != conn.ID {
 		t.Errorf("connection = %q, want %q", got, conn.ID)
 	}
 	if prefOf(t, dst, "lastPersonaId") != string(theirs) || prefOf(t, dst, "theme") != `"dark"` {

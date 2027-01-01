@@ -50,8 +50,8 @@ func speechSettingsFunc(profile *config.ProfileConfig, defs *defaults.Manager, c
 			return speech.Settings{}, err
 		}
 		get := func(key string) string {
-			value := imageProfileString(values, key)
-			imageChatString(own.Values, key, &value)
+			value := pathString(values, key)
+			chatString(own.Values, key, &value)
 			return value
 		}
 		return speech.Settings{
