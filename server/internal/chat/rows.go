@@ -202,17 +202,15 @@ func queryRowsTx(ctx context.Context, tx storage.Tx, query string, args ...any) 
 }
 
 func (m *Manager) deriveRowTx(ctx context.Context, tx storage.Tx, id string) (Row, error) {
-	rows, err := m.listAllRowsTx(ctx, tx)
+	row, err := m.getRowTx(ctx, tx, id)
 	if err != nil {
 		return Row{}, err
 	}
-	deriveRows(rows)
-	for _, r := range rows {
-		if r.ID == id {
-			return r, nil
-		}
+	page := []Row{row}
+	if err := m.derivePageContextTx(ctx, tx, page); err != nil {
+		return Row{}, err
 	}
-	return Row{}, apperr.NotFound("chat row not found")
+	return page[0], nil
 }
 
 // occupiedPositionTx reports the first registered position source occupying

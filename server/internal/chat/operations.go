@@ -680,6 +680,8 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 					return err
 				}
 			}
+		} else if err := m.turnsReplacedTx(ctx, tx, replaced); err != nil {
+			return err
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM replaced_row`)
 		return err
@@ -688,6 +690,24 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 		return "", err
 	}
 	return replaced[0].ID, nil
+}
+
+// turnsReplacedTx removes what hung on the later turns that a regenerate took
+// away for good. What is still being made for one stays: the new reply stands.
+func (m *Manager) turnsReplacedTx(ctx context.Context, tx storage.Tx, replaced []Row) error {
+	var boundaryIDs []string
+	for _, row := range replaced {
+		if isBoundaryRow(row) {
+			boundaryIDs = append(boundaryIDs, row.ID)
+		}
+	}
+	if m.hooks.TurnsDeleted == nil || len(boundaryIDs) == 0 {
+		return nil
+	}
+	if err := m.hooks.TurnsDeleted(ctx, tx, boundaryIDs); err != nil && !apperr.Is(err, apperr.CodeConflict) {
+		return err
+	}
+	return nil
 }
 
 // Continue generates more text after a non-empty completed tail. A primary
