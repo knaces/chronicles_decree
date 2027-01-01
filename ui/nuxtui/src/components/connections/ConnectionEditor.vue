@@ -94,6 +94,7 @@ import {
   useConnectionTestAction,
   useObjectJsonValidation,
 } from './connection-editor-draft';
+import { asText } from '@/shared/as-text';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -268,10 +269,6 @@ const jsonValidation = useObjectJsonValidation<ConnectionJsonField>({
   provider_config: 'Provider routing',
   extra_headers: 'Extra headers',
 });
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function updateDraft(mutator: (prev: ConnectionDraftValue) => ConnectionDraftValue): void {
   draft.clearError();

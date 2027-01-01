@@ -31,6 +31,7 @@ import {
 } from './editor-helpers';
 import type { MetadataPatch, QuickReplyDraftValue } from './editor-helpers';
 import { useLibraryEditor } from './use-library-editor';
+import { asText } from '@/shared/as-text';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -116,10 +117,6 @@ const saveDisabled = computed<boolean>(() => hasFieldErrors.value || draft.savin
 const shortcutPreview = computed(() =>
   value.value ? normalizeQuickReplyShortcut(value.value.shortcut) : '',
 );
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));

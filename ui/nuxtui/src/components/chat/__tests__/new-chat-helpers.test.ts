@@ -4,7 +4,6 @@ import {
   buildScenarioOptions,
   DEFAULT_CHAT_NAME,
   buildNewChatPayload,
-  clampGreetingIndex,
   defaultPersonaId,
   scenarioGreetings,
   scenarioSwitchEffect,
@@ -55,18 +54,6 @@ describe('new chat scenario/greeting helpers', () => {
     expect(uniqueScenarioNames(null)).toEqual([]);
     expect(uniqueScenarioNames('nope')).toEqual([]);
     expect(uniqueScenarioNames(undefined)).toEqual([]);
-  });
-
-  it('clamps greeting selection into the available range', () => {
-    expect(clampGreetingIndex(undefined, 3)).toBe(0);
-    expect(clampGreetingIndex(null, 3)).toBe(0);
-    expect(clampGreetingIndex(2, 3)).toBe(2);
-    expect(clampGreetingIndex(3, 3)).toBe(2);
-    expect(clampGreetingIndex(99, 3)).toBe(2);
-    expect(clampGreetingIndex(-1, 3)).toBe(0);
-    expect(clampGreetingIndex(1.5, 3)).toBe(0);
-    expect(clampGreetingIndex(1, 0)).toBe(0);
-    expect(clampGreetingIndex(0, 1)).toBe(0);
   });
 });
 

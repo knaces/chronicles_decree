@@ -47,6 +47,7 @@ import {
   useSettingsStore,
   useUiStateStore,
 } from '@/stores';
+import { clampGreetingIndex } from '@/stores/chat-core';
 import { getByPath } from '@/stores/helpers';
 import type { Card } from '@/contracts/wire.generated';
 import { CHAT_STYLE_TAGS, fixedChatStyle, taggedStyles } from '@/shared/chat-style';
@@ -57,7 +58,6 @@ import {
   NO_SCENARIO_VALUE,
   buildNewChatPayload,
   buildScenarioOptions,
-  clampGreetingIndex,
   defaultPersonaId,
   scenarioGreetings,
 } from './new-chat-helpers';

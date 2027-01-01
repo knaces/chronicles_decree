@@ -65,6 +65,7 @@ import { draftKey } from '@/stores/drafts';
 import { mergeEdits } from '@/shared/merge-edits';
 import { isConflictError, isRecord } from '@/stores/helpers';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
+import { formatUiErrorText } from '@/shared/errors';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -254,12 +255,6 @@ function useCurrentDefaults(): void {
 
 // --- Regex data ---------------------------------------------------------------
 
-function failureText(failure: UiError): string {
-  return failure.requestId
-    ? `${failure.message} (Request ID: ${failure.requestId})`
-    : failure.message;
-}
-
 const universeId = computed(() => {
   const raw = chatSettings.value?.values?.['universe_id'];
   return typeof raw === 'string' ? raw.trim() : '';
@@ -277,9 +272,9 @@ const regexTabLoading = computed(() => {
 });
 const regexTabError = computed<string | null>(() => {
   const parts: string[] = [];
-  if (settings.regexError) parts.push(failureText(settings.regexError));
+  if (settings.regexError) parts.push(formatUiErrorText(settings.regexError));
   const universeFailure = collections.errors.universes;
-  if (universeFailure) parts.push(failureText(universeFailure));
+  if (universeFailure) parts.push(formatUiErrorText(universeFailure));
   return parts.length > 0 ? parts.join(' ') : null;
 });
 
@@ -340,7 +335,7 @@ async function send<T extends { revision?: number }>(
     }
     const failure = takeError() ?? { message: 'The change could not be saved.', code: 'error' };
     const current = isRecord(failure.current) ? failure.current.revision : undefined;
-    if (!isConflictError(failure) || typeof current !== 'number' || tries === MAX_JOINS) return { error: failureText(failure) };
+    if (!isConflictError(failure) || typeof current !== 'number' || tries === MAX_JOINS) return { error: formatUiErrorText(failure) };
     known.value = current;
   }
 }
@@ -470,12 +465,7 @@ async function refreshChatsBestEffort(): Promise<void> {
   try {
     const list = await chats.refresh();
     if (list) return;
-    const failure = chats.error ?? workerError.value;
-    loadError.value = failure
-      ? failure.requestId
-        ? `${failure.message} (Request ID: ${failure.requestId})`
-        : failure.message
-      : 'Unable to load the chat.';
+    loadError.value = formatUiErrorText(chats.error ?? workerError.value) || 'Unable to load the chat.';
   } finally {
     retryingChats.value = false;
   }

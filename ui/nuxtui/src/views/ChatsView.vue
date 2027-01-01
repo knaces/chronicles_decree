@@ -41,6 +41,7 @@ import {
 } from '@/stores';
 import type { ChatListItem, ChatSort, UiError } from '@/stores';
 import type { Chat } from '@/contracts/wire.generated';
+import { formatUiErrorText } from '@/shared/errors';
 
 const SORT_OPTIONS: Array<{ label: string; value: ChatSort }> = [
   { label: 'Last active', value: 'active' },
@@ -321,11 +322,7 @@ async function confirmDelete(): Promise<void> {
   try {
     const ok = await chats.remove(target.id);
     if (!ok) {
-      const failure = chats.error;
-      const message = failure?.message ?? `Unable to delete "${chatLabel(target)}"`;
-      deleteError.value = failure?.requestId
-        ? `${message} (Request ID: ${failure.requestId})`
-        : message;
+      deleteError.value = formatUiErrorText(chats.error ?? {}, `Unable to delete "${chatLabel(target)}"`);
       // Keep the shared store error clear so the list alert only reflects
       // list refresh failures.
       chats.clearError();

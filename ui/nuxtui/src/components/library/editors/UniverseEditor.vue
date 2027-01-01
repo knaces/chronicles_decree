@@ -78,6 +78,7 @@ import { useEditorTab } from './use-editor-tab';
 import { useUniverseDraftJson } from './use-draft-json';
 import { afterRename, changeScenarios, renamedScenarios } from './scenario-renames';
 import { jsonEqual } from '@/stores/helpers';
+import { asText } from '@/shared/as-text';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -202,10 +203,6 @@ const saveDisabled = computed<boolean>(
     json.invalid.value ||
     draft.saving.value,
 );
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
-
 function updateData(mutator: (data: CardData) => CardData): void {
   updateDraft((prev) => ({ ...prev, data: mutator(prev.data) }));
 }

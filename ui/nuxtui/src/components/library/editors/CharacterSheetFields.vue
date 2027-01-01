@@ -16,6 +16,7 @@ import type { CharacterEntry, LoreEntry, SheetData } from '@/contracts/wire.gene
 import type { EntryEditorOutput } from '@/composables/entry-form';
 import { LONG_TEXT_PROPS, firstLine } from './editor-helpers';
 import type { CharacterDraftValue } from './editor-helpers';
+import { asText } from '@/shared/as-text';
 
 const props = withDefaults(defineProps<{ value: CharacterDraftValue; listKey?: string }>(), {
   listKey: 'character',
@@ -25,10 +26,6 @@ const emit = defineEmits<{
 }>();
 
 const ids = useId();
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function updateData(mutator: (data: SheetData) => SheetData): void {
   emit('update', (prev) => ({ ...prev, data: mutator(prev.data) }));

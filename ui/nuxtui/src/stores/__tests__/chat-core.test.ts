@@ -316,6 +316,8 @@ describe('variants + greeting helpers', () => {
     expect(clampGreetingIndex(5, 2)).toBe(1);
     expect(clampGreetingIndex(-1, 2)).toBe(0);
     expect(clampGreetingIndex(0, 0)).toBe(0);
+    expect(clampGreetingIndex(undefined, 3)).toBe(0);
+    expect(clampGreetingIndex(3, 3)).toBe(2);
   });
 
   it('never targets greeting turns for regenerate or party actions', () => {

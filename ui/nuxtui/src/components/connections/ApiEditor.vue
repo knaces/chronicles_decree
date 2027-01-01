@@ -58,6 +58,7 @@ import {
   useConnectionTestAction,
   useObjectJsonValidation,
 } from './connection-editor-draft';
+import { asText } from '@/shared/as-text';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -170,10 +171,6 @@ const maxConcurrencyField = useConnectionNumberField({
 const jsonValidation = useObjectJsonValidation<'extra_headers'>({
   extra_headers: 'Extra headers',
 });
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function updateDraft(mutator: (prev: ApiDraftValue) => ApiDraftValue): void {
   draft.clearError();

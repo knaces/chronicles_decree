@@ -38,6 +38,7 @@ import type { BookDraftValue } from './lorebook-helpers';
 import { entityDisplayName } from '@/shared/entities';
 import { takeSaveError } from '@/components/library/editors/use-library-editor';
 import { useEditorDraft } from '@/components/library/editors/use-editor-draft';
+import { asText } from '@/shared/as-text';
 
 const props = withDefaults(
   defineProps<{
@@ -117,10 +118,6 @@ const label = computed(
     props.book.id,
 );
 const title = computed(() => `Lorebook: ${label.value || 'lorebook'}`);
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function updateDraft(mutator: (prev: BookDraftValue) => BookDraftValue): void {
   draft.clearError();

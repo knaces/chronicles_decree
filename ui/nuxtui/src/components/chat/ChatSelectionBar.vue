@@ -8,6 +8,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { icons } from '@/design/icons';
 import { selectionInfo } from './helpers';
 import { useChatStore, useChatWorkspaceStore } from '@/stores';
+import { formatUiErrorText } from '@/shared/errors';
 
 const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
@@ -84,11 +85,7 @@ async function confirmDelete(): Promise<void> {
   try {
     const ok = await chat.deleteRowsRange(ids);
     if (!ok) {
-      const failure = chat.error;
-      const message = failure?.message ?? 'Unable to delete selected messages';
-      deleteError.value = failure?.requestId
-        ? `${message} (Request ID: ${failure.requestId})`
-        : message;
+      deleteError.value = formatUiErrorText(chat.error ?? {}, 'Unable to delete selected messages');
       chat.clearError();
       return;
     }

@@ -21,6 +21,7 @@ import ChatScenarioDialog from '@/components/chat/ChatScenarioDialog.vue';
 import { useChatCard } from '@/composables/chat-card';
 import { panelTabsFor } from '@/composables/chatWorkspace';
 import { useChatStore, useChatsStore, useCollectionsStore } from '@/stores';
+import { formatUiErrorText } from '@/shared/errors';
 
 const router = useRouter();
 const chat = useChatStore();
@@ -160,7 +161,7 @@ function deleteErrorText(failure: typeof chats.error, id: string): string {
   } else if (failure?.status === 409) {
     message = `${base}. Stop the reply and try again.`;
   }
-  return failure?.requestId ? `${message} (Request ID: ${failure.requestId})` : message;
+  return formatUiErrorText({ message, requestId: failure?.requestId });
 }
 
 function openDelete(): void {

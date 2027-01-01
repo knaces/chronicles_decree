@@ -18,6 +18,7 @@ import { icons } from '@/design/icons';
 import type { ContextPart } from '@/components/context/context-helpers';
 import type { IconRef } from '@/design/icons';
 import { useChatStore, useHealthStore, useUiStateStore } from '@/stores';
+import { formatUiErrorText } from '@/shared/errors';
 
 const props = defineProps<{ chatId: string }>();
 
@@ -78,13 +79,7 @@ const rebuildNote = computed(() =>
 );
 
 const contextTooltip = computed(() => {
-  const failure = contextError.value;
-  if (failure) {
-    return failure.requestId
-      ? `${failure.message} (Request ID: ${failure.requestId})`
-      : failure.message;
-  }
-  return 'Prompt context summary';
+  return formatUiErrorText(contextError.value) || 'Prompt context summary';
 });
 
 const showContextSkeleton = computed(() => contextLoading.value && preview.value === null);

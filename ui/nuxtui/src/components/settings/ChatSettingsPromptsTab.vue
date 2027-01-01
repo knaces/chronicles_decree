@@ -18,6 +18,7 @@ import { useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
 import { PICKER_FIELDS } from '@/shared/entities';
 import { useCollectionsStore } from '@/stores';
+import { formatUiErrorText } from '@/shared/errors';
 
 const props = defineProps<{ chatId: string }>();
 
@@ -70,7 +71,7 @@ const facts = (row: PromptRow): { label: string; value: string }[] => [
           color="error"
           variant="subtle"
           title="Promptbook unavailable"
-          :description="loadFailure.requestId ? `${loadFailure.message} (Request ID: ${loadFailure.requestId})` : loadFailure.message"
+          :description="formatUiErrorText(loadFailure)"
           role="alert"
           :actions="[{ label: 'Retry', color: 'neutral', variant: 'outline', loading: collections.loading.promptbook, onClick: () => void collections.refresh('promptbook') }]"
         />

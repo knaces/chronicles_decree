@@ -1,6 +1,7 @@
 // Pure helpers for the New chat (`chats.new`) and Change scenario dialogs:
-// scenario/greeting extraction and options, the scenario switch effect, greeting index clamping, connection preselection,
+// scenario/greeting extraction and options, the scenario switch effect, connection preselection,
 // and the strict create payload with the client default name.
+import { clampGreetingIndex } from '@/stores/chat-core';
 import { scenarioLabel } from '@/stores/chat-list-core';
 import { creatorsNotes } from '@/shared/entities';
 import type { ChatStyle } from '@/shared/chat-style';
@@ -98,19 +99,6 @@ export function scenarioSwitchEffect(
     }
   }
   return tail.origin === 'greeting' ? 'replace' : 'append';
-}
-
-/**
- * Clamp a chosen greeting index into `[0, count - 1]`. Non-integer/invalid
- * inputs and empty lists resolve to `0`; out-of-range integers clamp to the
- * nearest bound.
- */
-export function clampGreetingIndex(index: number | null | undefined, count: number): number {
-  if (typeof index !== 'number' || !Number.isInteger(index)) return 0;
-  if (count <= 0) return 0;
-  if (index < 0) return 0;
-  if (index >= count) return count - 1;
-  return index;
 }
 
 export interface NewChatPayloadInput {

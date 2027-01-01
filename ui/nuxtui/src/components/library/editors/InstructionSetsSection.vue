@@ -21,6 +21,7 @@ import {
   uniqueName,
 } from './editor-helpers';
 import type { CardInstructions } from './editor-helpers';
+import { asText } from '@/shared/as-text';
 
 type Section = 'instructions' | 'post_instructions';
 const INSTRUCTION_SECTIONS: readonly Section[] = ['instructions', 'post_instructions'];
@@ -31,10 +32,6 @@ const props = defineProps<{
   hints?: { instructions: string };
 }>();
 const emit = defineEmits<{ update: [change: <T extends CardInstructions>(data: T) => T] }>();
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function updateInstructionList(
   section: Section,

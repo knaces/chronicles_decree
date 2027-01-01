@@ -46,6 +46,7 @@ import { useEditorTab } from './use-editor-tab';
 import { useCharacterDraftJson } from './use-draft-json';
 import ContentSize from './ContentSize.vue';
 import { CHARACTER_SIZE_HELP, CHARACTER_SIZE_WHEN, sheetSizeParts } from './content-size';
+import { asText } from '@/shared/as-text';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -136,10 +137,6 @@ const saveDisabled = computed<boolean>(
     json.invalid.value ||
     draft.saving.value,
 );
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
-
 // --- Regex and stored data ---------------------------------------------------
 
 const regexIssues = computed(() => validateRegexDraft(cardRuleSet(value.value?.data.regex)));

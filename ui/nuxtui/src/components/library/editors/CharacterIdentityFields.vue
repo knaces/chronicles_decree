@@ -15,6 +15,7 @@ import VoiceField from '@/components/speech/VoiceField.vue';
 import type { SheetData } from '@/contracts/wire.generated';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import type { CharacterDraftValue, MetadataPatch } from './editor-helpers';
+import { asText } from '@/shared/as-text';
 
 const props = withDefaults(
   defineProps<{
@@ -31,10 +32,6 @@ const emit = defineEmits<{
 
 const { byBrowser, hasService } = useVoiceSource();
 const browserVoice = computed(() => byBrowser.value && props.libraryId !== '');
-
-function asText(next: unknown): string {
-  return next === null || next === undefined ? '' : String(next);
-}
 
 function updateData(mutator: (data: SheetData) => SheetData): void {
   emit('update', (prev) => ({ ...prev, data: mutator(prev.data) }));
