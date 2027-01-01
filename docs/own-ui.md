@@ -69,4 +69,4 @@ On a server with several accounts, each person chooses for themselves. An admini
 - **After an update of the app** your copy is still there, but it is as old as when you made it. If the update changed how the server answers, parts of the copy can stop working. Take the new source, make your changes there again (or merge them with Git), and build.
 - **After another change** build again, empty `themes/my-ui`, copy the new files in, and reload the page.
 - **Only use interfaces from people you trust.** An interface can do everything you can do in the app, also read your chats.
-- **From scratch:** any folder with an `index.html` works, in any framework, as long as its files are requested under `/<name>/`. The server's addresses are listed in [routes](generated/routes.md); the rules for folders are in [static-host](../server/docs/static-host.md).
+- **From scratch:** any folder with an `index.html` works, in any framework, as long as its files are requested under `/<name>/`. The server's addresses are listed in [routes](generated/routes.md); the rules for folders are in [static-host (ddecr_access.28)](../.chronicles_code/designs/ddecr_access.md).

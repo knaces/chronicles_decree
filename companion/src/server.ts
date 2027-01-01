@@ -1,5 +1,5 @@
 // Chronicles Decree compression companion: a small loopback HTTP sidecar that
-// hosts LLMLingua-2 for the Go server. Contract: ../docs/protocol.md.
+// hosts LLMLingua-2 for the Go server. Contract: cdecr_companion.
 
 import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';

@@ -26,7 +26,7 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 ## Ports and protocol
 
 - **8099** is the compression sidecar: plain loopback HTTP with `/health`, `/compress`, `/shutdown`, and an informational `/`. It is not the UI; open the server port (default 8080) in a browser.
-- Contract details live in [protocol.md](protocol.md).
+- Contract details live in [cdecr_companion](../../.chronicles_code/contracts/cdecr_companion.md).
 
 ## Server-managed mode
 

@@ -23,7 +23,7 @@ One install per user, outside the app folder, serves every copy of the app, so a
 - Several copies of the app can run from it at once. Setup installs into a folder of its own and moves it into place when complete, so a stopped setup or two at once leave nothing half done.
 
 Setup installs into the app folder (`companion/node_modules`, models in `<data>/companion-models`) with `-companion-in-app`, in a source checkout, where that folder has its own packages already, and when there is no user folder. Use the flag for a service or container, whose account is not the one that runs setup, and for a portable copy. An install in the app folder goes before the shared one.
-- The server binary owns setup and supervision ([../../server/docs/companion.md](../../server/docs/companion.md)); this folder owns `package.json`, the lockfile, and the sources.
+- The server binary owns setup and supervision ([ddecr_companion.1](../../.chronicles_code/designs/ddecr_companion.md)); this folder owns `package.json`, the lockfile, and the sources.
 
 ## Setup
 

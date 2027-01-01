@@ -45,7 +45,7 @@ type SheetData struct {
 	Example     string `json:"example,omitempty"`
 	// Voice names the speech provider's voice for this character.
 	Voice string `json:"voice,omitempty"`
-	// The parts a universe card has too (server/docs/character-parts.md).
+	// The parts a universe card has too (ddecr_party.22).
 	Instructions     []cardparts.InstructionSet      `json:"instructions,omitempty"`
 	PostInstructions []cardparts.InstructionSet      `json:"post_instructions,omitempty"`
 	Regex            json.RawMessage                 `json:"regex,omitempty"`

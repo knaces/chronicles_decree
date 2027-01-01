@@ -26,16 +26,16 @@ characters/mara/media/angry-2.png
 
 [universe-pictures.zip](../defaults/universe-pictures.zip) can be imported and played. It is [universe-pictures.jsonc](../defaults/universe-pictures.jsonc) packed with the [folder](../defaults/universe-pictures) beside it, and shows a picture for the place, for each person, and for what is carried. Pictures are for the player only, so the parts are the usual ones:
 
-1. The post instruction asks for a block with lines such as `Mara | angry`, and names the scenes. For Mara it lists the tags her pictures have, with `{{= join(tags("Mara")) }}`; that is a choice of the card, and a card can name the words itself instead ([telling the model](command-expressions.md#finding-a-picture)).
+1. The post instruction asks for a block with lines such as `Mara | angry`, and names the scenes. For Mara it lists the tags her pictures have, with `{{= join(tags("Mara")) }}`; that is a choice of the card, and a card can name the words itself instead ([telling the model (ddecr_chat.46)](../../.chronicles_code/designs/ddecr_chat.md)).
 2. A rule reads the line and stores the picture it finds: `/person "Mara" add {"look": {{= json(picture("Mara, angry", "random")) }}}`. The same rule puts it beside the reply with `/expression`.
 3. The field `look` has the type `image`, and the display draws it. `init` fills it for the first message, with the tag or id of a picture from the file.
 
-Every picture has an id, such as `angry-2`, which you can change in the gallery. [How the search works](command-expressions.md#finding-a-picture).
+Every picture has an id, such as `angry-2`, which you can change in the gallery. [How the search works (ddecr_chat.46)](../../.chronicles_code/designs/ddecr_chat.md).
 
 ## Ownership
 
 | Concern | Owner |
 |---|---|
-| The `.zip`: layout, limits, what is refused | `internal/bundle` ([libraries-sharing](libraries-sharing.md#crud-and-import-pattern)) |
-| Galleries, file names as tags, `media/manifest.json` | `internal/media` ([images-media](images-media.md)) |
-| Finding a picture by tags or id | `internal/pictures` ([command-expressions](command-expressions.md#finding-a-picture)) |
+| The `.zip`: layout, limits, what is refused | `internal/bundle` ([libraries-sharing (ddecr_library.1)](../../.chronicles_code/designs/ddecr_library.md)) |
+| Galleries, file names as tags, `media/manifest.json` | `internal/media` ([images-media (ddecr_media.1)](../../.chronicles_code/designs/ddecr_media.md)) |
+| Finding a picture by tags or id | `internal/pictures` ([command-expressions (ddecr_chat.46)](../../.chronicles_code/designs/ddecr_chat.md)) |

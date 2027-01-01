@@ -1,5 +1,5 @@
 /**
- * Design-layer color and contrast math (docs/design-system.md). Parses CSS
+ * Design-layer color and contrast math (ddecr_uishell.17). Parses CSS
  * color literals produced by the token owners (theme.css, Tailwind palette) or
  * by `getComputedStyle` (rgb/rgba/hsl/oklch/oklab/color(srgb)/hex) into sRGB
  * channels, alpha-composites translucent layers in sRGB paint order over an

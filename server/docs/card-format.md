@@ -21,13 +21,13 @@
 | Instructions, regex rules, storage, short commands | yes | yes |
 | Whole characters that come with it | no | yes |
 
-- A card defines its storage and starting values; each chat keeps its own. Those of a universe are shared by the whole party, those of a character are its own ([character-parts](character-parts.md)).
+- A card defines its storage and starting values; each chat keeps its own. Those of a universe are shared by the whole party, those of a character are its own ([character-parts (ddecr_party.22)](../../.chronicles_code/designs/ddecr_party.md)).
 - A character in `data.characters` is a full character sheet plus a `key`, which stays the same when it is renamed. It does nothing until it joins a chat's party, which copies it into the library.
 - `characters_default_on` and `lorebook_default_off` set what a new chat starts with; the chat can choose otherwise.
-- `appearance` of a character holds only what a picture can show. It also goes into every picture the character is in. More: [images-media](images-media.md).
-- `appearance` and `personality` join the story with `description`, as one entry under its triggers, so do not repeat them there. More: [prompting-lore](prompting-lore.md#variant-defaults).
+- `appearance` of a character holds only what a picture can show. It also goes into every picture the character is in. More: [images-media (ddecr_media.1)](../../.chronicles_code/designs/ddecr_media.md).
+- `appearance` and `personality` join the story with `description`, as one entry under its triggers, so do not repeat them there. More: [prompting-lore (ddecr_prompting.39)](../../.chronicles_code/designs/ddecr_prompting.md).
 - Pictures of the card and its characters travel beside it in a `.zip` ([card-pictures](card-pictures.md)), not in a JSON file.
-- Rules and storage in detail: [extensions](extensions.md), [actions](actions.md), [command expressions](command-expressions.md).
+- Rules and storage in detail: [extensions](extensions.md), [actions (ddecr_chat.34)](../../.chronicles_code/designs/ddecr_chat.md), [command expressions (ddecr_chat.46)](../../.chronicles_code/designs/ddecr_chat.md).
 
 ## Regex replacements
 
@@ -56,7 +56,7 @@ This is the same in request, response, and display rules. A rule sees what the r
 | `/item <entry> get\|set\|update\|add\|delete` | the same through a command the card declares |
 
 - An entry name with spaces goes in quotes: `/item "healing potion" get`. In a rule, `{{= json("$2") }}` quotes a capture safely.
-- Several commands run in order with ` ;; /` between them, and `/if` asks first ([command-expressions.md](command-expressions.md)).
+- Several commands run in order with ` ;; /` between them, and `/if` asks first ([ddecr_chat.46](../../.chronicles_code/designs/ddecr_chat.md)).
 
 | `add` with | Stored | Result |
 |---|---|---|
@@ -81,11 +81,11 @@ Every instruction of a universe, a character and the promptbook has a `scope`: w
 
 `["narrator", "narrative"]` is the usual one for "play everyone": in a free-form party the world takes its turn without it, because the members speak for themselves. Without `narrative` the instruction also goes along with the world's turn there. An unknown word is refused. A scenario has no scope: it describes the situation, and everyone in it needs that.
 
- `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for ([chat-styles.md](chat-styles.md)); they are a recommendation, and nothing is blocked. The New chat window can start with the style a card is tagged for ([party-chat.md](party-chat.md#type)).
+ `world_turn` is what the universe is asked for when it takes a turn between the members. The tags "Narrative" and "Free-form party" say what a card is made for ([ddecr_party.15](../../.chronicles_code/designs/ddecr_party.md)); they are a recommendation, and nothing is blocked. The New chat window can start with the style a card is tagged for ([ddecr_party.9](../../.chronicles_code/designs/ddecr_party.md)).
 
 ## Displays
 
-`displays` lists what the State panel shows, in order; without it the panel shows everything. The person can reorder the displays and open each in its own window; the order is remembered by display `name`, so renaming one puts it back in the card's place. Each names a namespace (`data`) and may set `label`, `show` (`false`: closed until opened), `view` (`cards` or `table`), `fields`, and `actions`. A number with a `max` gets a bar. Every value can be edited there. With `layout` the card draws the entries itself, in a few HTML tags ([card-layout.md](card-layout.md)).
+`displays` lists what the State panel shows, in order; without it the panel shows everything. The person can reorder the displays and open each in its own window; the order is remembered by display `name`, so renaming one puts it back in the card's place. Each names a namespace (`data`) and may set `label`, `show` (`false`: closed until opened), `view` (`cards` or `table`), `fields`, and `actions`. A number with a `max` gets a bar. Every value can be edited there. With `layout` the card draws the entries itself, in a few HTML tags ([ddecr_library.19](../../.chronicles_code/designs/ddecr_library.md)).
 
 ## Worked example: an inventory
 

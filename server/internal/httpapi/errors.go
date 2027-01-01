@@ -32,7 +32,7 @@ func newStatusError(status int, code apperr.Code, msg string, details map[string
 	return &statusError{status: status, err: apperr.New(code, msg, details)}
 }
 
-// statusForCode maps apperr codes to HTTP statuses per docs/http-api.md.
+// statusForCode maps apperr codes to HTTP statuses per ddecr_access.1.
 func statusForCode(code apperr.Code) int {
 	switch code {
 	case apperr.CodeValidation, apperr.CodeNotConfigured, apperr.CodeGenerateRequired:

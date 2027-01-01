@@ -2,7 +2,7 @@
 // plan: OpenAI's "Sign in with ChatGPT" for locally hosted apps. It owns the
 // OAuth steps, the token refresh and the sign-out; the tokens are kept as
 // secrets and leave the package only as an access token for one call. Design:
-// server/docs/chatgpt-plan.md.
+// ddecr_providers.17.
 package chatgpt
 
 import (

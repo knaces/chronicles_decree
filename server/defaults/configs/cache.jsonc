@@ -1,6 +1,6 @@
 // Cache reference: how long providers keep a prompt, how short a prompt they
 // still cache, and what writing costs. The one place for these values; how to
-// check and update them: server/docs/cache-keepalive.md#updating-the-reference.
+// check and update them: ddecr_prompting.52, "updating the reference".
 // First match wins in order; whatever matches no row uses the fallback. Each
 // row names its source and the date it was checked. Models on the user's own
 // machine or network never use this file. Values shape is owned by

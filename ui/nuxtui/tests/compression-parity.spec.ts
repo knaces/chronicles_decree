@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Browser compression parity gate (docs/compression.md).
+// Browser compression parity gate (ddecr_uiinternals.9).
 // The fixtures in tests/fixtures/compression-parity.json are frozen outputs of
 // the reference Python llmlingua package; never edit them by hand. This spec is a
 // gated run only: own config (playwright.compression.config.ts, vite dev server

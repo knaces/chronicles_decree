@@ -27,7 +27,7 @@ docker compose logs chronicles | grep setup_code
 
 ## HTTPS at home
 
-- Built in: Server > Other devices, choose "Another address", enter the server's home address and the `HTTPS_PORT` number ([home access](../../server/docs/home-access.md)). The Tailscale button does not work in a container.
+- Built in: Server > Other devices, choose "Another address", enter the server's home address and the `HTTPS_PORT` number ([home access (ddecr_access.21)](../../.chronicles_code/designs/ddecr_access.md)). The Tailscale button does not work in a container.
 - With a reverse proxy already on the server: point it at the HTTP port and set `TRUSTED_PROXIES` to the address the app sees it from (its Docker network range). Leave "Other devices" off.
 
 ## Model and picture programs

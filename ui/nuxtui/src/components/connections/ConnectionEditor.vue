@@ -464,7 +464,7 @@ const modelList = useModelList({
 
 const hasWorkflow = computed(() => Boolean(value.value?.options.workflow));
 // What to know about avatars as references; empty where a face would not be kept
-// and the switch does not show (server/docs/picture-programs.md).
+// and the switch does not show (ddecr_media.16).
 const referenceHelp = computed(() => {
   switch (pictureProgram.value) {
     case null:

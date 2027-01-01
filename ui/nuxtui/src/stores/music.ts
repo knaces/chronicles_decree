@@ -16,7 +16,7 @@ import { useSoundStore } from './sound';
 import type { Speaker } from './sound';
 import { useSpeechStore } from './speech';
 
-// The music behind the open chat (server/docs/music.md). The server says which
+// The music behind the open chat (ddecr_media.38). The server says which
 // tracks fit now; this store plays them in turn on two decks that fade into each
 // other, steps back while a voice reads, and keeps to one window at a time.
 

@@ -17,7 +17,7 @@ Go API server: REST, modern HTTP streaming for LLM chat, generic namespaced UI-s
 - Server-internal build/test tooling (module, any `server/scripts/`) lives here; root `scripts/` only orchestrates/packages.
 - Windows: prepend `C:\Program Files\Go\bin` to PATH in non-interactive shells; save files UTF-8; use the edit tool for changes.
 
-## Design pages
+## Designs
 
-- System architecture: [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)
-- Aspect index: [docs/index.md](docs/index.md)
+- Map of the app and its designs: [ddecr_map](../.chronicles_code/designs/ddecr_map.md); architecture: [ddecr_architecture](../.chronicles_code/designs/ddecr_architecture.md).
+- Guides for card authors: [docs/](docs/).

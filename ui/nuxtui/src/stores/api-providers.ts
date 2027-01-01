@@ -1,7 +1,7 @@
 // The providers offered first in the API editor. A provider is a preset of
 // protocol and address, not something that is saved: an API row keeps those
 // two, and `providerFor` finds the preset back from them. Every address comes
-// from the provider's own documentation (server/docs/provider-presets.md).
+// from the provider's own documentation (ddecr_providers.14).
 import { onPlan } from './connections-core';
 import type { ApiDraftValue, ApiProtocol, AuthMode } from './connections-core';
 

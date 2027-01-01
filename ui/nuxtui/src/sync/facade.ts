@@ -300,7 +300,7 @@ import type { DirectMethodId, QueuedMethodId } from './rpc-contract';
 // (`observe*`, RxJS over liveQuery); what it changes goes into the outbox in
 // Dexie (`queued`, actions, UI state), which the worker sends. `rpc` asks the
 // worker directly: refreshes that fill Dexie, and what must not be stored or
-// sent later (reasons in docs/blueprint.md section 3). Never imports
+// sent later (reasons in ddecr_uiinternals.1 section 3). Never imports
 // stores/views/components/design.
 
 let bridgedWorkerClient: WorkerClient | null = null;

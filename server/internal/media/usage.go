@@ -14,7 +14,7 @@ import (
 )
 
 // How much the media of a profile take, and the limit an administrator may set
-// (server/docs/media-limit.md).
+// (ddecr_media.10).
 
 // Owner is what a file belongs to: a chat or the gallery of a card.
 type Owner struct {

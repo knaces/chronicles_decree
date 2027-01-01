@@ -1,7 +1,7 @@
 // The guide's texts: Markdown files that also read well on GitHub. A folder is
 // one language. `README.md` is the index (groups and order), `glossary.md` the
 // terms, every other file a topic: a title, a short answer, and `##` parts that
-// the app shows closed. How to write one: docs/guide.md.
+// the app shows closed. How to write one: ddecr_uibehaviour.23.
 
 export const GLOSSARY = 'glossary';
 

@@ -1,6 +1,6 @@
 // Package online owns the one file of the project's public repository that may
 // change between releases: models tried for a job, and the newest release. It
-// only informs; nothing here changes a setting. See docs/online-file.md.
+// only informs; nothing here changes a setting. See ddecr_access.39.
 package online
 
 import (

@@ -294,7 +294,7 @@ export async function horizontalOverflow(page: Page): Promise<{
   });
 }
 
-// --- Rendered contrast usage check (docs/design-system.md) -------------------
+// --- Rendered contrast usage check (ddecr_uishell.17) -------------------
 
 export interface RenderedContrastProbe {
   /** Diagnostic label; unique within one probe list. */

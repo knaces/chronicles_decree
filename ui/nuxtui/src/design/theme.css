@@ -63,11 +63,11 @@
    --ui-* aliases map onto Nuxt UI's runtime --ui-color-neutral-* palette.
    The runtime color plugin emits its @layer theme defaults (text shade 500/400,
    semantic shade 500 light / 400 dark); these unlayered declarations win over
-   that layer and pin the contrast contract (docs/design-system.md):
+   that layer and pin the contrast contract (ddecr_uishell.17):
    text >=4.5:1 on bg/bg-muted/bg-elevated/bg-accented, semantic text
    >=4.5:1 on those solid surfaces and 10% subtle tints over
    default/muted/elevated, text-inverted >=4.5:1 on bg-inverted and semantic
-   solids, control borders/focus >=3:1 (docs/design-system.md); alpha layers
+   solids, control borders/focus >=3:1 (ddecr_uishell.17); alpha layers
    composite in sRGB (src/design/contrast.ts). Light uses the lowest palette
    shade that passes on warm paper; dark uses the lightest shade that passes
    on ink. */
@@ -255,7 +255,7 @@ html {
   }
 }
 
-/* Touch-target recipe (docs/design-system.md "Responsive, states,
+/* Touch-target recipe (ddecr_uishell.17 "Responsive, states,
    accessibility"). Scope: narrow (<md, max-width 767px) and coarse pointers
    get >=36px (2.25rem) controls, >=44px hit areas on dense icons; desktop fine pointers keep compact layout
    with >=24px (1.5rem) hit areas. Feature code applies these semantic classes

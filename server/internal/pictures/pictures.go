@@ -11,7 +11,7 @@ import (
 )
 
 // FeelingPrefix marks a tag as a feeling that a character shows
-// (server/docs/expressions.md).
+// (ddecr_media.21).
 const FeelingPrefix = "expression:"
 
 // KindChat is the kind of the pictures made in the chat itself. They answer to

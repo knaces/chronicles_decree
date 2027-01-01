@@ -6,4 +6,4 @@ Repo-level scripts that orchestrate projects and packaging: build all projects, 
 - **Output ownership:** intermediates stay project-local (`server/build/<os>-<arch>/`, `ui/<project>/dist/`); repo root `dist/` holds completed bundles/archives only; root build carries no own intermediate folder.
 - **`dist/<os>-<arch>/` can hold a user's data:** only `bundle.mjs` writes there; no script deletes or archives the folder as a whole.
 - PowerShell-first on Windows with mirrored `.sh` variants where practical; logs go to temp paths; no network access unless stated.
-- Detailed ownership and commands: [../docs/layout.md](../docs/layout.md), [../server/docs/tooling.md](../server/docs/tooling.md).
+- Detailed ownership and commands: [ddecr_architecture.8](../.chronicles_code/designs/ddecr_architecture.md), [ddecr_architecture.10](../.chronicles_code/designs/ddecr_architecture.md).

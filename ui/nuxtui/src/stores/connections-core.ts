@@ -815,7 +815,7 @@ export function connectionSummary(
  * Chat connections with the same key go on with each other's prompt as it was
  * sent, so moving a chat between them keeps the provider's prompt cache. That
  * takes more than the server's `cache_identity`: another context size, context
- * split or tokenizer builds the prompt anew (server/docs/prompting-cache.md).
+ * split or tokenizer builds the prompt anew (ddecr_prompting.16).
  * Empty when there is nothing to compare: no identity, or not a chat connection.
  */
 export function promptCacheKey(connection: ConnectionDTO): string {

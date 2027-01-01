@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Design-layer guard for ui/nuxtui (docs/design-system.md "One theme owner").
+// Design-layer guard for ui/nuxtui (ddecr_uishell.17 "One theme owner").
 //
 // Bans outside src/design/**:
 //   - raw Tailwind palette utilities (bg-slate-800, border-t-red-500, text-red-500, ...)

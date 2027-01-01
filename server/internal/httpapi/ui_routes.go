@@ -12,7 +12,7 @@ import (
 
 // Which interface someone lands in. Interfaces are the folders under themes/,
 // each at its own address; the bare address of the server only points to one.
-// Rules: docs/static-host.md.
+// Rules: ddecr_access.28.
 
 // landingMark is added when nobody is signed in yet, so the interface that shows
 // the login page knows to go on to the account's own one afterwards.

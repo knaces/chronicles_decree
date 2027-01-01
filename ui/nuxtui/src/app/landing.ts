@@ -1,7 +1,7 @@
 // Going on to the account's own interface after signing in, and saying so when it
 // is gone. The server sends the bare address to an interface and marks it with
 // `landing=1` when nobody was signed in, since only then the right one is not
-// known yet (server/docs/static-host.md). An interface opened at its own address
+// known yet (ddecr_access.28). An interface opened at its own address
 // has no mark and stays, which keeps `/nuxtui/` a way out of a broken one.
 import { watch } from 'vue';
 import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router';

@@ -4,7 +4,7 @@ Long-form narrative scenario chat platform: a local-first LLM roleplay/chat prog
 
 **Purpose:** long-form LLM chat built on better cards and a first-class prompt prefix: a scope-agnostic `universe` card (composable instruction anchor, micro to macro) with selectable `scenario` overlays (each carrying its own `greetings`), scoped lorebook/prompt/regex/commands, a secondary party cast, and one shared sync layer for multi-window use. Deliberate collapses: structural prompt order instead of loose anchor tables; model/behavior settings live with the connection/profile alongside the model; one scoping vocabulary across cards, promptbook, regex, lore, and surfaces.
 
-Design pages define purpose, ownership, and invariants; code follows the design, never the reverse.
+Designs define purpose, ownership, and invariants; code follows the design, never the reverse. They are in [.chronicles_code](.chronicles_code/), starting at the [map](.chronicles_code/designs/ddecr_map.md).
 
 ## Core product aspects (keep these true)
 
@@ -28,17 +28,18 @@ Design pages define purpose, ownership, and invariants; code follows the design,
 | `companion/` | Optional Node.js compression sidecar | [companion/AGENTS.md](companion/AGENTS.md) |
 | `scripts/` | Root orchestration/release scripts (project builds live inside each project) | [scripts/AGENTS.md](scripts/AGENTS.md) |
 | `packaging/` | Installer/container/release assets | [packaging/AGENTS.md](packaging/AGENTS.md) |
-| `docs/` | Cross-cutting architecture, design rules, glossary, roadmap | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| `docs/` | Documents for people, verification rules, topic plans | [docs/layout rules](docs/AGENTS.md) |
 
-`ui/` is a container of independent UI projects (primary project `ui/nuxtui/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; each is served at `/<theme>/`, and the bare address leads to the one the account chose ([static-host](server/docs/static-host.md)). `build/` and `dist/` are generated output folders (gitignored); intermediates stay project-local (`server/build/`, `ui/nuxtui/dist/`) and root `dist/` holds completed packages only.
+`ui/` is a container of independent UI projects (primary project `ui/nuxtui/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; each is served at `/<theme>/`, and the bare address leads to the one the account chose ([static-host (ddecr_access.28)](.chronicles_code/designs/ddecr_access.md)). `build/` and `dist/` are generated output folders (gitignored); intermediates stay project-local (`server/build/`, `ui/nuxtui/dist/`) and root `dist/` holds completed packages only.
 
 ## Rules that apply everywhere
 
-- **Purpose before code:** each design page states what the aspect is for, who owns each concern, what is guaranteed, and how it fails. If code and design disagree, reconcile the design page first.
+- **Purpose before code:** each design states what the area is for, who owns each concern, what is guaranteed, and how it fails. If code and design disagree, reconcile the design first, and ask the user where it is a matter of intent.
 - **One owner per concern:** one module writes each aggregate; no second writer, no seam emulation, no copied helper. Extend or fix the owner.
 - **Complexity stays local:** shared mechanics live in a base/manager layer; variants stay thin.
 - **Project ownership:** each project/folder owns its docs, dependencies/lockfile, build/test scripts, and internal tooling; root `scripts/`, root docs, and release/packaging only orchestrate and assemble. Load project docs/build instructions only when working in that project.
 - **Pre-1.0:** no compatibility shims or legacy paths. Change the shape and bump the version to fail loud.
-- **Future plans are inputs:** each aspect page lists the planned features its seams must accept without redesign; see [docs/plans/](docs/plans/).
+- **Future plans are inputs:** each design lists the planned features its seams must accept without redesign; see [docs/plans/](docs/plans/).
+- **Open work is in the app's planner:** the backlog is [.chronicles_code/plans/backlog.md](.chronicles_code/plans/backlog.md). Keep it there, not in a second list under `docs/`. Planned work counts as approved: pick by merit and ask only about real trade-offs.
 - **Verification ladder:** types/vet -> scoped unit/API tests -> minimal browser smoke. Broad E2E/parity/baseline suites are not part of the loop; see [docs/verification.md](docs/verification.md).
-- **Docs:** a change in behavior updates its design page in the same commit; product decisions and reasons are in [docs/DESIGN.md](docs/DESIGN.md); present tense, ASCII, concise, linked not duplicated; standards in [docs/AGENTS.md](docs/AGENTS.md). Folder rules live in each folder's `AGENTS.md`.
+- **Docs:** a change in behavior updates its design in the same commit; product decisions and reasons are in [principles](.chronicles_code/designs/ddecr_principles.md); present tense, ASCII, concise, linked not duplicated; standards in [docs/AGENTS.md](docs/AGENTS.md). Folder rules live in each folder's `AGENTS.md`.

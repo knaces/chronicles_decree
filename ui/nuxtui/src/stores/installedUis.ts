@@ -7,7 +7,7 @@ import { createResourceLoader } from './resource';
 import type { StoreResult } from './types';
 
 // The interfaces installed on the server and which one this account lands in.
-// The server applies the rules (server/docs/static-host.md); this store reads
+// The server applies the rules (ddecr_access.28); this store reads
 // them and saves the account's choice.
 
 export const useInstalledUisStore = defineStore('installedUis', () => {

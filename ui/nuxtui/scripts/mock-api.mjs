@@ -2006,7 +2006,7 @@ handlers['account.idleLogout'] = (ctx) => {
 
 const SHIPPED_UI = 'nuxtui';
 
-/** Rules of the server's `installedUIs` (docs/static-host.md), over `state.uis`. */
+/** Rules of the server's `installedUIs` (ddecr_access.28), over `state.uis`. */
 function installedUis() {
   const sole = state.accounts.length === 1;
   const hidden = getPath(state.systemConfig.values ?? {}, 'ui.hidden') ?? [];

@@ -1,6 +1,6 @@
 // Which feeling each reply shows. The server stores a name on the reply that
 // chose one; a reply without shows `neutral`, else keeps its speaker's last
-// (server/docs/expressions.md).
+// (ddecr_media.21).
 
 export interface ExpressionSpeaker {
   member_id: string;

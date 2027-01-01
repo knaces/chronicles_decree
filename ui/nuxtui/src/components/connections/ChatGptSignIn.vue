@@ -2,7 +2,7 @@
 // Access of a ChatGPT plan API: which signed-in account pays, signing in and
 // out. OpenAI's page sends the browser back to 127.0.0.1, so the sign-in ends by
 // itself only on the server's own computer; elsewhere the user pastes that
-// page's address. Wording follows OpenAI's guidelines (server/docs/chatgpt-plan.md).
+// page's address. Wording follows OpenAI's guidelines (ddecr_providers.17).
 import { computed, onBeforeUnmount, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';

@@ -4,7 +4,7 @@
 
 ## Shared rules
 - **Keep files concise:** enforce density; expand only for genuine ambiguities; reference paths instead of restating discoverable facts. Reserve deep design for high-invariant systems (chat/turn flow, streaming, prompt budgets, sync, config, client auth); standard CRUD points to the standard contract.
-- **Project docs:** behavior contracts and architecture live under `ui/<project>/docs/` (e.g. `functional-spec.md`, `information-architecture.md`, `surface-composition.md`, `design-system.md`, `blueprint.md`); shared documentation standards in [../docs/AGENTS.md](../docs/AGENTS.md).
+- **Project docs:** behavior contracts and architecture are designs in [.chronicles_code](../.chronicles_code/designs/ddecr_map.md); `ui/<project>/docs/` holds reference notes; shared standards in [../docs/AGENTS.md](../docs/AGENTS.md).
 
 ## UI verification policy
 Start at the lowest-cost signal that proves the change and stop once verified. Browser automation is high-latency, noisy, token-expensive: use it only as a last resort with strict caps.

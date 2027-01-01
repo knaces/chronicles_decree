@@ -14,6 +14,7 @@ var skipDocDirs = map[string]bool{
 	".claude":        true, // worktrees of other sessions
 	"node_modules":   true,
 	".worktrees":     true, // other checkouts
+	".chronicles_code": true, // designs and plans, in Chronicle Code's format
 	".gotmp":         true,
 	"dist":           true,
 	"build":          true,
@@ -21,10 +22,6 @@ var skipDocDirs = map[string]bool{
 }
 
 var designDocFiles = map[string]bool{
-	"docs/ARCHITECTURE.md": true,
-	"docs/DESIGN.md":       true,
-	"docs/glossary.md":     true,
-	"docs/layout.md":       true,
 	"docs/verification.md": true,
 	"docs/dropped.md":      true,
 }

@@ -12,8 +12,8 @@ chronicles-decree -companion-setup
 
 - Setup: [docs/setup.md](docs/setup.md)
 - Run flags, ports, models, troubleshooting: [docs/operations.md](docs/operations.md)
-- Loopback protocol contract: [docs/protocol.md](docs/protocol.md)
-- Server supervision and compression service: [../server/docs/companion.md](../server/docs/companion.md)
+- Loopback protocol contract: [cdecr_companion](../.chronicles_code/contracts/cdecr_companion.md)
+- Server supervision and compression service: [ddecr_companion.1](../.chronicles_code/designs/ddecr_companion.md)
 
 Development checkout (needs `ui/` next to this folder):
 

@@ -1,6 +1,6 @@
 # Packaging
 
-Installer, container, and release archive assets. Consumes the release bundle assembled by root `scripts/build.*` into `dist/<os>-<arch>/`; packaging defines no product rules (see [../server/docs/tooling.md](../server/docs/tooling.md)).
+Installer, container, and release archive assets. Consumes the release bundle assembled by root `scripts/build.*` into `dist/<os>-<arch>/`; packaging defines no product rules (see [ddecr_architecture.10](../.chronicles_code/designs/ddecr_architecture.md)).
 
 ## Inputs and outputs
 
@@ -81,7 +81,7 @@ docker run -d --name chronicles --stop-timeout 40 -p 8080:8080 -v chronicles-dat
 
 ## Env and flags precedence
 
-Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme` (the UI of the login page and of new accounts, instead of the setting), `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`, `-companion-in-app`, `-companion-remove`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`, and `CHRONICLES_ACME_DIRECTORY` (no flag; certificate trials). `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
+Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme` (the UI of the login page and of new accounts, instead of the setting), `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`, `-companion-in-app`, `-companion-remove`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`, and `CHRONICLES_ACME_DIRECTORY` (no flag; certificate trials). `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [ddecr_storage.8](../.chronicles_code/designs/ddecr_storage.md).
 
 | Deployment | Base env | Overrides |
 |---|---|---|

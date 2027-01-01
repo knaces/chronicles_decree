@@ -24,49 +24,49 @@ Jump to: [Features](#features) | [Install](#install) | [Privacy](#privacy-and-re
 
 ### Models and connections
 
-- **Providers:** OpenRouter, NanoGPT, Anthropic, OpenAI, DeepSeek, xAI, Google Gemini and more are ready to pick, and so is any other OpenAI-compatible address. A ChatGPT plan can pay for chats through OpenAI's own sign-in ([list](server/docs/provider-presets.md), [ChatGPT plan](server/docs/chatgpt-plan.md)).
+- **Providers:** OpenRouter, NanoGPT, Anthropic, OpenAI, DeepSeek, xAI, Google Gemini and more are ready to pick, and so is any other OpenAI-compatible address. A ChatGPT plan can pay for chats through OpenAI's own sign-in ([list (ddecr_providers.14)](.chronicles_code/designs/ddecr_providers.md), [ChatGPT plan (ddecr_providers.17)](.chronicles_code/designs/ddecr_providers.md)).
 - **On your own computer:** KoboldCpp, llama.cpp, LM Studio, Ollama, TabbyAPI and text-generation-webui.
 - **A model for each job:** the story, party members, pictures, guided writing and speech can each use their own connection.
-- **Side by side, within your limits:** when a provider refuses, the app waits, retries and lowers its pace, then speeds up again ([generation](server/docs/generation.md)).
-- **Usage:** tokens, cache hits, cost and timing of every call, to compare with the provider's own records ([usage](server/docs/usage.md)).
+- **Side by side, within your limits:** when a provider refuses, the app waits, retries and lowers its pace, then speeds up again ([generation (ddecr_chat.27)](.chronicles_code/designs/ddecr_chat.md)).
+- **Usage:** tokens, cache hits, cost and timing of every call, to compare with the provider's own records ([usage (ddecr_providers.24)](.chronicles_code/designs/ddecr_providers.md)).
 
 ### Cards and settings
 
-- **Universe cards:** instructions that can be switched on or off, scenarios, characters, lorebook, regex rules, gallery and tracked state ([writing cards by hand](server/docs/card-format.md)). Characters can bring their own instructions, rules and values too ([character parts](server/docs/character-parts.md)).
+- **Universe cards:** instructions that can be switched on or off, scenarios, characters, lorebook, regex rules, gallery and tracked state ([writing cards by hand](server/docs/card-format.md)). Characters can bring their own instructions, rules and values too ([character parts (ddecr_party.22)](.chronicles_code/designs/ddecr_party.md)).
 - **Ten universes to start with,** from a plain assistant to adventure, mystery and a tabletop game.
-- **Guided writing:** turns a short brief into a universe, scenarios, greetings, a character or a lorebook that you review before saving. A lorebook can also be drawn from web pages and documents ([guided](server/docs/guided.md)).
+- **Guided writing:** turns a short brief into a universe, scenarios, greetings, a character or a lorebook that you review before saving. A lorebook can also be drawn from web pages and documents ([guided (ddecr_library.10)](.chronicles_code/designs/ddecr_library.md)).
 - **Promptbook, quick replies and regex:** reusable instructions, text snippets with a `/shortcut`, and rules that change the request, the reply or only the display.
-- **Settings in layers:** shipped defaults, then your profile, then the chat ([configuration](server/docs/configuration.md)).
+- **Settings in layers:** shipped defaults, then your profile, then the chat ([configuration (ddecr_storage.8)](.chronicles_code/designs/ddecr_storage.md)).
 
 ### Lorebooks
 
 - **Triggers:** an entry can be always on, or fire by keyword, by relevance to the text, every few turns, or by chance, and entries can trigger each other. Each entry says where it may appear: the story, the party, or the universe.
 - **Relevance:** word statistics find what keywords miss (BM25); a model that compares meaning can be added (embeddings).
 - **Limits:** lore has a cap as a share of the context. Entries marked "ignore budget" always go in when they trigger.
-- **Starred entries:** quick access to entries of the lorebook, and quick notes for one chat ([lore](server/docs/chat-lorebook.md)).
+- **Starred entries:** quick access to entries of the lorebook, and quick notes for one chat ([lore (ddecr_prompting.49)](.chronicles_code/designs/ddecr_prompting.md)).
 
 ### Party
 
-- **Narrative:** members speak beside the narrator when their triggers fire, while they are in the scene, or when you ask them, and the universe can react afterwards ([party](server/docs/party.md)).
-- **Free-form:** you and the characters talk as equals, without a narrator. They answer you and each other until you pause or join in ([free-form party](server/docs/party-chat.md)).
+- **Narrative:** members speak beside the narrator when their triggers fire, while they are in the scene, or when you ask them, and the universe can react afterwards ([party (ddecr_party.1)](.chronicles_code/designs/ddecr_party.md)).
+- **Free-form:** you and the characters talk as equals, without a narrator. They answer you and each other until you pause or join in ([free-form party (ddecr_party.9)](.chronicles_code/designs/ddecr_party.md)).
 
 ### Pictures and speech
 
-- **Pictures in the story:** made with `/image`, by the model, or every few replies, with versions, limits and galleries. They come from a provider or from Automatic1111, Forge, SD.Next, ComfyUI, SwarmUI or KoboldCpp ([images](server/docs/images-media.md), [picture programs](server/docs/picture-programs.md)).
-- **Expressions and backgrounds:** a character's picture can follow the feeling of each reply, and the picture behind the chat can follow the place ([expressions](server/docs/expressions.md), [backgrounds](server/docs/backgrounds.md)).
-- **Speech:** replies are read aloud by a speech connection or the browser's voices, with a voice for each speaker, and the browser can take dictation ([speech](server/docs/speech.md)).
+- **Pictures in the story:** made with `/image`, by the model, or every few replies, with versions, limits and galleries. They come from a provider or from Automatic1111, Forge, SD.Next, ComfyUI, SwarmUI or KoboldCpp ([images (ddecr_media.1)](.chronicles_code/designs/ddecr_media.md), [picture programs (ddecr_media.16)](.chronicles_code/designs/ddecr_media.md)).
+- **Expressions and backgrounds:** a character's picture can follow the feeling of each reply, and the picture behind the chat can follow the place ([expressions (ddecr_media.21)](.chronicles_code/designs/ddecr_media.md), [backgrounds (ddecr_media.29)](.chronicles_code/designs/ddecr_media.md)).
+- **Speech:** replies are read aloud by a speech connection or the browser's voices, with a voice for each speaker, and the browser can take dictation ([speech (ddecr_media.46)](.chronicles_code/designs/ddecr_media.md)).
 
 ### Commands and tracked state
 
-- **Tracked state:** a card can track values such as stats or an inventory. Replies update them through commands, the current values return to the prompt every turn, and a card can bring its own layout to show them ([extensions](server/docs/extensions.md), [card layout](server/docs/card-layout.md)).
-- **Commands:** slash commands, quick replies and rules on the reply run without another call to the model and can use [conditions and arithmetic](server/docs/command-expressions.md) ([commands](server/docs/actions.md)).
-- **Choices:** the model can offer answers as buttons under its reply; typing your own always works ([choices](server/docs/choices.md)).
+- **Tracked state:** a card can track values such as stats or an inventory. Replies update them through commands, the current values return to the prompt every turn, and a card can bring its own layout to show them ([extensions](server/docs/extensions.md), [card layout (ddecr_library.19)](.chronicles_code/designs/ddecr_library.md)).
+- **Commands:** slash commands, quick replies and rules on the reply run without another call to the model and can use [conditions and arithmetic (ddecr_chat.46)](.chronicles_code/designs/ddecr_chat.md) ([commands (ddecr_chat.34)](.chronicles_code/designs/ddecr_chat.md)).
+- **Choices:** the model can offer answers as buttons under its reply; typing your own always works ([choices (ddecr_chat.57)](.chronicles_code/designs/ddecr_chat.md)).
 
 ### Library and sharing
 
 - **Branch or go back:** continue from any turn in a copy of the chat, or take the same chat back to an earlier message.
-- **Import and export:** universes, characters, lorebooks, promptbook entries, connections and chats, or your whole profile in one file. Cards can also be imported from a link. Shared files never hold your keys; only the profile file can, when you ask for it ([libraries and sharing](server/docs/libraries-sharing.md)).
-- **Backups:** made and restored in the app ([storage](server/docs/storage.md)).
+- **Import and export:** universes, characters, lorebooks, promptbook entries, connections and chats, or your whole profile in one file. Cards can also be imported from a link. Shared files never hold your keys; only the profile file can, when you ask for it ([libraries and sharing (ddecr_library.1)](.chronicles_code/designs/ddecr_library.md)).
+- **Backups:** made and restored in the app ([storage (ddecr_storage.1)](.chronicles_code/designs/ddecr_storage.md)).
 
 ### Look and windows
 
@@ -124,8 +124,8 @@ Older turns can be shortened by a small helper program (LLMLingua-2) that needs 
 - **Your data stays with you.** Chats, cards and pictures are in the app's data folder. Story content is sent only to the providers and programs you connect. The app also downloads public lists of models and prices, and a small file from this repository with models that were tried.
 - **Keys are encrypted** (AES-256) and never shown again after you save them. Backups contain what is needed to read them, so keep backups private.
 - **One person or several.** By default the app is for one person and needs no password. With accounts turned on, everyone has their own chats, cards and keys.
-- **Only this computer can open the app** (`127.0.0.1:8080`) until you change that. For a phone or another computer, use Server > Other devices. Without a password, everyone in your network gets in. It sets up a secure address (HTTPS) with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access](server/docs/home-access.md)).
-- **Your own proxy or tunnel** works too. Set a password first, because a proxy on the same computer can make every visitor look local, and name the proxy in `http.trusted_proxies` ([security](server/docs/security.md), [configuration](server/docs/configuration.md)).
+- **Only this computer can open the app** (`127.0.0.1:8080`) until you change that. For a phone or another computer, use Server > Other devices. Without a password, everyone in your network gets in. It sets up a secure address (HTTPS) with a free DuckDNS name, your own domain or Tailscale, and opens nothing to the internet ([home access (ddecr_access.21)](.chronicles_code/designs/ddecr_access.md)).
+- **Your own proxy or tunnel** works too. Set a password first, because a proxy on the same computer can make every visitor look local, and name the proxy in `http.trusted_proxies` ([security (ddecr_access.9)](.chronicles_code/designs/ddecr_access.md), [configuration (ddecr_storage.8)](.chronicles_code/designs/ddecr_storage.md)).
 
 ---
 
@@ -159,13 +159,13 @@ Two tips:
 - **You rarely want a model's full context.** Even if a model takes 1M tokens, long prompts cost more and models lose track of the middle. For most roleplay 32k to 64k is ideal, 24k or more is recommended, and 8k is the smallest supported size. A new connection starts at 64k or less. You can change it for a connection or for a single chat.
 - **Switching to another model or provider in the middle of a chat costs a little extra.** If your provider gives a discount for text it has seen before, the next message is sent without it. After that the discount is back.
 
-The details are in [prompting](server/docs/prompting.md), [budgets](server/docs/prompting-scroll.md) and [compression](server/docs/companion.md).
+The details are in [prompting (ddecr_prompting.1)](.chronicles_code/designs/ddecr_prompting.md), [budgets (ddecr_prompting.23)](.chronicles_code/designs/ddecr_prompting.md) and [compression (ddecr_companion.1)](.chronicles_code/designs/ddecr_companion.md).
 
 ---
 
 ## For developers
 
-The app is a Go server with SQLite files, a Vue interface in the browser, and an optional Node.js helper for compression. [ARCHITECTURE](docs/ARCHITECTURE.md) shows how they fit together, and [tooling](server/docs/tooling.md) covers builds and packages.
+The app is a Go server with SQLite files, a Vue interface in the browser, and an optional Node.js helper for compression. [ARCHITECTURE (ddecr_architecture.1)](.chronicles_code/designs/ddecr_architecture.md) shows how they fit together, and [tooling (ddecr_architecture.10)](.chronicles_code/designs/ddecr_architecture.md) covers builds and packages.
 
 - `npm run dev` in `ui/nuxtui/` starts the interface at `http://localhost:5173` with a mock server. It does not use the Go server, and its data is lost on restart.
 - `scripts/verify.ps1` (or `.sh`) checks the server and the interface.
@@ -173,21 +173,21 @@ The app is a Go server with SQLite files, a Vue interface in the browser, and an
 
 ### Documentation
 
-Each project keeps its own design docs in its own folder. Every page says what its part is for, the rules it keeps, and how it works today.
+Designs say what each part is for, the rules it keeps and how it works today. They are Markdown files in [.chronicles_code](.chronicles_code/), which [Chronicle Code](https://github.com/knaces/chronicles_code) shows as linked entries; the [map](.chronicles_code/designs/ddecr_map.md) names which covers what.
 
 | Looking for | Go to |
 |---|---|
-| Design principles, product decisions and their reasons | [docs/DESIGN.md](docs/DESIGN.md) |
-| How the parts fit together | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| **Prompt building (scroll)**: order, budgets, cache, lore | [prompting](server/docs/prompting.md) (start here), [prompting-scroll](server/docs/prompting-scroll.md) (budgets and rebuilds, the main rules), [prompting-cache](server/docs/prompting-cache.md), [prompting-lore](server/docs/prompting-lore.md), [prompting-examples](server/docs/prompting-examples.md), [prompting-blocks](server/docs/prompting-blocks.md) |
+| Design principles, product decisions and their reasons, terms | [principles](.chronicles_code/designs/ddecr_principles.md) |
+| How the parts fit together | [architecture](.chronicles_code/designs/ddecr_architecture.md), [map](.chronicles_code/designs/ddecr_map.md) |
+| **Prompt building (scroll)**: order, budgets, cache, lore | [prompting](.chronicles_code/designs/ddecr_prompting.md) |
 | **Writing cards by hand**: every field, storage, regex rules | [card-format](server/docs/card-format.md) |
-| Every other server part (chat, party, generation, images, providers, storage, ...) | [server/docs/index.md](server/docs/index.md) |
-| The interface: behavior, layout, look, sync | [functional-spec](ui/nuxtui/docs/functional-spec.md), [connections-page](ui/nuxtui/docs/connections-page.md), [design-rules](ui/nuxtui/docs/design-rules.md), [information-architecture](ui/nuxtui/docs/information-architecture.md), [surface-composition](ui/nuxtui/docs/surface-composition.md), [design-system](ui/nuxtui/docs/design-system.md), [blueprint](ui/nuxtui/docs/blueprint.md) |
+| Every other server part | [chat](.chronicles_code/designs/ddecr_chat.md), [party](.chronicles_code/designs/ddecr_party.md), [library](.chronicles_code/designs/ddecr_library.md), [media](.chronicles_code/designs/ddecr_media.md), [providers](.chronicles_code/designs/ddecr_providers.md), [storage](.chronicles_code/designs/ddecr_storage.md), [access](.chronicles_code/designs/ddecr_access.md), [extensions](server/docs/extensions.md) |
+| The interface: behavior, layout, look, sync | [what each screen does](.chronicles_code/designs/ddecr_uibehaviour.md), [shell and visual rules](.chronicles_code/designs/ddecr_uishell.md), [layers and sync](.chronicles_code/designs/ddecr_uiinternals.md) |
 | The compression companion | [companion/README.md](companion/README.md) |
-| What is planned or open | [docs/plans/PLAN.md](docs/plans/PLAN.md), [docs/plans/backlog.md](docs/plans/backlog.md) |
+| What is planned or open | [backlog](.chronicles_code/plans/backlog.md) |
 | **How to do things**, for players: the guide of the app (profile menu > Help / Guide) | [guide](ui/nuxtui/src/guide/en/README.md) |
 | Making your own interface, step by step | [docs/own-ui.md](docs/own-ui.md) |
-| Terms, folder layout | [docs/glossary.md](docs/glossary.md), [docs/layout.md](docs/layout.md) |
+
 | Generated lists (routes, database, defaults, tests) and card examples | [docs/generated/](docs/generated/) |
 
 ---
@@ -200,4 +200,4 @@ Each project keeps its own design docs in its own folder. Every page says what i
 
 ## Plans
 
-What is being worked on is in [docs/plans/PLAN.md](docs/plans/PLAN.md); open points and ideas are in [docs/plans/backlog.md](docs/plans/backlog.md).
+Open points and ideas are in the [backlog](.chronicles_code/plans/backlog.md), with longer notes in [docs/plans/](docs/plans/).

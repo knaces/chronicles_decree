@@ -7,7 +7,7 @@ import (
 
 // ProtocolChatGPT is the Responses API paid by a user's ChatGPT plan: the login
 // is a sign-in instead of a key. What it accepts is on OpenAI's page
-// "Preview limitations" (server/docs/chatgpt-plan.md).
+// "Preview limitations" (ddecr_providers.17).
 const ProtocolChatGPT = "chatgpt"
 
 type chatGPTProtocol struct{}

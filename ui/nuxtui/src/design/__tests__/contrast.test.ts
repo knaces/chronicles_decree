@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// Design-layer contrast contract (docs/design-system.md): reads the single
+// Design-layer contrast contract (ddecr_uishell.17): reads the single
 // owners (theme.css tokens, theme.ts palette mapping, Tailwind's palette
 // values) and validates every semantic surface/text pair in light and dark.
 // Color parsing, sRGB alpha compositing, and WCAG relative luminance/contrast

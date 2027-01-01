@@ -1,5 +1,5 @@
 // What a track of music is made of: its moods and categories are tags, its
-// level and end are measured once from the decoded sound (server/docs/music.md).
+// level and end are measured once from the decoded sound (ddecr_media.38).
 
 import type { Sound } from '@/contracts/wire.generated';
 

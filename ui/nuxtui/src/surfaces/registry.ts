@@ -1,7 +1,7 @@
 // Single surface registry (blueprint section 9): the only surface list.
 // Openers, panels, placeholder slots, and /popout resolve through here.
 // Ids/hosts/defaultHost/instance keys follow the frozen information
-// architecture table (ui/nuxtui/docs/information-architecture.md section 5).
+// architecture table (ddecr_uishell.1 section 5).
 import { icons } from '@/design/icons';
 import { libraryImportFlowTitle } from './library-import';
 import type { SurfaceContext, SurfaceDefinition, SurfaceHost } from './types';

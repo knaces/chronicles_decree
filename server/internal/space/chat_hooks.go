@@ -45,7 +45,7 @@ func profileRefDefaults(profile *config.ProfileConfig, defs *defaults.Manager, p
 // chatSettingDefaults maps the chat settings a chat takes over when it is made
 // to the profile value they start with. A setting belongs here when someone
 // would tune it for one chat; anything else stays with the profile
-// (server/docs/configuration.md, "Creation defaults").
+// (ddecr_storage.8, "Creation defaults").
 var chatSettingDefaults = map[string]string{
 	chat.SettingConnectionID:            profileChatConnectionKey,
 	party.SettingResponseConnectionID:   "party.role.response_connection_id",

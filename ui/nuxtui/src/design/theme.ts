@@ -30,7 +30,7 @@ type AppConfigUI = NonNullable<NuxtUIOptions['ui']>;
  * `max-h-[200px] pt-2 overflow-y-auto text-sm text-dimmed whitespace-pre-wrap focus:outline-none`;
  * max-h-none and overflow-visible win tailwind-merge conflicts against it at
  * runtime, removing the internal max-height/scroll (single timeline scroll, no
- * nested scroll). Reasoning is monospace per docs/design-system.md.
+ * nested scroll). Reasoning is monospace per ddecr_uishell.17.
  */
 export const chatReasoningUi = {
   slots: {

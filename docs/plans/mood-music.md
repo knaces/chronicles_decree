@@ -1,8 +1,8 @@
 # Mood music
 
-**Purpose.** Quiet music behind a chat that follows the mood of the story. It is the sound version of [backgrounds](../../server/docs/backgrounds.md): the user presets tracks, and a permission says whether the AI may choose among them, may also have new ones made, or neither. Stages 0 to 4 are built; how tracks are kept, found, made and played is in [music](../../server/docs/music.md).
+**Purpose.** Quiet music behind a chat that follows the mood of the story. It is the sound version of [backgrounds (ddecr_media.29)](../../.chronicles_code/designs/ddecr_media.md): the user presets tracks, and a permission says whether the AI may choose among them, may also have new ones made, or neither. Stages 0 to 4 are built; how tracks are kept, found, made and played is in [music (ddecr_media.38)](../../.chronicles_code/designs/ddecr_media.md).
 
-**Rule: side work never holds up the story.** Music takes the path of pictures: the model writes a command and goes on, the reply is committed, the work runs as a job of its own, and the result shows up when it is there. No tool call, no waiting for a result ([actions](../../server/docs/actions.md#invariants)).
+**Rule: side work never holds up the story.** Music takes the path of pictures: the model writes a command and goes on, the reply is committed, the work runs as a job of its own, and the result shows up when it is there. No tool call, no waiting for a result ([actions (ddecr_chat.34)](../../.chronicles_code/designs/ddecr_chat.md)).
 
 ## What the user sees
 
@@ -50,7 +50,7 @@ Switching music on in the player starts with `me`. What the user picks by hand h
 
 - a card brings its own optional rules or instructions,
 - the user adds the shipped promptbook entry `Music trigger`, next to `Image trigger`, or
-- an entry that asks for it now and then joins the shipped lorebook `Occasional instructions`, beside its picture entry; not written yet (see [defaults-seed](../../server/docs/defaults-seed.md)).
+- an entry that asks for it now and then joins the shipped lorebook `Occasional instructions`, beside its picture entry; not written yet (see [defaults-seed (ddecr_storage.19)](../../.chronicles_code/designs/ddecr_storage.md)).
 
 The entry holds the instruction and the list of moods, filled in when it is sent: those that have tracks and, in `create`, the profile's moods (`prompting.music.moods`, each a name and a sound text, shipped: calm, cheerful, romantic, sad, mysterious, tense, dark, battle, triumphant). About 60 tokens, only in chats that have it. In `create` the tag may add a few words about the sound: `<music>tense, slow drums</music>`. A name outside the list makes nothing. A closed list is the first guard against near-duplicates: "tense", "uneasy" and "nervous" cannot become three tracks.
 
@@ -77,7 +77,7 @@ Pictures already have every limit but one. The rule is `internal/autolimit`; pic
 | Space of the profile | `media.Store`: `Room` before the paid call, then `WriteAdmitted` | the same | no limit |
 | The same one is already being made | dropped, for places | dropped, for moods | always |
 
-- **The only new limit is "how many of one name".** Backgrounds have it as [views of a place](../../server/docs/backgrounds.md#making-a-picture). Pictures of a moment (`<image>`, every Nth reply) have no name to count by, so it does not apply to them.
+- **The only new limit is "how many of one name".** Backgrounds have it as [views of a place (ddecr_media.29)](../../.chronicles_code/designs/ddecr_media.md). Pictures of a moment (`<image>`, every Nth reply) have no name to count by, so it does not apply to them.
 - **Without room** is the one difference: a picture waits, since it shows where the story is; a request for music is dropped, since the mood comes back. The gate answers "no room" and the asker decides.
 - The settings stay separate values (`image.*`, `music.*`), because a track and a picture differ in price and use. Both hold the same block of fields, and one form component draws it. The picture settings stay where they are.
 
@@ -91,7 +91,7 @@ Read on 2026-12-30. NanoGPT was then tried through the app: ACE-Step v1.5 Turbo 
 |---|---|---|---|---|
 | NanoGPT | `POST /audio/speech` `{model, input, duration}`, sound bytes back: the call `tts` already makes. Music models are those with `output_modalities: ["music"]` in `/audio-models?detailed=true`. | By model, most up to 5 minutes, set by `duration`. | ACE-Step 1.5 Turbo $0.012, Stable Audio 3 Medium $0.04, Lyria 3 Pro $0.08, Lyria 4 $0.11, ElevenLabs $1.20 to $1.50 | First |
 | KoboldCpp 1.109+ | `POST /api/extra/music/prepare` with `caption, lyrics, instrumental, duration`, then its answer to `/generate` with `use_mp3`. `/api/extra/version` says `music`. | 10 seconds to 7 minutes | Own computer | First |
-| ComfyUI | Built-in steps for ACE-Step 1.5 (`EmptyAceStep1.5LatentAudio` has the seconds) or the user's own workflow, through the code of [picture programs](../../server/docs/picture-programs.md). Reading sound from its results is new. | as above | Own computer | Later |
+| ComfyUI | Built-in steps for ACE-Step 1.5 (`EmptyAceStep1.5LatentAudio` has the seconds) or the user's own workflow, through the code of [picture programs (ddecr_media.16)](../../.chronicles_code/designs/ddecr_media.md). Reading sound from its results is new. | as above | Own computer | Later |
 | OpenRouter | Lyria only, through streamed chat completions with `modalities: ["text", "audio"]`. The documentation names PCM16 for streams, other programs report MP3 for Lyria. Needs one real call first; raw PCM would need an encoder. | 30 seconds, or 45 seconds to 5 minutes | $0.08 to $0.10 | Later |
 
 ### Is it too slow for roleplay?
@@ -109,7 +109,7 @@ Measured on 2026-12-30 with KoboldCpp 1.127.1 on an RTX 4060 Laptop (8 GB), chat
 | Graphics memory | 2.3 to 2.7 GB at rest, 5.8 GB at the peak, 7.7 GB when the planner loads. It fits, because KoboldCpp keeps the models outside until they are used. The chat is as fast afterwards. |
 | Longest track | 7 minutes by KoboldCpp's code; not tried, it would block the chat for about 6 minutes |
 
-The figures others give are far better: 10 to 18 seconds for 2 minutes on such a card ([makers' estimate](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/ace_step_musicians_guide.md)). KoboldCpp's own figure with Low VRAM is close to ours (11 seconds for 10, on an RTX 3090), and without it the peak is 11 GB there, too much for 8. Plan with the measured ones. With lighter files (planner 0.6B and Q8 embeddings, same music model; tried while the computer was also busy) a track of 60 seconds took 50 to 58 seconds, planning 2 to 4, and the peak was 5.7 GB: less memory, no less time. The small planner chose odd tempos (158 beats per minute for calm, against 120), so a mood's text should name its tempo. The user heard no difference in quality between the two planners and wants no fixed recommendation, since models change: the guide names what matters, and the [online file](../../server/docs/online-file.md) says what was tried. Online services take typically 30 seconds to 3 minutes ([OpenClaw](https://docs.openclaw.ai/tools/music-generation)), without holding up the chat; not measured here.
+The figures others give are far better: 10 to 18 seconds for 2 minutes on such a card ([makers' estimate](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/ace_step_musicians_guide.md)). KoboldCpp's own figure with Low VRAM is close to ours (11 seconds for 10, on an RTX 3090), and without it the peak is 11 GB there, too much for 8. Plan with the measured ones. With lighter files (planner 0.6B and Q8 embeddings, same music model; tried while the computer was also busy) a track of 60 seconds took 50 to 58 seconds, planning 2 to 4, and the peak was 5.7 GB: less memory, no less time. The small planner chose odd tempos (158 beats per minute for calm, against 120), so a mood's text should name its tempo. The user heard no difference in quality between the two planners and wants no fixed recommendation, since models change: the guide names what matters, and the [online file (ddecr_access.39)](../../.chronicles_code/designs/ddecr_access.md) says what was tried. Online services take typically 30 seconds to 3 minutes ([OpenClaw](https://docs.openclaw.ai/tools/music-generation)), without holding up the chat; not measured here.
 
 So, by the rule at the top:
 
