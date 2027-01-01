@@ -747,6 +747,7 @@ const rpcMethodHandlers = {
           { params: { id }, body },
           (current) => (holdsUpdate(current, body) ? { chat: current as Chat } : null),
         );
+        noteChatChange(id);
         await upsertChatInfo(res.chat);
         return res.chat;
       },
@@ -810,8 +811,11 @@ const rpcMethodHandlers = {
         const params = { id: chatId, rowID: reqString(p, 'rowId') };
         const res = await requestDelete('chats.rows.delete', params, reqBody(p));
         // Values a removed reply stored go back with it.
-        await refreshExtensions(chatId);
-        await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
+        await rereadMirror(
+          ctx,
+          () => refreshExtensions(chatId),
+          () => ctx.openChat(chatId, { olderRows: true }),
+        );
         return res;
       },
       'rows.deleteRange': async (p, ctx) => {
@@ -820,8 +824,11 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body: reqBody(p),
         });
-        await refreshExtensions(chatId);
-        await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
+        await rereadMirror(
+          ctx,
+          () => refreshExtensions(chatId),
+          () => ctx.openChat(chatId, { olderRows: true }),
+        );
         return res;
       },
       'rows.renames.delete': async (p, ctx) => {
@@ -838,8 +845,12 @@ const rpcMethodHandlers = {
       'rows.move': async (p, ctx) => {
         const row = await saveRow('chats.rows.move', p);
         // Another message may be the newest one with stored values now.
-        await refreshExtensions(reqString(p, 'chatId'));
-        await rereadMirror(ctx, () => ctx.openChat(reqString(p, 'chatId'), { olderRows: true }));
+        const chatId = reqString(p, 'chatId');
+        await rereadMirror(
+          ctx,
+          () => refreshExtensions(chatId),
+          () => ctx.openChat(chatId, { olderRows: true }),
+        );
         return row;
       },
       'rows.hidden': async (p) =>
@@ -860,7 +871,7 @@ const rpcMethodHandlers = {
           params: { id: reqString(p, 'chatId'), rowID: reqString(p, 'rowId') },
           body: reqBody(p),
         }),
-      'rows.variants.select': async (p) => {
+      'rows.variants.select': async (p, ctx) => {
         const row = await saveRow(
           'chats.rows.variants.select',
           p,
@@ -869,12 +880,12 @@ const rpcMethodHandlers = {
             current.variant_index === (reqBody(p) as ChatRowVariantRequestStrict).index,
         );
         // Each version of a reply has its own stored values.
-        await refreshExtensions(reqString(p, 'chatId'));
+        await rereadMirror(ctx, () => refreshExtensions(reqString(p, 'chatId')));
         return row;
       },
-      'rows.variants.remove': async (p) => {
+      'rows.variants.remove': async (p, ctx) => {
         const row = await saveRow('chats.rows.variants.remove', p);
-        await refreshExtensions(reqString(p, 'chatId'));
+        await rereadMirror(ctx, () => refreshExtensions(reqString(p, 'chatId')));
         return row;
       },
       'chats.branch': async (p, ctx) => {
@@ -931,14 +942,14 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
         if (result.kind === 'row_change' || result.kind === 'summary_write' || result.data?.settings === true) {
-          await ctx.openChat(chatId);
+          await rereadMirror(ctx, () => ctx.openChat(chatId));
         } else if (result.kind === 'job_start') {
           const jobId = result.data?.job_id;
           if (typeof jobId === 'string' && jobId.length > 0) {
             await ctx.attachJob(jobId, chatId);
           }
         } else if (result.kind === 'toast') {
-          await refreshExtensions(chatId);
+          await rereadMirror(ctx, () => refreshExtensions(chatId));
         }
         return result;
       },
@@ -1073,8 +1084,8 @@ const rpcMethodHandlers = {
           (current) =>
             holdsPatch(current, body, flatValue) ? { settings: current as ChatSettings } : null,
         );
-        const chat = await db.chats.get(chatId);
-        if (chat) await db.chats.put({ ...chat, settings: res.settings });
+        noteChatChange(chatId);
+        await db.chats.update(chatId, { settings: res.settings });
         // These settings rewrite or append a greeting row server-side.
         const keys = [...Object.keys(body.patch ?? {}), ...(body.clear ?? [])];
         if (keys.some((key) => GREETING_SETTING_KEYS.has(key))) {

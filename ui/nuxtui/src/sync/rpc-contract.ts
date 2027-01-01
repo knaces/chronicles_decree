@@ -289,11 +289,23 @@ export const QUEUED_METHOD_IDS = [
   'chats.delete',
 ] as const satisfies readonly RpcMethodId[];
 
-/** Methods that carry a whole profile: a slow answer is no sign of a dead worker. */
+/**
+ * Methods that carry a whole profile or file, or wait for a model, the disk or
+ * another program: a slow answer is no sign of a dead worker.
+ */
 export const LONG_METHOD_IDS: readonly RpcMethodId[] = [
   'profile.file.export',
   'profile.file.import',
   'profile.file.preview',
+  'admin.backups.create',
+  'admin.homeAccess.update',
+  'compression.preview',
+  'library.bundles.import',
+  'library.links.import',
+  'library.shared.import',
+  'library.sillyTavern.import',
+  'library.templates.import',
+  'profile.seeds.reimport',
 ];
 
 export type QueuedMethodId = (typeof QUEUED_METHOD_IDS)[number];

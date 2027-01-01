@@ -1149,11 +1149,14 @@ export async function applyUiStateFeedEvent(
     }
     // Feed `put` events carry no value: refetch the row from REST.
     const fetched = await fetchUiStateRow(address);
-    if (!fetched) {
-      await db.uiState.delete(addressKey);
-    } else {
-      await db.uiState.put(docFromRow(fetched, existing));
-    }
+    await db.transaction('rw', [db.uiState, db.outbox], async () => {
+      // Written here while the older value was read: the write keeps its place.
+      const now = await db.uiState.get(addressKey);
+      if (now?.pending && (await outboxActiveForAddress(address))) return;
+      if (await outboxDeletePendingForAddress(address)) return;
+      if (fetched) await db.uiState.put(docFromRow(fetched, now ?? existing));
+      else await db.uiState.delete(addressKey);
+    });
     await setMeta(META_UI_STATE_CURSOR, cursor);
     return { applied: true, cursor };
   }

@@ -129,7 +129,7 @@ export async function replaceChatFromSnapshot(
       noteChatChange(chatId); // a page of older history read before this is behind it
       await db.chats.put(chatDoc);
 
-      const existingRows = await db.rows.filter((row) => row.chatId === chatId).toArray();
+      const existingRows = await db.rows.where('chatId').equals(chatId).toArray();
       const connected = existingRows.some((row) => rowIds.has(row.id));
       const staleRowKeys = existingRows
         .filter((row) => {
@@ -145,7 +145,7 @@ export async function replaceChatFromSnapshot(
       const known = new Map(existingRows.map((row) => [row.id, row]));
       if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs.map((row) => mirroredRow(row, known.get(row.id))));
 
-      const existingImages = await db.images.filter((image) => image.chatId === chatId).toArray();
+      const existingImages = await db.images.where('chatId').equals(chatId).toArray();
       const imagesConnected = existingImages.some((image) => imageIds.has(image.id));
       const staleImageKeys = existingImages
         .filter((image) => {
@@ -254,7 +254,7 @@ export async function loadOlderRows(
  * by page: a delete or move among them also renumbers the turns that follow.
  */
 export async function rereadOlderRows(chatId: string, snapshotStart: number): Promise<void> {
-  const stored = await db.rows.filter((row) => row.chatId === chatId).toArray();
+  const stored = await db.rows.where('chatId').equals(chatId).toArray();
   const oldest = Math.min(...stored.map((row) => row.position));
   let before = snapshotStart;
   while (oldest < before) {
@@ -347,8 +347,8 @@ export async function removeChatLocal(chatId: string): Promise<void> {
       }
 
       await db.chats.delete(chatId);
-      await db.rows.filter((row) => row.chatId === chatId).delete();
-      await db.images.filter((image) => image.chatId === chatId).delete();
+      await db.rows.where('chatId').equals(chatId).delete();
+      await db.images.where('chatId').equals(chatId).delete();
       if (chatJobs.length > 0) await db.jobs.bulkDelete(chatJobs.map((job) => job.id));
       await db.live.filter((doc) => doc.chatId === chatId || jobIds.has(doc.jobId)).delete();
       await db.drafts.delete(`chat:${chatId}`);
