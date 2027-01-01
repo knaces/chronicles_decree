@@ -227,12 +227,14 @@ type Turn struct {
 	Role   string
 	Member string
 	Origin string
-	Tokens int
+	Tokens int // 0 is counted when a window reaches the turn
 }
 
 // Context is the scannable text around the chat.
 type Context struct {
-	Chat         []Turn
+	Chat []Turn
+	// Count counts the tokens of a turn; nil counts characters.
+	Count        func(string) int
 	Instructions string
 	ActiveParty  string
 	// CurrentTurn is the zero-based universe-main-response index used for

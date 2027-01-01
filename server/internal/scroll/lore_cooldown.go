@@ -44,7 +44,7 @@ func (p placement) turn() int {
 // placementOf says for which reply a pull is.
 func placementOf(res pullContext, main Main) placement {
 	rows := loreRows(res.snap.Rows, main)
-	turns := loreTurns(rows, nil)
+	turns := loreTurns(rows)
 	replies := lore.UniverseReplyCount(turns)
 	p := placement{reply: replies - 1, speaker: res.key.ScopeID}
 	if len(rows) > 0 {
@@ -64,7 +64,7 @@ func placementOf(res pullContext, main Main) placement {
 // reply through deletions and moves elsewhere in the chat, and is forgotten
 // when that reply is gone. The receiver stays as it is.
 func (c cooldownState) follow(rows []Row) cooldownState {
-	out := cooldownState{replies: lore.UniverseReplyIDs(loreTurns(rows, nil)), placed: c.placed}
+	out := cooldownState{replies: lore.UniverseReplyIDs(loreTurns(rows)), placed: c.placed}
 	if len(c.placed) == 0 || slices.Equal(c.replies, out.replies) {
 		return out
 	}

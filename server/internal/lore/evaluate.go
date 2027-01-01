@@ -123,7 +123,7 @@ func (e Entry) scannedTurns(ctx Context, window []Turn) []Turn {
 func (e Entry) scopedText(ctx Context, joined []string) []string {
 	var out []string
 	if e.Scope.Chat {
-		for _, t := range e.scannedTurns(ctx, windowTurns(ctx.Chat, e.MatchTurns, e.MatchTokenWindow)) {
+		for _, t := range e.scannedTurns(ctx, windowTurns(ctx, e.MatchTurns, e.MatchTokenWindow)) {
 			out = append(out, t.Text)
 		}
 	}
@@ -330,17 +330,25 @@ func eligible(entries []Entry, ctx Context, rand func() float64) []Entry {
 	return out
 }
 
-func turnTokenCount(t Turn) int {
-	if t.Tokens > 0 {
-		return t.Tokens
+// turnTokens counts one turn when a window first reaches it: most of a long
+// chat is never looked at.
+func (c Context) turnTokens(i int) int {
+	t := &c.Chat[i]
+	if t.Tokens == 0 {
+		if c.Count != nil {
+			t.Tokens = c.Count(t.Text)
+		} else {
+			t.Tokens = len([]rune(t.Text))
+		}
 	}
-	return len([]rune(t.Text))
+	return t.Tokens
 }
 
 // windowTurns returns the trailing turns selected by the match window: at
 // least matchTurns turns and at least tokenWindow tokens (walking further
 // back only while older text exists).
-func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
+func windowTurns(ctx Context, matchTurns, tokenWindow int) []Turn {
+	turns := ctx.Chat
 	if len(turns) == 0 {
 		return nil
 	}
@@ -351,13 +359,16 @@ func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
 	if start < 0 {
 		start = 0
 	}
+	if tokenWindow <= 0 {
+		return turns[start:]
+	}
 	tokens := 0
 	for i := start; i < len(turns); i++ {
-		tokens += turnTokenCount(turns[i])
+		tokens += ctx.turnTokens(i)
 	}
 	for start > 0 && tokens < tokenWindow {
 		start--
-		tokens += turnTokenCount(turns[start])
+		tokens += ctx.turnTokens(start)
 	}
 	return turns[start:]
 }

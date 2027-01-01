@@ -170,7 +170,7 @@ func (e Entry) meaningQueries(ctx Context) []string {
 	if !e.Scope.Chat || e.MatchTurns <= 0 {
 		return nil
 	}
-	turns := e.scannedTurns(ctx, windowTurns(ctx.Chat, e.MatchTurns, 0))
+	turns := e.scannedTurns(ctx, windowTurns(ctx, e.MatchTurns, 0))
 	var out []string
 	for _, t := range turns[max(0, len(turns)-freshTurns):] {
 		if text := strings.TrimSpace(t.Text); text != "" {
@@ -212,7 +212,7 @@ func (e Entry) query(ctx Context) map[string]float64 {
 	if !e.Scope.Chat || e.MatchTurns <= 0 {
 		return nil
 	}
-	turns := e.scannedTurns(ctx, windowTurns(ctx.Chat, e.MatchTurns, 0))
+	turns := e.scannedTurns(ctx, windowTurns(ctx, e.MatchTurns, 0))
 	out := map[string]float64{}
 	for i, t := range turns {
 		weight := 1.0

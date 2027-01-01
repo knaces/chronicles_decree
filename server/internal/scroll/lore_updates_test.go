@@ -80,3 +80,18 @@ func TestSentLoreEditsAndRemovals(t *testing.T) {
 		t.Fatalf("delete: rebuilt=%v\n%s", p.Rebuilt, text)
 	}
 }
+
+// How an entry was found may change each turn; the entry itself has not.
+func TestPassedOverEntryWaitsHoweverItIsFound(t *testing.T) {
+	old := lore.Entry{ID: "1", Name: "Gate", Description: "A gate.", Rank: 1}
+	e := entryState{passedOver: map[string]lore.Entry{loreRef(old): old}}
+	now := old
+	now.Rank, now.Staying = 3, true
+	if !e.waitsForRebuild(now) {
+		t.Error("joined before the next build")
+	}
+	now.Description = "A broken gate."
+	if e.waitsForRebuild(now) {
+		t.Error("an edited entry may join")
+	}
+}

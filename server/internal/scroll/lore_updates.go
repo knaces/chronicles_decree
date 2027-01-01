@@ -100,6 +100,7 @@ func (e *entryState) waitsForRebuild(entry lore.Entry) bool {
 	// The number and place in the list move with the entry's neighbors, and a
 	// star is not part of the entry.
 	old.ID, old.Order, old.Note = entry.ID, entry.Order, entry.Note
+	old.Rank, old.Staying = entry.Rank, entry.Staying
 	return reflect.DeepEqual(old, entry)
 }
 

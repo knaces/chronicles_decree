@@ -569,24 +569,22 @@ func loreRows(rows []Row, main Main) []Row {
 	return append(append(out, rows...), Row{Role: "user", Text: main.Text})
 }
 
-// loreTurns maps rows to lore turns; a nil count skips token counting.
-func loreTurns(rows []Row, count func(string) int) []lore.Turn {
+// loreTurns maps rows to lore turns.
+func loreTurns(rows []Row) []lore.Turn {
 	turns := make([]lore.Turn, len(rows))
 	for i, row := range rows {
 		turns[i] = lore.Turn{
 			ID: row.ID, Text: row.Text, Role: row.Role, Member: row.Member, Origin: row.Origin,
-		}
-		if count != nil {
-			turns[i].Tokens = countText(count, row.Text)
 		}
 	}
 	return turns
 }
 
 func buildLoreContext(snap Snapshot, surface promptscope.Surface, rows []Row, count func(string) int) lore.Context {
-	turns := loreTurns(rows, count)
+	turns := loreTurns(rows)
 	out := lore.Context{
 		Chat:        turns,
+		Count:       func(text string) int { return countText(count, text) },
 		CurrentTurn: lore.UniverseTurnIndex(turns),
 		ReplyCount:  lore.UniverseReplyCount(turns),
 		LastPlaced:  snap.loreLastPlaced,
