@@ -2162,8 +2162,12 @@ test('a chat can be exported as an archive', async ({ page }) => {
   await login(page);
   await openChat(page, 'c1');
   await page.locator('[aria-label^="Chat menu"]').click();
-  const download = page.waitForEvent('download');
   await page.getByRole('menuitem', { name: 'Export chat' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export chat' });
+  await expect(dialog.locator('[data-chat-export-pictures]')).toBeChecked();
+  await expect(dialog.locator('[data-chat-export-music]')).toBeChecked();
+  const download = page.waitForEvent('download');
+  await dialog.locator('[data-confirm-dialog-confirm]').click();
   expect((await download).suggestedFilename()).toMatch(/\.zip$/);
 });
 

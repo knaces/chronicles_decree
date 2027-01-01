@@ -268,6 +268,7 @@ const chatMenu = (item: string): Opener => async (page) => {
 
 /** The dialogs that are no surface: the page each is on and how it opens. */
 const DIALOGS: Record<string, [path: string, open: Opener]> = {
+  ChatExportDialog: ['/chat/c1', chatMenu('Export chat')],
   ChatRenameDialog: ['/chat/c1', chatMenu('Rename')],
   ChatScenarioDialog: ['/chat/c1', chatMenu('Change scenario')],
   ConfirmDialog: ['/chat/c1', chatMenu('Delete chat')],
