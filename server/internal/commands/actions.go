@@ -24,7 +24,7 @@ type registeredAction struct {
 	tag     ActionTag
 	pattern *regexp.Regexp
 	open    *regexp.Regexp
-	line    *regexp.Regexp // Inline: an unclosed tag and the rest of its line
+	cut     *regexp.Regexp // what an unclosed tag takes with it
 }
 
 // NewActionRegistry constructs an empty action tag registry.
@@ -67,12 +67,13 @@ func (r *ActionRegistry) Register(tag ActionTag) error {
 	tag.Tag = name
 	r.index[name] = len(r.entries)
 	entry := registeredAction{tag: tag, pattern: TagPattern(name), open: openTagPattern(name)}
+	entry.cut = regexp.MustCompile(`(?is)<` + name + `>.*`)
 	if tag.Tail {
 		entry.pattern = regexp.MustCompile(`(?is)<` + name + `>(.*?)(?:</` + name + `>|\z)`)
 	}
 	if tag.Inline {
 		entry.pattern = regexp.MustCompile(`(?i)<` + name + `>([^\n]*?)</` + name + `>`)
-		entry.line = regexp.MustCompile(`(?i)<` + regexp.QuoteMeta(name) + `>[^\n]*`)
+		entry.cut = regexp.MustCompile(`(?i)<` + name + `>[^\n]*`)
 	}
 	r.entries = append(r.entries, entry)
 	return nil
@@ -115,7 +116,7 @@ func (r *ActionRegistry) Extract(text string) (visible string, blocks []ActionBl
 	for _, entry := range entries {
 		matches := entry.pattern.FindAllStringSubmatch(visible, -1)
 		if len(matches) == 0 {
-			visible, spans = entry.cutOpenLines(visible, spans)
+			visible, spans = entry.cutOpen(visible, spans)
 			continue
 		}
 		bodies := make([]string, 0, len(matches))
@@ -127,7 +128,7 @@ func (r *ActionRegistry) Extract(text string) (visible string, blocks []ActionBl
 				}
 			}
 		}
-		visible, spans = entry.cutOpenLines(entry.pattern.ReplaceAllString(visible, ""), spans)
+		visible, spans = entry.cutOpen(entry.pattern.ReplaceAllString(visible, ""), spans)
 		if len(bodies) > 0 {
 			blocks = append(blocks, ActionBlock{Tag: entry.tag.Tag, Bodies: bodies})
 		}
@@ -135,12 +136,11 @@ func (r *ActionRegistry) Extract(text string) (visible string, blocks []ActionBl
 	return strings.TrimSpace(visible), blocks, spans
 }
 
-func (e registeredAction) cutOpenLines(text string, spans int) (string, int) {
-	if e.line == nil {
-		return text, spans
-	}
-	if n := len(e.line.FindAllStringIndex(text, -1)); n > 0 {
-		return e.line.ReplaceAllString(text, ""), spans + n
+// cutOpen removes tags the model left open. Their bodies may be half written,
+// so they run nothing.
+func (e registeredAction) cutOpen(text string, spans int) (string, int) {
+	if n := len(e.cut.FindAllStringIndex(text, -1)); n > 0 {
+		return e.cut.ReplaceAllString(text, ""), spans + n
 	}
 	return text, spans
 }
@@ -228,7 +228,7 @@ func (r *ActionRegistry) StreamGate(partial string) (visible string, hidden bool
 				continue
 			}
 			end := len(partial)
-			if entry.line != nil {
+			if entry.tag.Inline {
 				if nl := strings.IndexByte(partial[loc[0]:], '\n'); nl >= 0 {
 					end = loc[0] + nl
 				}
