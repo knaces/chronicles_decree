@@ -78,7 +78,16 @@ case "$install_dir" in /*) ;; *) fail "--install-dir must be an absolute path: $
 case "$data_dir" in /*) ;; *) fail "--data-dir must be an absolute path: $data_dir" ;; esac
 case "$env_file" in /*) ;; *) fail "--env-file must be an absolute path: $env_file" ;; esac
 case "$unit_dir" in /*) ;; *) fail "--unit-dir must be an absolute path: $unit_dir" ;; esac
-[ "$install_dir" != "$data_dir" ] || fail "--install-dir and --data-dir must differ"
+# Links, ".." and doubled slashes must not hide that two paths are one folder.
+real_install_dir="$(realpath -m -- "$install_dir")"
+real_data_dir="$(realpath -m -- "$data_dir")"
+[ "$real_install_dir" != "$real_data_dir" ] || fail "--install-dir and --data-dir must differ"
+# An update replaces these folders, or serves them to browsers.
+for own in defaults themes companion; do
+  case "$real_data_dir/" in
+    "$real_install_dir/$own/"*) fail "--data-dir must not be inside $install_dir/$own, which belongs to the program: $data_dir" ;;
+  esac
+done
 
 [ -d "$bundle_dir" ] || fail "bundle directory not found: $bundle_dir"
 bundle_dir="$(cd "$bundle_dir" && pwd)"

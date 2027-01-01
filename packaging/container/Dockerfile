@@ -17,9 +17,12 @@ COPY dist/linux-amd64/chronicles-decree /opt/chronicles/chronicles-decree
 COPY dist/linux-amd64/VERSION /opt/chronicles/VERSION
 COPY dist/linux-amd64/LICENSE /opt/chronicles/LICENSE
 COPY dist/linux-amd64/THIRD_PARTY_NOTICES.txt /opt/chronicles/THIRD_PARTY_NOTICES.txt
+# Named one by one: a folder the program was started in also holds interfaces and
+# companion packages of its owner.
 COPY dist/linux-amd64/defaults/ /opt/chronicles/defaults/
-COPY dist/linux-amd64/themes/ /opt/chronicles/themes/
-COPY dist/linux-amd64/companion/ /opt/chronicles/companion/
+COPY dist/linux-amd64/themes/nuxtui/ /opt/chronicles/themes/nuxtui/
+COPY dist/linux-amd64/companion/package.json dist/linux-amd64/companion/package-lock.json /opt/chronicles/companion/
+COPY dist/linux-amd64/companion/dist/ /opt/chronicles/companion/dist/
 COPY packaging/container/entrypoint.sh /usr/local/bin/chronicles-entrypoint.sh
 
 RUN chmod 0755 /opt/chronicles/chronicles-decree /usr/local/bin/chronicles-entrypoint.sh \

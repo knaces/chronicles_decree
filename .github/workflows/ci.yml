@@ -142,6 +142,14 @@ jobs:
           grep -Eq '(src|href)="/nuxtui/assets/' dist/linux-amd64/themes/nuxtui/index.html
           bash dist/linux-amd64/install.sh --check
           bash dist/linux-amd64/install.sh --dry-run >/dev/null
+          # Data in a folder that an update replaces would be lost.
+          for dir in /opt/chronicles/defaults/data /opt/chronicles/themes/../companion /opt//chronicles; do
+            if bash dist/linux-amd64/install.sh --check --data-dir "$dir"; then
+              echo "installer accepted --data-dir $dir" >&2
+              exit 1
+            fi
+          done
+          bash dist/linux-amd64/install.sh --check --data-dir /opt/chronicles/data
       - name: Create release archive
         run: |
           set -euo pipefail

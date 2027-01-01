@@ -3,6 +3,8 @@
 !dist/
 !dist/linux-amd64/
 !dist/linux-amd64/**
+dist/linux-amd64/data/
+dist/linux-amd64/companion/node_modules/
 !packaging/
 !packaging/container/
 !packaging/container/entrypoint.sh

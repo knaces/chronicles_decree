@@ -42,7 +42,7 @@ sudo ./install.sh
 ./install.sh --dry-run    # validate, print planned actions and rendered unit
 ```
 
-Installer flags: `--bundle DIR` (default: script directory), `--install-dir DIR` (`/opt/chronicles`), `--data-dir DIR` (`/var/lib/chronicles`), `--user NAME` (`chronicles`), `--group NAME` (same as user), `--env-file PATH` (`/etc/chronicles/chronicles.env`), `--unit-dir DIR` (`/etc/systemd/system`), `--no-start`, `--dry-run`, `--check`.
+Installer flags: `--bundle DIR` (default: script directory), `--install-dir DIR` (`/opt/chronicles`), `--data-dir DIR` (`/var/lib/chronicles`; refused inside the program's own `defaults`, `themes`, or `companion` folder, which an update replaces), `--user NAME` (`chronicles`), `--group NAME` (same as user), `--env-file PATH` (`/etc/chronicles/chronicles.env`), `--unit-dir DIR` (`/etc/systemd/system`), `--no-start`, `--dry-run`, `--check`.
 
 Path values may contain only letters, digits and `. _ / + -`; user and group names start with a letter or `_` and contain only letters, digits, `_` and `-`. Anything else is rejected, because systemd would interpret it inside the unit.
 
@@ -69,6 +69,7 @@ docker build -f packaging/container/Dockerfile -t chronicles:<version> .
 docker run -d --name chronicles --stop-timeout 40 -p 8080:8080 -v chronicles-data:/var/lib/chronicles chronicles:<version>
 ```
 
+- The image takes only the program's own files from `dist/linux-amd64/`: an interface of your own, added companion packages, and a `data` folder there stay out of it.
 - Image runs as uid/gid `10001` (`chronicles`); bundle is installed under `/opt/chronicles`; `/var/lib/chronicles` is a named volume.
 - First account: the server log prints a `setup_code` (`docker logs chronicles`) that the setup page asks for, because a browser that comes through a published port is not on the server's own network address. Without a password, every device in the home network gets in.
 - `-p 8080:8080` also opens the port to other machines; `-p 127.0.0.1:8080:8080` keeps it to this one.
