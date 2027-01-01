@@ -702,3 +702,21 @@ func TestSnapshotManifestJSON(t *testing.T) {
 		t.Fatalf("first manifest entry = %q, want App_Core.db", manifest.Files[0].Path)
 	}
 }
+
+// One damaged chat must not cost everything else its backup.
+func TestCreateKeepsADamagedChatAsItIs(t *testing.T) {
+	f := newFixture(t)
+	junk := []byte(strings.Repeat("not a database ", 20))
+	rel := filepath.Join("users", "acct1", "chats", "Chat_damaged.db")
+	if err := os.WriteFile(filepath.Join(f.dataDir, rel), junk, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(f.dataDir, f.systemDB, nil, Options{})
+	created, err := m.Create(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(m.Root(), created.Name, rel)); err != nil || string(got) != string(junk) {
+		t.Errorf("damaged chat in the backup = %q, %v", got, err)
+	}
+}

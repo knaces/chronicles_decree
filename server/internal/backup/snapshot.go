@@ -71,6 +71,9 @@ func (m *Manager) snapshotAccounts(ctx context.Context, outDir string, since tim
 	missing := map[string]bool{}
 	err := eachAccountDatabase(outDir, func(p, accountID string, tier storage.Tier) error {
 		paths, err := storage.MediaPaths(ctx, p, tier)
+		if tier == storage.Chat && storage.IsDamaged(err) {
+			return nil // copied as it is, above
+		}
 		if err != nil {
 			return err
 		}
@@ -194,12 +197,16 @@ func (m *Manager) snapshotChats(ctx context.Context, accountID, liveDir, outDir 
 			return err
 		}
 		if m.opts.ChatSnapshot != nil {
-			if err := m.opts.ChatSnapshot(ctx, accountID, live, dst); err != nil {
-				return fmt.Errorf("snapshot chat %q for %q: %w", name, accountID, err)
-			}
-			continue
+			err = m.opts.ChatSnapshot(ctx, accountID, live, dst)
+		} else {
+			err = storage.CopyClosedDB(ctx, live, dst)
 		}
-		if err := storage.CopyClosedDB(ctx, live, dst); err != nil {
+		if storage.IsDamaged(err) {
+			// Kept as it is: one damaged chat must not cost the rest its backup.
+			slog.Warn("backup: a damaged chat is copied as it is", "file", name, "error", err)
+			err = copyRegularFile(live, dst)
+		}
+		if err != nil {
 			return fmt.Errorf("snapshot chat %q for %q: %w", name, accountID, err)
 		}
 	}
