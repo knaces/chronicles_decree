@@ -20,7 +20,7 @@ import ListPane from '@/components/container/ListPane.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ImportResults from '@/components/library/import/ImportResults.vue';
 import { IMPORT_MODE_OPTIONS, normalizeImportMode } from '@/components/library/import/import-helpers';
-import { formatBytes } from '@/components/settings/admin/admin-core';
+import { formatBytes } from '@/shared/units';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';

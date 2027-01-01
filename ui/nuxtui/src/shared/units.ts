@@ -41,3 +41,17 @@ export function unitText(kind: UnitKind, value: number): string {
   const count = value / unit.factor;
   return `${count} ${count === 1 ? unit.one : unit.name}`;
 }
+
+/** A size to read: 2.00 KB, 180.0 KB. `n/a` when it is not known. */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'n/a';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[index]}`;
+}

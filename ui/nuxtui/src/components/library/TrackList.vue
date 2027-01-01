@@ -24,7 +24,8 @@ import {
 } from '@/shared/music';
 import type { MoodSound, TrackTags } from '@/shared/music';
 import { useLibraryStore, useMusicStore, useSettingsStore, useTrackMakerStore } from '@/stores';
-import { cleanGalleryId, formatGalleryBytes, galleryIdError, galleryNoteError, galleryTagsError } from './gallery-helpers';
+import { cleanGalleryId, galleryIdError, galleryNoteError, galleryTagsError } from './gallery-helpers';
+import { formatBytes } from '@/shared/units';
 
 const props = defineProps<{ kind: TrackKind; ownerId: string }>();
 
@@ -292,7 +293,7 @@ function dismiss(): void {
             <UInput :model-value="asset.short_id" :aria-label="`Id of ${name}`" class="w-full" @change="change(asset, { shortId: typed($event) })" />
           </FormField>
           <div class="flex w-full flex-wrap items-center justify-between gap-2">
-            <span class="text-xs text-muted" role="status">{{ saving ? 'Saving' : `${formatGalleryBytes(asset.size_bytes)}. Changes are saved at once.` }}</span>
+            <span class="text-xs text-muted" role="status">{{ saving ? 'Saving' : `${formatBytes(asset.size_bytes)}. Changes are saved at once.` }}</span>
             <UButton label="Delete" :icon="icons.trash" size="sm" color="error" variant="outline" class="touch-target" data-track-delete @click="removal.request(asset)" />
           </div>
         </div>

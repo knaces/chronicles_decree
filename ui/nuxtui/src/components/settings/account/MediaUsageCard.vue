@@ -11,7 +11,7 @@ import GuideButton from '@/components/container/GuideButton.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
-import { formatBytes } from '@/components/settings/admin/admin-core';
+import { formatBytes } from '@/shared/units';
 import { useAccountStore, useChatsStore, useCollectionsStore } from '@/stores';
 import { icons } from '@/design/icons';
 import { mediaHolders, mediaKinds } from './media-usage';

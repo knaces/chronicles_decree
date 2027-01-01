@@ -18,6 +18,7 @@ import {
   passwordLengthError,
 } from '@/stores/auth-modes';
 import { formatTimestamp } from '@/components/chat/helpers';
+import { formatBytes } from '@/shared/units';
 
 // --- Shared labels -----------------------------------------------------------
 
@@ -27,19 +28,6 @@ export function timestampLabel(ms: number | null | undefined): string {
 }
 
 // --- Backups -----------------------------------------------------------------
-
-export function formatBytes(bytes: number | null | undefined): string {
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'n/a';
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  let value = bytes / 1024;
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index += 1;
-  }
-  return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[index]}`;
-}
 
 /** Restore banner copy for the store-backed pending restore (null = none). */
 export function describeRestoreStatus(pending: PendingRestore | null | undefined): string {

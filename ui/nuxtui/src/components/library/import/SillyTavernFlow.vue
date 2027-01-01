@@ -20,7 +20,7 @@ import NoticeList from '@/components/container/NoticeList.vue';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
-import { formatGalleryBytes } from '@/components/library/gallery-helpers';
+import { formatBytes } from '@/shared/units';
 import ImportResults from './ImportResults.vue';
 import {
   IMPORT_MODE_OPTIONS,
@@ -270,7 +270,7 @@ async function submitImport(): Promise<void> {
       {{ fileError }}
     </p>
     <p v-else-if="file" data-st-file-selected class="text-xs text-muted">
-      {{ file.name }} - {{ formatGalleryBytes(file.size) }} -
+      {{ file.name }} - {{ formatBytes(file.size) }} -
       {{ contentType === 'image/png' ? 'PNG' : contentType === 'application/json' ? 'JSON' : 'Unknown' }}
     </p>
 

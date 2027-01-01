@@ -18,7 +18,7 @@ import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores
 import type { CollectionKind } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { creatorsNotes, entityDisplayName, PICKER_FIELDS } from '@/shared/entities';
-import { formatGalleryBytes } from '@/components/library/gallery-helpers';
+import { formatBytes } from '@/shared/units';
 import {
   downloadBlob,
   downloadJson,
@@ -94,7 +94,7 @@ watch(
   },
   { immediate: true },
 );
-const musicSize = computed(() => formatGalleryBytes(tracks.value.reduce((sum, track) => sum + track.size_bytes, 0)));
+const musicSize = computed(() => formatBytes(tracks.value.reduce((sum, track) => sum + track.size_bytes, 0)));
 
 const busy = computed(() => exporting.value !== null);
 const archiveAllowed = computed(() => kind.value !== null && isArchiveExportKind(kind.value));

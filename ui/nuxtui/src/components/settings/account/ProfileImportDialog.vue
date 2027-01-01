@@ -9,7 +9,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import FormField from '@/components/container/FormField.vue';
 import NoticeList from '@/components/container/NoticeList.vue';
-import { formatGalleryBytes } from '@/components/library/gallery-helpers';
+import { formatBytes } from '@/shared/units';
 import { IMPORT_MODE_OPTIONS, normalizeImportMode } from '@/components/library/import/import-helpers';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { icons } from '@/design/icons';
@@ -131,7 +131,7 @@ async function submit(): Promise<void> {
             </UFileUpload>
           </FormField>
           <p v-if="file" class="m-0 text-xs text-muted wrap-anywhere">
-            {{ file.name }} - {{ formatGalleryBytes(file.size) }}
+            {{ file.name }} - {{ formatBytes(file.size) }}
             <span v-if="made" class="block">{{ made }}</span>
           </p>
           <template v-if="preview">

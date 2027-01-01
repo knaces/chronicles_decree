@@ -23,7 +23,6 @@ import {
   backupMetaLabel,
   deleteBackupConfirmMessage,
   describeRestoreStatus,
-  formatBytes,
   isPendingRestoreSource,
   manifestFileRows,
   manifestJsonText,
@@ -33,6 +32,7 @@ import {
   timestampLabel,
   type ManifestFileRow,
 } from './admin-core';
+import { formatBytes } from '@/shared/units';
 
 const admin = useAdminStore();
 

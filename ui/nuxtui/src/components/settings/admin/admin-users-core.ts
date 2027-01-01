@@ -8,7 +8,7 @@ import type {
   UsageTotals,
 } from '@/contracts/wire.generated';
 import { formatUsd } from '@/components/context/usage-helpers';
-import { formatBytes } from './admin-core';
+import { formatBytes } from '@/shared/units';
 
 const MINUTE = 60_000;
 const UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [

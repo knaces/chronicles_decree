@@ -28,7 +28,6 @@ import {
   deleteBackupConfirmMessage,
   describeRestoreStatus,
   formatAuditDetail,
-  formatBytes,
   invitationIssuedFeedback,
   inviteConfirmMessage,
   inviteDisabledReason,
@@ -48,6 +47,7 @@ import {
   validateResetPassword,
   type CreateAccountForm,
 } from '../admin/admin-core';
+import { formatBytes } from '@/shared/units';
 import { actorPasswordFieldVisible, actorPasswordRequired } from '@/stores/auth-modes';
 
 function account(id: string, username: string, overrides: Partial<Account> = {}): Account {

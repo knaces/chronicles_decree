@@ -48,7 +48,6 @@ import { expressionTag, withExpressionTag } from '@/shared/expressions';
 import {
   GALLERY_ACCEPT_ATTR,
   GALLERY_ACCEPTED_LABEL,
-  formatGalleryBytes,
   galleryAssetLabel,
   galleryEntityLabel,
   galleryFilesError,
@@ -60,6 +59,7 @@ import {
   galleryUploadFileKey,
   isGalleryJobActive,
 } from '@/components/library/gallery-helpers';
+import { formatBytes } from '@/shared/units';
 import type {
   GalleryAssetDraftValue,
   GalleryMediaKind,
@@ -218,7 +218,7 @@ const uploadFileError = computed(() =>
 const uploadSummary = computed(() => {
   const files = uploadFiles.value;
   if (files.length === 0) return '';
-  const bytes = formatGalleryBytes(files.reduce((sum, file) => sum + file.size, 0));
+  const bytes = formatBytes(files.reduce((sum, file) => sum + file.size, 0));
   return files.length === 1 ? `${files[0]!.name} - ${bytes}` : `${files.length} images - ${bytes}`;
 });
 const uploadTagError = computed(() => galleryTagsError(uploadTags.value));
@@ -884,7 +884,7 @@ function dismissError(): void {
                 :data-gallery-asset-revision="asset.revision"
                 class="text-xs text-muted"
               >
-                {{ formatGalleryBytes(asset.size_bytes) }}
+                {{ formatBytes(asset.size_bytes) }}
               </span>
             </div>
             <div

@@ -13,7 +13,7 @@ import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import { useLibraryStore } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
-import { formatGalleryBytes } from '@/components/library/gallery-helpers';
+import { formatBytes } from '@/shared/units';
 import ImportResults from './ImportResults.vue';
 import {
   IMPORT_ACCEPT_ATTR,
@@ -178,7 +178,7 @@ async function submit(): Promise<void> {
       {{ fileError }}
     </p>
     <p v-else-if="file" data-import-file-selected class="text-xs text-muted">
-      {{ file.name }} - {{ formatGalleryBytes(file.size) }} - {{ fileKindLabel }}
+      {{ file.name }} - {{ formatBytes(file.size) }} - {{ fileKindLabel }}
     </p>
 
     <FormField

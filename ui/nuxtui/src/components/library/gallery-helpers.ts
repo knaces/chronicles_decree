@@ -101,13 +101,6 @@ export function galleryNoteError(note: string): string | null {
   return null;
 }
 
-export function formatGalleryBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
-
 export type GalleryJobLike = Pick<JobResponse, 'state' | 'kind' | 'owner'> &
   Partial<Pick<JobResponse, 'error' | 'code' | 'image_id'>> & {
     outcome?: unknown;

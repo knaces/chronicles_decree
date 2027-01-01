@@ -65,9 +65,9 @@ import {
   type CreateAccountForm,
   type EditAccountForm,
   type InvitationReveal,
-  formatBytes,
   isLocalAddress,
 } from './admin-core';
+import { formatBytes } from '@/shared/units';
 import {
   deleteAccountConfirmMessage,
   lastActiveLabel,
