@@ -59,6 +59,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestComfyListsAndCheck
 - TestComfyPicture
 - TestComfyProgressAndQueue
+- TestContentAsParts
 - TestEndpointModes
 - TestGenerateImageNativeChatFramingAndParseShapes
 - TestGenerateImageRequestFramingAndResponse
@@ -190,6 +191,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateCleansUpPartialOnFailure
 - TestCreateCorruptBackupSkipped
 - TestCreateExcludesArtifactsAndTempFiles
+- TestCreateKeepsADamagedChatAsItIs
 - TestCreateListGetDeleteNamesCollisionsManifest
 - TestCreateOpenProfileSnapshotTo
 - TestCreateProfileSnapshotterAndChatHook
@@ -259,10 +261,12 @@ No test functions.
 - TestAddUniverseCharacters
 - TestArchiveCopyImportNextToSource
 - TestArchiveExportImportAndAssets
+- TestCheckPromptbookLinkOnAnotherDay
 - TestConnectionBundleKeepsSecretsLocal
 - TestDuplicateCopiesContentAndGallery
 - TestExportDuringAnEditFitsItsCard
 - TestExportImportRoundTripAllKinds
+- TestImportAgainKeepsAddedTracks
 - TestImportCheckAndUpdateFromALink
 - TestImportDecisionMatrix
 - TestImportModesForEveryKind
@@ -893,6 +897,7 @@ No test functions.
 - TestGenerationE2EPartyParallel
 - TestGenerationE2EPartySequential
 - TestGenerationE2EPreDeltaFailureBoundary
+- TestGenerationE2EQueuedRewordsGiveWay
 - TestGenerationE2EReasoningStream
 - TestGenerationE2ERegenerateKeepsAskedReplies
 - TestGenerationE2ERegenerateWithoutCommitRestoresReply
@@ -998,6 +1003,7 @@ No test functions.
 - TestPublicLinkLimitsMissesAndKeepsItsSecretOutOfTheLog
 - TestPublicLinkShowsOnePictureUntilItEnds
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
+- TestReactionWithoutTextKeepsItsValueE2E
 - TestReadAroundJobsSeesAReplyThatEndsMeanwhile
 - TestRefusedRequestKeepsNewerSessionCookies
 - TestRegenerateHidesLaterAskedReply
@@ -1005,6 +1011,7 @@ No test functions.
 - TestRegenerateOrderAfterGroupedReply
 - TestRegenerateOrderAskedBeforeMain
 - TestRegeneratePartyNeedsMainReply
+- TestRegenerateRemovesPicturesOfLaterTurns
 - TestReorderQuickReplies
 - TestReplyCommandsRunOnce
 - TestReplyNowTwiceInOneTurn
@@ -1019,7 +1026,7 @@ No test functions.
 - TestSSEWriterHeartbeatStopsOnContextCancel
 - TestSSEWriterNotStartedAndFailedWriter
 - TestSSEWriterStartHeadersAndFrames
-- TestSSEWriterWriteCommentAndValidation
+- TestSSEWriterValidation
 - TestSaveChatPictureToGallery
 - TestSceneBackgrounds
 - TestSecretOfAMemberIsNotRewordedOrDrawn
@@ -1083,7 +1090,6 @@ No test functions.
 - TestEnsureCanonical
 - TestEnsureCanonicalOnAndUpdateCode
 - TestFingerprint
-- TestNextVersion
 - TestNormalizeVersion
 - TestStampAndUpdateDisplayKeepNames
 - TestUpdateKeepsDuplicateSlot
@@ -1211,11 +1217,10 @@ No test functions.
 
 ## internal/lorebook
 
-- TestBookAssetCleanerReceivesTx
 - TestBookCRUDAndCascade
 - TestBookCreatedDate
 - TestBookFingerprintAndBundleItem
-- TestEntriesUpdateReorderLoreViews
+- TestEntriesUpdateReorder
 
 ## internal/macros
 
@@ -1227,6 +1232,7 @@ No test functions.
 
 ## internal/media
 
+- TestBranchTracksAtTheMediaLimit
 - TestDetectImageMIMEAndExt
 - TestFailedDeleteRestoresPictureOverTheLimit
 - TestGalleryAcceptsClosedImageMIMEs
@@ -1297,6 +1303,7 @@ No test functions.
 - TestKeywordReadsAsManyMessagesAsSet
 - TestLineUp
 - TestLineUpByTriggers
+- TestLineUpHearsOnlyWhatCounts
 - TestLineUpLongRuns
 - TestMalformedChatIDRejectedBeforeHook
 - TestManagerSelectSkipsMissingCharacterAndIsReadOnly
@@ -1363,7 +1370,7 @@ No test functions.
 ## internal/promptscope
 
 - TestAllAndNormalize
-- TestIncludesDecodeEncode
+- TestIncludes
 - TestNormalizeRejectsUnknown
 - TestNormalizeStyles
 - TestScopeAndStageIDs
@@ -1413,6 +1420,7 @@ No test functions.
 - TestManagerNotifierSkipsFailedDeletes
 - TestModelListSaysWhetherAPlanPays
 - TestNanoGPTProviderAvailabilityPreserved
+- TestOpenAIGetsTheNewNameOfTheReplyLimit
 - TestOpenChatCacheBreakpointsExactRequestJSON
 - TestOpenChatInvalidOverrideRejected
 - TestOpenChatOnceDoesNotRetry
@@ -1595,6 +1603,7 @@ No test functions.
 - TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers
 - TestPartyCallsReadThePrefixTheSceneSent
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
+- TestPassedOverEntryWaitsHoweverItIsFound
 - TestPassedOverLoreLeavesAppendRoom
 - TestPassedOverLoreWaitsForRebuild
 - TestPayloadLoreActivationReportsBakedAndTransient
@@ -1735,6 +1744,7 @@ No test functions.
 - TestClaimCompressionDisabledAndConflictSkip
 - TestClaimCompressionHonorsServerFirstPriority
 - TestClaimCompressionLeasesCandidatesAndWritesThroughCAS
+- TestClaimCompressionLeavesAnEarlierModelItsRows
 - TestClaimCompressionNamesThePersonaToKeep
 - TestCommandsFindPictures
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
@@ -1902,6 +1912,7 @@ No test functions.
 - TestRevalidationComparesContent
 - TestStaticOnlyDisablesFallback
 - TestThemesListsFoldersWithAnEntryPage
+- TestThemesWithoutTheFolder
 - TestTraversalRejected
 
 ## internal/storage
@@ -1972,7 +1983,6 @@ No test functions.
 - TestUniverseBundledCharacters
 - TestUniverseCRUDAndIdentity
 - TestUniverseCreatedDate
-- TestUniverseLoreEntriesHomes
 - TestUniverseLoreEntryIDs
 - TestUniverseNotifierAndAssetCleaner
 - TestUniverseValidationAndHooks
