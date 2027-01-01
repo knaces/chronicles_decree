@@ -22,7 +22,7 @@ kind: design
 
 ### Change discipline <!-- id: ddecr_principles.4 -->
 
-- Pre-1.0: rebuild or reset; do not carry legacy migrations or compatibility shapes. Version bumps make stale data fail loud.
+- Pre-1.0: no compatibility shapes or conversions for older files, formats or APIs; version bumps make stale ones fail loud. Databases are upgraded in place by schema migrations, so the user's data survives (storage (ddecr_storage.1)).
 - Releases are alpha or beta (`1.0.0-beta.N`) until the user has tested the app and confirms 1.0. One file, the root `VERSION`, holds the number, and a build between releases names its commit, so a report says exactly what ran (tooling (ddecr_architecture.10)).
 - Root-cause fixes only: no symptom band-aids, no silent error swallowing, no partial migrations.
 - When reality contradicts a design page, fix the page in the same change. When a flaw invalidates an upstream design, stop and reconcile before building on it.

@@ -134,7 +134,7 @@ refs: companion/, scripts/, scripts/bundle.mjs, server/, server/defaults/, serve
 - Linux install creates a service user, a private data directory, documented env/flags precedence, and a systemd restart policy; `VERSION` and `-version` must match the build tag.
 - The app is AGPL-3.0 (root `LICENSE`), commercial use included: who shares or hosts a changed version offers its source. Every bundle, install and image carries the text, and Settings > About links the source.
 - Every bundle, install and image carries a `THIRD_PARTY_NOTICES.txt` that `scripts/notices.mjs` writes in the build: the Go modules linked for that target, the npm packages Vite put into the UI (`bundled-packages.json`), and the texts kept by hand (`server/THIRD_PARTY_NOTICES.txt`, `packaging/notices/`). A part without a license text fails the build.
-- Pre-1.0: version bumps make stale data fail loudly; schema tiers version independently; bundle formats carry their own version.
+- Pre-1.0: version bumps make stale files fail loudly, and databases migrate in place; schema tiers version independently; bundle formats carry their own version.
 - Deployment overrides are validated defaults (see configuration).
 
 refs: packaging/, packaging/notices/, scripts/notices.mjs, server/THIRD_PARTY_NOTICES.txt

@@ -38,7 +38,7 @@ Designs define purpose, ownership, and invariants; code follows the design, neve
 - **One owner per concern:** one module writes each aggregate; no second writer, no seam emulation, no copied helper. Extend or fix the owner.
 - **Complexity stays local:** shared mechanics live in a base/manager layer; variants stay thin.
 - **Project ownership:** each project/folder owns its docs, dependencies/lockfile, build/test scripts, and internal tooling; root `scripts/`, root docs, and release/packaging only orchestrate and assemble. Load project docs/build instructions only when working in that project.
-- **Pre-1.0:** no compatibility shims or legacy paths. Change the shape and bump the version to fail loud.
+- **Pre-1.0:** no compatibility shims or legacy paths in formats and APIs: change the shape and bump the version to fail loud. Databases are upgraded in place by schema migrations, so the user's data survives.
 - **Future plans are inputs:** each design lists the planned features its seams must accept without redesign; see [docs/plans/](docs/plans/).
 - **Open work is in the app's planner:** the backlog is [.chronicles_code/plans/backlog.md](.chronicles_code/plans/backlog.md). Keep it there, not in a second list under `docs/`. Planned work counts as approved: pick by merit and ask only about real trade-offs.
 - **Verification ladder:** types/vet -> scoped unit/API tests -> minimal browser smoke. Broad E2E/parity/baseline suites are not part of the loop; see [docs/verification.md](docs/verification.md).
