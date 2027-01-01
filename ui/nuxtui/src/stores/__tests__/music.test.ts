@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import { BehaviorSubject } from 'rxjs';
 
-const mocks = vi.hoisted(() => ({ record: null as any, chat: null as any, sound: null as any, speech: null as any, music: vi.fn(), make: vi.fn(), keep: vi.fn(), drop: vi.fn(), keepSound: vi.fn() }));
+const mocks = vi.hoisted(() => ({ record: null as any, chat: null as any, sound: null as any, health: null as any, speech: null as any, music: vi.fn(), make: vi.fn(), keep: vi.fn(), drop: vi.fn(), keepSound: vi.fn() }));
 
 vi.mock('@/sync', () => ({
   sync: {
@@ -32,6 +32,11 @@ vi.mock('../speech', async () => {
   return { useSpeechStore: () => mocks.speech };
 });
 
+vi.mock('../health', async () => {
+  const { reactive } = await import('vue');
+  mocks.health = reactive({ connection: 'ok' });
+  return { useHealthStore: () => mocks.health };
+});
 vi.mock('../step-up', () => ({ withStepUp: (run: () => unknown) => run() }));
 
 import { useMusicStore } from '../music';
@@ -186,6 +191,35 @@ describe('music of a chat', () => {
     await show(['a', 'b']);
     FakeAudio.all.find((audio) => !audio.paused)!.dispatchEvent(new Event('error'));
     expect(music.current?.id).toBe('b');
+  });
+
+  it('tries a track again once the server is back', async () => {
+    const music = useMusicStore();
+    await show(['c']);
+    mocks.health.connection = 'stale';
+    FakeAudio.all.find((audio) => !audio.paused)!.dispatchEvent(new Event('error'));
+    await nextTick();
+    expect(music.status).toBe('silent');
+    mocks.health.connection = 'ok';
+    await nextTick();
+    await nextTick();
+    expect(music.current?.id).toBe('c');
+  });
+
+  it('goes on with the next track after a pause, and not while sound is muted', async () => {
+    const music = useMusicStore();
+    await show(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(0);
+    music.toggle();
+    await vi.advanceTimersByTimeAsync(400);
+    music.next();
+    await vi.advanceTimersByTimeAsync(400);
+    expect([music.status, music.current?.id]).toEqual(['playing', 'b']);
+    mocks.sound.muted = true;
+    await vi.advanceTimersByTimeAsync(400);
+    music.next();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(playing()).toEqual([]);
   });
 
   it('asks for a track of a mood, and says why it cannot be made', async () => {

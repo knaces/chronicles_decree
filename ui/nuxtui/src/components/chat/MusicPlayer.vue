@@ -144,7 +144,7 @@ async function save(change: Promise<unknown>): Promise<void> {
       <RouterLink to="/library/music" class="text-primary underline" @click="emit('close')">library</RouterLink>
       or in the Gallery tab of the universe.
     </p>
-    <p v-if="chat.commandError" class="m-0 text-xs text-error" role="alert">{{ chat.commandError.message }}</p>
+    <p v-if="music.pickError" class="m-0 text-xs text-error" role="alert">{{ music.pickError }}</p>
 
     <MusicMaking v-if="music.mode !== 'off'" />
 

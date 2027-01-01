@@ -10,6 +10,7 @@ import { OWN_MUSIC_ID } from '../shared/entity-kinds';
 import type { TrackKind } from '../shared/entity-kinds';
 import { evenVolume, measureSound, storyChooses } from '../shared/music';
 import { useChatStore } from './chat';
+import { useHealthStore } from './health';
 import { useLibraryStore } from './library';
 import { runStoreMutation } from './mutation';
 import { useSoundStore } from './sound';
@@ -56,6 +57,7 @@ export const useMusicStore = defineStore('music', () => {
   const chat = useChatStore();
   const library = useLibraryStore();
   const sound = useSoundStore();
+  const health = useHealthStore();
   const speech = useSpeechStore();
 
   // --- What the chat may play ---------------------------------------------------
@@ -117,7 +119,12 @@ export const useMusicStore = defineStore('music', () => {
   /** Play a mood, or one track by its id; `none` is silence. */
   async function pick(play: string): Promise<void> {
     playHere();
-    if (await chat.runCommand(`/music ${play}`)) await load();
+    pickError.value = null;
+    const id = chat.activeChatId;
+    const result = await chat.runCommand(`/music ${play}`);
+    if (id !== chat.activeChatId) return;
+    if (!result || result.kind === 'error') pickError.value = chat.commandError?.message ?? 'The music could not be changed';
+    if (result) await load();
   }
 
   async function change(patch: Record<string, string | string[]>): Promise<boolean> {
@@ -131,7 +138,8 @@ export const useMusicStore = defineStore('music', () => {
   // --- New tracks -----------------------------------------------------------------
 
   const makeError = shallowRef<string | null>(null);
-  watch(() => chat.activeChatId, () => (makeError.value = null));
+  const pickError = shallowRef<string | null>(null);
+  watch(() => chat.activeChatId, () => (makeError.value = pickError.value = null));
 
   /** Have a track of this mood made now, whatever the limits say. */
   async function make(mood: string, words = ''): Promise<void> {
@@ -188,6 +196,8 @@ export const useMusicStore = defineStore('music', () => {
   const current = shallowRef<Track | null>(null);
   /** Tracks this browser cannot play. */
   const broken = shallowReactive(new Set<string>());
+  // A server that was away fails a track the same way; then they get another try.
+  watch(() => health.connection, (state) => state === 'ok' && broken.clear());
   const measured = shallowReactive(new Map<string, Sound>());
 
   let decks: Deck[] = [];
@@ -210,7 +220,7 @@ export const useMusicStore = defineStore('music', () => {
       const deck: Deck = { audio: new Audio(), track: null, fade: 0, target: 0, fadeMs: FADE_MS };
       deck.audio.addEventListener('timeupdate', () => nearEnd(deck));
       deck.audio.addEventListener('ended', () => {
-        if (deck === decks[front] && deck.track) step(1);
+        if (deck === decks[front] && deck.track && deck.target > 0) step(1);
       });
       deck.audio.addEventListener('error', () => fail(deck));
       return deck;
@@ -315,6 +325,14 @@ export const useMusicStore = defineStore('music', () => {
     if (list.length === 0) return;
     const at = list.findIndex((track) => track.id === current.value?.id);
     start(list[at < 0 ? 0 : (at + by + list.length) % list.length]!);
+  }
+
+  /** Next and Back play here, also after a pause. */
+  function go(by: 1 | -1): void {
+    if (!sound.allowed(() => go(by))) return;
+    playHere();
+    if (by === 1) step(1);
+    else back();
   }
 
   function back(): void {
@@ -491,8 +509,8 @@ export const useMusicStore = defineStore('music', () => {
     session.metadata = new MediaMetadata({ title: track.name, artist: track.moods.join(', ') });
     session.setActionHandler('play', toggle);
     session.setActionHandler('pause', toggle);
-    session.setActionHandler('nexttrack', () => step(1));
-    session.setActionHandler('previoustrack', back);
+    session.setActionHandler('nexttrack', () => go(1));
+    session.setActionHandler('previoustrack', () => go(-1));
   }
 
   watch([fitting, mode, held], settle, { flush: 'post' });
@@ -512,7 +530,7 @@ export const useMusicStore = defineStore('music', () => {
 
   return {
     state, mode, tracks, now, current, status, volume, volumeWorks, fitting, open,
-    load, pick, make, keep, drop, makeError, setMode, setCategories, toggle, next: () => step(1), back,
+    load, pick, make, keep, drop, makeError, setMode, setCategories, toggle, next: () => go(1), back: () => go(-1), pickError,
     measured, measure, listening, listenError, listen, stopListening,
   };
 });
