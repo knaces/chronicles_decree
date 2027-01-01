@@ -939,8 +939,9 @@ test('an exported chat imports as a new chat with the same messages', async ({ p
     await page.keyboard.press('Escape');
 
     await page.locator('[data-chat-main-bar] [data-chat-menu-trigger]').click();
-    const download = page.waitForEvent('download');
     await page.getByRole('menuitem', { name: 'Export chat' }).click();
+    const download = page.waitForEvent('download');
+    await page.locator('[data-confirm-dialog-confirm]').click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.zip$/);
     const archive = await file.path();
