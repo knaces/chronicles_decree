@@ -25,21 +25,6 @@ type KindSpec struct {
 	Validate        func(artifact map[string]any) []FieldError
 }
 
-// KindInfo is the resolved catalog-facing view of a registered kind.
-type KindInfo struct {
-	Kind             string   `json:"kind"`
-	Label            string   `json:"label"`
-	Description      string   `json:"description,omitempty"`
-	NextKinds        []string `json:"next_kinds,omitempty"`
-	TemplateSource   string   `json:"template_source"`
-	SchemaSource     string   `json:"schema_source"`
-	RequestOverrides bool     `json:"request_overrides"`
-	ConnectionNeeded bool     `json:"connection_required"`
-	ProfileTemplate  bool     `json:"profile_template_override"`
-	ProfileSchema    bool     `json:"profile_schema_override"`
-	ShippedVersion   string   `json:"shipped_version,omitempty"`
-}
-
 type kindEntry struct {
 	spec       KindSpec
 	version    string

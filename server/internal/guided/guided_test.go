@@ -13,6 +13,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
@@ -375,8 +376,15 @@ func TestPreflightCard(t *testing.T) {
 	f := newGuidedFixture(t)
 	ctx := context.Background()
 	f.patch(map[string]any{"guided.connection_id": f.conn.ID}, nil)
+	preflight := func(raw json.RawMessage) error {
+		var payload map[string]any
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			t.Fatal(err)
+		}
+		return f.mgr.ValidateAction(ctx, generation.OwnerGuided, "card", payload)
+	}
 	valid := json.RawMessage(`{"kind":"universe","brief":"A heist","context":"host draft facts"}`)
-	if err := f.mgr.PreflightCard(ctx, valid); err != nil {
+	if err := preflight(valid); err != nil {
 		t.Fatalf("valid preflight: %v", err)
 	}
 	// Context flows through preview and card payload validation identically.
@@ -394,8 +402,6 @@ func TestPreflightCard(t *testing.T) {
 		raw  string
 		code apperr.Code
 	}{
-		{"empty", ``, apperr.CodeValidation},
-		{"not object", `[]`, apperr.CodeValidation},
 		{"unknown field", `{"kind":"universe","brief":"x","extra":1}`, apperr.CodeValidation},
 		{"bad kind", `{"kind":"nope","brief":"x"}`, apperr.CodeValidation},
 		{"empty brief", `{"kind":"universe","brief":"  "}`, apperr.CodeValidation},
@@ -405,15 +411,15 @@ func TestPreflightCard(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := f.mgr.PreflightCard(ctx, json.RawMessage(tc.raw))
+			err := preflight(json.RawMessage(tc.raw))
 			if !apperr.Is(err, tc.code) {
-				t.Fatalf("PreflightCard err = %v, want code %s", err, tc.code)
+				t.Fatalf("preflight err = %v, want code %s", err, tc.code)
 			}
 		})
 	}
 	// Missing profile connection -> not_configured.
 	f.patch(nil, []string{"guided.connection_id"})
-	if err := f.mgr.PreflightCard(ctx, valid); !apperr.Is(err, apperr.CodeNotConfigured) {
+	if err := preflight(valid); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("missing connection err = %v", err)
 	}
 }

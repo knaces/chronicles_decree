@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -535,12 +534,6 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	return nil
 }
 
-// DeleteTx removes a card inside tx without notifying or running the inbound
-// reference guard.
-func (m *Manager) DeleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
-	return m.deleteTx(ctx, tx, id, expectedRevision, nil)
-}
-
 func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetTx(ctx, tx, id)
 	if err != nil {
@@ -574,50 +567,6 @@ func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expect
 		return apperr.Conflict("universe revision conflict", fresh)
 	}
 	return nil
-}
-
-// CardLoreEntries returns embedded lore entries (home G2) for one card,
-// ordered position then key with sequential stable numeric ids.
-func (m *Manager) CardLoreEntries(ctx context.Context, id string) ([]LoreEntryView, error) {
-	card, err := m.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return buildCardLoreViews(card, 1), nil
-}
-
-// LoreEntries returns embedded lore entries across all cards (home G2).
-func (m *Manager) LoreEntries(ctx context.Context) ([]LoreEntryView, error) {
-	cards, err := m.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := []LoreEntryView{}
-	nextID := int64(1)
-	for _, card := range cards {
-		views := buildCardLoreViews(card, nextID)
-		out = append(out, views...)
-		nextID += int64(len(views))
-	}
-	return out, nil
-}
-
-func buildCardLoreViews(card Card, startID int64) []LoreEntryView {
-	entries := append([]LoreEntry(nil), card.Data.Lorebook...)
-	sort.SliceStable(entries, func(i, j int) bool {
-		if entries[i].Position != entries[j].Position {
-			return entries[i].Position < entries[j].Position
-		}
-		return entries[i].Key < entries[j].Key
-	})
-	out := make([]LoreEntryView, 0, len(entries))
-	for i, entry := range entries {
-		out = append(out, LoreEntryView{
-			ID: startID + int64(i), Home: Home, BookID: card.ID, BookName: card.Name,
-			Key: entry.Key, Position: entry.Position, Spec: entry.Spec,
-		})
-	}
-	return out
 }
 
 const cardColumns = `SELECT id, name, display_name, created_by, version, tags_json, data_json, fingerprint, created_at, updated_at, revision`

@@ -11,7 +11,6 @@
 package promptscope
 
 import (
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -124,32 +123,6 @@ func NormalizeStrings(raw []string) (Set, error) {
 		converted[i] = Surface(item)
 	}
 	return Normalize(converted)
-}
-
-// Encode serializes a normalized set for storage.
-func Encode(set Set) string {
-	raw, err := json.Marshal(set)
-	if err != nil {
-		raw, _ = json.Marshal(All())
-	}
-	return string(raw)
-}
-
-// Decode reads a stored set. Missing or invalid data falls back to every
-// surface so an old row keeps working.
-func Decode(raw string) Set {
-	if strings.TrimSpace(raw) == "" {
-		return All()
-	}
-	var set Set
-	if err := json.Unmarshal([]byte(raw), &set); err != nil {
-		return All()
-	}
-	normalized, err := Normalize(set)
-	if err != nil {
-		return All()
-	}
-	return normalized
 }
 
 // Includes reports whether a surface is selected. An empty set includes every

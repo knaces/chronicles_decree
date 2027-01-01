@@ -267,12 +267,4 @@ func TestInternalPromptResolverProfileLoreSkipsMalformed(t *testing.T) {
 		entries[0].Self != "Malformed World" || entries[0].Home != lore.HomeUniverse {
 		t.Fatalf("profileLore malformed skip = %+v", entries)
 	}
-	// No attachment list means no G4 user lore entries.
-	views, err := sp.Lorebooks.LoreEntries(ctx)
-	if err != nil {
-		t.Fatalf("LoreEntries: %v", err)
-	}
-	if len(views) != 0 {
-		t.Fatalf("fixture unexpectedly has user entries: %+v", views)
-	}
 }

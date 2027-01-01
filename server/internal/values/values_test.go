@@ -143,11 +143,4 @@ func TestNormalizeAndMergeRefs(t *testing.T) {
 	if got := NormalizeRefs(nil); got == nil || len(got) != 0 {
 		t.Fatalf("NormalizeRefs(nil) = %#v, want empty non-nil", got)
 	}
-	merged := MergeRefs([]string{" p1 ", "p2", ""}, []string{"p2", " p3 ", "p1"})
-	if want := []string{"p1", "p2", "p3"}; !reflect.DeepEqual(merged, want) {
-		t.Fatalf("MergeRefs = %#v, want %#v", merged, want)
-	}
-	if got := MergeRefs(nil, nil); got == nil || len(got) != 0 {
-		t.Fatalf("MergeRefs(nil, nil) = %#v, want empty non-nil", got)
-	}
 }

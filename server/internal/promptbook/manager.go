@@ -598,12 +598,6 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	return nil
 }
 
-// DeleteTx removes an entry inside tx without notifying or running the inbound
-// reference guard.
-func (m *Manager) DeleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
-	return m.deleteTx(ctx, tx, id, expectedRevision, nil)
-}
-
 func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetTx(ctx, tx, id)
 	if err != nil {

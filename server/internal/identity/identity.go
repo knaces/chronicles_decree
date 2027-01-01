@@ -339,38 +339,6 @@ func Fingerprint(v any) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// Same reports whether two values have the same fingerprint.
-func Same(a, b any) (bool, error) {
-	af, err := Fingerprint(a)
-	if err != nil {
-		return false, err
-	}
-	bf, err := Fingerprint(b)
-	if err != nil {
-		return false, err
-	}
-	return af == bf, nil
-}
-
-// NextVersion bumps the last numeric component of a dotted version.
-func NextVersion(version string) (string, bool) {
-	raw := strings.TrimSpace(version)
-	parts, ok := parseVersion(raw)
-	if !ok || len(parts) == 0 {
-		return version, false
-	}
-	parts[len(parts)-1]++
-	text := make([]string, len(parts))
-	for i, n := range parts {
-		text[i] = strconv.Itoa(n)
-	}
-	next := strings.Join(text, ".")
-	if raw != "" && (raw[0] == 'v' || raw[0] == 'V') {
-		next = raw[:1] + next
-	}
-	return next, true
-}
-
 func base36(v, width int) string {
 	if v <= 0 {
 		return strings.Repeat("0", width)

@@ -638,25 +638,6 @@ func (m *Manager) ValidateAction(ctx context.Context, ownerKind generation.Owner
 	return m.preflightCardPayload(ctx, p)
 }
 
-// PreflightCard validates a guided card action payload before any action
-// record or job is created: strict payload decode, template/schema
-// resolution, render, connection resolution, and fit check. It makes no
-// provider call and no writes.
-func (m *Manager) PreflightCard(ctx context.Context, payload json.RawMessage) error {
-	trimmed := bytes.TrimSpace(payload)
-	if len(trimmed) == 0 {
-		return apperr.Validation("invalid action payload", "payload is required")
-	}
-	if trimmed[0] != '{' {
-		return apperr.Validation("invalid action payload", "payload must be a JSON object")
-	}
-	p, err := decodeCardPayloadBytes(trimmed)
-	if err != nil {
-		return err
-	}
-	return m.preflightCardPayload(ctx, p)
-}
-
 func (m *Manager) preflightCardPayload(ctx context.Context, p cardPayload) error {
 	if _, ok := m.registry.get(p.Kind); !ok {
 		return apperr.Validation("invalid action payload", fmt.Sprintf("kind must be one of: %s", strings.Join(m.registry.order, ", ")))

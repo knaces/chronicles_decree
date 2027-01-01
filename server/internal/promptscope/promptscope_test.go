@@ -69,7 +69,7 @@ func TestScopeAndStageIDs(t *testing.T) {
 	}
 }
 
-func TestIncludesDecodeEncode(t *testing.T) {
+func TestIncludes(t *testing.T) {
 	var empty Set
 	if !empty.Includes(User) || !empty.Includes(Party) || !empty.Includes(Universe) {
 		t.Fatal("empty set must include every surface")
@@ -77,15 +77,5 @@ func TestIncludesDecodeEncode(t *testing.T) {
 	set, _ := Normalize([]Surface{Party})
 	if set.Includes(User) || !set.Includes(Party) || set.Includes(Universe) {
 		t.Fatalf("party set includes wrong surfaces: %v", set)
-	}
-	decoded := Decode(Encode(set))
-	if !decoded.Equal(set) {
-		t.Fatalf("decode(encode) = %v, want %v", decoded, set)
-	}
-	if got := Decode(""); !got.Equal(All()) {
-		t.Fatalf("Decode(empty) = %v", got)
-	}
-	if got := Decode("not-json"); !got.Equal(All()) {
-		t.Fatalf("Decode(invalid) = %v", got)
 	}
 }

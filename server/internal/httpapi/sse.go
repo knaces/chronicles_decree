@@ -149,12 +149,6 @@ func (s *sseWriter) WriteData(seq int64, event string, data []byte) error {
 	return s.writeBytes(frame)
 }
 
-// WriteComment emits one SSE comment line (`: <text>\n\n`). Line breaks in
-// text are flattened so the comment stays one line.
-func (s *sseWriter) WriteComment(text string) error {
-	return s.writeComment(sanitizeSSELine(text))
-}
-
 func (s *sseWriter) writeComment(text string) error {
 	if s == nil {
 		return errSSENoWriter
@@ -229,11 +223,4 @@ func sseFrame(seq int64, event string, data []byte) ([]byte, error) {
 	b.Write(data)
 	b.WriteString("\n\n")
 	return b.Bytes(), nil
-}
-
-func sanitizeSSELine(text string) string {
-	text = strings.ReplaceAll(text, "\r\n", " ")
-	text = strings.ReplaceAll(text, "\r", " ")
-	text = strings.ReplaceAll(text, "\n", " ")
-	return text
 }

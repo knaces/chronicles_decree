@@ -222,22 +222,3 @@ func NormalizeRefs(raw []string) []string {
 	}
 	return out
 }
-
-// MergeRefs concatenates primary and extra and returns their trimmed,
-// de-duplicated references in first-seen order (primary entries win). The
-// result is always non-nil.
-func MergeRefs(primary, extra []string) []string {
-	out := make([]string, 0, len(primary)+len(extra))
-	seen := make(map[string]bool, len(primary)+len(extra))
-	for _, list := range [][]string{primary, extra} {
-		for _, item := range list {
-			ref := strings.TrimSpace(item)
-			if ref == "" || seen[ref] {
-				continue
-			}
-			seen[ref] = true
-			out = append(out, ref)
-		}
-	}
-	return out
-}

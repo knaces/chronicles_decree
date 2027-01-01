@@ -217,19 +217,6 @@ func TestCharacterValidationHooksAndLore(t *testing.T) {
 	if string(sheet.Data.Entries[0].Spec) != `{"description":"norm"}` {
 		t.Fatalf("normalized spec = %s", sheet.Data.Entries[0].Spec)
 	}
-	views, err := hooked.SheetLoreEntries(ctx, sheet.ID)
-	if err != nil || len(views) != 3 || views[0].Key != "c" || views[1].Key != "a" || views[2].Key != "b" {
-		t.Fatalf("SheetLoreEntries = %+v, %v", views, err)
-	}
-	for i, view := range views {
-		if view.ID != int64(i+1) || view.Home != "character" || view.BookID != sheet.ID {
-			t.Fatalf("view = %+v", view)
-		}
-	}
-	all, err := hooked.LoreEntries(ctx)
-	if err != nil || len(all) != 3 {
-		t.Fatalf("LoreEntries = %+v, %v", all, err)
-	}
 }
 
 func TestCharacterNotifierAndAssetCleaner(t *testing.T) {

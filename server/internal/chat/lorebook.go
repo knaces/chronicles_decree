@@ -352,22 +352,3 @@ func (m *Manager) ChatLoreEntriesTx(ctx context.Context, tx storage.Tx) ([]LoreE
 	}
 	return out, nil
 }
-
-// ChatLoreEntries returns all chat lore entries as shared G1 lore views.
-func (m *Manager) ChatLoreEntries(ctx context.Context, chatID string) ([]LoreEntryView, error) {
-	sess, err := m.acquireExisting(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	defer sess.Release()
-	var out []LoreEntryView
-	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
-		var err error
-		out, err = m.ChatLoreEntriesTx(ctx, tx)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}

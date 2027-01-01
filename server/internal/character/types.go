@@ -87,17 +87,6 @@ type PreparedSheet struct {
 	Fingerprint string
 }
 
-// LoreEntryView is the shared read view consumed by lore resolution.
-type LoreEntryView struct {
-	ID       int64           `json:"id"`
-	Home     string          `json:"home"`
-	BookID   string          `json:"book_id"`
-	BookName string          `json:"book_name"`
-	Key      string          `json:"key"`
-	Position int             `json:"position"`
-	Spec     json.RawMessage `json:"spec"`
-}
-
 // Home is the lore group home for character sheets (G5).
 const Home = "character"
 

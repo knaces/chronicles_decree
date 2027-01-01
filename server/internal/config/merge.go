@@ -184,39 +184,6 @@ func SetPath(m map[string]any, dotted string, v any) (map[string]any, error) {
 	return out, nil
 }
 
-// DeletePath returns a copy of m with the dotted path removed. The boolean
-// reports whether the path existed.
-func DeletePath(m map[string]any, dotted string) (map[string]any, bool) {
-	out := vals.CloneJSONMap(m)
-	if out == nil {
-		out = map[string]any{}
-	}
-	if dotted == "" {
-		return out, false
-	}
-	parts := strings.Split(dotted, ".")
-	if !validPathParts(parts) {
-		return out, false
-	}
-	deleted := deleteExisting(out, parts)
-	return out, deleted
-}
-
-func deleteExisting(m map[string]any, parts []string) bool {
-	if len(parts) == 1 {
-		if _, ok := m[parts[0]]; !ok {
-			return false
-		}
-		delete(m, parts[0])
-		return true
-	}
-	child, ok := m[parts[0]].(map[string]any)
-	if !ok {
-		return false
-	}
-	return deleteExisting(child, parts[1:])
-}
-
 func validPathParts(parts []string) bool {
 	if len(parts) == 0 {
 		return false

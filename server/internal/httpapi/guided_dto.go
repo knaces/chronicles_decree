@@ -108,23 +108,3 @@ type GuidedPreviewResponse struct {
 	SchemaSource   string                       `json:"schema_source"`
 	ConnectionID   string                       `json:"connection_id"`
 }
-
-// GuidedInvalidDetails is the 422 guided_invalid error details shape (stream
-// error event data carries the same keys).
-type GuidedInvalidDetails struct {
-	Kind             string                     `json:"kind,omitempty"`
-	Reason           string                     `json:"reason,omitempty"`
-	Message          string                     `json:"message,omitempty"`
-	RawTail          string                     `json:"raw_tail,omitempty"`
-	FinishReason     string                     `json:"finish_reason,omitempty"`
-	ResponseID       string                     `json:"response_id,omitempty"`
-	Truncated        bool                       `json:"truncated,omitempty"`
-	TruncationCause  string                     `json:"truncation_cause,omitempty"`
-	ValidationErrors []GuidedFieldErrorResponse `json:"validation_errors,omitempty"`
-}
-
-// GuidedFieldErrorResponse is one artifact validation error.
-type GuidedFieldErrorResponse struct {
-	Path    string `json:"path"`
-	Message string `json:"message"`
-}

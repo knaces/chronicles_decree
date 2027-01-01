@@ -160,33 +160,24 @@ func TestChatLoreEntriesViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views, err := env.mgr.ChatLoreEntries(ctx, chat.ID)
+	sess, err := env.store.Acquire(ctx, chat.ID)
 	if err != nil {
-		t.Fatalf("ChatLoreEntries: %v", err)
+		t.Fatal(err)
+	}
+	defer sess.Release()
+	var views []LoreEntryView
+	if err := sess.DB.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		views, err = env.mgr.ChatLoreEntriesTx(ctx, tx)
+		return err
+	}); err != nil {
+		t.Fatalf("ChatLoreEntriesTx: %v", err)
 	}
 	if len(views) != 2 || views[0].Key != "First" || views[1].Key != "Second" {
 		t.Fatalf("views = %+v", views)
 	}
 	if v := views[0]; v.ID != 1 || v.Ref != "chat:"+first.ID || v.Home != lore.HomeChat || string(v.Spec) != string(first.Spec) {
 		t.Fatalf("view = %+v, want entry %+v", v, first)
-	}
-
-	// ChatLoreEntriesTx returns the same views from a caller transaction.
-	sess, err := env.store.Acquire(ctx, chat.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sess.Release()
-	var txViews []LoreEntryView
-	if err := sess.DB.Read(ctx, func(tx storage.Tx) error {
-		var gerr error
-		txViews, gerr = env.mgr.ChatLoreEntriesTx(ctx, tx)
-		return gerr
-	}); err != nil {
-		t.Fatalf("ChatLoreEntriesTx: %v", err)
-	}
-	if !reflect.DeepEqual(txViews, views) {
-		t.Fatalf("tx views = %+v, want %+v", txViews, views)
 	}
 }
 

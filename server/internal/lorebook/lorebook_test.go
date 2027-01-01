@@ -151,33 +151,7 @@ func TestBookCreatedDate(t *testing.T) {
 	}
 }
 
-func TestBookAssetCleanerReceivesTx(t *testing.T) {
-	t.Parallel()
-	m := newManager(t, lorebook.Hooks{})
-	ctx := context.Background()
-	book, err := m.CreateBook(ctx, lorebook.BookInput{Name: "Gallery"})
-	if err != nil {
-		t.Fatalf("CreateBook: %v", err)
-	}
-	var (
-		cleanedKind string
-		cleanedID   string
-		gotTx       storage.Tx
-	)
-	m.SetAssetCleaner(func(ctx context.Context, tx storage.Tx, kind, id string) error {
-		gotTx = tx
-		cleanedKind, cleanedID = kind, id
-		return nil
-	})
-	if err := m.DeleteBook(ctx, book.ID, 1); err != nil {
-		t.Fatalf("DeleteBook: %v", err)
-	}
-	if gotTx == nil || cleanedKind != "lorebook" || cleanedID != book.ID {
-		t.Fatalf("cleaner = %q:%q tx=%v", cleanedKind, cleanedID, gotTx != nil)
-	}
-}
-
-func TestEntriesUpdateReorderLoreViews(t *testing.T) {
+func TestEntriesUpdateReorder(t *testing.T) {
 	t.Parallel()
 	m := newManager(t, lorebook.Hooks{
 		NormalizeLoreSpec: func(key string, raw json.RawMessage) (json.RawMessage, error) {
@@ -250,21 +224,6 @@ func TestEntriesUpdateReorderLoreViews(t *testing.T) {
 	}
 	if err := m.DeleteEntry(ctx, book.ID, c.ID, freshC.Revision); err != nil {
 		t.Fatalf("DeleteEntry: %v", err)
-	}
-
-	// Lore views (home G4).
-	views, err := m.BookLoreEntries(ctx, book.ID)
-	if err != nil || len(views) != 2 {
-		t.Fatalf("BookLoreEntries = %+v, %v", views, err)
-	}
-	for i, view := range views {
-		if view.Home != "user" || view.BookID != book.ID || view.BookName != "7L7_Lore" || view.ID != int64(i+1) {
-			t.Fatalf("view = %+v", view)
-		}
-	}
-	all, err := m.LoreEntries(ctx)
-	if err != nil || len(all) != 2 {
-		t.Fatalf("LoreEntries = %+v, %v", all, err)
 	}
 }
 

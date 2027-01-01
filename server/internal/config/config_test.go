@@ -152,20 +152,6 @@ func TestApplyClearAndPaths(t *testing.T) {
 	if _, err := config.SetPath(base, "b.c", 1); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("SetPath through scalar err = %v", err)
 	}
-
-	del, existed := config.DeletePath(base, "a.y.z")
-	if !existed {
-		t.Fatal("DeletePath existed = false")
-	}
-	if _, ok := config.GetPath(del, "a.y.z"); ok {
-		t.Fatal("DeletePath left value")
-	}
-	if _, ok := config.GetPath(base, "a.y.z"); !ok {
-		t.Fatal("DeletePath mutated base")
-	}
-	if _, existed := config.DeletePath(base, "a.y.none"); existed {
-		t.Fatal("DeletePath missing existed = true")
-	}
 }
 
 func TestExpandPatch(t *testing.T) {

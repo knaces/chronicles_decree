@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -477,12 +476,6 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	return nil
 }
 
-// DeleteTx removes a sheet inside tx without notifying or running the inbound
-// reference guard.
-func (m *Manager) DeleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
-	return m.deleteTx(ctx, tx, id, expectedRevision, nil)
-}
-
 func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetTx(ctx, tx, id)
 	if err != nil {
@@ -513,50 +506,6 @@ func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expect
 		return apperr.Conflict("character revision conflict", fresh)
 	}
 	return nil
-}
-
-// SheetLoreEntries returns the entries of the lorebook of a sheet (home G5) ordered by
-// position then key with sequential stable numeric ids.
-func (m *Manager) SheetLoreEntries(ctx context.Context, id string) ([]LoreEntryView, error) {
-	sheet, err := m.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return buildSheetLoreViews(sheet, 1), nil
-}
-
-// LoreEntries returns all sheet entries across all sheets (home G5).
-func (m *Manager) LoreEntries(ctx context.Context) ([]LoreEntryView, error) {
-	sheets, err := m.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := []LoreEntryView{}
-	nextID := int64(1)
-	for _, sheet := range sheets {
-		views := buildSheetLoreViews(sheet, nextID)
-		out = append(out, views...)
-		nextID += int64(len(views))
-	}
-	return out, nil
-}
-
-func buildSheetLoreViews(sheet Sheet, startID int64) []LoreEntryView {
-	entries := append([]LoreEntry(nil), sheet.Data.Entries...)
-	sort.SliceStable(entries, func(i, j int) bool {
-		if entries[i].Position != entries[j].Position {
-			return entries[i].Position < entries[j].Position
-		}
-		return entries[i].Key < entries[j].Key
-	})
-	out := make([]LoreEntryView, 0, len(entries))
-	for i, entry := range entries {
-		out = append(out, LoreEntryView{
-			ID: startID + int64(i), Home: Home, BookID: sheet.ID, BookName: sheet.Name,
-			Key: entry.Key, Position: entry.Position, Spec: entry.Spec,
-		})
-	}
-	return out
 }
 
 const sheetColumns = `SELECT id, name, display_name, created_by, version, tags_json, persona, data_json, fingerprint, created_at, updated_at, revision`

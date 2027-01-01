@@ -223,28 +223,6 @@ func TestAllocate(t *testing.T) {
 	}
 }
 
-func TestNextVersion(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		in, want string
-		ok       bool
-	}{
-		{"1.2", "1.3", true},
-		{"1.2.0", "1.2.1", true},
-		{"v2", "v3", true},
-		{" 1.0 ", "1.1", true},
-		{"draft", "draft", false},
-		{"1.0-beta", "1.0-beta", false},
-		{"", "", false},
-	}
-	for _, tc := range cases {
-		got, ok := identity.NextVersion(tc.in)
-		if got != tc.want || ok != tc.ok {
-			t.Errorf("NextVersion(%q) = %q,%v; want %q,%v", tc.in, got, ok, tc.want, tc.ok)
-		}
-	}
-}
-
 func TestNormalizeVersion(t *testing.T) {
 	t.Parallel()
 	if got, err := identity.NormalizeVersion(""); err != nil || got != "1.0" {
@@ -258,16 +236,25 @@ func TestNormalizeVersion(t *testing.T) {
 	}
 }
 
+func sameContent(a, b any) (bool, error) {
+	first, err := identity.Fingerprint(a)
+	if err != nil {
+		return false, err
+	}
+	second, err := identity.Fingerprint(b)
+	return first == second, err
+}
+
 func TestFingerprint(t *testing.T) {
 	t.Parallel()
 	a := map[string]any{"name": "Mira", "tags": []string{"scout"}, "n": 1}
 	b := map[string]any{"n": 1, "tags": []string{"scout"}, "name": "Mira"}
-	same, err := identity.Same(a, b)
+	same, err := sameContent(a, b)
 	if err != nil || !same {
 		t.Fatalf("Same(same content) = %v, %v", same, err)
 	}
 	c := map[string]any{"name": "Mira", "tags": []string{"scout"}, "n": 2}
-	same, err = identity.Same(a, c)
+	same, err = sameContent(a, c)
 	if err != nil || same {
 		t.Fatalf("Same(changed content) = %v, %v", same, err)
 	}
@@ -275,7 +262,7 @@ func TestFingerprint(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{ "n":1, "name":"Mira", "tags":["scout"] }`), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	same, err = identity.Same(a, decoded)
+	same, err = sameContent(a, decoded)
 	if err != nil || !same {
 		t.Fatalf("Same(round-trip) = %v, %v", same, err)
 	}

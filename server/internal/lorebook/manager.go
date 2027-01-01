@@ -144,7 +144,6 @@ type Manager struct {
 	clock      func() time.Time
 	hooks      Hooks
 	notify     func(kind, id string)
-	assets     func(ctx context.Context, tx storage.Tx, kind, id string) error
 	deleteRefs library.DeleteReferencePreparer
 }
 
@@ -158,12 +157,6 @@ func New(db *storage.DB, clock func() time.Time, hooks Hooks) *Manager {
 
 // SetNotifier installs a post-commit change callback (kind, id).
 func (m *Manager) SetNotifier(fn func(kind, id string)) { m.notify = fn }
-
-// SetAssetCleaner installs an optional asset cleanup hook invoked inside the
-// book delete transaction with the transaction and owning entity ids.
-func (m *Manager) SetAssetCleaner(fn func(ctx context.Context, tx storage.Tx, kind, id string) error) {
-	m.assets = fn
-}
 
 // SetDeleteReferencePreparer installs the inbound reference guard invoked by
 // DeleteBook before the profile write transaction and checked inside it.
@@ -728,11 +721,6 @@ func (m *Manager) deleteBookTx(ctx context.Context, tx storage.Tx, id string, ex
 			return err
 		}
 	}
-	if m.assets != nil {
-		if err := m.assets(ctx, tx, kindName, current.ID); err != nil {
-			return err
-		}
-	}
 	if _, err := tx.Exec(ctx, `DELETE FROM lorebook_entry WHERE book_id = ?`, current.ID); err != nil {
 		return err
 	}
@@ -1077,19 +1065,6 @@ func (m *Manager) ReorderEntriesTx(ctx context.Context, tx storage.Tx, bookID st
 	return m.ListEntriesTx(ctx, tx, book.ID)
 }
 
-// BookLoreEntries returns one book's entries as lore views (G4).
-func (m *Manager) BookLoreEntries(ctx context.Context, bookID string) ([]LoreEntryView, error) {
-	book, err := m.GetBook(ctx, bookID)
-	if err != nil {
-		return nil, err
-	}
-	entries, err := m.ListEntries(ctx, book.ID)
-	if err != nil {
-		return nil, err
-	}
-	return buildLoreViews(book, entries, 1), nil
-}
-
 // BookLoreEntriesByIds returns the entries of the attached user books in
 // attachment ref order with sequential view ids (G4). Missing books are
 // skipped so dangling chat attachment refs never break prompt assembly.
@@ -1108,26 +1083,6 @@ func (m *Manager) BookLoreEntriesByIds(ctx context.Context, bookIDs []string) ([
 			}
 			return nil, err
 		}
-		entries, err := m.ListEntries(ctx, book.ID)
-		if err != nil {
-			return nil, err
-		}
-		views := buildLoreViews(book, entries, nextID)
-		out = append(out, views...)
-		nextID += int64(len(views))
-	}
-	return out, nil
-}
-
-// LoreEntries returns all user lorebook entries across books (G4).
-func (m *Manager) LoreEntries(ctx context.Context) ([]LoreEntryView, error) {
-	books, err := m.ListBooks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := []LoreEntryView{}
-	nextID := int64(1)
-	for _, book := range books {
 		entries, err := m.ListEntries(ctx, book.ID)
 		if err != nil {
 			return nil, err

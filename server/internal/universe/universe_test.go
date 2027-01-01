@@ -317,41 +317,6 @@ func TestUniverseValidationAndHooks(t *testing.T) {
 	}
 }
 
-func TestUniverseLoreEntriesHomes(t *testing.T) {
-	t.Parallel()
-	m := newManager(t, universe.Hooks{})
-	ctx := context.Background()
-	card, err := m.Create(ctx, universe.CardInput{Name: "Mira", Data: universe.CardData{
-		Lorebook: []universe.LoreEntry{
-			{Key: "b", Position: 1, Spec: json.RawMessage(`{"description":"B"}`)},
-			{Key: "a", Position: 1, Spec: json.RawMessage(`{"description":"A"}`)},
-			{Key: "c", Position: 0, Spec: json.RawMessage(`{"description":"C"}`)},
-		},
-	}})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	views, err := m.CardLoreEntries(ctx, card.ID)
-	if err != nil {
-		t.Fatalf("CardLoreEntries: %v", err)
-	}
-	if len(views) != 3 || views[0].Key != "c" || views[1].Key != "a" || views[2].Key != "b" {
-		t.Fatalf("order = %+v", views)
-	}
-	for i, view := range views {
-		if view.ID != int64(i+1) || view.Home != "universe" || view.BookID != card.ID || view.BookName != card.Name {
-			t.Fatalf("view[%d] = %+v", i, view)
-		}
-	}
-	all, err := m.LoreEntries(ctx)
-	if err != nil || len(all) != 3 || all[0].Home != "universe" {
-		t.Fatalf("LoreEntries = %+v, %v", all, err)
-	}
-	if _, err := m.CardLoreEntries(ctx, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("missing CardLoreEntries = %v", err)
-	}
-}
-
 func TestUniverseNotifierAndAssetCleaner(t *testing.T) {
 	t.Parallel()
 	m := newManager(t, universe.Hooks{})

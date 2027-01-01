@@ -206,11 +206,6 @@ func (m *Manager) Get(ctx context.Context, id string) (QuickReply, error) {
 	return out, err
 }
 
-// GetTx returns one quick reply by id inside tx.
-func (m *Manager) GetTx(ctx context.Context, tx storage.Tx, id string) (QuickReply, error) {
-	return m.getTx(ctx, tx, id)
-}
-
 func (m *Manager) getTx(ctx context.Context, tx storage.Tx, id string) (QuickReply, error) {
 	q, err := scanQuickReply(tx.QueryRow(ctx, `SELECT `+quickReplyColumns+`
 		FROM quick_reply WHERE id = ?`, strings.TrimSpace(id)))

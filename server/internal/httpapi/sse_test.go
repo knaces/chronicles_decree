@@ -63,13 +63,10 @@ func TestSSEWriterStartHeadersAndFrames(t *testing.T) {
 	}
 }
 
-func TestSSEWriterWriteCommentAndValidation(t *testing.T) {
+func TestSSEWriterValidation(t *testing.T) {
 	rec := httptest.NewRecorder()
 	w := newSSEWriter(newSSETestCall(rec))
 	w.Start()
-	if err := w.WriteComment("note\nsecond"); err != nil {
-		t.Fatalf("WriteComment: %v", err)
-	}
 	if err := w.WriteData(1, "bad\nname", []byte(`{}`)); err == nil {
 		t.Fatal("newline event name accepted")
 	}
@@ -77,7 +74,7 @@ func TestSSEWriterWriteCommentAndValidation(t *testing.T) {
 		t.Fatal("invalid JSON accepted")
 	}
 	w.Close()
-	if got := rec.Body.String(); got != ": note second\n\n" {
+	if got := rec.Body.String(); got != "" {
 		t.Fatalf("body = %q", got)
 	}
 }
