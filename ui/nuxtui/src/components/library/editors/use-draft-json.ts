@@ -20,6 +20,8 @@ import type {
 } from './editor-helpers';
 import type { EditorDraftBinding } from './use-editor-draft';
 
+type JsonBinding<T> = Pick<EditorDraftBinding<T>, 'value' | 'setValue'>;
+
 export interface DraftJsonState {
   text: ComputedRef<string>;
   errors: Ref<string[]>;
@@ -28,7 +30,7 @@ export interface DraftJsonState {
 }
 
 function createDraftJsonState<T>(
-  binding: EditorDraftBinding<T>,
+  binding: JsonBinding<T>,
   validate: (raw: unknown) => JsonShapeResult<T>,
 ): DraftJsonState {
   const text = ref('');
@@ -87,7 +89,17 @@ function createDraftJsonState<T>(
 export function useUniverseDraftJson(
   binding: EditorDraftBinding<UniverseDraftValue>,
 ): DraftJsonState {
-  return createDraftJsonState(binding, validateUniverseDraftJson);
+  // The stored names of the scenarios belong to the draft, not to the card shown here.
+  const shown = computed<UniverseDraftValue | null>(() => {
+    if (!binding.value.value) return null;
+    const { scenario_names: _names, ...card } = binding.value.value;
+    return card;
+  });
+  const setValue = (next: UniverseDraftValue): void => {
+    const names = binding.value.value?.scenario_names;
+    binding.setValue(names ? { ...next, scenario_names: names } : next);
+  };
+  return createDraftJsonState({ value: shown, setValue }, validateUniverseDraftJson);
 }
 
 export function useCharacterDraftJson(

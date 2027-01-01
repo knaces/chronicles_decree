@@ -168,6 +168,8 @@ describe('UniverseEditor', () => {
       version: '1.0',
       tags: ['one', 'two'],
       data: expectedData,
+      // Beside the card, so the chats of the scenario follow.
+      renamed_scenarios: { Tavern: 'Tavern Renamed' },
     });
     const sent = harness.library.universes.update.mock.calls[0]![1] as { name: string };
     expect(sent.name).toBe('New Name');

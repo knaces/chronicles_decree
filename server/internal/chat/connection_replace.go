@@ -14,6 +14,30 @@ import (
 // extra does the same for state other owners keep in the chat database, in the
 // same transaction. It reports whether the settings changed.
 func (m *Manager) ReplaceConnection(ctx context.Context, chatID, from, to string, extra func(tx storage.Tx) error) (bool, error) {
+	changed, err := m.rewriteSettings(ctx, chatID, func(values map[string]any) (bool, error) {
+		before := maps.Clone(values)
+		changed := false
+		for _, key := range m.ConnectionRefKeys() {
+			if effectiveStringSetting(values, key) == from {
+				values[key] = to
+				changed = true
+			}
+		}
+		if !changed {
+			return false, nil
+		}
+		return true, m.validateConnectionRefSettings(ctx, values, before)
+	}, extra)
+	if changed {
+		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeSettings})
+	}
+	return changed, err
+}
+
+// rewriteSettings lets edit follow a change made elsewhere in the stored
+// settings of a chat; they are written when it reports one. extra runs in the
+// same transaction. The caller publishes the change.
+func (m *Manager) rewriteSettings(ctx context.Context, chatID string, edit func(values map[string]any) (bool, error), extra func(tx storage.Tx) error) (bool, error) {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return false, err
@@ -29,17 +53,10 @@ func (m *Manager) ReplaceConnection(ctx context.Context, chatID, from, to string
 		if err != nil {
 			return err
 		}
-		before := maps.Clone(values)
-		for _, key := range m.ConnectionRefKeys() {
-			if effectiveStringSetting(values, key) == from {
-				values[key] = to
-				changed = true
-			}
+		if changed, err = edit(values); err != nil {
+			return err
 		}
 		if changed {
-			if err := m.validateConnectionRefSettings(ctx, values, before); err != nil {
-				return err
-			}
 			data, err := json.Marshal(values)
 			if err != nil {
 				return apperr.Internal(err)
@@ -57,10 +74,6 @@ func (m *Manager) ReplaceConnection(ctx context.Context, chatID, from, to string
 	})
 	if err != nil {
 		return false, err
-	}
-	sess.Release()
-	if changed {
-		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeSettings})
 	}
 	return changed, nil
 }

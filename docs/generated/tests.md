@@ -1843,6 +1843,7 @@ No test functions.
 - TestRenameFollowsWhatHappensToTheMessages
 - TestRenameWithALineKeepsTheEarlierReplies
 - TestRenameWithoutALineCorrectsEveryMessage
+- TestRenamedScenarioKeepsItsChats
 - TestReplaceConnectionMovesDefaultsChatsAndMembers
 - TestReplyStoredValuesFollowRows
 - TestRestatedValueSurvivesOlderDelete

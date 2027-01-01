@@ -298,6 +298,7 @@ export function holdsUpdate(current: unknown, body: unknown): boolean {
   return Object.entries(body).every(
     ([key, value]) =>
       key === 'expected_revision' ||
+      key === 'renamed_scenarios' || // for the chats, not in the card
       sameJson(current[key], value) ||
       (key === 'name' && current.display_name === value),
   );

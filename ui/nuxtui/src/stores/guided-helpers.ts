@@ -168,6 +168,8 @@ export interface UniverseDraftValue {
   version: string;
   tags: string[];
   data: CardData;
+  /** Under which name each scenario is stored, once one differs (`scenario-renames.ts`). */
+  scenario_names?: { name: string; was: string }[];
 }
 
 /** Character host draft value stored at `draftKey('character', hostId)`. */

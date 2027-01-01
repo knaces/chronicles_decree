@@ -17,6 +17,7 @@ import type {
   ChatLorebookEntryResponse,
   ChatLorebookResponse,
   ChatRow,
+  ChatListResponse,
   ChatRowResponse,
   ChatRowCompressedResponse,
   ChatRowHiddenRequestStrict,
@@ -79,6 +80,7 @@ import type {
   TemplatesImportResponse,
   TemplatesResponse,
   UIsResponse,
+  UniverseUpdateRequestStrict,
 } from '../contracts/wire.generated';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import { LIBRARY_ENTITY_KINDS, isTrackKind } from '../shared/entity-kinds';
@@ -317,6 +319,19 @@ async function rereadMirror(
   for (const result of await Promise.allSettled(reads.map((read) => read()))) {
     if (result.status === 'rejected') await ctx.reportCleanupError(result.reason);
   }
+}
+
+/** The save of a card renamed scenarios in its chats: the list and the chats held here follow. */
+async function rereadRenamedChats(ctx: WorkerContext, universeId: string, renamed: Record<string, string>): Promise<void> {
+  const held = await db.chats
+    .filter(({ settings: { values } }) =>
+      values.universe_id === universeId && Object.hasOwn(renamed, String(values.scenario ?? '')))
+    .primaryKeys();
+  await rereadMirror(
+    ctx,
+    async () => applyChatList((await requestRoute<ChatListResponse>('chats.list')).chats),
+    ...held.map((chatId) => () => ctx.openChat(chatId)),
+  );
 }
 
 // --- Job / chat mirror helpers ---------------------------------------------
@@ -1456,7 +1471,11 @@ const rpcMethodHandlers = {
         return createRecord('universe', reqBody(p));
       },
       'library.universes.update': async (p, ctx) => {
-        return updateRecord('universe', reqString(p, 'id'), reqBody(p));
+        const id = reqString(p, 'id');
+        const body = reqBody(p) as UniverseUpdateRequestStrict;
+        const res = await updateRecord('universe', id, body);
+        if (body.renamed_scenarios) await rereadRenamedChats(ctx, id, body.renamed_scenarios);
+        return res;
       },
       'library.universes.delete': async (p, ctx) => {
         return deleteRecord('universe', reqString(p, 'id'), reqBody(p));

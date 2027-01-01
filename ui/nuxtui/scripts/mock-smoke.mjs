@@ -2452,6 +2452,25 @@ async function main() {
   check('DELETE identity-slot card ok', uSlotDel.status === 200);
   const uPatchStale = await request('PUT', `/universes/${uId}`, { body: { expected_revision: 9, name: 'smoke-universe', data: { instructions: [] } } });
   expectError('PUT /universes/{id} stale -> 409', uPatchStale, 409, 'conflict');
+  const sceneCard = await request('POST', '/universes', { body: { name: 'scene-card', data: { scenarios: [{ name: 'Night' }, { name: 'Day' }] } } });
+  const sceneId = sceneCard.body.universe.id;
+  const sceneChat = await request('POST', '/chats', { body: { name: 'Scene', universe_id: sceneId, scenario: 'Night', connection_id: 'conn1', promptbook_refs: [] } });
+  const sceneRenamed = await request('PUT', `/universes/${sceneId}`, {
+    body: { expected_revision: 1, name: 'scene-card', data: { scenarios: [{ name: 'Midnight' }, { name: 'Day' }] }, renamed_scenarios: { Night: 'Midnight' } },
+  });
+  const sceneState = await request('GET', `/chats/${sceneChat.body.chat?.id}/state`);
+  check(
+    'PUT /universes/{id} renames a scenario in its chats and not in the card data',
+    sceneRenamed.status === 200 &&
+      !('renamed_scenarios' in sceneRenamed.body.universe) &&
+      sceneState.body.settings?.values.scenario === 'Midnight',
+  );
+  const sceneWrong = await request('PUT', `/universes/${sceneId}`, {
+    body: { expected_revision: 2, name: 'scene-card', data: { scenarios: [{ name: 'Day' }] }, renamed_scenarios: { Midnight: 'Dusk' } },
+  });
+  expectError('PUT /universes/{id} rename to a scenario that is not there -> 400', sceneWrong, 400, 'validation');
+  await request('DELETE', `/chats/${sceneChat.body.chat?.id}`, { body: { expected_revision: 1 } });
+  await request('DELETE', `/universes/${sceneId}`, { body: { expected_revision: 2 } });
   const uUpdate = await request('PUT', `/universes/${uId}`, {
     body: { expected_revision: 1, name: 'smoke-universe-2', data: { instructions: [{ name: 'Setting', instructions: 'A lively harbor at noon.' }] }, tags: ['smoke', 'updated'] },
   });

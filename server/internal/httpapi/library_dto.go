@@ -62,6 +62,9 @@ type UniverseCharactersAddRequest struct {
 // UniverseUpdateRequest is PUT /universes/{id}.
 type UniverseUpdateRequest struct {
 	ExpectedRevision int64 `json:"expected_revision"`
+	// RenamedScenarios maps the stored name of a scenario to its new one, so the
+	// chats that play it follow. It is not part of the card.
+	RenamedScenarios map[string]string `json:"renamed_scenarios,omitempty"`
 	universe.CardInput
 }
 

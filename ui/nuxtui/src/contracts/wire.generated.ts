@@ -4167,6 +4167,7 @@ export const UniverseUpdateRequestSchema = z.looseObject({
   data: CardDataSchema,
   expected_revision: z.number().int(),
   name: z.string(),
+  renamed_scenarios: z.record(z.string(), z.string()).optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });
@@ -4178,6 +4179,7 @@ export const UniverseUpdateRequestStrictSchema = z.strictObject({
   data: CardDataStrictSchema,
   expected_revision: z.number().int(),
   name: z.string(),
+  renamed_scenarios: z.record(z.string(), z.string()).optional(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
 });

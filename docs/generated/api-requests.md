@@ -6211,6 +6211,7 @@ Type: `UniverseUpdateRequest`
 | `data` | Data | `universe.CardData` | yes | nested shape: universe.CardData |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `renamed_scenarios` | RenamedScenarios | `map[string]string` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 

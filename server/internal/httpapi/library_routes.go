@@ -325,7 +325,7 @@ func (h *handlers) getUniverse(c *Call, _ NoRequest) (UniverseResponse, error) {
 }
 
 func (h *handlers) updateUniverse(c *Call, req UniverseUpdateRequest) (UniverseResponse, error) {
-	card, err := c.Space.Universes.Update(c.Context, c.Params["id"], req.ExpectedRevision, req.CardInput)
+	card, err := c.Space.UpdateUniverse(c.Context, c.Params["id"], req.ExpectedRevision, req.CardInput, req.RenamedScenarios)
 	if err != nil {
 		return UniverseResponse{}, err
 	}

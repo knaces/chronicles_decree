@@ -77,6 +77,8 @@ import { useLibraryEditor } from './use-library-editor';
 import EditorTab from './EditorTab.vue';
 import { useEditorTab } from './use-editor-tab';
 import { useUniverseDraftJson } from './use-draft-json';
+import { afterRename, changeScenarios, renamedScenarios } from './scenario-renames';
+import { jsonEqual } from '@/stores/helpers';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -156,7 +158,15 @@ const {
   toValue: universeDraftValueFromCard,
   adopt: adoptUniverseCard,
   echo: universeEchoFromCard,
-  save: (id, value, revision) => library.updateUniverse(id, buildUniverseUpdateBody(value, revision)),
+  save: async (id, sent, revision) => {
+    const renamed = renamedScenarios(sent);
+    const any = Object.keys(renamed).length > 0;
+    const body = buildUniverseUpdateBody(sent, revision);
+    const saved = await library.updateUniverse(id, any ? { ...body, renamed_scenarios: renamed } : body);
+    // Edited meanwhile: the draft goes on from the names just stored.
+    if (saved && any && value.value && !jsonEqual(value.value, sent)) draft.update((now) => afterRename(now, renamed));
+    return saved;
+  },
   remove: (id, revision) => library.deleteUniverse(id, revision),
   removes: 'This deletes its scenarios, characters, embedded lorebook entries, and gallery media.',
   saveDisabled: (): boolean => saveDisabled.value,
@@ -241,10 +251,7 @@ function setVoice(next: unknown): void {
 // --- Scenarios --------------------------------------------------------------
 
 function updateScenarioList(mutator: (list: Scenario[]) => Scenario[]): void {
-  updateData((data) => ({
-    ...data,
-    scenarios: mutator([...(data.scenarios ?? [])]),
-  }));
+  updateDraft((prev) => changeScenarios(prev, mutator));
 }
 
 function addScenario(): void {

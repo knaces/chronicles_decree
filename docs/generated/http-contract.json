@@ -14136,6 +14136,13 @@
           "nested": []
         },
         {
+          "json": "renamed_scenarios",
+          "go": "RenamedScenarios",
+          "type": "map[string]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "tags",
           "go": "Tags",
           "type": "[]string",

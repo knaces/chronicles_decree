@@ -1450,6 +1450,40 @@ test('guided lorebook and character join a universe and save to the library', as
   });
 });
 
+test('a scenario renamed in the editor keeps its chats, also one that is open', async ({ page, context }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const { universe } = await apiOk<{ universe: { id: string } }>(page, 'POST', '/universes', {
+      body: { name: 'Pier', data: { scenarios: [{ name: 'Docks', greetings: ['Gulls cry.'] }] } },
+    });
+    const { chat } = await apiOk<{ chat: ChatSummary }>(page, 'POST', '/chats', {
+      body: { name: 'At the pier', universe_id: universe.id, scenario: 'Docks', connection_id: world.connectionId, promptbook_refs: [] },
+    });
+    await gotoChat(page, origin, chat.id);
+    const editor = await context.newPage();
+    await editor.goto(`${origin}/library/universes/${universe.id}`);
+    await editor.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    await editor.locator('[data-universe-scenario-name="0"]').fill('Old harbor');
+    await editor.locator('[data-footer-save]').first().click();
+
+    // The open chat learns of it by itself.
+    await page.locator('[data-chat-menu-trigger]').click();
+    await expect(page.getByRole('menu').getByText('Old harbor')).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Change scenario' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change scenario' });
+    await expect(dialog.locator('[data-chat-scenario-select]')).toContainText('Old harbor');
+    await expect(dialog.locator('[data-chat-scenario-gone]')).toHaveCount(0);
+    const state = await apiOk<{ rows: ChatRow[]; settings: { values: { scenario: string } } }>(page, 'GET', `/chats/${chat.id}/state`);
+    expect(state.settings.values.scenario).toBe('Old harbor');
+    expect(state.rows.map((row) => row.text)).toEqual(['Gulls cry.']);
+    await editor.goto(`${origin}/`);
+    await expect(editor.getByText('Old harbor').first()).toBeVisible();
+    const card = await apiOk<{ universe: { data: unknown } }>(page, 'GET', `/universes/${universe.id}`);
+    expect(card.universe.data).toMatchObject({ scenarios: [{ name: 'Old harbor', greetings: ['Gulls cry.'] }] });
+  });
+});
+
 test('guided rewrite replaces one greeting, and a guided entry joins a library and a chat lorebook', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);

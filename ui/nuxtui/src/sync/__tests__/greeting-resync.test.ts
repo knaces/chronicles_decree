@@ -49,3 +49,28 @@ it('reloads the opening greeting after a roster change, until the story starts',
   await update();
   expect(openChat).toHaveBeenCalledTimes(1);
 });
+
+it('reloads the chats of a scenario that the save of its card renamed', async () => {
+  for (const [id, scenario] of [['c1', 'Night'], ['c2', 'Day']]) {
+    const state = makeChatState({});
+    await replaceChatFromSnapshot({
+      ...state,
+      chat: { ...state.chat, id: id! },
+      settings: { ...makeSettings(), values: { universe_id: 'u1', scenario } },
+      rows: [],
+    });
+  }
+  const chats = await db.chats.toArray();
+  const universe = {
+    id: 'u1', name: 'Mill', display_name: 'Mill', created_by: '', created_date: '', version: '', tags: [], data: {},
+    fingerprint: '', created_at: 1, updated_at: 2, revision: 2,
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) =>
+    jsonResponse(String(url).includes('/chats') ? { chats } : { universe })));
+  const save = (more: object) =>
+    call('library.universes.update', { id: 'u1', body: { expected_revision: 1, name: 'Mill', data: {}, ...more } }, ctx);
+  await save({});
+  expect(openChat).not.toHaveBeenCalled();
+  await save({ renamed_scenarios: { Night: 'Midnight' } });
+  expect(openChat).toHaveBeenCalledExactlyOnceWith('c1');
+});

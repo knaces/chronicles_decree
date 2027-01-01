@@ -4031,13 +4031,25 @@ handlers['universes.update'] = (ctx) => {
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('universe revision conflict', cardDto(current));
   }
-  const prepared = prepareCardUpdate(ctx, current, ctx.body);
+  const { renamed_scenarios: renamed = {}, ...body } = ctx.body;
+  const prepared = prepareCardUpdate(ctx, current, body);
+  for (const name of Object.values(renamed)) {
+    if (!(prepared.data?.scenarios ?? []).some((sc) => sc.name === name.trim())) {
+      throw bad('invalid universe data', `renamed_scenarios: no scenario is named ${name}`);
+    }
+  }
   Object.assign(current, prepared, {
     fingerprint: simpleFingerprint({ ...prepared }),
     updated_at: tick(),
     revision: current.revision + 1,
   });
   dropCharacterMedia(current.id, (current.data?.characters ?? []).map((row) => row.key));
+  for (const { settings } of Object.values(state.chats)) {
+    const next = Object.hasOwn(renamed, settings?.values.scenario) && renamed[settings.values.scenario].trim();
+    if (!next || settings.values.universe_id !== current.id) continue;
+    settings.values.scenario = next;
+    settings.revision += 1;
+  }
   return ok({ universe: cardDto(current) });
 };
 
