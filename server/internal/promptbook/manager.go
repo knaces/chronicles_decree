@@ -231,6 +231,14 @@ func (m *Manager) PrepareImport(in Input) (PreparedEntry, error) {
 	return PreparedEntry{Input: prepared, Fingerprint: fp}, nil
 }
 
+// FingerprintAs is the fingerprint of a prepared entry under another name, used
+// to compare an import with a stored entry or an earlier file.
+func FingerprintAs(prepared PreparedEntry, name string) (string, error) {
+	in := prepared.Input
+	in.Name = name
+	return fingerprintEntry(in)
+}
+
 // Create inserts a new entry; the name is a display name stamped with today's
 // code and duplicate names allocate the next free slot.
 func (m *Manager) Create(ctx context.Context, in Input) (Entry, error) {

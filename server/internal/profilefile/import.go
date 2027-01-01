@@ -205,7 +205,7 @@ func (m *Manager) Import(ctx context.Context, path string, parts Parts, mode lib
 			}
 			im.resolved[e.ID] = id
 			tally.Add(action)
-			if e.Favorite && action != library.ActionSkipped && action != library.ActionDuplicate {
+			if e.Favorite && action != library.ActionSkipped {
 				if err := m.deps.Catalog.SetFavorite(ctx, e.Kind, id, true); err != nil {
 					im.fail(part, e.Label, err)
 				}

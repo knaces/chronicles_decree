@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/sillytavern"
 	"chronicles-decree/server/internal/webfetch"
 )
@@ -197,7 +198,7 @@ func (item preparedItem) display() string {
 	case kindLorebook:
 		return identity.DisplayName(item.lorebook.Item.Name)
 	case kindPromptbook:
-		return item.prompt.Input.Name
+		return identity.DisplayName(item.prompt.Input.Name)
 	}
 	return ""
 }
@@ -213,7 +214,7 @@ func (s *Service) contentFingerprint(item preparedItem) (string, error) {
 	case kindLorebook:
 		return s.lorebooks.FingerprintAs(*item.lorebook, item.display())
 	case kindPromptbook:
-		return item.prompt.Fingerprint, nil
+		return promptbook.FingerprintAs(*item.prompt, item.display())
 	}
 	return "", sourceKind(item.kind)
 }

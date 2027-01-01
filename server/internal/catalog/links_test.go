@@ -4,11 +4,13 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -95,6 +97,42 @@ func TestImportCheckAndUpdateFromALink(t *testing.T) {
 				t.Errorf("reset needs no network: %v", err)
 			}
 		})
+	}
+}
+
+// A promptbook file names no date, so the day of a check plays no part.
+func TestCheckPromptbookLinkOnAnotherDay(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const link = "https://cards.example/prompts.json"
+	entries := func(items string) string {
+		return `{"format":"chronicles-decree","version":1,"kind":"promptbook","items":[` + items + `]}`
+	}
+	tone := `{"name":"Tone","placement":"instruction","text":"a"}`
+	files := map[string]string{link: entries(tone)}
+	f := newFixture(t, "", nil)
+	now := testNow
+	svc, err := catalog.New(catalog.Deps{
+		DB: f.db, Universes: f.universes, Characters: f.characters, Lorebooks: f.lorebooks,
+		Promptbook: promptbook.New(f.db, func() time.Time { return now }, promptbook.Hooks{}),
+		Clock:      func() time.Time { return now },
+		ReadLink:   func(_ context.Context, url string, _ int64) ([]byte, error) { return []byte(files[url]), nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.ImportLink(ctx, link, library.ModeSkip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Results[0].ID
+	now = now.Add(48 * time.Hour)
+	if got, err := svc.CheckLink(ctx, bundle.KindPromptbook, id); err != nil || got.Newer {
+		t.Errorf("the same file two days later = %+v, %v", got, err)
+	}
+	files[link] = entries(tone + `,{"name":"Pace","placement":"instruction","text":"b"}`)
+	if got, err := svc.CheckLink(ctx, bundle.KindPromptbook, id); err != nil || got.Newer {
+		t.Errorf("a second entry in the file = %+v, %v", got, err)
 	}
 }
 

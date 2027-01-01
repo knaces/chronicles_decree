@@ -446,10 +446,7 @@ func (t *promptbookTarget) findExisting(ctx context.Context, tx storage.Tx) (str
 				id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy,
 				revision: entry.Revision, createdAt: entry.CreatedAt,
 				matches: sameFingerprint(entry.Fingerprint, func() (string, error) {
-					in := t.item.prompt.Input
-					in.Name = entry.Name
-					prepared, err := t.s.promptbook.PrepareImport(in)
-					return prepared.Fingerprint, err
+					return promptbook.FingerprintAs(*t.item.prompt, entry.Name)
 				}),
 			}
 		}

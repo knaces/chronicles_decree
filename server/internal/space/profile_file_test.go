@@ -341,13 +341,19 @@ func TestProfileFileMovesAWholeProfile(t *testing.T) {
 		t.Errorf("favorites = %v, %v", favorites, err)
 	}
 
-	// The same file again changes nothing.
+	// The same file again changes nothing but a mark that is gone.
+	if err := dst.Catalog.SetFavorite(ctx, "lorebook", refs[0].(string), false); err != nil {
+		t.Fatal(err)
+	}
 	again := importParts(t, dst, path, library.ModeCopy, everyPart...)
 	if tally := tallyOf(again, "chats"); tally.Duplicate != 1 || tally.Imported() != 0 {
 		t.Errorf("again: %+v", tally)
 	}
 	if tally := tallyOf(again, "library"); tally.Imported() != 0 {
 		t.Errorf("again: %+v", tally)
+	}
+	if favorites, err = dst.Catalog.Favorites(ctx, "lorebook"); err != nil || !favorites[refs[0].(string)] {
+		t.Errorf("favorites again = %v, %v", favorites, err)
 	}
 	// A backup leaves out what a stop of the server left behind.
 	if !strings.HasSuffix(path, ".tmp") {
