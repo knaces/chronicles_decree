@@ -6,6 +6,7 @@ package generation
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"regexp"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
 	vals "chronicles-decree/server/internal/values"
 )
 
@@ -133,11 +135,17 @@ func (m *Manager) submitReword(ctx context.Context, chatID string, inv commands.
 	}, nil
 }
 
-// stopRewordings cancels the running rewordings of a chat when a text action
-// joins: the user answered what they read, and the call may hold the only place
-// of a local program.
-func (m *Manager) stopRewordings(owner Owner) {
+// stopRewordings cancels the rewordings of a chat, running and queued, when a
+// text action joins: the user answered what they read, and the call may hold the
+// only place of a local program.
+func (m *Manager) stopRewordings(ctx context.Context, owner Owner) {
 	m.mu.Lock()
+	var queued []Action
+	for _, rec := range m.actions {
+		if rec.Kind == KindReword && rec.Owner == owner && rec.State == stateQueued {
+			queued = append(queued, rec.Action)
+		}
+	}
 	var stop []context.CancelFunc
 	for _, j := range m.jobs {
 		if j.kindValue == KindReword && j.ownerValue == owner && j.state == stateRunning {
@@ -148,5 +156,22 @@ func (m *Manager) stopRewordings(owner Owner) {
 	m.mu.Unlock()
 	for _, cancel := range stop {
 		cancel()
+	}
+	if len(queued) == 0 {
+		return
+	}
+	if err := m.ownerWrite(ctx, owner, func(tx storage.Tx) error {
+		for _, act := range queued {
+			if _, err := markActionTerminalTx(ctx, tx, owner, act.ID, act.Revision, stateCancelled, "{}", m.nowMs()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		slog.Warn("generation: queued rewordings stay", "owner", owner.ID, "error", err)
+		return
+	}
+	for _, act := range queued {
+		m.dropQueued(owner, act.ID)
 	}
 }

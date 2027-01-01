@@ -494,7 +494,7 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 	m.mu.Unlock()
 
 	if spec.TextAction {
-		m.stopRewordings(owner)
+		m.stopRewordings(context.WithoutCancel(ctx), owner)
 	}
 	m.scheduleLocked(ctx)
 	m.wake()
@@ -763,15 +763,7 @@ func (m *Manager) submitCancelLocked(ctx context.Context, owner Owner, targetID,
 	var cancelFn context.CancelFunc
 	if target != nil {
 		if wasQueued {
-			m.mu.Lock()
-			if rec, ok := m.actions[target.ID]; ok {
-				rec.State = stateCancelled
-				delete(m.actions, target.ID)
-			}
-			delete(m.cancelApplied, target.ID)
-			m.decrementChatActiveLocked(owner)
-			m.notifyActionWaitLocked()
-			m.mu.Unlock()
+			m.dropQueued(owner, target.ID)
 			m.scheduleLocked(ctx)
 		} else {
 			m.mu.Lock()
@@ -786,6 +778,19 @@ func (m *Manager) submitCancelLocked(ctx context.Context, owner Owner, targetID,
 		}
 	}
 	return result, nil
+}
+
+// dropQueued forgets a queued action whose stored row was just cancelled.
+func (m *Manager) dropQueued(owner Owner, actionID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if rec, ok := m.actions[actionID]; ok {
+		rec.State = stateCancelled
+		delete(m.actions, actionID)
+	}
+	delete(m.cancelApplied, actionID)
+	m.decrementChatActiveLocked(owner)
+	m.notifyActionWaitLocked()
 }
 
 // GetAction returns one durable action for owner. Missing actions are

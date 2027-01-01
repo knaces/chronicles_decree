@@ -209,3 +209,35 @@ func TestGenerationE2ERewordSkipsABrokenPartyReply(t *testing.T) {
 		}
 	}
 }
+
+// A new message drops the rewordings still waiting too, and a Stop without a
+// name means the reply, not a rewording behind it.
+func TestGenerationE2EQueuedRewordsGiveWay(t *testing.T) {
+	f := newE2EFixture(t)
+	f.useRewording(t, true)
+	chatID, _, _ := f.partyTurn(t, "Give way all", "Alice", "Bob")
+	gate := f.fake.NewGate()
+	f.fake.Queue(e2eReply{Match: "<reply>\nMain two", BeforeFirst: gate, Events: []e2eEvent{{Kind: "text", Text: "x"}}})
+	f.queueTexts("Main two", "Alice two", "Bob two")
+	f.runAction(t, chatID, "send", map[string]any{"text": "Go on."}, "s1")
+	before := f.fake.RequestCount()
+	for end := time.Now().Add(5 * time.Second); !strings.Contains(f.fake.LastRequest().AllMessageText(), "<reply>\nMain two"); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("no rewording after %d calls", before)
+		}
+	}
+	next := f.fake.NewGate()
+	f.fake.Queue(e2eReply{Match: "Next.", BeforeFirst: next, Events: []e2eEvent{{Kind: "text", Text: "Main three"}}})
+	f.submitAction(t, chatID, "send", map[string]any{"text": "Next."}, "s2")
+	for _, act := range f.httpState(t, chatID).Actions {
+		if act.Type == "reword" && act.State == "queued" {
+			t.Errorf("rewording %s still waits", act.ID)
+		}
+	}
+	f.submitAction(t, chatID, "cancel", map[string]any{}, "c")
+	for end := time.Now().Add(5 * time.Second); len(f.httpState(t, chatID).Actions) > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("still live: %+v", f.httpState(t, chatID).Actions)
+		}
+	}
+}
