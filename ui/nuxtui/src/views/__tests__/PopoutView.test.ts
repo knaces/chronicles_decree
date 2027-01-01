@@ -241,6 +241,35 @@ describe('PopoutView window lifecycle', () => {
     expect(h.recordWindowClosed).toHaveBeenCalledTimes(1);
   });
 
+  it('stays usable when Dock could not be saved, and says so when the browser keeps the window', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = mountPopout();
+      await flushPromises();
+      const dock = wrapper.find('button[aria-label="Dock Party back into the app"]');
+      const notice = () => wrapper.find('[data-popout-stayed-open]');
+
+      for (const fail of [async () => false, async () => Promise.reject(new Error('full'))]) {
+        h.recordWindowClosed.mockImplementationOnce(fail);
+        await dock.trigger('click');
+        await flushPromises();
+        expect(window.close).not.toHaveBeenCalled();
+        expect(notice().text()).toContain('Dock did not work');
+      }
+
+      await dock.trigger('click');
+      await flushPromises();
+      expect(h.recordWindowClosed).toHaveBeenCalledTimes(3);
+      expect(window.close).toHaveBeenCalledTimes(1);
+      expect(notice().exists()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(notice().text()).toContain('button of the window itself');
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not register or close when the surface is not window-hosted', async () => {
     h.route.path = '/popout/guided.dialog';
     h.route.params = { surface: 'guided.dialog' };

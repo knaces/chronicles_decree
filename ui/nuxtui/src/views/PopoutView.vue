@@ -141,6 +141,11 @@ const record = definition ? buildWindowRecord(definition.id, ctx, instanceKey) :
 let closed = false;
 let closing = false;
 let observedOpen = false;
+/** Why a Close or Dock left this window open, in words for the person. */
+const stayedOpen = ref('');
+/** The browser closes a window a moment after it is asked; one still here then stays. */
+const CLOSE_WAIT_MS = 1000;
+let closeCheck: ReturnType<typeof setTimeout> | undefined;
 
 function ownObservedRecord(rows: unknown): WindowRecord | null {
   if (!record || !Array.isArray(rows)) return null;
@@ -197,8 +202,13 @@ function closeOsWindow(): void {
   try {
     window.close();
   } catch {
-    // Script-opened windows may refuse close; nothing else to do in the popup.
+    // The check below says what the person can do.
   }
+  clearTimeout(closeCheck);
+  closeCheck = setTimeout(() => {
+    if (disposed) return;
+    stayedOpen.value = 'The browser does not let the app close this window. Close it with the button of the window itself.';
+  }, CLOSE_WAIT_MS);
 }
 
 /** Dirty drafts owned by this popup window (Pinia store is per window). */
@@ -216,8 +226,17 @@ async function runIntent(intent: 'close' | 'dock'): Promise<void> {
     // that already tombstoned takes over (closed) and aborts this intent.
     if (!proceed || closed) return;
     closed = true;
+    stayedOpen.value = '';
     if (record && !observedRecordClosed()) {
-      await ui.recordWindowClosed(record.surface, record.instanceKey, intent);
+      const saved = await ui
+        .recordWindowClosed(record.surface, record.instanceKey, intent)
+        .catch(() => false);
+      if (!saved) {
+        // The app would not know: a docked panel would be in neither window.
+        closed = false;
+        stayedOpen.value = `${intent === 'dock' ? 'Dock' : 'Close'} did not work. Try again.`;
+        return;
+      }
     }
     closeOsWindow();
   } finally {
@@ -250,6 +269,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearTimeout(closeCheck);
   forgetSpot?.();
   if (typeof window !== 'undefined') {
     window.removeEventListener('pagehide', onPageHide);
@@ -305,6 +325,15 @@ if (hostsOwnChrome) {
     data-view="popout"
     class="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-default text-default"
   >
+    <UAlert
+      v-if="stayedOpen"
+      color="warning"
+      variant="subtle"
+      class="shrink-0 rounded-none"
+      :title="stayedOpen"
+      role="alert"
+      data-popout-stayed-open
+    />
     <div
       v-if="chatDeleted"
       data-popout-chat-deleted
