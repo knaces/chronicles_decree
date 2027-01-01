@@ -276,3 +276,48 @@ func TestTailCutDropsLoreOfRemovedTurns(t *testing.T) {
 		t.Fatalf("rebuilt=%v, prompt:\n%s", p.Rebuilt, text)
 	}
 }
+
+// readEarlier answers with what the chat held when the pull began, while an
+// edit is saved and noted before the pull gets to build.
+type readEarlier struct {
+	*memSource
+	edit func()
+}
+
+func (s readEarlier) Snapshot(ctx context.Context, chatID string) (Snapshot, error) {
+	snap, err := s.memSource.Snapshot(ctx, chatID)
+	s.edit()
+	return snap, err
+}
+
+func TestEditDuringAPullReachesTheNextPrompt(t *testing.T) {
+	c := newStabilityChat(t, 8192, 6)
+	c.send("hello")
+	edit := func(text string) {
+		rows := append([]Row(nil), c.src.snap.Rows...)
+		rows[1].Text = text
+		c.src.snap.Rows = rows
+	}
+	noted := func() {
+		c.eng.ApplyChange(context.Background(), Change{ChatID: "chat1", Kind: ChangeEdited, RefID: c.src.snap.Rows[1].ID})
+	}
+	// The pull builds from the old text and is done with the note.
+	src := readEarlier{memSource: c.src, edit: func() { edit("EDITED ONCE"); noted() }}
+	if _, err := c.eng.Pull(context.Background(), src, PullRequest{
+		Window:     Window{ChatID: "chat1", Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: "hello"}},
+		Connection: c.conn,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p := c.send("hello"); !strings.Contains(reusable(p), "EDITED ONCE") {
+		t.Fatalf("the edit is missing from the next prompt:\n%s", reusable(p))
+	}
+	// The note of an edit arrives after the pull that follows the edit.
+	edit("EDITED TWICE")
+	if p := c.send("hello"); !strings.Contains(reusable(p), "EDITED TWICE") {
+		t.Fatalf("the edit is missing while its note is on the way:\n%s", reusable(p))
+	}
+	if p := c.send("hello"); p.Rebuilt {
+		t.Fatal("an unchanged chat was built again")
+	}
+}

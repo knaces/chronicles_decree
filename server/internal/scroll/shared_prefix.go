@@ -84,10 +84,15 @@ func encodingOf(conn ConnectionSnapshot) string {
 }
 
 // leadsRows reports whether the rows the scroll section covers still lead the
-// chat.
+// chat and say what was placed. Derived text counts only where it was placed,
+// as in ApplyChange.
 func (e *entryState) leadsRows(rows []Row) bool {
-	n := e.volatileStartIndex
-	return n <= 0 || (n <= len(rows) && rows[n-1].ID == e.prefixEndRowID)
+	n := len(e.prefixRows)
+	return n <= len(rows) && slices.EqualFunc(e.prefixRows, rows[:n], func(placed, now Row) bool {
+		return placed.ID == now.ID && placed.Role == now.Role && placed.Text == now.Text &&
+			(!e.derivedRowIDs[now.ID] || placed.Summary == now.Summary) &&
+			(!e.compressedRowIDs[now.ID] || placed.CompressedText == now.CompressedText)
+	})
 }
 
 // sameStatic compares the static section before the baked lore.

@@ -78,6 +78,7 @@ type entryState struct {
 	lastSeenRowID      string
 	volatileStartIndex int
 	prefixRowIDs       map[string]bool // rows the built scroll section covers
+	prefixRows         []Row           // the same rows as they were read, oldest first
 	prefixEndRowID     string          // newest of them
 	groupsAtRebuild    int
 	turnsSinceRebuild  int
@@ -861,7 +862,9 @@ func (e *ScrollEngine) pullEntry(
 		if len(planMain.History) < entry.volatileStartIndex {
 			rebuildFor(BuildHistory)
 		}
-		// The rows the scroll section covers must still lead the chat.
+		// The rows the scroll section covers must still lead the chat, with the
+		// text they were placed with: a change can be noted before a pull that
+		// read the chat earlier builds, or after the next pull has begun.
 		if !entry.leadsRows(snap.Rows) {
 			rebuildFor(BuildHistory)
 		}
@@ -1263,8 +1266,9 @@ func (e *ScrollEngine) rebuildEntry(
 	}
 	entry.volatileStartIndex = alloc.VolatileStartIndex
 	entry.prefixRowIDs = make(map[string]bool, alloc.VolatileStartIndex)
+	entry.prefixRows = slices.Clone(planMain.History[:alloc.VolatileStartIndex])
 	entry.prefixEndRowID = ""
-	for _, row := range planMain.History[:alloc.VolatileStartIndex] {
+	for _, row := range entry.prefixRows {
 		entry.prefixRowIDs[row.ID] = true
 		entry.prefixEndRowID = row.ID
 	}
