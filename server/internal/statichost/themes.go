@@ -1,6 +1,8 @@
 package statichost
 
 import (
+	"errors"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,7 +28,7 @@ var entryAddress = regexp.MustCompile(`\s(?:src|href)="(/[^/"][^"]*)"`)
 // folder each time, so a copied one is there at once.
 func (h *Host) Themes() ([]Theme, error) {
 	entries, err := os.ReadDir(h.cfg.Root)
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	out := []Theme{}

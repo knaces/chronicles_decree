@@ -257,7 +257,7 @@ func (h *handlers) entityMediaBytes(c *Call, kind string) error {
 		return err
 	}
 	defer file.Close()
-	if c.keptCopyIsCurrent(asset.StoragePath) {
+	if c.keptCopyIsCurrent(assetVersion(asset)) {
 		return nil
 	}
 	if asset.IsTrack() {

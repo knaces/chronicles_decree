@@ -34,3 +34,11 @@ func TestThemesListsFoldersWithAnEntryPage(t *testing.T) {
 		}
 	}
 }
+
+// A server without the folder has no interface to offer, which is no error.
+func TestThemesWithoutTheFolder(t *testing.T) {
+	h := &Host{cfg: Config{Root: filepath.Join(t.TempDir(), "gone")}}
+	if themes, err := h.Themes(); err != nil || len(themes) != 0 {
+		t.Errorf("themes = %v, %v", themes, err)
+	}
+}

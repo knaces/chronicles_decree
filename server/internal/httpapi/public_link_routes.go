@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 )
@@ -70,6 +71,12 @@ func (h *handlers) publicLinksAllowed(c *Call) (bool, error) {
 	return allowed, err
 }
 
+// assetVersion names the exact bytes of a gallery file: a card imported again can
+// put another picture under the same name.
+func assetVersion(asset media.Asset) string {
+	return asset.StoragePath + "@" + strconv.FormatInt(asset.CreatedAt, 10)
+}
+
 // openLinked opens the picture a reference names. version changes whenever the
 // picture behind the same id does.
 func openLinked(c *Call, sp *space.Space, ref publiclink.Ref) (file *os.File, mime, version string, err error) {
@@ -85,8 +92,7 @@ func openLinked(c *Call, sp *space.Space, ref publiclink.Ref) (file *os.File, mi
 			return nil, "", "", apperr.NotConfigured("httpapi: media manager is not configured")
 		}
 		f, asset, err := sp.Media.OpenAsset(c.Context, ref.Kind, ref.OwnerID, ref.MediaID)
-		// An import can put another picture under the same id and file name.
-		return f, asset.MIME, asset.StoragePath + "@" + strconv.FormatInt(asset.CreatedAt, 10), err
+		return f, asset.MIME, assetVersion(asset), err
 	}
 	return nil, "", "", apperr.Validation("invalid kind", "kind must be chat, character, or universe")
 }
