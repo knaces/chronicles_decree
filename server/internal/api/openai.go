@@ -236,6 +236,28 @@ func (p *openAIProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEve
 	return p.parseNonStream(r, emit)
 }
 
+// contentWire is the text of a message: a string, or from Mistral's reasoning
+// models a list of text and thinking parts.
+type contentWire struct{ Text, Thinking string }
+
+func (c *contentWire) UnmarshalJSON(raw []byte) error {
+	if len(raw) == 0 || raw[0] != '[' {
+		return json.Unmarshal(raw, &c.Text)
+	}
+	var parts []struct {
+		Text     string      `json:"text"`
+		Thinking contentWire `json:"thinking"`
+	}
+	if err := json.Unmarshal(raw, &parts); err != nil {
+		return err
+	}
+	for _, part := range parts {
+		c.Text += part.Text
+		c.Thinking += part.Thinking.Text
+	}
+	return nil
+}
+
 func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) error) error {
 	var out struct {
 		ID         string `json:"id"`
@@ -248,7 +270,7 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 		Error   json.RawMessage `json:"error"`
 		Choices []struct {
 			Message struct {
-				Content          string          `json:"content"`
+				Content          contentWire     `json:"content"`
 				ReasoningContent string          `json:"reasoning_content"`
 				Reasoning        string          `json:"reasoning"`
 				Thinking         string          `json:"thinking"`
@@ -286,13 +308,13 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 	if len(out.Choices) > 0 {
 		finishReason = strings.TrimSpace(out.Choices[0].FinishReason)
 		msg := out.Choices[0].Message
-		if reasoning := firstNonEmpty(msg.ReasoningContent, msg.Reasoning, msg.Thinking); reasoning != "" {
+		if reasoning := firstNonEmpty(msg.ReasoningContent, msg.Reasoning, msg.Thinking, msg.Content.Thinking); reasoning != "" {
 			if err := emit(StreamEvent{Kind: "reasoning", Text: reasoning}); err != nil {
 				return err
 			}
 		}
-		if msg.Content != "" {
-			if err := emit(StreamEvent{Kind: "text", Text: msg.Content}); err != nil {
+		if msg.Content.Text != "" {
+			if err := emit(StreamEvent{Kind: "text", Text: msg.Content.Text}); err != nil {
 				return err
 			}
 		}
@@ -348,7 +370,7 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			Error   json.RawMessage `json:"error"`
 			Choices []struct {
 				Delta struct {
-					Content          string          `json:"content"`
+					Content          contentWire     `json:"content"`
 					ReasoningContent string          `json:"reasoning_content"`
 					Reasoning        string          `json:"reasoning"`
 					Thinking         string          `json:"thinking"`
@@ -398,13 +420,13 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			finishReason = reason
 		}
 		delta := chunk.Choices[0].Delta
-		if reasoning := firstNonEmpty(delta.ReasoningContent, delta.Reasoning, delta.Thinking); reasoning != "" {
+		if reasoning := firstNonEmpty(delta.ReasoningContent, delta.Reasoning, delta.Thinking, delta.Content.Thinking); reasoning != "" {
 			if err := emit(StreamEvent{Kind: "reasoning", Text: reasoning}); err != nil {
 				return err
 			}
 		}
-		if delta.Content != "" {
-			if err := emit(StreamEvent{Kind: "text", Text: delta.Content}); err != nil {
+		if delta.Content.Text != "" {
+			if err := emit(StreamEvent{Kind: "text", Text: delta.Content.Text}); err != nil {
 				return err
 			}
 		}

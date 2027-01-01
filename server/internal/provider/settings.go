@@ -48,8 +48,22 @@ func (m *Manager) knownSettings(protocol, baseURL, model string) []string {
 	if known := m.ProtocolSettings(protocol, model); known != nil {
 		return known
 	}
-	if u, err := url.Parse(baseURL); err == nil && strings.EqualFold(u.Hostname(), "api.openai.com") {
+	if isOpenAI(baseURL) {
 		return api.OpenAISettings()
 	}
 	return nil
+}
+
+func isOpenAI(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.openai.com")
+}
+
+// nameCompletionLimit renames the reply limit for OpenAI itself, whose reasoning
+// models refuse max_tokens. Other services may know only the old name.
+func nameCompletionLimit(fields map[string]any) {
+	if limit, ok := fields["max_tokens"]; ok {
+		delete(fields, "max_tokens")
+		fields["max_completion_tokens"] = limit
+	}
 }

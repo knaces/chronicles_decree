@@ -138,80 +138,20 @@ func (c *Client) idleTimeout(res *http.Response) time.Duration {
 	return DefaultIdleTimeout
 }
 
-// Chat performs one chat request. Emitted events carry text, reasoning, usage,
-// or error; the accumulated visible text is returned alongside any error.
-func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, req *Request, emit func(StreamEvent) error) (string, error) {
-	if protocol == nil {
-		return "", &UpstreamError{Message: "protocol is not registered"}
-	}
-	if req == nil {
-		req = &Request{}
-	}
-	body, err := buildBody(protocol, req)
+// readBody reads a whole answer that is not streamed, one byte past limit at
+// most, so the caller can tell one that is too large. A status other than 2xx is
+// an error.
+func (c *Client) readBody(ctx context.Context, res *http.Response, limit int64) ([]byte, error) {
+	reader := newIdleReader(res.Body, c.idleTimeout(res))
+	defer func() { _ = reader.Close() }()
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
 	if err != nil {
-		return "", err
+		return nil, timeoutError(ctx, err)
 	}
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return "", fmt.Errorf("api: encode request: %w", err)
-	}
-	path, err := protocol.ChatPath(req)
-	if err != nil {
-		return "", err
-	}
-	reqCtx, cancel := c.requestContext(ctx)
-	defer cancel()
-
-	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodPost, path, payload, "text/event-stream, application/json")
-	if err != nil {
-		return "", err
-	}
-	respBody := newIdleReader(res.Body, c.idleTimeout(res))
-	defer func() { _ = respBody.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		bodyText := readSnippet(respBody, errorBodyLimit)
-		ue := upstreamStatusErrorWithHeader(res.StatusCode, bodyText, res.Header)
-		emitError(emit, ue)
-		return "", ue
+		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(data), res.Header)
 	}
-
-	var accumulated strings.Builder
-	sawDone := false
-	wrappedEmit := func(ev StreamEvent) error {
-		if ev.Kind == "text" {
-			accumulated.WriteString(ev.Text)
-		}
-		if ev.Kind == "done" {
-			sawDone = true
-		}
-		if emit != nil {
-			return emit(ev)
-		}
-		return nil
-	}
-	if err := protocol.ParseChat(req.Stream, respBody, wrappedEmit); err != nil {
-		if ue, ok := err.(*UpstreamError); ok {
-			return accumulated.String(), ue
-		}
-		// Read/decode failures are upstream failures unless the consumer
-		// callback cancelled the call.
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			ue := timeoutError(reqCtx, err)
-			emitError(emit, ue)
-			return accumulated.String(), ue
-		}
-		var ue *UpstreamError
-		if errors.As(err, &ue) {
-			return accumulated.String(), ue
-		}
-		return accumulated.String(), err
-	}
-	if emit != nil && !sawDone {
-		if err := emit(StreamEvent{Kind: "done"}); err != nil {
-			return accumulated.String(), err
-		}
-	}
-	return accumulated.String(), nil
+	return data, nil
 }
 
 // listLimit bounds a provider catalog. Routers list hundreds of models with
@@ -227,15 +167,9 @@ func (c *Client) getList(ctx context.Context, protocol Protocol, ep Endpoint, au
 	if err != nil {
 		return nil, 0, err
 	}
-	defer func() { _ = res.Body.Close() }()
-	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
-	defer func() { _ = bodyReader.Close() }()
-	body, readErr := io.ReadAll(io.LimitReader(bodyReader, listLimit+1))
-	if readErr != nil {
-		return nil, res.StatusCode, timeoutError(reqCtx, readErr)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, res.StatusCode, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
+	body, err := c.readBody(reqCtx, res, listLimit)
+	if err != nil {
+		return nil, res.StatusCode, err
 	}
 	if len(body) > listLimit {
 		return nil, res.StatusCode, listError(fmt.Sprintf("The provider's list is larger than %d MB", listLimit>>20))
@@ -379,15 +313,9 @@ func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoi
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = res.Body.Close() }()
-	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
-	defer func() { _ = bodyReader.Close() }()
-	responseBody, readErr := io.ReadAll(io.LimitReader(bodyReader, 64<<20))
-	if readErr != nil {
-		return nil, timeoutError(reqCtx, readErr)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(responseBody), res.Header)
+	responseBody, err := c.readBody(reqCtx, res, 64<<20)
+	if err != nil {
+		return nil, err
 	}
 	var result *ImageResult
 	var parseErr error

@@ -87,6 +87,10 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 		api.KeepSettings(apiReq.Typed, m.sentSettings(target.apiRow, target.connection.Model))
 		apiReq.ReplyRoom = m.replyRoom(target, req)
 		m.fitReplySize(apiReq, target, req)
+		if isOpenAI(target.apiRow.BaseURL) {
+			nameCompletionLimit(apiReq.Typed)
+			nameCompletionLimit(apiReq.Overrides)
+		}
 	}
 	if err != nil {
 		return nil, err

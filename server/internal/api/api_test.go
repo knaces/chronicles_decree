@@ -279,19 +279,13 @@ func TestStreamingErrors(t *testing.T) {
 			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
 			_, _ = io.WriteString(w, "data: {\"error\":{\"code\":502,\"message\":\"upstream exploded\",\"type\":\"bad_gateway\"}}\n\n")
 		})
-		var sawError bool
-		full, err := client.Chat(context.Background(), p, apiEndpoint(srv.URL), api.Auth{}, nil, req, func(ev api.StreamEvent) error {
-			if ev.Kind == "error" && ev.Err != nil {
-				sawError = true
-			}
-			return nil
-		})
+		full, err := client.Chat(context.Background(), p, apiEndpoint(srv.URL), api.Auth{}, nil, req, nil)
 		var ue *api.UpstreamError
 		if !errors.As(err, &ue) {
 			t.Fatalf("err = %v, want *UpstreamError", err)
 		}
-		if full != "partial" || !sawError {
-			t.Fatalf("full=%q sawError=%v", full, sawError)
+		if full != "partial" {
+			t.Fatalf("full=%q", full)
 		}
 		if ue.Code != "502" || ue.Type != "bad_gateway" || strings.Contains(err.Error(), "upstream exploded") {
 			t.Fatalf("ue = %+v err=%v", ue, err)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"chronicles-decree/server/internal/apperr"
@@ -49,13 +48,9 @@ func (c *Client) Embed(ctx context.Context, protocol Protocol, ep Endpoint, auth
 	if err != nil {
 		return nil, 0, err
 	}
-	defer func() { _ = res.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxEmbeddingBytes))
+	data, err := c.readBody(reqCtx, res, maxEmbeddingBytes)
 	if err != nil {
-		return nil, 0, timeoutError(reqCtx, err)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, 0, upstreamStatusErrorWithHeader(res.StatusCode, string(data), res.Header)
+		return nil, 0, err
 	}
 	var out struct {
 		Data []struct {

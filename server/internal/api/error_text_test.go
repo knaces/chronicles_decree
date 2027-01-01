@@ -22,7 +22,7 @@ func TestProviderTextExtractsTheReason(t *testing.T) {
 		"no reason":       {`{"error":{"code":400}}`, ""},
 		"control chars":   {`{"error":"line one\nline\u0000 two\u202e"}`, "line one line two"},
 	} {
-		ue := upstreamStatusError(400, tc.body)
+		ue := upstreamStatusErrorWithHeader(400, tc.body, nil)
 		if got := ue.ProviderText(); got != tc.want {
 			t.Errorf("%s: ProviderText = %q, want %q", name, got, tc.want)
 		}
@@ -48,7 +48,7 @@ func TestProviderTextRemovesCredentials(t *testing.T) {
 		"long opaque token": {"session A1b2C3d4E5f6G7h8I9j0K1l2M3 expired", "A1b2C3d4", "expired"},
 	} {
 		body, _ := json.Marshal(map[string]any{"error": tc.text})
-		got := upstreamStatusError(401, string(body)).ProviderText(configured, "", "1")
+		got := upstreamStatusErrorWithHeader(401, string(body), nil).ProviderText(configured, "", "1")
 		if strings.Contains(got, tc.secret) || !strings.Contains(got, tc.keep) {
 			t.Errorf("%s: ProviderText = %q", name, got)
 		}
@@ -60,7 +60,7 @@ func TestProviderTextRemovesCredentials(t *testing.T) {
 		"Bearer authentication is required",
 	} {
 		body, _ := json.Marshal(map[string]any{"error": text})
-		if got := upstreamStatusError(400, string(body)).ProviderText("1"); got != text {
+		if got := upstreamStatusErrorWithHeader(400, string(body), nil).ProviderText("1"); got != text {
 			t.Errorf("ProviderText = %q, want %q", got, text)
 		}
 	}
@@ -69,7 +69,7 @@ func TestProviderTextRemovesCredentials(t *testing.T) {
 func TestProviderTextIsBounded(t *testing.T) {
 	t.Parallel()
 	body, _ := json.Marshal(map[string]any{"error": strings.Repeat("word ", 5000)})
-	got := upstreamStatusError(400, string(body)).ProviderText()
+	got := upstreamStatusErrorWithHeader(400, string(body), nil).ProviderText()
 	if n := utf8.RuneCountInString(got); n == 0 || n > providerTextRunes+3 {
 		t.Fatalf("length = %d", n)
 	}

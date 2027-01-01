@@ -47,3 +47,15 @@ func TestSettingsTheModelDoesNotTakeAreNotSent(t *testing.T) {
 		t.Error("OpenAI's own address is not known")
 	}
 }
+
+// OpenAI's reasoning models refuse max_tokens; others may know no other name.
+func TestOpenAIGetsTheNewNameOfTheReplyLimit(t *testing.T) {
+	fields := map[string]any{"max_tokens": 9, "seed": 1}
+	nameCompletionLimit(fields)
+	if fields["max_completion_tokens"] != 9 || len(fields) != 2 {
+		t.Errorf("fields = %v", fields)
+	}
+	if !isOpenAI("https://api.openai.com/v1") || isOpenAI("https://openrouter.ai/api/v1") {
+		t.Error("hosts")
+	}
+}

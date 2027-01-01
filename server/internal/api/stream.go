@@ -42,8 +42,7 @@ type ChatStream struct {
 }
 
 // OpenChat sends one chat request and returns once the first deliverable event
-// is available (or a pre-delta error has been classified). The protocol
-// ParseChat framing path is shared with Chat; no second parser is used.
+// is available (or a pre-delta error has been classified).
 // Non-2xx responses and pre-delta parse/read/in-band errors return an
 // *UpstreamError (with RetryAfter and Retryable classification) without
 // emitting any events. After OpenChat returns, errors surface from Next as

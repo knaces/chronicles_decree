@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -225,15 +224,9 @@ func (c *Client) GenerateSpeech(ctx context.Context, protocol Protocol, ep Endpo
 	if err != nil {
 		return none, err
 	}
-	defer func() { _ = res.Body.Close() }()
-	reader := newIdleReader(res.Body, c.idleTimeout(res))
-	defer func() { _ = reader.Close() }()
-	data, err := io.ReadAll(io.LimitReader(reader, maxSpeechBytes+1))
+	data, err := c.readBody(reqCtx, res, maxSpeechBytes)
 	if err != nil {
-		return none, timeoutError(reqCtx, err)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return none, upstreamStatusErrorWithHeader(res.StatusCode, string(data), res.Header)
+		return none, err
 	}
 	kind := strings.ToLower(res.Header.Get("Content-Type"))
 	switch {

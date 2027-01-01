@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -152,16 +151,11 @@ func (call musicCall) post(ctx context.Context, path string, body map[string]any
 	if err != nil {
 		return nil, "", err
 	}
-	defer func() { _ = res.Body.Close() }()
-	reader := newIdleReader(res.Body, call.c.idleTimeout(res))
-	defer func() { _ = reader.Close() }()
-	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
-	switch {
-	case err != nil:
-		return nil, "", timeoutError(ctx, err)
-	case res.StatusCode < 200 || res.StatusCode >= 300:
-		return nil, "", upstreamStatusErrorWithHeader(res.StatusCode, string(data), res.Header)
-	case int64(len(data)) > limit:
+	data, err := call.c.readBody(ctx, res, limit)
+	if err != nil {
+		return nil, "", err
+	}
+	if int64(len(data)) > limit {
 		return nil, "", &UpstreamError{Message: "provider returned too much data", Type: "parse"}
 	}
 	return data, res.Header.Get("Content-Type"), nil

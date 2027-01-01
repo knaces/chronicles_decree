@@ -246,31 +246,20 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 	if err != nil {
 		return ModelsResult{}, err
 	}
-	if err := validateStoredEndpointMode(apiRow); err != nil {
-		return ModelsResult{}, err
-	}
-	if err := m.checkClientHost(apiRow); err != nil {
-		return ModelsResult{}, err
-	}
-	protocol, err := m.protocolFor(apiRow)
+	target, err := m.listTarget(ctx, apiRow)
 	if err != nil {
 		return ModelsResult{}, err
 	}
-	secretValue, err := m.decryptSecret(ctx, apiRow)
+	models, err := m.client.ListModelsFor(ctx, target.protocol, target.endpoint, target.auth, target.headers, connectionType)
 	if err != nil {
-		return ModelsResult{}, err
-	}
-	auth := authFor(apiRow, secretValue)
-	models, err := m.client.ListModelsFor(ctx, protocol, m.endpointFor(apiRow), auth, apiRow.ExtraHeaders, connectionType)
-	if err != nil {
-		return ModelsResult{}, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
+		return ModelsResult{}, m.errorReporter(target.auth, target.headers).appError(ctx, err)
 	}
 	result := ModelsResult{Models: make([]ModelInfo, 0, len(models)), Warnings: []string{}}
 	if slices.ContainsFunc(models, func(model ModelInfo) bool {
 		return model.SubscriptionIncluded != nil && *model.SubscriptionIncluded
 	}) {
 		// It only fills in a setting, so the list does not fail with it.
-		result.PlanPays, _ = m.client.PlanPays(ctx, protocol, m.endpointFor(apiRow), auth, apiRow.ExtraHeaders)
+		result.PlanPays, _ = m.client.PlanPays(ctx, target.protocol, target.endpoint, target.auth, target.headers)
 	}
 	if m.models == nil {
 		result.Warnings = append(result.Warnings, "model catalog unavailable")
@@ -374,29 +363,18 @@ const clientHostHint = " (the model program on your computer must accept network
 // and secret resolution failures return ok:false with the error rather than
 // failing the request.
 func (m *Manager) probeAPI(ctx context.Context, apiRow API, headers map[string]string) HealthResult {
-	if err := validateStoredEndpointMode(apiRow); err != nil {
-		return HealthResult{OK: false, Error: err.Error()}
-	}
-	if err := m.checkClientHost(apiRow); err != nil {
-		return HealthResult{OK: false, Error: err.Error()}
-	}
-	protocol, err := m.protocolFor(apiRow)
+	target, err := m.listTarget(ctx, apiRow)
 	if err != nil {
 		return HealthResult{OK: false, Error: err.Error()}
 	}
-	secretValue, err := m.decryptSecret(ctx, apiRow)
-	if err != nil {
-		return HealthResult{OK: false, Error: err.Error()}
-	}
-	auth := authFor(apiRow, secretValue)
 	ctx, cancel := context.WithTimeout(ctx, testPatience)
 	defer cancel()
-	result := m.client.CheckHealth(ctx, protocol, m.endpointFor(apiRow), auth, headers)
+	result := m.client.CheckHealth(ctx, target.protocol, target.endpoint, target.auth, headers)
 	if !result.OK && !result.Reachable && usesClientHost(apiRow) {
 		result.Error += clientHostHint
 	}
 	if result.Upstream != nil {
-		result.Error = m.errorReporter(auth, headers).describe(ctx, result.Error, result.Upstream)
+		result.Error = m.errorReporter(target.auth, headers).describe(ctx, result.Error, result.Upstream)
 	}
 	return result
 }

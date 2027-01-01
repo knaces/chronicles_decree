@@ -660,11 +660,6 @@ func buildBody(p Protocol, req *Request) (map[string]any, error) {
 	return body, nil
 }
 
-// upstreamStatusError parses a non-2xx response into a typed upstream error.
-func upstreamStatusError(status int, body string) *UpstreamError {
-	return upstreamStatusErrorWithHeader(status, body, nil)
-}
-
 // upstreamStatusErrorWithHeader parses a non-2xx response for classification
 // (code/type and Retry-After). Message stays the status text; the provider's
 // reason is kept apart for ProviderText.
