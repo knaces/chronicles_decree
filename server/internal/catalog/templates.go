@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
@@ -44,6 +46,25 @@ func (t templateItem) item(index int) preparedItem {
 		item.lorebook = &t.lorebook
 	}
 	return item
+}
+
+// withFormerSurfaces is the template as it was read before profile migration 29,
+// which took the former default surfaces out of every description but cannot
+// redo the fingerprint of what came in: a template that differs in nothing else
+// is no new version. It goes when the migrations are folded at 1.0.
+func (t templateItem) withFormerSurfaces() templateItem {
+	former := func(data *character.SheetData) {
+		if data.Description.Surfaces == nil {
+			data.Description.Surfaces = []string{string(promptscope.User), string(promptscope.Party)}
+		}
+	}
+	former(&t.character.Input.Data)
+	cast := slices.Clone(t.universe.Input.Data.Characters)
+	for i := range cast {
+		former(&cast[i].Data)
+	}
+	t.universe.Input.Data.Characters = cast
+	return t
 }
 
 // listed is what the catalog says about the template itself.

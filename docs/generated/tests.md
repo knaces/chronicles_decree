@@ -266,6 +266,7 @@ No test functions.
 - TestDuplicateCopiesContentAndGallery
 - TestExportDuringAnEditFitsItsCard
 - TestExportImportRoundTripAllKinds
+- TestFormerDefaultSurfacesAreNoNewVersion
 - TestImportAgainKeepsAddedTracks
 - TestImportCheckAndUpdateFromALink
 - TestImportDecisionMatrix

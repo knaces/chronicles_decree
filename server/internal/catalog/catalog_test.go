@@ -1068,6 +1068,74 @@ func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
 	text("five")
 }
 
+// Cards that came in before profile migration 29 have a fingerprint made with
+// the former default surfaces. That alone is no new version, a new text is.
+func TestFormerDefaultSurfacesAreNoNewVersion(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	for _, dir := range []string{"universes", "characters"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := newFixture(t, "", nil)
+	ship := func(text, surfaces string) *catalog.Service {
+		t.Helper()
+		data := `"data":{"description":{"description":"` + text + `"` + surfaces + `}}`
+		writeFile(t, filepath.Join(root, "universes", "mira.json"), `{"name":"7L7_Mira","created_by":"Alice","version":"1.0","data":{"characters":[{"key":"tom","name":"Tom",`+data+`}]}}`)
+		writeFile(t, filepath.Join(root, "characters", "me.json"), `{"name":"7L7_Me","created_by":"Alice","version":"1.0",`+data+`}`)
+		svc, err := catalog.New(catalog.Deps{
+			DB: f.db, Universes: f.universes, Characters: f.characters, Lorebooks: f.lorebooks,
+			Promptbook: f.promptbook, Clock: fixedClock, DefaultsRoot: root, Starter: &starterMark{},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	check := func(svc *catalog.Service, when string, newer, edited bool) {
+		t.Helper()
+		list, err := svc.ListTemplates(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, got := range append(list.Universes, list.Characters...) {
+			if !got.Imported || got.Newer != newer || got.Edited != edited {
+				t.Errorf("%s = %+v, want newer %v, edited %v", when, got, newer, edited)
+			}
+		}
+	}
+
+	former := ship("One.", `,"surfaces":["user","party"]`)
+	if _, err := former.ImportTemplates(ctx, catalog.TemplateImportRequest{Universes: []string{"7L7_Mira"}, Characters: []string{"7L7_Me"}}); err != nil {
+		t.Fatal(err)
+	}
+	check(ship("One.", ""), "only the default differs", false, false)
+	check(ship("Two.", ""), "another text", true, false)
+	check(ship("One.", `,"surfaces":["user"]`), "surfaces of its own", true, false)
+
+	card, err := f.universes.GetByName(ctx, "7L7_Mira")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := universe.CardInput{Name: card.Name, CreatedBy: card.CreatedBy, Version: card.Version, Tags: card.Tags, Data: card.Data}
+	in.Data.Note = "mine"
+	if _, err := f.universes.Update(ctx, card.ID, card.Revision, in); err != nil {
+		t.Fatal(err)
+	}
+	sheet, err := f.characters.GetByName(ctx, "7L7_Me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := character.SheetInput{Name: sheet.Name, CreatedBy: sheet.CreatedBy, Version: sheet.Version, Tags: sheet.Tags, Data: sheet.Data}
+	mine.Data.Note = "mine"
+	if _, err := f.characters.Update(ctx, sheet.ID, sheet.Revision, mine); err != nil {
+		t.Fatal(err)
+	}
+	check(ship("One.", ""), "edited, only the default differs", false, true)
+	check(ship("Two.", ""), "edited, another text", true, true)
+}
+
 // A newer card from the same file changes the text; pictures somebody added
 // stay unless they ask for an overwrite.
 func TestSkipKeepsPicturesAddedHere(t *testing.T) {

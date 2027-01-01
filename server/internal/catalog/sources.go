@@ -222,7 +222,11 @@ func (s *Service) sourceTx(ctx context.Context, tx storage.Tx, kind, id string) 
 		if stored == shipped {
 			out.Edited = false
 		} else {
-			out.Newer = shipped != row.fingerprint
+			before, err := s.templateFingerprint(tpl.withFormerSurfaces(), name)
+			if err != nil {
+				return EntitySource{}, err
+			}
+			out.Newer = row.fingerprint != shipped && row.fingerprint != before
 		}
 	}
 	return out, nil
