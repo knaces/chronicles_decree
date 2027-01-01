@@ -65,7 +65,7 @@ refs: server/internal/media/
 - One writer per aggregate; transactions are short; no provider, HTTP, or lock wait inside a write transaction.
 - No cross-tier transactions: cross-tier effects are ordered (write tier A, then tier B) and reconciled by idempotent operations.
 - Every handle opens with the same pragmas; read-only opens never migrate or checkpoint.
-- Fresh baseline plus append-only migrations; retired tables/columns are dropped in a migration, never kept.
+- Fresh baseline plus append-only migrations until 1.0, folded into one base schema there; retired tables/columns are dropped in a migration, never kept.
 - Deleting a chat removes its database files and its profile-scoped rows; failure leaves no silent partial record.
 
 ### Failure modes <!-- id: ddecr_storage.6 -->

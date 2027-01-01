@@ -91,6 +91,9 @@ single owner for open issues, unscheduled backlog, and deferred decisions. Desig
 - [ ] 42 Six low-priority code quirks with unknown cause and effect
   See [quirks](../../docs/plans/quirks.md), with the user's comments.
 
+- [ ] 43 At 1.0: fold the schema migrations into one base schema
+  First bring the user's own database up to date. The user sets up the new repository themselves.
+
 ## Issues
 
 - [ ] i1 Browser compression residuals
