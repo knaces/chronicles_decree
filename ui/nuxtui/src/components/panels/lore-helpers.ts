@@ -109,15 +109,6 @@ export function priorityAfterMove(
   return Math.floor((before + after) / 2);
 }
 
-/** Full id list with `noteId` placed before `beforeId` (null = last); null when that changes nothing. */
-export function noteIdsAfterMove(
-  notes: readonly StarredEntry[],
-  noteId: string,
-  beforeId: string | null,
-): string[] | null {
-  return idsAfterMove(sortStarredEntries(notes).map((note) => note.id), noteId, beforeId);
-}
-
 /** Safely read spec flags from unknown JSON (server defaults: enabled true). */
 export function readEntrySpecFlags(spec: unknown): EntrySpecFlags {
   const record = isPlainObject(spec) ? spec : {};

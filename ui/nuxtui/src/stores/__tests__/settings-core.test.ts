@@ -6,7 +6,6 @@ import {
   PARTY_PAIR_COMBINED_LABEL,
   PARTY_ROLE_PAIR_MESSAGE,
   ROLE_DEFAULT_DEFS,
-  ROLE_KINDS,
   UNIVERSE_REACTION_KIND,
   UNIVERSE_REACTION_ROLE,
   assignedRoleLabels,
@@ -72,7 +71,6 @@ describe('connection role catalog', () => {
     ]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.key)).toEqual([...CONNECTION_ROLE_KEYS]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.kind)).toEqual([...EDITABLE_ROLE_KINDS]);
-    expect(ROLE_KINDS).toEqual([...EDITABLE_ROLE_KINDS, UNIVERSE_REACTION_KIND]);
   });
 
   it('flags the party pair and declares universe reaction as read-only/optional', () => {

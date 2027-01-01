@@ -7,7 +7,6 @@ import {
   CONNECTIONS_LIST_PATH,
   KEEPS_CACHE_LABEL,
   chatConnectionLabel,
-  connectionDeepLink,
   connectionGuide,
   quickSwitchItems,
   resolveChatConnection,
@@ -193,10 +192,6 @@ describe('chat connection quick switch helpers', () => {
   });
 
   it('maps missing and invalid configuration to Nuxt UI Connections routes', () => {
-    expect(connectionDeepLink('c1')).toBe(CONNECTIONS_LIST_PATH);
-    expect(connectionDeepLink(' c2 ')).toBe(CONNECTIONS_LIST_PATH);
-    expect(connectionDeepLink(null)).toBe(CONNECTIONS_DEFAULTS_PATH);
-    expect(connectionDeepLink('')).toBe(CONNECTIONS_DEFAULTS_PATH);
 
     expect(connectionGuide('missing')).toEqual({
       label: 'Configure Normal chat role',

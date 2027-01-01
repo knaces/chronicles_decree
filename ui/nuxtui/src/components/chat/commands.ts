@@ -346,12 +346,6 @@ export function rollDice(expr: string, rng: () => number = Math.random): RollOut
   };
 }
 
-/** Render and restore markdown-free roll text for the composer. */
-export function resolveRollText(expr: string, rng: () => number = Math.random): string | null {
-  const outcome = rollDice(expr, rng);
-  return outcome.ok ? outcome.text : null;
-}
-
 // --- Command results --------------------------------------------------------
 
 const COMMAND_RESULT_FALLBACKS: Record<string, string> = {

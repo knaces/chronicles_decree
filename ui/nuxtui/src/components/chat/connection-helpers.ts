@@ -223,11 +223,6 @@ export function quickSwitchItems(input: {
   return [group(KEEPS_CACHE_LABEL, true), group(BREAKS_CACHE_LABEL, false)].filter((rows) => rows.length > 0);
 }
 
-/** List link for an explicit connection; missing defaults link to role defaults. */
-export function connectionDeepLink(connectionId?: string | null): string {
-  return trimmed(connectionId).length > 0 ? CONNECTIONS_LIST_PATH : CONNECTIONS_DEFAULTS_PATH;
-}
-
 /** Inline guidance link for missing/invalid configuration, or null when valid. */
 export function connectionGuide(validity: ChatConnectionValidity): ConnectionGuideLink | null {
   if (validity === 'missing') {

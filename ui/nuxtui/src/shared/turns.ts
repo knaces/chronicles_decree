@@ -53,10 +53,6 @@ export function isTurnBoundary(row: Pick<TurnRowLike, 'role' | 'origin'>): boole
   return row.role === 'user' || row.origin === 'greeting';
 }
 
-export function isTailRow(row: Pick<TurnRowLike, 'role' | 'origin'>): boolean {
-  return !isTurnBoundary(row);
-}
-
 function compareRows(a: TurnRowLike, b: TurnRowLike): number {
   if (a.position !== b.position) return a.position - b.position;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;

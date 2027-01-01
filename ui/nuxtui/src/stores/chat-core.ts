@@ -318,7 +318,6 @@ export interface PartyMemberActivity {
   message?: string;
 }
 
-
 /**
  * Activity by member id. A consolidated call names its members only as it
  * writes them, so each shows while their part is being written.
@@ -394,13 +393,6 @@ export function canContinueTail(tailState: TailState, busy: boolean): boolean {
 
 export function canGenerateReply(tailState: TailState, busy: boolean): boolean {
   return tailState === 'user_ended' && !busy;
-}
-
-/** All live stages flattened across turns (handy for indicators/tests). */
-export function allLiveStages(turns: readonly TurnVM[]): LiveStageVM[] {
-  const out: LiveStageVM[] = [];
-  for (const turn of turns) out.push(...turn.liveStages);
-  return out;
 }
 
 /**
@@ -905,22 +897,9 @@ export function buildGenerateReplyPayload(turn: TurnAnchor): JsonObject | null {
   return buildRegeneratePayload({ keepThrough: turn.boundary.id, stages: [MAIN_STAGE] });
 }
 
-/** True when a turn can target R2 primary regenerate (never a greeting turn). */
-export function canRegeneratePrimary(turn: TurnAnchor): boolean {
-  return buildRegeneratePrimaryPayload(turn) !== null;
-}
-
 /** True when a turn can target R3 party regenerate (never a greeting turn). */
 export function canRegenerateParty(turn: TurnAnchor): boolean {
   return buildRegeneratePartyPayload(turn) !== null;
-}
-
-/** True when a turn can target R4 whole-turn regenerate (never a greeting turn). */
-export function canRegenerateTurn(
-  turn: TurnAnchor,
-  opts: { hasEnabledParty?: boolean } = {},
-): boolean {
-  return buildRegenerateTurnPayload(turn, opts) !== null;
 }
 
 /** True when a turn can target R5 generate-reply (empty tail, non-greeting boundary). */

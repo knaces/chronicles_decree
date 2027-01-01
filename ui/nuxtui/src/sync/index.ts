@@ -16,7 +16,6 @@ export type {
 export {
   applyMergePatch,
   composeMergePatches,
-  isUiStateConflictError,
   isUiStateTooLargeError,
 } from './ui-state';
 export { isPlainJsonObject } from '../shared/json';

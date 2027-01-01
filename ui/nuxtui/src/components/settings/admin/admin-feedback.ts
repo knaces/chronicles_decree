@@ -54,10 +54,6 @@ export interface RestartBannerState {
   reasons: string[];
 }
 
-export function restartBannerText(): string {
-  return RESTART_BANNER_TEXT;
-}
-
 /** Restart banner driven by the last save response flag and/or status reasons. */
 export function buildRestartBanner(
   lastSavedRestartRequired: boolean,

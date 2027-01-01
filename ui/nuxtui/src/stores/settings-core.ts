@@ -39,10 +39,6 @@ export type EditableRoleKind = (typeof EDITABLE_ROLE_KINDS)[number];
 
 export const UNIVERSE_REACTION_KIND = 'universe.reaction' as const;
 export type RoleKind = EditableRoleKind | typeof UNIVERSE_REACTION_KIND;
-export const ROLE_KINDS: readonly RoleKind[] = [
-  ...EDITABLE_ROLE_KINDS,
-  UNIVERSE_REACTION_KIND,
-];
 
 export interface RoleDefaultDef {
   kind: EditableRoleKind;

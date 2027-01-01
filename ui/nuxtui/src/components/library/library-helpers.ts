@@ -63,8 +63,6 @@ export interface LibraryCollectionsSnapshot {
   quickReplies: QuickReply[];
 }
 
-export const LIBRARY_ROUTE_KINDS: readonly LibraryRouteKind[] = LIBRARY_VIEW_KINDS;
-
 export const LIBRARY_KIND_LABELS: Record<LibraryRouteKind, string> = {
   universes: 'Universes',
   characters: 'Characters',
@@ -98,10 +96,6 @@ export const LIBRARY_COLLECTION_KIND_BY_ROUTE: Record<LibraryRouteKind, Collecti
 export function normalizeLibraryEntityKind(raw: unknown): LibraryEntityKind | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return isLibraryEntityKind(value) ? value : null;
-}
-
-export function entityKindForLibraryKind(kind: LibraryRouteKind): LibraryEntityKind {
-  return LIBRARY_ENTITY_KIND_BY_ROUTE[kind];
 }
 
 export function libraryKindForEntityKind(entityKind: LibraryEntityKind): LibraryRouteKind {
@@ -410,10 +404,6 @@ export const LIBRARY_ADAPTERS: Record<LibraryRouteKind, LibraryKindAdapter> = {
   promptbook: makeAdapter('promptbook'),
   'quick-replies': makeAdapter('quick-replies', [{ value: 'position', label: 'Position' }]),
 };
-
-export function libraryAdapter(kind: LibraryRouteKind): LibraryKindAdapter {
-  return LIBRARY_ADAPTERS[kind];
-}
 
 export function libraryMatchesSearch(
   adapter: LibraryKindAdapter,

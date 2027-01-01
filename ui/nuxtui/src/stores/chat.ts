@@ -307,7 +307,6 @@ export const useChatStore = defineStore('chat', () => {
       greetingList.value.length,
     );
   });
-  const currentGreeting = computed<string>(() => greetingList.value[greetingIndex.value] ?? '');
 
   /** Index one variant step away from a reply row's selected one, or null. */
   function nextVariantIndex(rowId: string, delta: -1 | 1): number | null {
@@ -999,10 +998,6 @@ export const useChatStore = defineStore('chat', () => {
     rowErrors.value = next;
   }
 
-  function clearRowErrors(): void {
-    rowErrors.value = {};
-  }
-
   function clearMediaError(): void {
     lastMediaError.value = null;
     lastMediaErrorOp.value = null;
@@ -1022,7 +1017,6 @@ export const useChatStore = defineStore('chat', () => {
     clearMediaError();
     actionError.value = null;
     commandError.value = null;
-    commandResult.value = null;
     rowErrors.value = {};
     saving.value = {};
     olderRowsLoading.value = false;
@@ -2281,7 +2275,6 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Commands --------------------------------------------------------------
 
-  const commandResult = ref<CommandsResult | null>(null);
 
   /**
    * Fire-and-forget server command text (`POST /chats/{id}/commands {text}`).
@@ -2296,7 +2289,6 @@ export const useChatStore = defineStore('chat', () => {
     };
     const result = await runStoreMutation(() => sync.chats.runCommand(id, { text }), {
       onSuccess: (res) => {
-        commandResult.value = res;
         if (res.kind === 'error') {
           commandError.value = {
             message: res.message ?? 'Command failed',
@@ -2344,10 +2336,6 @@ export const useChatStore = defineStore('chat', () => {
 
   function clearActionError(): void {
     actionError.value = null;
-  }
-
-  function clearCommandError(): void {
-    commandError.value = null;
   }
 
   return {
@@ -2406,7 +2394,6 @@ export const useChatStore = defineStore('chat', () => {
     // greeting
     greetingVariants: greetingList,
     greetingIndex,
-    currentGreeting,
     // composer
     draftText,
     pendingRestore,
@@ -2474,7 +2461,6 @@ export const useChatStore = defineStore('chat', () => {
     deleteImageGroup,
     moveImage,
     reanchorImage,
-    commandResult,
     // tokens
     // presence intent (ephemeral per-window keepalive reporting)
     recordChatPresenceInteraction,
@@ -2534,8 +2520,6 @@ export const useChatStore = defineStore('chat', () => {
     clearError,
     reportActionError,
     clearActionError,
-    clearCommandError,
-    clearRowErrors,
     // outbox recovery
     failedActionRows,
     lastReplyRequest,

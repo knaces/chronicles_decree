@@ -973,8 +973,6 @@ describe('library store import, templates, and SillyTavern flows', () => {
       catalog,
       error: expect.objectContaining({ message: 'catalog unavailable' }),
     });
-    store.clearTemplatesCatalogError();
-    expect(store.templatesCatalog.error).toBeNull();
     expect(store.templatesCatalog.catalog).toEqual(catalog);
 
     const body = { universes: ['alpha', 'beta'], characters: ['mara'], lorebooks: [], mode: 'overwrite' };
@@ -1100,8 +1098,6 @@ describe('library store import, templates, and SillyTavern flows', () => {
       result: null,
       error: expect.objectContaining({ message: 'import failed' }),
     });
-    store.clearSillyTavernImportError();
-    expect(store.sillyTavernImport.error).toBeNull();
     store.resetSillyTavernImport();
     expect(store.sillyTavernImport).toEqual({ loading: false, error: null, result: null });
   });

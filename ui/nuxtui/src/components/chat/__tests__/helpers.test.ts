@@ -5,9 +5,7 @@ import { parseGroupedPartyText } from '@/stores/chat-core';
 import {
   compareConfirmCounts,
   countRowImages,
-  extendContiguousSelection,
   groupImagesByTurn,
-  rangeBetween,
   rowBadges,
   selectionInfo,
   splitBadges,
@@ -254,19 +252,6 @@ describe('selection ranges and image counts', () => {
     image({ id: 'img2', position: 9, anchor_turn_id: null }),
     image({ id: 'img3', position: 3, anchor_turn_id: 'a' }),
   ];
-
-  it('computes the inclusive row id range', () => {
-    expect(rangeBetween(rows, 'a', 'c')).toEqual(['a', 'b', 'c']);
-    expect(rangeBetween(rows, 'c', 'a')).toEqual(['a', 'b', 'c']);
-    expect(rangeBetween(rows, 'a', 'missing')).toEqual([]);
-  });
-
-  it('keeps selection contiguous when extending', () => {
-    expect(extendContiguousSelection(rows, [], 'b')).toEqual(['b']);
-    expect(extendContiguousSelection(rows, ['b'], 'd')).toEqual(['b', 'c', 'd']);
-    expect(extendContiguousSelection(rows, ['b', 'c'], 'a')).toEqual(['a', 'b', 'c']);
-    expect(extendContiguousSelection(rows, ['a', 'b'], 'b')).toEqual(['a']);
-  });
 
   it('counts the images that belong to the deleted rows', () => {
     expect(countRowImages(images, ['b', 'c'])).toBe(1);

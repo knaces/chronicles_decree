@@ -2,7 +2,6 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_UI_STATE_CONFLICT_RETRIES,
-  canClaim,
   claimOutboxRows,
   discardFailed,
   drainOutbox,
@@ -157,30 +156,6 @@ describe('nextRetryDelay / canClaim', () => {
     expect(nextRetryDelay(20, () => 1)).toBe(30_000);
   });
 
-  it('claims ready pending rows and inflight rows only once stale/inactive', () => {
-    const base: OutboxRow = {
-      messageKey: 'k',
-      group: 'g',
-      intentKind: 'request',
-      state: 'pending',
-      attempts: 0,
-      createdAt: 0,
-      updatedAt: 0,
-    };
-    expect(canClaim(base, 100)).toBe(true);
-    expect(canClaim({ ...base, retryAt: 200 }, 100)).toBe(false);
-    expect(canClaim({ ...base, retryAt: 100 }, 100)).toBe(true);
-    const inflight: OutboxRow = {
-      ...base,
-      state: 'inflight',
-      leaseToken: 't',
-      leaseAt: 1000,
-      updatedAt: 1000,
-    };
-    expect(canClaim(inflight, 1500, { leaseTtlMs: 1000 })).toBe(false);
-    expect(canClaim(inflight, 2000, { leaseTtlMs: 1000 })).toBe(true);
-    expect(canClaim(inflight, 5000, { leaseTtlMs: 1000, activeTokens: new Set(['t']) })).toBe(false);
-  });
 });
 
 describe('enqueue dedupe + claims', () => {

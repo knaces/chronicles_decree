@@ -5,10 +5,7 @@ import {
   CHAT_SETTING_DEFS,
   chatSettingDef,
   chatTabDefs,
-  chatTabKeys,
-  clearSettingOverride,
   cloneSettingsValues,
-  dirtySettingKeys,
   extractChatRegexRules,
   instructionToggles,
   withToggle,
@@ -83,7 +80,7 @@ const CONNECTIONS = [
 describe('chat-settings-helpers registry', () => {
   it('declares exactly the editable keys with per-tab key lists', () => {
     expect(CHAT_SETTING_DEFS.map((def) => def.key)).toEqual(ALL_KEYS);
-    expect(chatTabKeys('general')).toEqual([
+    expect(chatTabDefs('general').map((def) => def.key)).toEqual([
       'scroll.lore.percent',
       'scroll.lore.tokens',
       'scroll.recall.max_tokens',
@@ -94,13 +91,13 @@ describe('chat-settings-helpers registry', () => {
       'expressions.mode',
       'chat.internet_pictures',
     ]);
-    expect(chatTabKeys('history')).toEqual([
+    expect(chatTabDefs('history').map((def) => def.key)).toEqual([
       'history.main_turns',
       'history.older_turns',
       'history.main_images',
       'history.older_images',
     ]);
-    expect(chatTabKeys('images')).toEqual([
+    expect(chatTabDefs('images').map((def) => def.key)).toEqual([
       'image.connection_id',
       'image.text_connection_id',
       'image.style',
@@ -118,7 +115,7 @@ describe('chat-settings-helpers registry', () => {
       'image.steps',
       'image.cfg',
     ]);
-    expect(chatTabKeys('sound')).toEqual([
+    expect(chatTabDefs('sound').map((def) => def.key)).toEqual([
       'speech.connection_id',
       'speech.auto',
       'speech.read',
@@ -131,7 +128,7 @@ describe('chat-settings-helpers registry', () => {
       'music.auto_turns',
       'music.auto_rest',
     ]);
-    expect(chatTabKeys('regex')).toEqual(['regex.disabled']);
+    expect(chatTabDefs('regex').map((def) => def.key)).toEqual(['regex.disabled']);
     expect(chatTabDefs('history').every((def) => def.section === 'history')).toBe(true);
 
     const keys = new Set(CHAT_SETTING_DEFS.map((def) => def.key));
@@ -201,16 +198,13 @@ describe('draft initialization and cloning', () => {
 });
 
 describe('override state helpers', () => {
-  it('detects presence and clears without mutating the source map', () => {
+  it('detects presence', () => {
     const values: Record<string, unknown> = { a: 1, b: undefined };
     expect(hasOverride('a', values)).toBe(true);
     expect(hasOverride('b', values)).toBe(false);
     expect(hasOverride('missing', values)).toBe(false);
     expect(hasOverride('a', null)).toBe(false);
 
-    const cleared = clearSettingOverride({ a: 1, b: 2 }, 'a');
-    expect(cleared).toEqual({ b: 2 });
-    expect(hasOverride('a', cleared)).toBe(false);
     expect(hasOverride('a', { a: 1 })).toBe(true);
   });
 });
@@ -229,14 +223,6 @@ describe('dirty checks and draft diff', () => {
     expect(isSettingDirty('history.main_turns', { 'history.main_turns': 3 }, {})).toBe(true);
     expect(isSettingDirty('history.main_turns', {}, {})).toBe(false);
     expect(isSettingDirty('image.width', baseline, { ...baseline, 'image.width': 'abc' })).toBe(true);
-    expect(dirtySettingKeys(baseline, baseline)).toEqual([]);
-    expect(
-      dirtySettingKeys(baseline, {
-        ...baseline,
-        'image.width': '1024',
-        'promptbook.refs': ['p1', 'p2'],
-      }),
-    ).toEqual(['image.width']);
   });
 
   it('builds patch and clear maps for changed, new, removed, and unchanged keys', () => {

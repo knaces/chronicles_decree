@@ -11,7 +11,6 @@ import {
   parseImageArgs,
   parseSlashInput,
   rollDice,
-  resolveRollText,
   SLASH_COMMANDS,
 } from '../commands';
 
@@ -171,12 +170,10 @@ describe('dice expression parsing and rolling', () => {
     if (outcome.ok) expect(outcome.total).toBe(6);
   });
 
-  it('returns a typed error for bad expressions and resolveRollText null', () => {
+  it('returns a typed error for bad expressions', () => {
     const bad = rollDice('nope');
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toMatch(/Invalid dice expression/);
-    expect(resolveRollText('2d4', seededRng([0.25, 0.75]))).toBe('[roll 2d4: 6]');
-    expect(resolveRollText('nope')).toBeNull();
   });
 });
 

@@ -378,11 +378,3 @@ export function extensionGroupView(
   };
 }
 
-/** Parse definitions + group records into per-group view models. */
-export function extensionGroupViews(
-  records: readonly ExtensionRecordView[] | null | undefined,
-  rawDefinitions: readonly unknown[] | null | undefined,
-): ExtensionGroupView[] {
-  const definitions = parseExtensionDefinitions(rawDefinitions);
-  return groupExtensionRecords(records).map((group) => extensionGroupView(group, definitions));
-}

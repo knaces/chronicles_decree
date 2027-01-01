@@ -1926,17 +1926,6 @@ export function provenanceByPath<T extends { path: string }>(
   return out;
 }
 
-export function seedStatusForPath<T extends { path: string }>(
-  entries: readonly T[] | Record<string, T> | null | undefined,
-  path: string,
-): T | null {
-  if (!entries || !path) return null;
-  if (Array.isArray(entries)) {
-    return (entries as readonly T[]).find((entry) => entry.path === path) ?? null;
-  }
-  return (entries as Record<string, T>)[path] ?? null;
-}
-
 export const EFFECTIVE_SUMMARY_MAX_LENGTH = 60;
 
 function truncateSummary(text: string): string {

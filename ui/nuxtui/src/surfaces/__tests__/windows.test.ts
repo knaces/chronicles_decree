@@ -14,7 +14,6 @@ import {
   buildWindowRecord,
   closeTrackedSurfaceWindow,
   focusOrReopenSurfaceWindow,
-  focusSurfaceWindow,
   isRestorableWindowRecord,
   openSurfaceWindow,
   openWindowCount,
@@ -359,7 +358,6 @@ describe('window restore helpers', () => {
     expect(h.ui.recordWindowClosed).toHaveBeenCalledWith('app.shortcuts', 'profile');
     expect(h.ui.recordWindowClosed).toHaveBeenCalledWith('guided.dialog', 'profile');
     expect(h.ui.recordWindowClosed).toHaveBeenCalledWith('ghost', 'x');
-    expect(focusSurfaceWindow('chat.party', 'chat:c1')).toBe(false);
   });
 
   it('excludes non-window-hostable records from restore and count', () => {

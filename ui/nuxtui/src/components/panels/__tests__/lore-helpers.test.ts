@@ -15,7 +15,6 @@ import {
   filterBookEntries,
   nextEntryPosition,
   noteDifferences,
-  noteIdsAfterMove,
   readEntrySpecFlags,
   sortStarredEntries,
   entryIsOn,
@@ -84,21 +83,6 @@ describe('lore-helpers', () => {
       expected_revision: 7,
       comment: 'New comment',
     });
-  });
-
-  it('places a note before another or last, and returns null when that changes nothing', () => {
-    const notes = [
-      makeNote({ id: 'n3', position: 2 }),
-      makeNote({ id: 'n1', position: 0 }),
-      makeNote({ id: 'n2', position: 1 }),
-    ];
-    expect(noteIdsAfterMove(notes, 'n3', 'n1')).toEqual(['n3', 'n1', 'n2']);
-    expect(noteIdsAfterMove(notes, 'n1', null)).toEqual(['n2', 'n3', 'n1']);
-    expect(noteIdsAfterMove(notes, 'n1', 'n3')).toEqual(['n2', 'n1', 'n3']);
-    expect(noteIdsAfterMove(notes, 'n1', 'n2')).toBeNull();
-    expect(noteIdsAfterMove(notes, 'n3', null)).toBeNull();
-    expect(noteIdsAfterMove(notes, 'gone', 'n1')).toBeNull();
-    expect(noteIdsAfterMove(notes, 'n1', 'gone')).toBeNull();
   });
 
   it('reads spec flags safely from unknown JSON with server enabled default', () => {

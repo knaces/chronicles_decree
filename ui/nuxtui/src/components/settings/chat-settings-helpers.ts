@@ -476,10 +476,6 @@ export function chatTabDefs(tab: ChatSettingsTab): ChatSettingDef[] {
   return CHAT_SETTING_DEFS.filter((def) => def.section === tab);
 }
 
-export function chatTabKeys(tab: ChatSettingsTab): string[] {
-  return chatTabDefs(tab).map((def) => def.key);
-}
-
 export type ChatSettingsValues = Record<string, unknown>;
 
 export interface SettingValidationOptions {
@@ -550,16 +546,6 @@ export function changedFromDefaults(
     const now = defaultOf(key) ?? (type === 'string' ? '' : undefined);
     return isSettingDirty(key, { [key]: now }, values);
   }).map(({ key }) => key);
-}
-
-/** Return a new draft map with the key removed (clear). */
-export function clearSettingOverride(
-  values: ChatSettingsValues,
-  key: string,
-): ChatSettingsValues {
-  const out: ChatSettingsValues = { ...values };
-  delete out[key];
-  return out;
 }
 
 // --- Scalar input parsing / formatting ---------------------------------------
@@ -826,16 +812,6 @@ export function isSettingDirty(
   if (baseParsed.ok && draftParsed.ok) return !jsonEqual(baseParsed.value, draftParsed.value);
   if (baseParsed.ok !== draftParsed.ok) return true;
   return !jsonEqual((baseline as ChatSettingsValues)[key], (draft as ChatSettingsValues)[key]);
-}
-
-/** Registered keys whose draft value differs from baseline (invalid values count as dirty). */
-export function dirtySettingKeys(
-  baseline: ChatSettingsValues | null | undefined,
-  draft: ChatSettingsValues | null | undefined,
-): string[] {
-  return CHAT_SETTING_DEFS.filter((def) => isSettingDirty(def.key, baseline, draft)).map(
-    (def) => def.key,
-  );
 }
 
 export interface SettingsDraftDiff {

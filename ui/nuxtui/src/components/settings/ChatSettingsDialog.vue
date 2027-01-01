@@ -28,7 +28,6 @@ import {
   changedFromDefaults,
   chatSettingDef,
   cloneSettingsValues,
-  dirtySettingKeys,
   extractChatRegexRules,
   hasOverride,
   initialSettingsDraft,

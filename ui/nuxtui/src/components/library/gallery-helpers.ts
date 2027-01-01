@@ -213,7 +213,3 @@ export function galleryAssetDraftKey(
   return draftKey('entity_media', assetId, galleryAssetDraftChannel(mediaKind, entityId));
 }
 
-/** Channel-scoped draft key for the upload form of one entity gallery. */
-export function galleryUploadDraftKey(mediaKind: GalleryMediaKind, entityId: string): string {
-  return draftKey('entity_media_upload', entityId, mediaKind);
-}

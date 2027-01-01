@@ -19,7 +19,6 @@ import {
   accountName,
   buildUpdateAccountBody,
   canClearAccountPassword,
-  canDeleteAccount,
   canIssueInvitation,
   clearPasswordBlockedReason,
   clearPasswordConfirmMessage,
@@ -394,9 +393,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
     expect(deleteAccountBlockedReason(self, 'acc-1', users)).toBe(
       'cannot delete your own account; another admin must delete it',
     );
-    expect(canDeleteAccount(self, 'acc-1', users)).toBe(false);
     expect(deleteAccountBlockedReason(other, 'acc-1', users)).toBeNull();
-    expect(canDeleteAccount(other, 'acc-1', users)).toBe(true);
 
     const lastAdmin = account('acc-3', 'last', { is_admin: true });
     expect(

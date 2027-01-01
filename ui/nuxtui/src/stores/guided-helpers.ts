@@ -1740,9 +1740,3 @@ export function guidedGreetingScenarioOptions(
   return [...draftScenarioNames(hostValue as UniverseDraftValue)];
 }
 
-/** True when the preview response fits (server success always fits; legacy 200 fits:false handled). */
-export function guidedPreviewFits(
-  result: GuidedPreviewResponse | null | undefined,
-): boolean {
-  return result ? result.fits !== false : false;
-}

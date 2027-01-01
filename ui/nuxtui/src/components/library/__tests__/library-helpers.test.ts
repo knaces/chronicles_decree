@@ -11,11 +11,8 @@ import { openLibraryImport } from '@/surfaces/openers';
 import {
   LIBRARY_ADAPTERS,
   LIBRARY_KIND_LABELS,
-  LIBRARY_ROUTE_KINDS,
   buildLibraryCreateBody,
   defaultLibraryCreateDraft,
-  entityKindForLibraryKind,
-  libraryAdapter,
   libraryCreateTitle,
   libraryEditorContext,
   libraryEntitiesForKind,
@@ -123,14 +120,6 @@ afterEach(() => {
 
 describe('library kind/entity mapping and editor context', () => {
   it('maps route kinds to collection/entity kinds and back', () => {
-    expect(LIBRARY_ROUTE_KINDS).toEqual([
-      'universes',
-      'characters',
-      'lorebooks',
-      'promptbook',
-      'quick-replies',
-    ]);
-    expect(entityKindForLibraryKind('quick-replies')).toBe('quick_reply');
     expect(libraryKindForEntityKind('quick_reply')).toBe('quick-replies');
     expect(LIBRARY_ADAPTERS['quick-replies'].collectionKind).toBe('quickReplies');
     expect(LIBRARY_ADAPTERS.lorebooks.collectionKind).toBe('lorebooks');
@@ -183,7 +172,7 @@ describe('library kind/entity mapping and editor context', () => {
 
 describe('library collection adapters', () => {
   it('searches display name, name, id, tags and kind-specific fields', () => {
-    const universes = libraryAdapter('universes');
+    const universes = LIBRARY_ADAPTERS['universes'];
     const scenarioCard = card('u1', 'Ember Tavern', {
       tags: ['tavern'],
       data: {
@@ -196,19 +185,19 @@ describe('library collection adapters', () => {
     expect(libraryMatchesSearch(universes, scenarioCard, 'tavern refuge')).toBe(true);
     expect(libraryMatchesSearch(universes, scenarioCard, 'missing')).toBe(false);
 
-    const characters = libraryAdapter('characters');
+    const characters = LIBRARY_ADAPTERS['characters'];
     const hero = sheet('c1', 'Mara', { description: 'A careful archivist', tags: ['scholar'] });
     expect(libraryMatchesSearch(characters, hero, 'archivist')).toBe(true);
     expect(libraryMatchesSearch(characters, hero, 'scholar')).toBe(true);
 
     const prompt = promptbook('p1', 'Director', { text: 'Keep pacing steady', placement: 'post' });
-    expect(libraryMatchesSearch(libraryAdapter('promptbook'), prompt, 'pacing post')).toBe(true);
+    expect(libraryMatchesSearch(LIBRARY_ADAPTERS['promptbook'], prompt, 'pacing post')).toBe(true);
 
     const coast = { ...book('b2', 'Coast'), note: 'Harbor towns' };
-    expect(libraryMatchesSearch(libraryAdapter('lorebooks'), coast, 'harbor')).toBe(true);
+    expect(libraryMatchesSearch(LIBRARY_ADAPTERS['lorebooks'], coast, 'harbor')).toBe(true);
 
     const reply = quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' });
-    expect(libraryMatchesSearch(libraryAdapter('quick-replies'), reply, '/greet actions')).toBe(true);
+    expect(libraryMatchesSearch(LIBRARY_ADAPTERS['quick-replies'], reply, '/greet actions')).toBe(true);
   });
 
   it('computes filter options from real fields and matches placement/category filters', () => {
@@ -217,7 +206,7 @@ describe('library collection adapters', () => {
       card('u2', 'Beta', { tags: ['tavern'] }),
       card('u3', 'Gamma', { tags: ['wild'] }),
     ];
-    const uAdapter = libraryAdapter('universes');
+    const uAdapter = LIBRARY_ADAPTERS['universes'];
     expect(uAdapter.filterOptions(universes)).toEqual([]);
     expect(uAdapter.matchesFilter(universes[0]!, '')).toBe(true);
 
@@ -225,7 +214,7 @@ describe('library collection adapters', () => {
       promptbook('p1', 'A', { placement: 'instruction' }),
       promptbook('p2', 'B', { placement: 'post' }),
     ];
-    const pAdapter = libraryAdapter('promptbook');
+    const pAdapter = LIBRARY_ADAPTERS['promptbook'];
     expect(pAdapter.filterOptions(prompts)).toEqual([
       { value: 'placement:instruction', label: 'Placement: Instruction' },
       { value: 'placement:post', label: 'Placement: Post' },
@@ -238,7 +227,7 @@ describe('library collection adapters', () => {
       quickReply('q2', 'B', { category: '' }),
       quickReply('q3', 'C', { category: 'narration' }),
     ];
-    const rAdapter = libraryAdapter('quick-replies');
+    const rAdapter = LIBRARY_ADAPTERS['quick-replies'];
     expect(rAdapter.filterOptions(replies)).toEqual([
       { value: 'category:actions', label: 'Category: actions' },
       { value: 'category:narration', label: 'Category: narration' },
@@ -292,13 +281,13 @@ describe('library collection adapters', () => {
         (e) => e.id,
       ),
     ).toEqual(['q2', 'q1', 'q3']);
-    expect(libraryAdapter('quick-replies').sortOptions.map((o) => o.value)).toEqual([
+    expect(LIBRARY_ADAPTERS['quick-replies'].sortOptions.map((o) => o.value)).toEqual([
       'position',
       'name',
       'updated',
       'created',
     ]);
-    expect(libraryAdapter('universes').sortOptions.map((o) => o.value)).toEqual([
+    expect(LIBRARY_ADAPTERS['universes'].sortOptions.map((o) => o.value)).toEqual([
       'name',
       'updated',
       'created',
@@ -306,26 +295,26 @@ describe('library collection adapters', () => {
   });
 
   it('builds labels and metadata for rows', () => {
-    const adapter = libraryAdapter('promptbook');
+    const adapter = LIBRARY_ADAPTERS['promptbook'];
     const entry = promptbook('p1', 'Director', { placement: 'post', scope: ['user', 'party'] });
     expect(adapter.label(entry)).toBe('Director');
     expect(adapter.metaText(entry)).toContain('Post');
     expect(adapter.metaText(entry)).toContain('Party members, and replies to you');
     expect(adapter.rowAccessibleLabel(entry)).toContain('Director');
-    expect(libraryAdapter('quick-replies').metaText(quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' }))).toContain('/greet');
+    expect(LIBRARY_ADAPTERS['quick-replies'].metaText(quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' }))).toContain('/greet');
     const lore = { ...book('b1', 'Velmere', { tags: ['sea'] }), size: { entries: 3, tokens: 1234 } } as Book;
-    expect(libraryAdapter('lorebooks').metaText(lore)).toBe('3 entries, about 1.2k tokens - sea');
+    expect(LIBRARY_ADAPTERS['lorebooks'].metaText(lore)).toBe('3 entries, about 1.2k tokens - sea');
   });
 
   it('derives entity labels via entityDisplayName with id fallback parity', () => {
     const stripped = card('u1', '', { display_name: '', name: '7L7_Alpha' });
     expect(libraryEntityLabel(stripped)).toBe('Alpha');
-    expect(libraryAdapter('universes').label(stripped)).toBe('Alpha');
+    expect(LIBRARY_ADAPTERS['universes'].label(stripped)).toBe('Alpha');
     const display = sheet('c1', ' Display Name ', { name: '7L7_Raw' });
     expect(libraryEntityLabel(display)).toBe('Display Name');
     const fallback = book('b1', '', { display_name: '   ', name: '' });
     expect(libraryEntityLabel(fallback)).toBe('b1');
-    expect(libraryAdapter('lorebooks').label(fallback)).toBe('b1');
+    expect(LIBRARY_ADAPTERS['lorebooks'].label(fallback)).toBe('b1');
   });
 });
 

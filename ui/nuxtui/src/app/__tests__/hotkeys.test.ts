@@ -7,7 +7,6 @@ import {
   detectPlatform,
   findShortcutByKeys,
   formatKeyCombo,
-  getShortcut,
   isComposingKeyboardEvent,
   isEditableTarget,
   isInteractiveTarget,
@@ -20,6 +19,8 @@ import {
   shouldHandleShortcut,
 } from '../hotkeys';
 import type { KeyEventLike, ShortcutEntry } from '../hotkeys';
+
+const getShortcut = (id: string) => SHORTCUTS.find((entry) => entry.id === id);
 
 const REGISTRY_IDS = [
   'global.spotlight',

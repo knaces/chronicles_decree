@@ -9,7 +9,6 @@ import {
   buildAnchorOptions,
   buildMoveNeighborOptions,
   buildRegenerateOverrides,
-  canMutateImage,
   compareImages,
   groupImagesByTurn,
   groupRootId,
@@ -157,8 +156,6 @@ describe('status and URL helpers', () => {
     expect(isImageActive(makeImage({ id: 'a', status: 'queued' }))).toBe(true);
     expect(isImageActive(makeImage({ id: 'a', status: 'generating' }))).toBe(true);
     expect(isImageActive(makeImage({ id: 'a', status: 'ready' }))).toBe(false);
-    expect(canMutateImage(makeImage({ id: 'a', status: 'ready' }))).toBe(true);
-    expect(canMutateImage(makeImage({ id: 'a', status: 'generating' }))).toBe(false);
   });
 
   it('builds error labels and aria labels with status plus prompt/id', () => {

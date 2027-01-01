@@ -216,19 +216,6 @@ export function openSurfaceWindow(
   return { ok: true, window: opened };
 }
 
-/** Focus a tracked surface window by instance; false when it is gone/untracked. */
-export function focusSurfaceWindow(surfaceId: string, instanceKey: string): boolean {
-  const name = windowNameForSurface(surfaceId, instanceKey);
-  const win = liveTrackedWindow(name);
-  if (!win) return false;
-  try {
-    win.focus();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function liveTrackedWindow(name: string): Window | null {
   const win = tracked.get(name);
   if (!win) return null;

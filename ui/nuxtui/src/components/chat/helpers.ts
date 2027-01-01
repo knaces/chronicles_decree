@@ -205,71 +205,7 @@ export function stabilizeTurns(
   return { list, byKey };
 }
 
-// --- Selection ranges + image counts ---------------------------------------
-
-function sortRowsByPosition<T extends { id: string; position: number }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => {
-    if (a.position !== b.position) return a.position - b.position;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-}
-
-/** Row ids between two rows (inclusive) in display order. */
-export function rangeBetween(
-  rows: readonly Pick<Row, 'id' | 'position'>[],
-  anchorId: string,
-  targetId: string,
-): string[] {
-  const sorted = sortRowsByPosition(rows);
-  const anchorIndex = sorted.findIndex((row) => row.id === anchorId);
-  const targetIndex = sorted.findIndex((row) => row.id === targetId);
-  if (targetIndex < 0) return [];
-  if (anchorIndex < 0) return [sorted[targetIndex]?.id as string];
-  const start = Math.min(anchorIndex, targetIndex);
-  const end = Math.max(anchorIndex, targetIndex);
-  return sorted.slice(start, end + 1).map((row) => row.id);
-}
-
-/**
- * Expand a selection so it stays contiguous: keep existing selection and add
- * the range between the nearest selected row and the clicked row.
- */
-export function extendContiguousSelection(
-  rows: readonly Pick<Row, 'id' | 'position'>[],
-  selectedIds: readonly string[],
-  clickedId: string,
-): string[] {
-  if (!rows.some((row) => row.id === clickedId)) return [...selectedIds];
-  if (selectedIds.includes(clickedId)) {
-    return selectedIds.filter((id) => id !== clickedId);
-  }
-  if (selectedIds.length === 0) return [clickedId];
-  const sorted = sortRowsByPosition(rows);
-  const clickedIndex = sorted.findIndex((row) => row.id === clickedId);
-  if (clickedIndex < 0) return [...selectedIds];
-  let nearestIndex = -1;
-  let nearestDistance = Number.POSITIVE_INFINITY;
-  for (const id of selectedIds) {
-    const idx = sorted.findIndex((row) => row.id === id);
-    if (idx < 0) continue;
-    const distance = Math.abs(idx - clickedIndex);
-    if (distance < nearestDistance) {
-      nearestDistance = distance;
-      nearestIndex = idx;
-    }
-  }
-  if (nearestIndex < 0) return [...selectedIds, clickedId];
-  const start = Math.min(nearestIndex, clickedIndex);
-  const end = Math.max(nearestIndex, clickedIndex);
-  const merged = new Set(selectedIds);
-  for (let i = start; i <= end; i++) {
-    const row = sorted[i];
-    if (row) merged.add(row.id);
-  }
-  return sortRowsByPosition(rows)
-    .filter((row) => merged.has(row.id))
-    .map((row) => row.id);
-}
+// --- Image counts ----------------- ---------------------------------------
 
 /** Count the images a delete of these rows takes along: those of a deleted turn. */
 export function countRowImages(

@@ -13,7 +13,6 @@ import {
   isTrustedProxyEntry,
   listenFormatError,
   systemDraftFromValues,
-  systemFieldErrors,
   systemLeafDef,
   systemOwnedPaths,
   systemSectionGroups,
@@ -25,7 +24,6 @@ import {
   buildRestartBanner,
   kickAllFeedback,
   relistenFeedback,
-  restartBannerText,
   restartFeedback,
   restartReasonLabel,
   restartReasonLabels,
@@ -36,11 +34,14 @@ import {
   COMPANION_ACTIONS,
   companionControlFeedback,
   companionControlGuard,
-  companionDisabledReason,
   companionStateColor,
   formatYesNo,
 } from '../admin/admin-companion-core';
 import { SYSTEM_CONTROL_DEFS, adminControlDef } from '../admin/admin-controls';
+
+/** The first problem of each field. */
+const systemFieldErrors = (...args: Parameters<typeof validateSystemDraft>): Record<string, string> =>
+  Object.fromEntries(validateSystemDraft(...args).reverse().map((issue) => [issue.path, issue.message]));
 
 interface SchemaNode {
   type?: string;
@@ -407,7 +408,7 @@ describe('admin-feedback, companion core, and control descriptors', () => {
       reasons: [],
     });
     expect(buildRestartBanner(true, null).visible).toBe(true);
-    expect(restartBannerText()).toBe(
+    expect(RESTART_BANNER_TEXT).toBe(
       'Restart required: saved system changes are not active until the server restarts.',
     );
 
@@ -449,7 +450,6 @@ describe('admin-feedback, companion core, and control descriptors', () => {
       disabled: true,
       reason: 'Start the companion first',
     });
-    expect(companionDisabledReason(running, 'start')).toBe('Companion is already running');
     expect(companionControlGuard(running, 'stop', { busy: true })).toEqual({
       disabled: true,
       reason: 'A companion control action is already running',

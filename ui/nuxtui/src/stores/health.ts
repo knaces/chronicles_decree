@@ -53,7 +53,6 @@ export const useHealthStore = defineStore('health', () => {
   }
 
   const syncState = computed(() => session.syncStatus.state);
-  const syncOnline = computed(() => session.syncStatus.online);
   const isOnline = computed(() => online.value);
   const offlineForMs = computed(() =>
     online.value || offlineSince.value === null
@@ -211,7 +210,6 @@ export const useHealthStore = defineStore('health', () => {
     // getters
     isOnline,
     syncState,
-    syncOnline,
     offlineForMs,
     offlineThresholdReached,
     isSendBlocked,

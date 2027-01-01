@@ -1097,10 +1097,6 @@ export const useLibraryStore = defineStore('library', () => {
     resetRequestState(bundleImport);
   }
 
-  function clearTemplatesCatalogError(): void {
-    templatesCatalog.value = { ...templatesCatalog.value, error: null };
-  }
-
   function clearTemplatesImportError(): void {
     templatesImport.value = { ...templatesImport.value, error: null };
   }
@@ -1115,10 +1111,6 @@ export const useLibraryStore = defineStore('library', () => {
 
   function resetSillyTavernPreview(): void {
     resetRequestState(sillyTavernPreview);
-  }
-
-  function clearSillyTavernImportError(): void {
-    sillyTavernImport.value = { ...sillyTavernImport.value, error: null };
   }
 
   function resetSillyTavernImport(): void {
@@ -1284,12 +1276,10 @@ export const useLibraryStore = defineStore('library', () => {
     importSillyTavern,
     clearBundleImportError,
     resetBundleImport,
-    clearTemplatesCatalogError,
     clearTemplatesImportError,
     resetTemplatesImport,
     clearSillyTavernPreviewError,
     resetSillyTavernPreview,
-    clearSillyTavernImportError,
     resetSillyTavernImport,
     resetImportFlows,
   };

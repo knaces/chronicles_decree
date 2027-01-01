@@ -19,7 +19,6 @@ import {
   profileTabDraftFromValues,
   provenanceByPath,
   removeDraftLeaf,
-  seedStatusForPath,
   setDraftLeaf,
   validateProfileTab,
 } from '../profile-config-core';
@@ -862,15 +861,11 @@ describe('conflict snapshot normalization', () => {
 });
 
 describe('provenance and effective summaries', () => {
-  it('maps provenance entries by path and finds seed status by path', () => {
+  it('maps provenance entries by path', () => {
     const entries = [provenance('chat.connection_id', 'edited'), provenance('image.cfg', 'seeded')];
     const map = provenanceByPath(entries);
     expect(map['chat.connection_id']?.status).toBe('edited');
     expect(provenanceByPath(null)).toEqual({});
-    expect(seedStatusForPath(entries, 'image.cfg')).toEqual(entries[1]);
-    expect(seedStatusForPath(entries, 'missing.path')).toBeNull();
-    expect(seedStatusForPath(map, 'chat.connection_id')).toEqual(entries[0]);
-    expect(seedStatusForPath(null, 'image.cfg')).toBeNull();
     expect(provenanceByPath([{ ...provenance('', 'seeded') }])).toEqual({});
   });
 
@@ -1370,8 +1365,8 @@ describe('scroll and compression config forms', () => {
       provenance('scroll.connection.cache.billing_mode', 'edited'),
       provenance('scroll.connection.cache.keepalive', 'seeded'),
     ]);
-    expect(seedStatusForPath(prov, 'scroll.connection.cache.billing_mode')?.status).toBe('edited');
-    expect(seedStatusForPath(prov, 'scroll.connection.cache.keepalive')?.status).toBe('seeded');
+    expect(prov['scroll.connection.cache.billing_mode']?.status).toBe('edited');
+    expect(prov['scroll.connection.cache.keepalive']?.status).toBe('seeded');
   });
 
   it('enforces budget shares sum at most 100 on changed share paths', () => {

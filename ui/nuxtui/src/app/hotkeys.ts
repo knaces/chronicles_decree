@@ -111,10 +111,6 @@ export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = Ob
 
 const BY_ID = new Map<string, ShortcutEntry>(SHORTCUTS.map((entry) => [entry.id, entry]));
 
-export function getShortcut(id: string): ShortcutEntry | undefined {
-  return BY_ID.get(id);
-}
-
 /** Keys for a registered shortcut id; throws on an unknown id (registry is the owner). */
 export function shortcutKeys(id: string): string {
   const entry = BY_ID.get(id);

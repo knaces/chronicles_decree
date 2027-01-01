@@ -157,29 +157,6 @@ export function nextRetryDelay(attempt: number, rng: () => number = Math.random)
   return Math.round(base * jitter);
 }
 
-export interface ClaimPredicateOptions {
-  leaseTtlMs?: number;
-  activeTokens?: ReadonlySet<string>;
-}
-
-/** Whether a row is currently claimable (or reclaimable when stale). */
-export function canClaim(
-  row: OutboxRow,
-  now: number,
-  options: ClaimPredicateOptions = {},
-): boolean {
-  if (row.state === 'pending') {
-    return row.retryAt === undefined || row.retryAt <= now;
-  }
-  if (row.state === 'inflight') {
-    if (row.leaseToken && options.activeTokens?.has(row.leaseToken)) return false;
-    const leaseTtlMs = options.leaseTtlMs ?? LEASE_TTL_MS;
-    const leaseAt = row.leaseAt ?? row.updatedAt;
-    return now - leaseAt >= leaseTtlMs;
-  }
-  return false;
-}
-
 function makeLeaseToken(now: number): string {
   const random = Math.random().toString(36).slice(2, 10);
   return `lease:${now.toString(36)}:${random}`;

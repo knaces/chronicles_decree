@@ -14,8 +14,6 @@ import {
   canGenerateReply,
   canGenerateReplyTurn,
   canRegenerateParty,
-  canRegeneratePrimary,
-  canRegenerateTurn,
   clampGreetingIndex,
   classifyPendingSendOutbox,
   computeTailState,
@@ -344,16 +342,13 @@ describe('variants + greeting helpers', () => {
     expect(buildRegeneratePartyPayload(greetingTurn)).toBeNull();
     expect(buildRegenerateTurnPayload(greetingTurn, { hasEnabledParty: true })).toBeNull();
     expect(buildGenerateReplyPayload(greetingOnly)).toBeNull();
-    expect(canRegeneratePrimary(greetingTurn)).toBe(false);
     expect(canRegenerateParty(greetingTurn)).toBe(false);
-    expect(canRegenerateTurn(greetingTurn)).toBe(false);
     expect(canGenerateReplyTurn(greetingOnly)).toBe(false);
 
     const user = makeRow({ id: 'u1', position: 4, role: 'user', turn_ordinal: 1 });
     const userOnly = { boundary: user, rows: [user], tailRows: [] };
     expect(isGreetingBoundary(userOnly)).toBe(false);
     expect(canGenerateReplyTurn(userOnly)).toBe(true);
-    expect(canRegeneratePrimary(userOnly)).toBe(true);
   });
 });
 

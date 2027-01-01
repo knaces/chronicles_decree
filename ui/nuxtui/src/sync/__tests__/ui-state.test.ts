@@ -14,7 +14,6 @@ import {
   parseUiStateFeedFrame,
   processUiStateFeedFrame,
   readUiState,
-  resolveUiStateConflict,
   resolveUiStateConflictRow,
   retryFailedUiStateRow,
   writeUiStatePatch,
@@ -249,89 +248,6 @@ describe('optimistic ui-state writes + outbox intents', () => {
 });
 
 describe('resolveUiStateConflict + extractConflictIntent', () => {
-  it('reapplies the patch intent onto the server current value with the new revision', () => {
-    const current = makeUiStateRow({ value: { a: 1, c: 3 }, revision: 5 });
-    const result = resolveUiStateConflict({
-      current,
-      intent: { mode: 'patch', patch: { b: 2, c: null }, revision: 1, schemaVersion: 1 },
-      conflictAttempts: 0,
-    });
-    expect(result.retry).toBe(true);
-    expect(result.revision).toBe(5);
-    expect(result.value).toEqual({ a: 1, b: 2 });
-    expect(result.intentKind).toBe('uistate-patch');
-    expect(result.body).toEqual({
-      patch: { b: 2, c: null },
-      revision: 5,
-      schema_version: 1,
-    });
-    expect(result.sourcePatch).toBeNull();
-  });
-
-  it('last-writer-wins re-puts a true put value at the server current revision', () => {
-    const current = makeUiStateRow({ value: { a: 'server' }, revision: 6 });
-    const result = resolveUiStateConflict({
-      current,
-      intent: { mode: 'value', value: { a: 'local', b: 2 }, revision: 0, schemaVersion: 1 },
-      conflictAttempts: 0,
-    });
-    expect(result).toMatchObject({
-      retry: true,
-      intentKind: 'uistate-put',
-      value: { a: 'local', b: 2 },
-      revision: 6,
-      sourcePatch: null,
-    });
-    expect(result.body).toEqual({
-      value: { a: 'local', b: 2 },
-      revision: 6,
-      schema_version: 1,
-    });
-  });
-
-  it('converts a patch-derived create put conflict into a patch of its sourcePatch', () => {
-    const current = makeUiStateRow({ value: { z: 9, b: 2 }, revision: 4 });
-    const result = resolveUiStateConflict({
-      current,
-      intent: {
-        mode: 'value',
-        value: { a: 1 },
-        sourcePatch: { a: 1 },
-        revision: 0,
-        schemaVersion: 1,
-      },
-      conflictAttempts: 0,
-    });
-    expect(result).toMatchObject({
-      retry: true,
-      intentKind: 'uistate-patch',
-      value: { z: 9, b: 2, a: 1 },
-      revision: 4,
-      sourcePatch: null,
-    });
-    expect(result.body).toEqual({
-      patch: { a: 1 },
-      revision: 4,
-      schema_version: 1,
-    });
-  });
-
-  it('stops after 3 conflict attempts', () => {
-    const input = {
-      current: makeUiStateRow({ revision: 2 }),
-      intent: { mode: 'patch' as const, patch: { x: 1 }, revision: 1, schemaVersion: 1 },
-    };
-    expect(resolveUiStateConflict({ ...input, conflictAttempts: 2 }).retry).toBe(true);
-    expect(resolveUiStateConflict({ ...input, conflictAttempts: 3 }).retry).toBe(false);
-    expect(
-      resolveUiStateConflict({
-        current: input.current,
-        intent: { mode: 'value', value: { x: 1 }, revision: 0, schemaVersion: 1 },
-        conflictAttempts: 3,
-      }).retry,
-    ).toBe(false);
-  });
-
   it('extracts patch/value intents and client sourcePatch metadata from outbox rows', () => {
     const base: OutboxRow = {
       messageKey: 'ui:ui.prefs:theme:ui',

@@ -394,11 +394,6 @@ export const useGuidedStore = defineStore('guided', () => {
       ? applyGuidedMerges(binding.hostKind, value, currentHostAccepted.value)
       : value;
   });
-  const hostDraftPath = computed<string>(() =>
-    boundHost.value
-      ? draftKey(boundHost.value.hostKind, boundHost.value.hostId)
-      : '',
-  );
 
   // --- Catalog derivations ---------------------------------------------------
   const scopes = computed(() => catalog.value?.scopes ?? []);
@@ -1038,11 +1033,6 @@ export const useGuidedStore = defineStore('guided', () => {
     previewLoading.value = true;
     const seq = previewSeq;
     void runPreview(seq);
-  }
-
-  function abortPreview(): void {
-    abortPreviewTimerAndInvalidate();
-    previewLoading.value = false;
   }
 
   // --- Live docs of the requests' jobs ----------------------------------------
@@ -1848,7 +1838,6 @@ export const useGuidedStore = defineStore('guided', () => {
     hostState,
     hostValue,
     hostHasDraft,
-    hostDraftPath,
     staleHost,
     mergeIssues,
     createsHost,
@@ -1922,7 +1911,6 @@ export const useGuidedStore = defineStore('guided', () => {
     setGreetingTarget,
     // preview
     retryPreview,
-    abortPreview,
     // lifecycle
     generateCard,
     retryRequest,

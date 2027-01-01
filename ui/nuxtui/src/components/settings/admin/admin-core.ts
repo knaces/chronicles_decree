@@ -438,14 +438,6 @@ export function deleteAccountBlockedReason(
   return null;
 }
 
-export function canDeleteAccount(
-  account: Pick<Account, 'id' | 'active' | 'is_admin'>,
-  actorId: string | null | undefined,
-  accounts: readonly Pick<Account, 'id' | 'active' | 'is_admin'>[] = [],
-): boolean {
-  return deleteAccountBlockedReason(account, actorId, accounts) === null;
-}
-
 export function accountDeletedFeedback(username: string): string {
   return `Account ${username} deleted.`;
 }

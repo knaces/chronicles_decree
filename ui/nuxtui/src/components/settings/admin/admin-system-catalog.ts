@@ -805,17 +805,6 @@ export function validateSystemDraft(section: SystemSection, draft: SystemDraft):
   return issues;
 }
 
-export function systemFieldErrors(
-  section: SystemSection,
-  draft: SystemDraft,
-): Record<string, string> {
-  const errors: Record<string, string> = {};
-  for (const issue of validateSystemDraft(section, draft)) {
-    if (!errors[issue.path]) errors[issue.path] = issue.message;
-  }
-  return errors;
-}
-
 export function systemValidationSummary(issues: readonly FieldIssue[]): string {
   if (issues.length === 0) return '';
   return `Fix ${issues.length} issue${issues.length === 1 ? '' : 's'} before saving.`;

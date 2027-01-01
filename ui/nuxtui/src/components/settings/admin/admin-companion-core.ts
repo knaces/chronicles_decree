@@ -90,10 +90,3 @@ export function companionControlGuard(
   return { disabled: false, reason: '' };
 }
 
-export function companionDisabledReason(
-  status: Pick<CompanionStatus, 'running'> | null | undefined,
-  action: CompanionControlAction,
-  options: CompanionControlGuardOptions = {},
-): string {
-  return companionControlGuard(status, action, options).reason;
-}

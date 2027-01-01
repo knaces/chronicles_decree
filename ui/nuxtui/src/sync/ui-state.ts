@@ -695,46 +695,6 @@ function createIntentForMissingRow(intent: UiStateConflictIntent): RebasedWrite 
   };
 }
 
-export interface UiStateConflictInput {
-  /** Current server row from the 409 `current` field (or refetched GET). */
-  current: UIStateRow;
-  /** Pending write intent extracted from the outbox row. */
-  intent: UiStateConflictIntent;
-  /** Conflict attempts already consumed by this outbox row. */
-  conflictAttempts: number;
-  maxRetries?: number;
-}
-
-export interface UiStateConflictResolution {
-  retry: boolean;
-  body?: UiStateWriteBody;
-  /** Replacement intent kind (patch-derived create put converts to patch). */
-  intentKind?: 'uistate-patch' | 'uistate-put';
-  /** Optimistic mirror value after rebasing onto `current`. */
-  value?: JsonValue;
-  revision?: number;
-  /** Client-side source patch metadata: null clears, object sets. */
-  sourcePatch?: JsonObject | null;
-}
-
-/**
- * Resolve one UI-state CAS conflict at the server's current revision; stops
- * after `maxRetries` (default 3) conflict attempts.
- */
-export function resolveUiStateConflict(input: UiStateConflictInput): UiStateConflictResolution {
-  const maxRetries = input.maxRetries ?? MAX_UI_STATE_CONFLICT_RETRIES;
-  if (input.conflictAttempts >= maxRetries) return { retry: false };
-  const rebased = rebaseIntentOnCurrent(input.current, input.intent);
-  return {
-    retry: true,
-    body: rebased.body,
-    intentKind: rebased.intentKind,
-    value: rebased.value,
-    revision: rebased.revision,
-    sourcePatch: rebased.sourcePatch,
-  };
-}
-
 /** Fetch one UI-state row over REST; null when 404 (missing, never created). */
 export async function fetchUiStateRow(
   address: UiStateAddress,
@@ -1017,15 +977,6 @@ export async function retryFailedUiStateRow(seq: number): Promise<boolean> {
     });
     return true;
   });
-}
-
-/** True for the server's 409 ui_state_conflict error carrying `current`. */
-export function isUiStateConflictError(err: unknown): boolean {
-  return (
-    err instanceof ApiError &&
-    err.status === 409 &&
-    (err.code === 'ui_state_conflict' || err.code === 'conflict')
-  );
 }
 
 /** True for the server's 413 ui_state_too_large error carrying cap/bytes. */

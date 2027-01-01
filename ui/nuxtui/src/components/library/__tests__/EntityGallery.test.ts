@@ -12,7 +12,8 @@ vi.mock('@/sync', async () => (await import('../__tests__/sync-harness')).create
 
 import EntityGallery from '../EntityGallery.vue';
 import TagListInput from '../editors/TagListInput.vue';
-import { galleryAssetDraftKey, galleryUploadDraftKey } from '../gallery-helpers';
+import { galleryAssetDraftKey } from '../gallery-helpers';
+import { draftKey } from '@/stores/drafts';
 import type { GalleryAssetDraftValue } from '../gallery-helpers';
 import { harness, resetSyncHarness } from '../__tests__/sync-harness';
 import { entityDisplayName } from '@/shared/entities';
@@ -448,7 +449,7 @@ describe('EntityGallery', () => {
     await settle();
 
     const drafts = useDraftsStore();
-    const uploadKey = galleryUploadDraftKey('characters', 'ch1');
+    const uploadKey = draftKey('entity_media_upload', 'ch1', 'characters');
     expect(drafts.dirtyKeys).toContain(uploadKey);
 
     const staying = drafts.requestLeave();
@@ -710,7 +711,7 @@ describe('EntityGallery', () => {
     const drafts = useDraftsStore();
     const charAsset1 = galleryAssetDraftKey('characters', 'ch1', 'c1');
     const charAsset2 = galleryAssetDraftKey('characters', 'ch1', 'c2');
-    const charUpload = galleryUploadDraftKey('characters', 'ch1');
+    const charUpload = draftKey('entity_media_upload', 'ch1', 'characters');
     expect(drafts.get(charAsset1)).toMatchObject({ channel: 'characters:ch1', revision: 1 });
     expect(drafts.get(charAsset2)).toMatchObject({ channel: 'characters:ch1', revision: 1 });
     expect(drafts.get(charUpload)).toMatchObject({ channel: 'characters', id: 'ch1', revision: 0 });
@@ -732,7 +733,7 @@ describe('EntityGallery', () => {
     props.entityLabel = 'World';
     await settle();
     const uniAsset = galleryAssetDraftKey('universes', 'ch1', 'u1');
-    const uniUpload = galleryUploadDraftKey('universes', 'ch1');
+    const uniUpload = draftKey('entity_media_upload', 'ch1', 'universes');
     expect(drafts.drafts[charAsset2]).toBeUndefined();
     expect(drafts.drafts[charAsset1]).toBeDefined();
     expect(drafts.isDirty(charAsset1)).toBe(true);
@@ -815,7 +816,7 @@ describe('EntityGallery', () => {
     await settle();
     const drafts = useDraftsStore();
     const assetKey = galleryAssetDraftKey('characters', 'ch1', 'a1');
-    const uploadKey = galleryUploadDraftKey('characters', 'ch1');
+    const uploadKey = draftKey('entity_media_upload', 'ch1', 'characters');
     expect(drafts.drafts[assetKey]).toBeDefined();
     expect(drafts.drafts[uploadKey]).toBeDefined();
     app.unmount();
@@ -853,7 +854,7 @@ describe('EntityGallery', () => {
     q<HTMLButtonElement>('[data-gallery-upload-submit]').click();
     await settle();
     const drafts = useDraftsStore();
-    const uploadKey = galleryUploadDraftKey('characters', 'ch1');
+    const uploadKey = draftKey('entity_media_upload', 'ch1', 'characters');
     expect(drafts.get(uploadKey)?.error?.message).toBe('upload exploded');
     expect(q('[data-gallery-error]').textContent).toContain('upload exploded');
     // The selected file stays available for retry after a failed upload.

@@ -83,7 +83,6 @@ export {
   PARTY_PAIR_COMBINED_LABEL,
   PARTY_ROLE_PAIR_MESSAGE,
   ROLE_DEFAULT_DEFS,
-  ROLE_KINDS,
   UNIVERSE_REACTION_KIND,
   UNIVERSE_REACTION_ROLE,
   assignedRoleLabels,
@@ -142,7 +141,6 @@ export {
   profileTabDraftFromValues,
   provenanceByPath,
   removeDraftLeaf,
-  seedStatusForPath,
   setDraftLeaf,
   validateProfileTab,
 } from './profile-config-core';
@@ -295,7 +293,6 @@ export {
   guidedInvalidReasonLabel,
   guidedKindAppliesToHost,
   guidedNextKinds,
-  guidedPreviewFits,
   guidedReachableKinds,
   guidedRequestStateColor,
   guidedRequestStateLabel,
@@ -389,13 +386,10 @@ export type {
 
 export {
   COMPOSER_REASONS,
-  allLiveStages,
   canContinueTail,
   canGenerateReply,
   canGenerateReplyTurn,
   canRegenerateParty,
-  canRegeneratePrimary,
-  canRegenerateTurn,
   clampGreetingIndex,
   classifyPendingSendOutbox,
   chatSettingValue,

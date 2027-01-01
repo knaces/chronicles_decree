@@ -147,10 +147,6 @@ export function isImageActive(image: Pick<ImageRow, 'status'>): boolean {
   return image.status === 'queued' || image.status === 'generating';
 }
 
-export function canMutateImage(image: Pick<ImageRow, 'status'>): boolean {
-  return !isImageActive(image);
-}
-
 export function imageErrorLabel(image: Pick<ImageRow, 'error'>): string {
   const message = (image.error ?? '').trim();
   return message.length > 0 ? message : 'Generation failed';

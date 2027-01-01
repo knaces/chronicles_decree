@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveTurns, isTailRow, isTurnBoundary, sortRows } from '../turns';
+import { deriveTurns, isTurnBoundary, sortRows } from '../turns';
 import type { TurnRowLike } from '../turns';
 import { makeRow } from '../../sync/__tests__/fixtures';
 
@@ -63,7 +63,7 @@ describe('deriveTurns', () => {
     expect(turns.map((t) => t.ordinal)).toEqual([0, 1, 2, 7, 8]);
   });
 
-  it('does not mutate input and exposes boundary/tail predicates', () => {
+  it('does not mutate input and exposes the boundary predicate', () => {
     const rows = [r('u', 2, 'user'), r('a', 1, 'assistant')];
     const sorted = sortRows(rows);
     expect(sorted.map((row) => row.id)).toEqual(['a', 'u']);
@@ -71,8 +71,6 @@ describe('deriveTurns', () => {
     expect(isTurnBoundary(r('g', 0, 'assistant', 'greeting'))).toBe(true);
     expect(isTurnBoundary(r('u', 0, 'user'))).toBe(true);
     expect(isTurnBoundary(r('a', 0, 'assistant'))).toBe(false);
-    expect(isTailRow(r('p', 0, 'assistant', 'party'))).toBe(true);
-    expect(isTailRow(r('u', 0, 'user'))).toBe(false);
   });
 
   it('derives from committed wire rows (numeric timestamps, empty-string parent/member)', () => {

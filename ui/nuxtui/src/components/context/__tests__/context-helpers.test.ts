@@ -35,7 +35,6 @@ import {
   extensionDefinitionsJson,
   extensionDisplayTitle,
   extensionGroupView,
-  extensionGroupViews,
   extensionJson,
   extensionRecordJson,
   extensionRecordKey,
@@ -730,7 +729,7 @@ describe('extension records, columns, cells and raw fallback', () => {
       'Records in namespace "stats" are not object values; showing raw JSON.',
     );
 
-    const views = extensionGroupViews(records, [rawDefinition]);
+    const views = groupExtensionRecords(records).map((group) => extensionGroupView(group, parseExtensionDefinitions([rawDefinition])));
     expect(views).toHaveLength(1);
     expect(views[0]?.mode).toBe('table');
   });
