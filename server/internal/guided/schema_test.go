@@ -113,6 +113,7 @@ func TestExtractObject(t *testing.T) {
 		{"fenced", "```json\n{\"a\": 2}\n```", 2},
 		{"fenced no lang", "```\n{\"a\": 3}\n```", 3},
 		{"jsonc", "// note\n{\n  /* block */\n  \"a\": 4,\n}\n", 4},
+		{"marks in comments", "{\n  // don't close } \"here\n  /* { \" */\n  \"a\": 6, // }\n}", 6},
 		{"prose around", "Here is the object:\n{\"a\": 5}\nHope this helps!", 5},
 	}
 	for _, tc := range numeric {

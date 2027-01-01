@@ -90,7 +90,7 @@ func isFenceLanguage(token string) bool {
 }
 
 // balancedObjectEnd returns the index just past the balanced object starting
-// at text[0] ('{'), respecting JSON strings and escapes.
+// at text[0] ('{'), respecting JSON strings, escapes, and comments.
 func balancedObjectEnd(text string) (int, bool) {
 	depth := 0
 	inString := false
@@ -113,6 +113,14 @@ func balancedObjectEnd(text string) (int, bool) {
 		switch ch {
 		case '"':
 			inString = true
+		case '/':
+			end, err := commentEnd(text, i)
+			if err != nil {
+				return 0, false
+			}
+			if end > i {
+				i = end - 1
+			}
 		case '{':
 			depth++
 		case '}':
@@ -167,6 +175,26 @@ func ensureTrailingEOF(dec *json.Decoder) error {
 	return fmt.Errorf("unexpected trailing data after JSON value")
 }
 
+// commentEnd returns the index just past the comment that starts at text[i], or i
+// when none does. The newline after a // comment is not part of it.
+func commentEnd(text string, i int) (int, error) {
+	rest := text[i:]
+	switch {
+	case strings.HasPrefix(rest, "//"):
+		if n := strings.IndexByte(rest, '\n'); n >= 0 {
+			return i + n, nil
+		}
+		return len(text), nil
+	case strings.HasPrefix(rest, "/*"):
+		n := strings.Index(rest[2:], "*/")
+		if n < 0 {
+			return 0, fmt.Errorf("unterminated block comment")
+		}
+		return i + 2 + n + 2, nil
+	}
+	return i, nil
+}
+
 // stripJSONC removes // and /* */ comments and trailing commas before } or ]
 // outside JSON strings.
 func stripJSONC(text string) (string, error) {
@@ -195,25 +223,13 @@ func stripJSONC(text string) (string, error) {
 			b.WriteByte(ch)
 			continue
 		}
-		if ch == '/' && i+1 < len(text) {
-			switch text[i+1] {
-			case '/':
-				i += 2
-				for i < len(text) && text[i] != '\n' {
-					i++
-				}
-				if i < len(text) {
-					b.WriteByte('\n')
-				}
-				continue
-			case '*':
-				closeRel := strings.Index(text[i+2:], "*/")
-				if closeRel < 0 {
-					return "", fmt.Errorf("unterminated block comment")
-				}
-				i = i + 2 + closeRel + 1
-				continue
-			}
+		end, err := commentEnd(text, i)
+		if err != nil {
+			return "", err
+		}
+		if end > i {
+			i = end - 1
+			continue
 		}
 		if ch == ',' {
 			// Look ahead past whitespace/comments for a closing bracket.
@@ -224,19 +240,12 @@ func stripJSONC(text string) (string, error) {
 					j++
 					continue
 				}
-				if c == '/' && j+1 < len(text) && text[j+1] == '/' {
-					j += 2
-					for j < len(text) && text[j] != '\n' {
-						j++
-					}
-					continue
+				end, err := commentEnd(text, j)
+				if err != nil {
+					return "", err
 				}
-				if c == '/' && j+1 < len(text) && text[j+1] == '*' {
-					closeRel := strings.Index(text[j+2:], "*/")
-					if closeRel < 0 {
-						return "", fmt.Errorf("unterminated block comment")
-					}
-					j = j + 2 + closeRel + 2
+				if end > j {
+					j = end
 					continue
 				}
 				break
