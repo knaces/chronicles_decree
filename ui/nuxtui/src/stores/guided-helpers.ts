@@ -909,7 +909,6 @@ export function guidedInvalidReasonLabel(reason: GuidedInvalidReason): string {
 const TRUNCATION_CAUSES: Record<string, string> = {
   output_cap: 'Output cap reached',
   unbalanced: 'Unbalanced JSON braces',
-  unbalanced_fence: 'Unbalanced code fence',
   malformed: 'Malformed JSON',
   empty: 'Empty response',
   not_object: 'Response was not a JSON object',

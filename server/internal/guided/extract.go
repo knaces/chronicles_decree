@@ -13,7 +13,7 @@ import (
 type ExtractFailure struct {
 	Message   string
 	Truncated bool
-	Cause     string // unbalanced | unbalanced_fence | malformed | empty | not_object
+	Cause     string // unbalanced | malformed | empty | not_object
 }
 
 // ExtractObject extracts one balanced JSON object from a model response. It
@@ -24,69 +24,44 @@ func ExtractObject(raw string) (map[string]any, *ExtractFailure) {
 	if trimmed == "" {
 		return nil, &ExtractFailure{Message: "guided output was empty", Truncated: false, Cause: "empty"}
 	}
-	candidate, fenceFailure := extractCandidate(trimmed)
-	if fenceFailure != nil {
-		return nil, fenceFailure
+	value, end, failure := objectAt(trimmed, strings.Index(trimmed, "{"))
+	if failure == nil || failure.Cause != "malformed" {
+		return value, failure
 	}
-	if candidate == "" {
-		return nil, &ExtractFailure{Message: "guided output contained no JSON object", Truncated: false, Cause: "malformed"}
+	// Braces in the sentence before the answer, such as {{char}}: the answer is
+	// in the fence behind them.
+	if fence := strings.Index(trimmed[end:], "```"); fence >= 0 {
+		if start := strings.Index(trimmed[end+fence:], "{"); start >= 0 {
+			value, _, failure = objectAt(trimmed, end+fence+start)
+		}
 	}
-	start := strings.Index(candidate, "{")
+	return value, failure
+}
+
+// objectAt reads the JSON object that starts at text[start], and tells where it
+// ends. Its braces alone say that: a card may hold fences of its own.
+func objectAt(text string, start int) (map[string]any, int, *ExtractFailure) {
 	if start < 0 {
-		return nil, &ExtractFailure{Message: "guided output is not a JSON object", Truncated: false, Cause: "not_object"}
+		return nil, 0, &ExtractFailure{Message: "guided output is not a JSON object", Truncated: false, Cause: "not_object"}
 	}
-	end, balanced := balancedObjectEnd(candidate[start:])
+	size, balanced := balancedObjectEnd(text[start:])
 	if !balanced {
-		return nil, &ExtractFailure{
+		return nil, 0, &ExtractFailure{
 			Message:   "guided output JSON object is truncated or unbalanced",
 			Truncated: true,
 			Cause:     "unbalanced",
 		}
 	}
-	objectText := candidate[start : start+end]
-	value, parseErr := parseJSONObject(objectText)
+	end := start + size
+	value, parseErr := parseJSONObject(text[start:end])
 	if parseErr != nil {
-		return nil, &ExtractFailure{
+		return nil, end, &ExtractFailure{
 			Message:   fmt.Sprintf("guided output is not valid JSON: %v", parseErr),
 			Truncated: false,
 			Cause:     "malformed",
 		}
 	}
-	return value, nil
-}
-
-// extractCandidate returns the text to search for a JSON object, unwrapping a
-// fenced code block when present.
-func extractCandidate(text string) (string, *ExtractFailure) {
-	fence := strings.Index(text, "```")
-	if fence < 0 {
-		return text, nil
-	}
-	rest := text[fence+3:]
-	// Skip the optional language token on the opening fence line.
-	if newline := strings.Index(rest, "\n"); newline >= 0 {
-		firstLine := strings.TrimSpace(rest[:newline])
-		if firstLine == "" || isFenceLanguage(firstLine) {
-			rest = rest[newline+1:]
-		}
-	} else {
-		// Fence with no body at all.
-		return "", &ExtractFailure{Message: "guided output fence is unclosed", Truncated: true, Cause: "unbalanced_fence"}
-	}
-	closeIdx := strings.Index(rest, "```")
-	if closeIdx < 0 {
-		return "", &ExtractFailure{Message: "guided output fence is unclosed", Truncated: true, Cause: "unbalanced_fence"}
-	}
-	return strings.TrimSpace(rest[:closeIdx]), nil
-}
-
-func isFenceLanguage(token string) bool {
-	for _, r := range token {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '+') {
-			return false
-		}
-	}
-	return token != ""
+	return value, end, nil
 }
 
 // balancedObjectEnd returns the index just past the balanced object starting

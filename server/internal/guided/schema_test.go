@@ -114,6 +114,10 @@ func TestExtractObject(t *testing.T) {
 		{"fenced no lang", "```\n{\"a\": 3}\n```", 3},
 		{"jsonc", "// note\n{\n  /* block */\n  \"a\": 4,\n}\n", 4},
 		{"marks in comments", "{\n  // don't close } \"here\n  /* { \" */\n  \"a\": 6, // }\n}", 6},
+		{"fence not closed", "```json\n{\"a\": 7}", 7},
+		{"fence in a string", "{\"a\": 8, \"text\": \"Hi\\n```\\nHP 5\\n```\"}", 8},
+		{"fence in a string in a fence", "```json\n{\"a\": 9, \"text\": \"Hi\\n```\\nHP 5\\n```\"}\n```", 9},
+		{"braces before the fence", "It uses {{char}}.\n```json\n{\"a\": 10}\n```", 10},
 		{"prose around", "Here is the object:\n{\"a\": 5}\nHope this helps!", 5},
 	}
 	for _, tc := range numeric {
@@ -144,8 +148,8 @@ func TestExtractObjectFailures(t *testing.T) {
 	if _, f := guided.ExtractObject(`{"a": 1`); f == nil || !f.Truncated || f.Cause != "unbalanced" {
 		t.Fatalf("unbalanced failure = %+v", f)
 	}
-	if _, f := guided.ExtractObject("```json\n{\"a\": 1}"); f == nil || !f.Truncated || f.Cause != "unbalanced_fence" {
-		t.Fatalf("unclosed fence failure = %+v", f)
+	if _, f := guided.ExtractObject("```json\n{\"a\": 1"); f == nil || !f.Truncated || f.Cause != "unbalanced" {
+		t.Fatalf("cut off in a fence = %+v", f)
 	}
 	if _, f := guided.ExtractObject("[1, 2]"); f == nil || f.Cause != "not_object" {
 		t.Fatalf("array failure = %+v", f)
