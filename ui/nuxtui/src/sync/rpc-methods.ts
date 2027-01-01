@@ -822,6 +822,8 @@ const rpcMethodHandlers = {
       },
       'rows.move': async (p, ctx) => {
         const row = await saveRow('chats.rows.move', p);
+        // Another message may be the newest one with stored values now.
+        await refreshExtensions(reqString(p, 'chatId'));
         await rereadMirror(ctx, () => ctx.openChat(reqString(p, 'chatId'), { olderRows: true }));
         return row;
       },

@@ -64,7 +64,7 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 		}
 	}
 
-	add("user", "one")
+	one := add("user", "one")
 	first := add("assistant", "first reply")
 	store(first.ID, `hero set {"hp":90}`)
 	second := add("user", "two")
@@ -85,6 +85,15 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("edited", created.ID, `{"hp":70}`, `,"pet":{"hp":5}`)
+
+	if _, err := sp.Chat.MoveRow(ctx, created.ID, first.ID, reply.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	want("older reply moved to the end", created.ID, `{"hp":90}`, "")
+	if _, err := sp.Chat.MoveRow(ctx, created.ID, first.ID, one.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	want("moved back", created.ID, `{"hp":70}`, `,"pet":{"hp":5}`)
 
 	if err := sp.Chat.DeleteRow(ctx, created.ID, second.ID, second.Revision); err != nil {
 		t.Fatal(err)

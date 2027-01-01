@@ -887,7 +887,8 @@ func (m *Manager) MoveRow(ctx context.Context, chatID, rowID, beforeRowID, after
 			return err
 		}
 		out = derived
-		return nil
+		// Another message may be the newest one with stored values now.
+		return m.rowAddedTx(ctx, tx, derived)
 	})
 	if err != nil {
 		return Row{}, err
