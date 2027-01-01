@@ -167,7 +167,7 @@ func (s speaker) hear(rows []chat.Row, last int) hearing {
 
 // saidIn reports whether one message holds a keyword of entry.
 func saidIn(entry lore.Entry, row chat.Row) bool {
-	story := lore.Context{Chat: []lore.Turn{{Role: row.Role, Text: row.Text}}}
+	story := lore.Context{Chat: []lore.Turn{{Role: row.Role, Text: chat.StoryText(row)}}}
 	return len(lore.Evaluate([]lore.Entry{entry}, story, nil)) > 0
 }
 
@@ -196,7 +196,8 @@ const (
 	// and as much again.
 	worldWeight  = 2.0
 	worldWaitCap = 1.5
-	// listenLimit is how many of the newest messages triggers search. Repeats
+	// listenLimit is how many of the newest messages are searched for
+	// triggers and names. Repeats
 	// hardly add anything long before that.
 	listenLimit = 200
 )
@@ -269,12 +270,12 @@ func lineUp(rows []chat.Row, roster []speaker, passed map[string]string, w order
 		oldest = min(oldest, last[s.id])
 	}
 	byUser, byOthers := make([]int, len(roster)), make([]int, len(roster))
-	for i := oldest; i <= newest; i++ {
+	for i := max(oldest, len(rows)-listenLimit); i <= newest; i++ {
 		counts, named := byOthers, []bool(nil)
 		if rows[i].Role == "user" {
-			counts, named = byUser, namedByUser(rows[i].Text, names)
+			counts, named = byUser, namedByUser(chat.StoryText(rows[i]), names)
 		} else {
-			named = lore.NamesIn(rows[i].Text, names)
+			named = lore.NamesIn(chat.StoryText(rows[i]), names)
 		}
 		for k, s := range roster {
 			if named[k] && i >= last[s.id] {

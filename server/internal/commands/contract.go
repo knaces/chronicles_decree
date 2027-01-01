@@ -46,10 +46,7 @@ type Result struct {
 // RowID is the committed row of that message; it is empty when the output was
 // suppressed and no row was committed.
 type ReplyContext struct {
-	RowID string `json:"row_id,omitempty"`
-	// AnchorRowID is the reply a suppressed section belongs to: its stored
-	// values follow that row.
-	AnchorRowID   string   `json:"-"`
+	RowID         string   `json:"row_id,omitempty"`
 	OwnerKind     string   `json:"owner_kind,omitempty"`
 	OwnerMember   string   `json:"owner_member,omitempty"`
 	TargetKind    string   `json:"target_kind,omitempty"`

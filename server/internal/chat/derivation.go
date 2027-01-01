@@ -14,6 +14,15 @@ func isBoundaryRow(r Row) bool {
 // row (origin=greeting).
 func IsBoundary(r Row) bool { return isBoundaryRow(r) }
 
+// StoryText is the text of a row as calls may know it: none for a message that
+// is hidden from them.
+func StoryText(r Row) string {
+	if r.Meta.Hidden {
+		return ""
+	}
+	return r.Text
+}
+
 // DeriveRows fills Parent and TurnOrdinal in place for rows ordered by
 // (position, id) ascending.
 func DeriveRows(rows []Row) { deriveRows(rows) }

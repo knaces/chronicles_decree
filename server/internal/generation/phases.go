@@ -56,7 +56,7 @@ func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) p
 				lastPlaced[row.MemberID] = lore.UniverseReplyCount(story) - 1
 			}
 		case row.Origin != "party" && row.Origin != "universe":
-			story = append(story, lore.Turn{ID: row.ID, Text: row.Text, Role: row.Role, Origin: row.Origin})
+			story = append(story, lore.Turn{ID: row.ID, Text: chat.StoryText(row), Role: row.Role, Origin: row.Origin})
 		}
 	}
 	replies := lore.UniverseReplyCount(story)
@@ -327,7 +327,6 @@ func filterPresenceSelection(sel party.Selection, calls []phaseCall) party.Selec
 }
 
 func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, mainPosition int64, hasMain bool) error {
-	r.primaryRowID = primaryRef
 	pp := partyPlanFromCtx(r.ctx)
 	// A planned selection was checked by the action that made it.
 	if pp == nil && !party.PartyEnabled(r.st.settings.Values) {
@@ -1221,9 +1220,7 @@ func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseR
 		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, unfinished, reply)
 	}
 	for _, plan := range suppressed {
-		reply := plan.reply
-		reply.AnchorRowID = r.primaryRowID
-		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, unfinished, reply)
+		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, unfinished, plan.reply)
 	}
 }
 
@@ -1253,9 +1250,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 						r.recordAttempt(stage, firstErr)
 					}
 					r.j.emitStageTerminal(stage, "done", "", "")
-					if res.responseID != "" {
-						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-					}
+					r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 					r.postPhaseCommands(call, rowsCommitted, out.suppressed, true)
 					return context.Canceled
 				}
@@ -1267,9 +1262,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 				r.applyOffstage(stage, out.offstage)
 				r.discardPlaceholder(stage)
 				r.j.emitStageTerminal(stage, "remove", "", "")
-				if res.responseID != "" {
-					r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-				}
+				r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 				return context.Canceled
 			}
 			gate.FinalSync("")
@@ -1289,9 +1282,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 			r.discardPlaceholder(stage)
 			r.j.emitStageTerminal(stage, "remove", "", "")
 		}
-		if res.responseID != "" {
-			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-		}
+		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		r.postPhaseCommands(call, nil, suppressed, true)
 		return context.Canceled
 	}
@@ -1313,9 +1304,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 						r.recordAttempt(stage, firstErr)
 					}
 					r.j.emitStageTerminal(stage, "done", "", "")
-					if res.responseID != "" {
-						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-					}
+					r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 					r.j.addAttemptError(stage, code, msg)
 					r.postPhaseCommands(call, committed, out.suppressed, true)
 					return nil
@@ -1332,9 +1321,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 			if out.parseErr != nil {
 				r.recordAttempt(stage, out.parseErr)
 			}
-			if res.responseID != "" {
-				r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-			}
+			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 			if len(out.rows) == 0 {
 				r.postPhaseCommands(call, nil, out.suppressed, true)
 			}
@@ -1345,9 +1332,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 		r.discardPlaceholder(stage)
 		r.j.emitStageTerminal(stage, "error", code, msg)
 		r.recordAttempt(stage, res.err)
-		if res.responseID != "" {
-			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-		}
+		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		return nil
 	}
 
@@ -1363,9 +1348,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 		pcode, pmsg := errorCodeMessage(out.parseErr)
 		r.j.emitStageTerminal(stage, "error", pcode, pmsg)
 		r.recordAttempt(stage, out.parseErr)
-		if res.responseID != "" {
-			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-		}
+		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		return nil
 	}
 	gate.FinalSync(out.gateFinal)
@@ -1385,9 +1368,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 			}
 			r.j.emitStageTerminal(stage, "remove", "", "")
 		}
-		if res.responseID != "" {
-			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-		}
+		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		r.postPhaseCommands(call, nil, out.suppressed, false)
 		return nil
 	}
@@ -1402,9 +1383,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 		if firstErr != nil {
 			r.recordAttempt(stage, firstErr)
 		}
-		if res.responseID != "" {
-			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-		}
+		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		return nil
 	}
 	r.applyPhaseSideEffects(call, out, committed)
@@ -1415,9 +1394,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 		r.recordAttempt(stage, firstErr)
 	}
 	r.j.emitStageTerminal(stage, "done", "", "")
-	if res.responseID != "" {
-		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
-	}
+	r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 	r.postPhaseCommands(call, committed, out.suppressed, false)
 	return nil
 }

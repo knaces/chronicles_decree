@@ -1,12 +1,14 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"testing"
 
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/universe"
 )
 
 // A reply whose output is fully suppressed commits no row, so its self-directed
@@ -163,4 +165,32 @@ func TestGenerationE2ERegenerateWithoutCommitRestoresReply(t *testing.T) {
 		f.submitAction(t, chatID, "cancel", map[string]any{}, "restore-cancel-cancel").expect(t, http.StatusAccepted)
 		check(t, readE2EFrames(t, resp, nil), "cancelled")
 	})
+}
+
+// A reaction that only changes a value counts also after a party reply that
+// changed one.
+func TestReactionWithoutTextKeepsItsValueE2E(t *testing.T) {
+	f := newE2EFixture(t)
+	card, err := f.sp.Universes.Create(f.ctx, universe.CardInput{Name: "Tracked", Data: universe.CardData{
+		Regex: json.RawMessage(`{"response":[{"name":"stat","targets":["to_user_response","to_party_response","to_party_generation"],"find":"\\[(\\w+) (\\d+)\\]","replace":"","command":"/store demo.stats stats $1 set $2"}]}`),
+		Extensions: []universe.ExtensionDefinition{{
+			UID: "demo.stats", Raw: json.RawMessage(`{"ext_uid":"demo.stats","name":"Demo","namespaces":[{"name":"stats"}],"init":{"stats":{"hp":100,"gold":1}}}`)}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.card = card
+	chatID := f.newChat(t, "silent reaction")
+	f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Hi"})
+	f.putParty(t, chatID, "parallel", "grouped", []map[string]any{e2ePartyMember("Alice", "", true, []string{"probability:1"})})
+	f.queueTexts("Main.", "Ouch. [gold 7]", "[hp 50]")
+	if job := f.partyFlowJob(t, chatID, "send", map[string]any{"text": "Scene"}, "k1"); job.State != "done" {
+		t.Fatalf("job = %+v", job)
+	}
+	values, err := f.sp.Extensions.StoreValues(f.ctx, chatID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(values["stats"]); string(raw) != `{"gold":7,"hp":50}` {
+		t.Errorf("values = %s", raw)
+	}
 }

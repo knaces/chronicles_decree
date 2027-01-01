@@ -48,6 +48,32 @@ func first(rows []chat.Row, roster []speaker, passed map[string]string, world *C
 	return line[0].MemberID + " " + line[0].Reason
 }
 
+// What a hidden message says calls nobody, and neither does a name from long ago.
+func TestLineUpHearsOnlyWhatCounts(t *testing.T) {
+	away := with("d", "Dora", "keyword:{{self}}, harbour")
+	away.away = true
+	roster := append(everyTurn("a", "Alice", "b", "Bob"), away)
+	inLine := func(rows []chat.Row) bool {
+		return slices.ContainsFunc(lineUp(rows, roster, nil, orderWeights{waiting: 1, mentions: 1}, nil),
+			func(c Candidate) bool { return c.MemberID == "d" })
+	}
+	rows := withIDs(says("a", "x"), says("b", "y"), says("", "Dora, to the harbour!"))
+	if !inLine(rows) {
+		t.Fatal("a named member is not in line")
+	}
+	rows[2].Meta.Hidden = true
+	if inLine(rows) {
+		t.Error("a hidden message called a member")
+	}
+	long := []chat.Row{says("", "Dora, to the harbour!")}
+	for i := range listenLimit {
+		long = append(long, says([]string{"a", "b"}[i%2], "Fine."))
+	}
+	if inLine(withIDs(long...)) {
+		t.Error("a name from before the searched messages called a member")
+	}
+}
+
 func TestLineUp(t *testing.T) {
 	trio := everyTurn("a", "Alice Reed", "b", "Bob", "c", "Cara")
 	pair := withIDs(says("c", "x"), says("a", "Bob?"), says("b", "Alice!"), says("a", "Bob?"), says("b", "Alice!"),

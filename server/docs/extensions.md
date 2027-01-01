@@ -33,7 +33,7 @@ Writing one by hand: [card-format.md](card-format.md).
   - While the chat holds only its opener, a change by the user changes the starting values, and nothing takes it back.
   - A turn that is written again hands each new reply the sets of the reply it replaces, matched like the variants by who speaks, never by the text alone. A reply that nobody replaces hands on nothing.
   - Only the newest set counts. Deleting or rewriting an older message changes nothing while a later one has a set.
-  - An edit of the text keeps the message's values; a continuation keeps them and adds its own. The writes of a reply's hidden sections belong to the reply they react to.
+  - An edit of the text keeps the message's values; a continuation keeps them and adds its own. What a reply or section without visible text writes belongs to the newest message at that time, like a change by the user.
   - A new version that comes out with the text of an earlier one replaces what that text stored. Export carries current values, not the sets of each message.
 
 ## Ownership

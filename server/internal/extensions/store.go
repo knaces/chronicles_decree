@@ -1,7 +1,6 @@
 package extensions
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -34,12 +33,13 @@ type StoreHooks struct {
 }
 
 // writeTx runs one change on the values of the message it belongs to: the reply
-// that made it or, when the user did, the message that is the newest now.
+// that made it or, when the user or a reply without visible text did, the message
+// that is the newest now.
 func (m *Manager) writeTx(ctx context.Context, tx storage.Tx, inv commands.Invocation,
 	cmd commands.StoreCommand, defs []Definition) (rec Record, err error) {
 	rowID, version := "", ""
 	if inv.Meta.Context == commands.ContextGenerated {
-		rowID = cmp.Or(inv.Meta.Reply.RowID, inv.Meta.Reply.AnchorRowID)
+		rowID = inv.Meta.Reply.RowID
 	}
 	if hooks := m.storeHooks(); hooks.RowVersion != nil && hooks.NewestRow != nil {
 		if rowID == "" {

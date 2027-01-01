@@ -95,7 +95,6 @@ type replyRun struct {
 	priorVariants map[string][]string
 	priorRowIDs   map[string]string
 	priorMarks    map[string]map[string]chat.TextMarks
-	primaryRowID  string // the reply that later stages react to
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
 	// rewriteRowID is the party reply that gets a new version, consumed by
