@@ -44,13 +44,15 @@ func (e *entryState) holdsLore(ref string) bool {
 	return sent || e.loreTransientRefs[ref]
 }
 
-// DescriptionLore is the lore identity of the sheet's description; ok is false
-// when the description is empty or switched off.
-func (c CharacterSheet) DescriptionLore() (ref string, ok bool) {
-	if c.DescriptionEntry == nil || !c.DescriptionEntry.Enabled {
+// DescriptionLore is the lore identity of the sheet's description for a call on
+// this surface; alone says that the call writes this character and no one else.
+// ok is false when the description is empty, switched off, or not for that call.
+func (c CharacterSheet) DescriptionLore(surface promptscope.Surface, alone bool) (ref string, ok bool) {
+	entry := c.DescriptionEntry
+	if entry == nil || !entry.Enabled || !entry.Surfaces.Includes(surface) || entry.Private && !alone {
 		return "", false
 	}
-	return loreRef(*c.DescriptionEntry), true
+	return loreRef(*entry), true
 }
 
 func (e *entryState) recordSentLore(entry lore.Entry) {

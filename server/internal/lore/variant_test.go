@@ -22,12 +22,11 @@ func TestCharacterDescriptionVariantDefaults(t *testing.T) {
 		canonical.TurnType != lore.TurnAny {
 		t.Fatalf("description canonical defaults = %+v", canonical)
 	}
-	if len(canonical.Surfaces) != 2 || canonical.Surfaces[0] != "user" || canonical.Surfaces[1] != "party" {
-		t.Fatalf("description surfaces = %v, want user+party", canonical.Surfaces)
+	if canonical.Surfaces != nil {
+		t.Fatalf("description surfaces = %v, want none named", canonical.Surfaces)
 	}
 	if !entry.Enabled || entry.Transient || entry.IgnoreBudget ||
-		!entry.Surfaces.Includes(promptscope.User) || !entry.Surfaces.Includes(promptscope.Party) ||
-		entry.Surfaces.Includes(promptscope.Universe) {
+		!entry.Surfaces.Equal(promptscope.All()) {
 		t.Fatalf("description normalized = %+v surfaces=%v", entry, entry.Surfaces)
 	}
 	if !entry.Scope.Chat || !entry.Scope.ActiveParty || entry.Scope.Instructions || entry.Scope.Lorebooks {
@@ -36,10 +35,6 @@ func TestCharacterDescriptionVariantDefaults(t *testing.T) {
 	// No configured trigger method: always-on.
 	if len(lore.Evaluate([]lore.Entry{entry}, lore.Context{}, fixed(0.99))) != 1 {
 		t.Fatal("description default should be always-on")
-	}
-	// Surfaces keep it out of the universe surface.
-	if got := lore.EvaluateSurface([]lore.Entry{entry}, promptscope.Universe, lore.Context{}, fixed(0.5)); len(got) != 0 {
-		t.Fatalf("description fired on universe surface: %+v", got)
 	}
 
 	// Explicit advanced overrides win over variant defaults.

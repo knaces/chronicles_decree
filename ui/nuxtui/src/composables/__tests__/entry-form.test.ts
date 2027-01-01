@@ -62,12 +62,12 @@ describe('entry-form variant defaults', () => {
     expect('probability' in defaults).toBe(false);
   });
 
-  it('character-block description defaults: enabled, every-turn, user+party surfaces, chat+active_party scope', () => {
+  it('character-block description defaults: enabled, every-turn, all surfaces, chat+active_party scope', () => {
     const defaults = variantDefaults('character-block');
     expect(defaults.enabled).toBe(true);
     expect(defaults.transient).toBe(false);
     expect(defaults.ignore_budget).toBe(false);
-    expect(defaults.surfaces).toEqual(['user', 'party']);
+    expect(defaults.surfaces).toEqual([]);
     expect(defaults.turn_type).toBe('any');
     expect(defaults.scope).toMatchObject({
       chat: true,

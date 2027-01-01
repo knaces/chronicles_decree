@@ -302,7 +302,7 @@ function baseMatch(keywordList: string[]): LoreMatchValue {
  * Variant defaults applied when optional spec fields are missing.
  * All of them join every turn, which is a cadence of 1.
  * - lorebook: standard lore defaults (user turn type, all surfaces)
- * - character-block: description defaults (user+party surfaces,
+ * - character-block: description defaults (all surfaces,
  *   chat+active_party scope)
  * - starred: quick-note semantics (transient, ignore_budget, all surfaces); the
  *   server adds the priority, after the notes that are there
@@ -316,7 +316,7 @@ export function variantDefaults(variant: EntryVariant): LoreSpecValue {
       transient: false,
       priority: DEFAULT_PRIORITY,
       ignore_budget: false,
-      surfaces: ['user', 'party'],
+      surfaces: [],
       scope: {
         ...scope,
         chat: true,

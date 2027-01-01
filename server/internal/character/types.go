@@ -14,7 +14,7 @@ import (
 
 // Entry is the description of a character sheet. It shares the lore.Spec shape
 // and is validated through the lore variant defaults: enabled, every turn,
-// chat and active party.
+// for every reply.
 type Entry struct {
 	lore.Spec
 }

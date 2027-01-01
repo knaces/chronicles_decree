@@ -974,10 +974,10 @@ var tierMigrations = map[Tier][]migration{
 			version: 26,
 			statements: []string{
 				`UPDATE character_sheet SET data_json = ` + notesAsEntry("data_json"),
-				`UPDATE universe SET data_json = ` + castNotesAsEntries("data_json") + ` WHERE json_type(data_json, '$.characters') = 'array'`,
+				`UPDATE universe SET data_json = ` + castOf("data_json", notesAsEntry) + ` WHERE json_type(data_json, '$.characters') = 'array'`,
 				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + notesAsEntry("json_extract(original_json, '$.data')") + `))
 					WHERE kind = 'character' AND original_json <> ''`,
-				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + castNotesAsEntries("json_extract(original_json, '$.data')") + `))
+				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + castOf("json_extract(original_json, '$.data')", notesAsEntry) + `))
 					WHERE kind = 'universe' AND original_json <> '' AND json_type(original_json, '$.data.characters') = 'array'`,
 				everyTurnWithoutTrigger("lorebook_entry"),
 			},
@@ -1011,6 +1011,20 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE connection SET type = type_v27`,
 				`ALTER TABLE connection DROP COLUMN type_v27`,
 				`ALTER TABLE image_day RENAME TO made_day`,
+			},
+		},
+		{
+			// v29: a character description is for every reply unless the card says
+			// otherwise. The former default left universe reactions out and was
+			// stored with each card, so it is taken out of them.
+			version: 29,
+			statements: []string{
+				`UPDATE character_sheet SET data_json = ` + descriptionForAll("data_json"),
+				`UPDATE universe SET data_json = ` + castOf("data_json", descriptionForAll) + ` WHERE json_type(data_json, '$.characters') = 'array'`,
+				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + descriptionForAll("json_extract(original_json, '$.data')") + `))
+					WHERE kind = 'character' AND original_json <> ''`,
+				`UPDATE entity_source SET original_json = json_set(original_json, '$.data', json(` + castOf("json_extract(original_json, '$.data')", descriptionForAll) + `))
+					WHERE kind = 'universe' AND original_json <> '' AND json_type(original_json, '$.data.characters') = 'array'`,
 			},
 		},
 	},
@@ -1314,6 +1328,13 @@ SELECT id, entry_id, CASE book_scope WHEN 'chat' THEN '' ELSE book_id END, book_
 			version:    22,
 			statements: []string{`DROP TABLE party_member`, createPartyMemberV22, createPartyMemberPositionIndex},
 		},
+		{
+			// v23: pictures whose turn is gone stay in the chat's gallery.
+			version: 23,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))`,
+			},
+		},
 	},
 }
 
@@ -1328,19 +1349,20 @@ func notesAsEntry(expr string) string {
 			'position', (SELECT coalesce(max(json_extract(e.value, '$.position')), -1) + 1 FROM json_each(` + entries + `) AS e),
 			'spec', json(json_extract(` + expr + `, '$.notes'))))) END, '$.notes')`
 }
-		{
-			// v23: pictures whose turn is gone stay in the chat's gallery.
-			version: 23,
-			statements: []string{
-				`ALTER TABLE chat_image ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))`,
-			},
-		},
 
-// castNotesAsEntries is notesAsEntry for every character of the card data in expr.
-func castNotesAsEntries(expr string) string {
+// descriptionForAll is SQL for the character data in expr without the surfaces
+// of its description where they are the two every save used to fill in.
+func descriptionForAll(expr string) string {
+	return `CASE WHEN json_extract(` + expr + `, '$.description.surfaces') = '["user","party"]'
+		THEN json_remove(` + expr + `, '$.description.surfaces') ELSE ` + expr + ` END`
+}
+
+// castOf is SQL for the card data in expr with change made to the data of every
+// character in it.
+func castOf(expr string, change func(expr string) string) string {
 	data := `json_extract(c.value, '$.data')`
 	return `json_set(` + expr + `, '$.characters', json((SELECT json_group_array(
-		CASE WHEN json_type(c.value, '$.data') = 'object' THEN json_set(c.value, '$.data', json(` + notesAsEntry(data) + `)) ELSE json(c.value) END)
+		CASE WHEN json_type(c.value, '$.data') = 'object' THEN json_set(c.value, '$.data', json(` + change(data) + `)) ELSE json(c.value) END)
 		FROM json_each(` + expr + `, '$.characters') AS c)))`
 }
 

@@ -16,6 +16,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 )
@@ -178,9 +179,10 @@ func memberPersona(snap scroll.Snapshot, memberID string) string {
 }
 
 // memberFacts collects each selected member's roster persona and character
-// sheet facts. The prompt build leaves out a description it has as lore; one
-// that is switched off is never sent.
-func memberFacts(snap scroll.Snapshot, members []party.Member) []scroll.MemberFacts {
+// sheet facts for a call on this surface. The prompt build leaves out a
+// description it has as lore; one that is switched off or not for such a call is
+// never sent.
+func memberFacts(snap scroll.Snapshot, surface promptscope.Surface, members []party.Member) []scroll.MemberFacts {
 	var out []scroll.MemberFacts
 	for _, member := range members {
 		var facts scroll.MemberFacts
@@ -188,7 +190,7 @@ func memberFacts(snap scroll.Snapshot, members []party.Member) []scroll.MemberFa
 		if known {
 			name := memberDisplayName(snap, member)
 			facts.Name = name
-			if ref, on := sheet.DescriptionLore(); on {
+			if ref, on := sheet.DescriptionLore(surface, surface == promptscope.Party && len(members) == 1); on {
 				facts.Description = strings.TrimSpace(macros.ExpandSelf(sheet.Description, name))
 				facts.DescriptionRef = ref
 			}
@@ -218,7 +220,7 @@ func DecoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped 
 func DecorateUniversePrompts(snap scroll.Snapshot, members []party.Member) scroll.PartyPrompts {
 	pp := snap.PartyPrompts
 	pp.Speakers = memberIDs(members)
-	pp.Members = memberFacts(snap, members)
+	pp.Members = memberFacts(snap, promptscope.Universe, members)
 	return pp
 }
 
@@ -264,7 +266,7 @@ func decoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped 
 	if piggyback && strings.TrimSpace(pp.PostPiggyback) != "" {
 		pp.Post = pp.PostPiggyback
 	}
-	pp.Members = memberFacts(snap, members)
+	pp.Members = memberFacts(snap, promptscope.Party, members)
 	return pp
 }
 

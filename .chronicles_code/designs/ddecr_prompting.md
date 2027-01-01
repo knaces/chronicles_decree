@@ -431,7 +431,7 @@ refs: server/internal/lore/, server/internal/vectors/
 
 | Variant | Defaults | Notes |
 |---|---|---|
-| Character `description` | enabled, every turn, chat + active party | G5 block synthesized into the same lore pipeline; its entry also carries `appearance` and `personality` |
+| Character `description` | enabled, every turn, every surface | G5 block synthesized into the same lore pipeline; its entry also carries `appearance` and `personality` |
 | Character lorebook (`entries`) | those of any lorebook entry | G5; same list and form as the lorebook of a universe |
 | Character `appearance`/`personality` | part of the `description` entry (`CharacterSheet.LoreText`), under its triggers, switch and edits, also when the description itself is empty | Sent again when the AI writes the character (party call, universe reaction to it), and `appearance` in picture prompts, also while the description is off. The repeat is on purpose: close to the end it reinforces who the character is, in short and long contexts alike, always with the current text. The longer description is never repeated (decision (ddecr_principles.1)). `CharacterSheet.ScopedTexts` holds the scopes, without a user setting |
 | Character `example` | before the member's first reply | Never lore; how long it stays is `scroll.examples.mode` (prompting-examples.md (ddecr_prompting.36)). Profile `prompting.party.example` is a separate text for every party call |

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/promptscope"
 )
 
 // A member's description reaches a party or reaction call once: as lore when
@@ -35,7 +36,7 @@ func TestMemberDescriptionIsSentOnce(t *testing.T) {
 					Characters:   map[string]CharacterSheet{"mira": sheet},
 					PartyPrompts: PartyPrompts{MemberInfo: "BASE", Members: []MemberFacts{{Name: "Mira", More: []string{"Personality: dry"}}}},
 				}
-				if ref, on := sheet.DescriptionLore(); on {
+				if ref, on := sheet.DescriptionLore(promptscope.Party, true); on {
 					snap.PartyPrompts.Members[0].Description = text
 					snap.PartyPrompts.Members[0].DescriptionRef = ref
 				}

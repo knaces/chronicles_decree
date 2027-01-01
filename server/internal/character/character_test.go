@@ -59,8 +59,7 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	if sheet.Data.Description.Enabled == nil || !*sheet.Data.Description.Enabled ||
 		sheet.Data.Description.Transient == nil || *sheet.Data.Description.Transient ||
 		sheet.Data.Description.IgnoreBudget == nil || *sheet.Data.Description.IgnoreBudget ||
-		len(sheet.Data.Description.Surfaces) != 2 || sheet.Data.Description.Surfaces[0] != "user" ||
-		sheet.Data.Description.Surfaces[1] != "party" || sheet.Data.Description.TurnType != lore.TurnAny {
+		sheet.Data.Description.Surfaces != nil || sheet.Data.Description.TurnType != lore.TurnAny {
 		t.Fatalf("description variant defaults = %+v", sheet.Data.Description)
 	}
 	// Second same-day create gets a slot.

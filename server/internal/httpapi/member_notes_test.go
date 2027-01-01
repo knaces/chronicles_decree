@@ -107,7 +107,7 @@ func only(t *testing.T, what string, sent []string, knows ...int) {
 				t.Errorf("%s, request %d: %s = %v, want %v\n%s", what, i, part, got, want, prompt)
 			}
 		}
-		for _, part := range []string{"OWN-OPEN", "NOTE-OPEN"} {
+		for _, part := range []string{"DESC-Mira", "DESC-Tom", "OWN-OPEN", "NOTE-OPEN"} {
 			if !strings.Contains(prompt, part) {
 				t.Errorf("%s, request %d lacks %s", what, i, part)
 			}
@@ -138,6 +138,43 @@ func TestSecretOfAMemberStaysInItsOwnRequest(t *testing.T) {
 			only(t, "draft", w.act("draft", map[string]any{"text": "I look at Mira"}, "I look."))
 			only(t, "Mira asked", w.act("party", map[string]any{"member_ids": []string{w.members[0]}}, "Mira again."), 0)
 			only(t, "Tom asked", w.act("party", map[string]any{"member_ids": []string{w.members[1]}}, "Tom again."))
+		})
+	}
+}
+
+// A description that names who gets it is in those requests alone.
+func TestDescriptionKeepsTheSurfacesItNames(t *testing.T) {
+	for _, tc := range []struct {
+		surface, mode string
+		replies       []string
+		knows         []int
+	}{
+		{"user", "parallel", []string{"Main.", "Mira.", "Tom.", "World."}, []int{0}},
+		{"party", "parallel", []string{"Main.", "Mira.", "Tom.", "World."}, []int{1, 2}},
+		{"universe", "parallel", []string{"Main.", "Mira.", "Tom.", "World."}, []int{3}},
+		{lore.SurfaceSelf, "parallel", []string{"Main.", "Mira.", "Tom.", "World."}, []int{2}},
+		{lore.SurfaceSelf, "grouped", []string{"Main.", `<turn character="Mira">Mira.</turn><turn character="Tom">Tom.</turn>`, "World."}, nil},
+	} {
+		t.Run(tc.surface+" "+tc.mode, func(t *testing.T) {
+			w := newWalk(t, tc.mode, "grouped")
+			sheet, err := w.sp.Characters.Get(w.ctx, w.sheetIDs()[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			sheet.Data.Description.Surfaces = []string{tc.surface}
+			if _, err := w.sp.Characters.Update(w.ctx, sheet.ID, sheet.Revision, character.SheetInput{Name: sheet.Name, Data: sheet.Data}); err != nil {
+				t.Fatal(err)
+			}
+			for _, text := range []string{"Hello.", "On.", "Further."} {
+				for i, prompt := range w.act("send", map[string]any{"text": text}, tc.replies...) {
+					if !strings.Contains(prompt, "DESC-Mira") {
+						t.Errorf("%s, request %d lacks the description of Mira", text, i)
+					}
+					if got, want := strings.Contains(prompt, "DESC-Tom"), slices.Contains(tc.knows, i); got != want {
+						t.Errorf("%s, request %d: description of Tom = %v, want %v\n%s", text, i, got, want, prompt)
+					}
+				}
+			}
 		})
 	}
 }

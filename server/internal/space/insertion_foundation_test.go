@@ -69,14 +69,13 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 	if !ok {
 		t.Fatalf("mapped character missing: %+v", snap.Characters)
 	}
-	// Description variant: enabled, always-on, chat + active party surfaces.
+	// Description variant: enabled, always-on, for every reply.
 	if mapped.Description != "{{self}} is a scout." || mapped.DescriptionEntry == nil {
 		t.Fatalf("description mapping = %+v", mapped)
 	}
 	desc := mapped.DescriptionEntry
 	if !desc.Enabled || desc.Transient || desc.IgnoreBudget ||
-		!desc.Surfaces.Includes(promptscope.User) || !desc.Surfaces.Includes(promptscope.Party) ||
-		desc.Surfaces.Includes(promptscope.Universe) || len(desc.Keywords) != 0 ||
+		!desc.Surfaces.Equal(promptscope.All()) || len(desc.Keywords) != 0 ||
 		desc.ProbabilitySet || desc.TurnCount != 1 {
 		t.Fatalf("description entry = %+v surfaces=%v", desc, desc.Surfaces)
 	}
@@ -139,8 +138,8 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		t.Fatalf("missing universe preview: %v", mapKeys(preview.PartyPrompts))
 	}
 	universeText := joinPreviewBlocks(universePayload.Blocks)
-	if strings.Contains(universeText, "Mira is a scout.") {
-		t.Fatalf("character description leaked into universe preview:\n%s", universeText)
+	if got := strings.Count(universeText, "Mira is a scout."); got != 1 {
+		t.Fatalf("universe preview has the description %d times:\n%s", got, universeText)
 	}
 
 	// Stored overrides on sheet blocks are honored through the resolver.

@@ -1,10 +1,6 @@
 package lore
 
-import (
-	"strings"
-
-	"chronicles-decree/server/internal/promptscope"
-)
+import "strings"
 
 // Variant names one insertion-block flavor with its own defaults. Every
 // variant shares the lore.Spec fields and Normalize evaluation; variants only
@@ -13,7 +9,7 @@ type Variant string
 
 const (
 	// VariantCharacterDescription is a character sheet description block:
-	// enabled, every turn (always-on), chat + active party surfaces.
+	// enabled, every turn (always-on), for every reply like any lore entry.
 	VariantCharacterDescription Variant = "character-description"
 )
 
@@ -57,9 +53,6 @@ func applyVariantDefaults(v Variant, s Spec) Spec {
 		}
 		if s.IgnoreBudget == nil {
 			s.IgnoreBudget = boolPtr(false)
-		}
-		if s.Surfaces == nil {
-			s.Surfaces = []string{string(promptscope.User), string(promptscope.Party)}
 		}
 		if strings.TrimSpace(s.TurnType) == "" {
 			s.TurnType = TurnAny
