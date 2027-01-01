@@ -7764,6 +7764,13 @@
           ]
         },
         {
+          "json": "has_more_images",
+          "go": "HasMoreImages",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "has_more_rows",
           "go": "HasMoreRows",
           "type": "bool",

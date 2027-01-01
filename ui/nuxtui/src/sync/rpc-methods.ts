@@ -336,6 +336,7 @@ async function mirrorSingleImage(
     chatId,
     anchorTurnId: image.anchor_turn_id ?? undefined,
   };
+  noteChatChange(chatId);
   await db.images.put(doc);
   return image;
 }
@@ -767,6 +768,7 @@ const rpcMethodHandlers = {
         const imageId = reqString(p, 'imageId');
         const params = { id: chatId, imageID: imageId };
         const res = await requestDelete('chats.images.delete', params, reqBody(p));
+        noteChatChange(chatId);
         await db.images.delete([chatId, imageId]);
         return res;
       },
@@ -781,6 +783,7 @@ const rpcMethodHandlers = {
         )) as Partial<ChatImageGroupDeleteResponse>;
         // Already gone: only the picture itself is known, the snapshot tells the rest.
         const ids = res.deleted_ids ?? [imageId];
+        noteChatChange(chatId);
         await db.images.bulkDelete(ids.map((id): [string, string] => [chatId, id]));
         if (!res.deleted_ids) await rereadMirror(ctx, () => ctx.openChat(chatId));
         return { deleted_ids: ids };

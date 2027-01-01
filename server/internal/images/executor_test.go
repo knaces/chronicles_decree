@@ -48,9 +48,10 @@ func TestExecutorChatRawExplicitPersistsBeforeProvider(t *testing.T) {
 	var persistedPrompt, persistedStatus string
 	env.mu.Lock()
 	env.generateImageFn = func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
-		img, err := env.mgr.Newest(context.WithoutCancel(ctx), ch.ID, 1)
+		page, err := env.mgr.ListPage(context.WithoutCancel(ctx), ch.ID, 1, nil)
+		img := page.Images
 		if err != nil || len(img) != 1 {
-			t.Errorf("Newest during provider call = %+v, %v", img, err)
+			t.Errorf("newest during provider call = %+v, %v", img, err)
 			return provider.GenerateImageResult{}, err
 		}
 		persistedPrompt = img[0].Prompt

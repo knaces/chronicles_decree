@@ -1,3 +1,4 @@
+import type { Table } from 'dexie';
 import { stageMemberId } from '../shared/jobs';
 import { requestRoute } from './transport';
 import type {
@@ -33,7 +34,7 @@ import {
   mirrorTables,
 } from './db';
 import type { ChatDoc, ImageDoc, JobDoc, RowDoc } from './db';
-import { chatChanges } from './chat-changes';
+import { chatChanges, noteChatChange } from './chat-changes';
 import { withdrawQueueWithin } from './outbox';
 import { partyMetaKeys } from './party-conductor';
 import type { OutboxRow } from './outbox';
@@ -62,7 +63,7 @@ function toChatDoc(state: ChatStateResponse, existing: ChatDoc | undefined, now:
     ...state.chat,
     settings: state.settings,
     has_more_rows: state.has_more_rows,
-    has_more_images: existing?.has_more_images ?? false,
+    has_more_images: state.has_more_images,
     synced_at: now,
   };
 }
@@ -125,6 +126,7 @@ export async function replaceChatFromSnapshot(
     [db.chats, db.rows, db.images, db.jobs, db.live, db.meta, db.records],
     async () => {
       if (!isCurrent()) return false;
+      noteChatChange(chatId); // a page of older history read before this is behind it
       await db.chats.put(chatDoc);
 
       const existingRows = await db.rows.filter((row) => row.chatId === chatId).toArray();
@@ -144,12 +146,12 @@ export async function replaceChatFromSnapshot(
       if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs.map((row) => mirroredRow(row, known.get(row.id))));
 
       const existingImages = await db.images.filter((image) => image.chatId === chatId).toArray();
+      const imagesConnected = existingImages.some((image) => imageIds.has(image.id));
       const staleImageKeys = existingImages
         .filter((image) => {
           if (imageIds.has(image.id)) return false;
-          // No has_more flag for images: always preserve older positions.
-          if (imageBoundary === null) return true;
-          return image.position >= imageBoundary;
+          if (!state.has_more_images || imageBoundary === null) return true;
+          return !imagesConnected || image.position >= imageBoundary;
         })
         .map((image) => [chatId, image.id] as [string, string]);
       if (staleImageKeys.length > 0) await db.images.bulkDelete(staleImageKeys);
@@ -206,6 +208,28 @@ export async function resyncChat(chatId: string, limit?: number): Promise<ChatSt
   }
 }
 
+/**
+ * Read a page and store it in one transaction. What changed in the chat while
+ * the page was on its way may be older in it, so then it is read once more.
+ */
+async function storePage<T>(
+  chatId: string,
+  tables: Table[],
+  read: () => Promise<T>,
+  store: (page: T) => Promise<void>,
+): Promise<T> {
+  for (;;) {
+    const before = chatChanges(chatId);
+    const page = await read();
+    const stored = await db.transaction('rw', tables, async () => {
+      if (chatChanges(chatId) !== before) return false;
+      await store(page);
+      return true;
+    });
+    if (stored) return page;
+  }
+}
+
 /** Page older rows; upserts into `rows` only (never deletes). */
 export async function loadOlderRows(
   chatId: string,
@@ -214,17 +238,15 @@ export async function loadOlderRows(
 ): Promise<ChatRowsResponse> {
   const query: Record<string, string | number> = { limit };
   if (beforePosition !== undefined) query.before_position = beforePosition;
-  const response = await requestRoute<ChatRowsResponse>('chats.rows.list', {
-    params: { id: chatId },
-    query,
-  });
-  const rowDocs = response.rows.map((row) => toRowDoc(chatId, row));
-  await db.transaction('rw', [db.rows, db.chats], async () => {
-    if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs);
-    const chat = await db.chats.get(chatId);
-    if (chat) await db.chats.put({ ...chat, has_more_rows: response.has_more });
-  });
-  return response;
+  return storePage(
+    chatId,
+    [db.rows, db.chats],
+    () => requestRoute<ChatRowsResponse>('chats.rows.list', { params: { id: chatId }, query }),
+    async (page) => {
+      await db.rows.bulkPut(page.rows.map((row) => toRowDoc(chatId, row)));
+      await db.chats.update(chatId, { has_more_rows: page.has_more });
+    },
+  );
 }
 
 /**
@@ -236,19 +258,25 @@ export async function rereadOlderRows(chatId: string, snapshotStart: number): Pr
   const oldest = Math.min(...stored.map((row) => row.position));
   let before = snapshotStart;
   while (oldest < before) {
-    const page = await requestRoute<ChatRowsResponse>('chats.rows.list', {
-      params: { id: chatId },
-      query: { limit: 200, before_position: before },
-    });
     const end = before;
-    const start = page.has_more ? Math.min(...page.rows.map((row) => row.position)) : 0;
-    await db.transaction('rw', [db.rows, db.chats], async () => {
-      await db.rows
-        .filter((row) => row.chatId === chatId && row.position >= start && row.position < end)
-        .delete();
-      await db.rows.bulkPut(page.rows.map((row) => toRowDoc(chatId, row)));
-      await db.chats.update(chatId, { has_more_rows: page.has_more });
-    });
+    let start = 0;
+    const page = await storePage(
+      chatId,
+      [db.rows, db.chats],
+      () =>
+        requestRoute<ChatRowsResponse>('chats.rows.list', {
+          params: { id: chatId },
+          query: { limit: 200, before_position: end },
+        }),
+      async ({ rows, has_more }) => {
+        start = has_more ? Math.min(...rows.map((row) => row.position)) : 0;
+        await db.rows
+          .filter((row) => row.chatId === chatId && row.position >= start && row.position < end)
+          .delete();
+        await db.rows.bulkPut(rows.map((row) => toRowDoc(chatId, row)));
+        await db.chats.update(chatId, { has_more_rows: has_more });
+      },
+    );
     if (!page.has_more) return;
     before = start;
   }
@@ -262,17 +290,15 @@ export async function loadOlderImages(
 ): Promise<ChatImagesResponse> {
   const query: Record<string, string | number> = { limit };
   if (beforePosition !== undefined) query.before_position = beforePosition;
-  const response = await requestRoute<ChatImagesResponse>('chats.images.list', {
-    params: { id: chatId },
-    query,
-  });
-  const imageDocs = response.images.map((image) => toImageDoc(chatId, image));
-  await db.transaction('rw', [db.images, db.chats], async () => {
-    if (imageDocs.length > 0) await db.images.bulkPut(imageDocs);
-    const chat = await db.chats.get(chatId);
-    if (chat) await db.chats.put({ ...chat, has_more_images: response.has_more });
-  });
-  return response;
+  return storePage(
+    chatId,
+    [db.images, db.chats],
+    () => requestRoute<ChatImagesResponse>('chats.images.list', { params: { id: chatId }, query }),
+    async (page) => {
+      await db.images.bulkPut(page.images.map((image) => toImageDoc(chatId, image)));
+      await db.chats.update(chatId, { has_more_images: page.has_more });
+    },
+  );
 }
 
 function outboxRowBelongsToChat(row: OutboxRow, chatId: string, chatScope: string): boolean {

@@ -7218,7 +7218,7 @@ function chatStateView(chat, limitRaw) {
   if (limit > 200) limit = 200;
   const page = pageRows(chat, null, limit);
   const imgLimit = Math.min(200, Math.max(1, history.main_images));
-  const images = pageImages(chat, null, imgLimit).images;
+  const { images, hasMore: hasMoreImages } = pageImages(chat, null, imgLimit);
   const owner = { kind: 'chat', id: chat.id };
   return {
     chat: chatDto(chat),
@@ -7226,6 +7226,7 @@ function chatStateView(chat, limitRaw) {
     rows: page.rows.map(chatRowDto),
     has_more_rows: page.hasMore,
     images: images.map(chatImageDto),
+    has_more_images: hasMoreImages,
     actions: activeActionsForOwner(owner),
     jobs: runningJobsForOwner(owner),
   };

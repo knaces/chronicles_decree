@@ -3440,6 +3440,7 @@ Type: `ChatStateResponse`
 |---|---|---|---|---|
 | `actions` | Actions | `[]ActionResponse` | yes | nested shape: ActionResponse |
 | `chat` | Chat | `Chat` | yes | nested shape: Chat |
+| `has_more_images` | HasMoreImages | `bool` | yes | - |
 | `has_more_rows` | HasMoreRows | `bool` | yes | - |
 | `images` | Images | `[]ChatImageResponse` | yes | nested shape: ChatImageResponse |
 | `jobs` | Jobs | `[]JobResponse` | yes | nested shape: JobResponse |

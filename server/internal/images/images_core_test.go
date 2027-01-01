@@ -104,20 +104,6 @@ func TestReadsPagingAndOpenBytes(t *testing.T) {
 	env.seedImage(ch.ID, Image{ID: "c", Position: 3000, Prompt: "pc"}, nil)
 	env.seedImage(ch.ID, Image{ID: "d", Position: 4000, Prompt: "pd"}, nil)
 
-	newest, err := env.mgr.Newest(ctx, ch.ID, 2)
-	if err != nil {
-		t.Fatalf("Newest: %v", err)
-	}
-	if len(newest) != 2 || newest[0].ID != "c" || newest[1].ID != "d" {
-		t.Fatalf("Newest(2) = %+v", newest)
-	}
-	all, err := env.mgr.Newest(ctx, ch.ID, 0)
-	if err != nil {
-		t.Fatalf("Newest(0): %v", err)
-	}
-	if len(all) != 4 || all[0].ID != "a" || all[3].ID != "d" {
-		t.Fatalf("Newest(0) = %+v", all)
-	}
 	page, err := env.mgr.ListPage(ctx, ch.ID, 2, nil)
 	if err != nil {
 		t.Fatalf("ListPage newest: %v", err)

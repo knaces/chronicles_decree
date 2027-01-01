@@ -710,6 +710,7 @@ No test functions.
 - TestSnapshotOmitsProvisionalForTerminalStagesAndJobs
 - TestSpeechRunsBesideTheReply
 - TestStageNameValidation
+- TestStartingJobHoldsItsPlace
 - TestStickyPresenceFollowsCommittedPartyRows
 - TestStopAll
 - TestStreamGateDeltaRetractRuneExact
@@ -996,6 +997,7 @@ No test functions.
 - TestPublicLinkLimitsMissesAndKeepsItsSecretOutOfTheLog
 - TestPublicLinkShowsOnePictureUntilItEnds
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
+- TestReadAroundJobsSeesAReplyThatEndsMeanwhile
 - TestRefusedRequestKeepsNewerSessionCookies
 - TestRegenerateHidesLaterAskedReply
 - TestRegenerateKeepsValuesOfEachSpeaker
@@ -1225,6 +1227,7 @@ No test functions.
 ## internal/media
 
 - TestDetectImageMIMEAndExt
+- TestFailedDeleteRestoresPictureOverTheLimit
 - TestGalleryAcceptsClosedImageMIMEs
 - TestGalleryExportImportRoundTripAndValidation
 - TestGalleryImportAtTheMediaLimit
@@ -1541,6 +1544,7 @@ No test functions.
 - TestDraftShares
 - TestDraftSharesTheScenePrefixAndStaysOutOfItsEntry
 - TestDroppedSynthesizedEntryNames
+- TestEditDuringAPullReachesTheNextPrompt
 - TestEditDuringSendReachesNextSend
 - TestEditedLoreIsSentAsUpdate
 - TestEntryIsolationAcrossScopesAndProfiles

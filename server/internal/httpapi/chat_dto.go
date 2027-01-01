@@ -332,13 +332,14 @@ type ChatImageResponse struct {
 
 // ChatStateResponse is GET /chats/{id}/state.
 type ChatStateResponse struct {
-	Chat        Chat                `json:"chat"`
-	Settings    ChatSettings        `json:"settings"`
-	Rows        []ChatRow           `json:"rows"`
-	HasMoreRows bool                `json:"has_more_rows"`
-	Images      []ChatImageResponse `json:"images"`
-	Actions     []ActionResponse    `json:"actions"`
-	Jobs        []JobResponse       `json:"jobs"`
+	Chat          Chat                `json:"chat"`
+	Settings      ChatSettings        `json:"settings"`
+	Rows          []ChatRow           `json:"rows"`
+	HasMoreRows   bool                `json:"has_more_rows"`
+	Images        []ChatImageResponse `json:"images"`
+	HasMoreImages bool                `json:"has_more_images"`
+	Actions       []ActionResponse    `json:"actions"`
+	Jobs          []JobResponse       `json:"jobs"`
 }
 
 // ChatRowsResponse is GET /chats/{id}/rows.

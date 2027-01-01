@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/space"
 )
 
 func chatManagerOf(c *Call) (*chat.Manager, error) {
@@ -158,11 +160,51 @@ func (h *handlers) chatState(c *Call, _ NoRequest) (ChatStateResponse, error) {
 	if limit > 200 {
 		limit = 200
 	}
+	running := func() []generation.JobView { return nil }
+	if c.Space.Generation != nil {
+		owner := generation.Owner{Kind: generation.OwnerChat, ID: chatID}
+		running = func() []generation.JobView { return c.Space.Generation.ActiveJobsForOwner(owner) }
+	}
+	var out ChatStateResponse
+	jobs, err := readAroundJobs(running, func() error {
+		out, err = chatContent(c, m, chatID, limit, history)
+		return err
+	})
+	if err != nil {
+		return ChatStateResponse{}, err
+	}
+	out.Jobs = jobDTOs(jobs)
+	return out, nil
+}
+
+// readAroundJobs runs read until no job ended while it ran, and returns the jobs
+// that run now. A reply saved between the read and the look at the jobs would
+// otherwise be in neither, and nothing would tell the browser about it.
+func readAroundJobs(running func() []generation.JobView, read func() error) ([]generation.JobView, error) {
+	before := running()
+	for {
+		if err := read(); err != nil {
+			return nil, err
+		}
+		after := running()
+		ended := slices.ContainsFunc(before, func(job generation.JobView) bool {
+			return !slices.ContainsFunc(after, func(now generation.JobView) bool { return now.ID == job.ID })
+		})
+		if !ended {
+			return after, nil
+		}
+		before = after
+	}
+}
+
+// chatContent is the chat snapshot without the running jobs.
+func chatContent(c *Call, m *chat.Manager, chatID string, limit int, history space.HistorySettings) (ChatStateResponse, error) {
 	state, err := m.State(c.Context, chatID, limit)
 	if err != nil {
 		return ChatStateResponse{}, err
 	}
 	images := make([]ChatImageResponse, 0)
+	moreImages := false
 	if c.Space.Images != nil {
 		imgLimit := history.MainImages
 		if imgLimit < 1 {
@@ -171,14 +213,13 @@ func (h *handlers) chatState(c *Call, _ NoRequest) (ChatStateResponse, error) {
 		if imgLimit > 200 {
 			imgLimit = 200
 		}
-		list, ierr := c.Space.Images.Newest(c.Context, chatID, imgLimit)
+		page, ierr := c.Space.Images.ListPage(c.Context, chatID, imgLimit, nil)
 		if ierr != nil {
 			return ChatStateResponse{}, ierr
 		}
-		images = chatImagesFrom(list)
+		images, moreImages = chatImagesFrom(page.Images), page.HasMore
 	}
 	actions := make([]ActionResponse, 0)
-	jobs := make([]JobResponse, 0)
 	if c.Space.Generation != nil {
 		owner := generation.Owner{Kind: generation.OwnerChat, ID: chatID}
 		active, aerr := c.Space.Generation.ListActiveActions(c.Context, owner)
@@ -186,16 +227,15 @@ func (h *handlers) chatState(c *Call, _ NoRequest) (ChatStateResponse, error) {
 			return ChatStateResponse{}, aerr
 		}
 		actions = actionDTOs(active)
-		jobs = jobDTOs(c.Space.Generation.ActiveJobsForOwner(owner))
 	}
 	return ChatStateResponse{
-		Chat:        chatDTO(state.Chat),
-		Settings:    chatSettingsDTO(state.Settings),
-		Rows:        chatRowsDTO(state.Rows),
-		HasMoreRows: state.HasMoreRows,
-		Images:      images,
-		Actions:     actions,
-		Jobs:        jobs,
+		Chat:          chatDTO(state.Chat),
+		Settings:      chatSettingsDTO(state.Settings),
+		Rows:          chatRowsDTO(state.Rows),
+		HasMoreRows:   state.HasMoreRows,
+		Images:        images,
+		HasMoreImages: moreImages,
+		Actions:       actions,
 	}, nil
 }
 

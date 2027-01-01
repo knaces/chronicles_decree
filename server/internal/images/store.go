@@ -114,46 +114,6 @@ func requireStore(m *Manager) error {
 
 // --- reads ---
 
-// Newest returns the newest limit image rows ordered ascending by
-// (position, id). limit defaults to 50 and is clamped to 200.
-func (m *Manager) Newest(ctx context.Context, chatID string, limit int) ([]Image, error) {
-	if err := requireChat(m); err != nil {
-		return nil, err
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	limit = clampImageLimit(limit)
-	out := []Image{}
-	err := m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, imageColumns+` ORDER BY position DESC, id DESC LIMIT ?`, limit)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		desc := make([]Image, 0, limit)
-		for rows.Next() {
-			img, err := scanImage(rows)
-			if err != nil {
-				return err
-			}
-			desc = append(desc, img)
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		out = make([]Image, len(desc))
-		for i := range desc {
-			out[len(desc)-1-i] = desc[i]
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // Page is one ascending page of image rows with a before-position cursor.
 type Page struct {
 	Images             []Image `json:"images"`

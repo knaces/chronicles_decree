@@ -1232,7 +1232,8 @@ export class StreamSession {
       async () => {
         let jobDoc = await db.jobs.get(jobId);
       const chatId = state.chatId ?? jobDoc?.chatId ?? null;
-      if (chatId && event.event !== 'progress' && event.event !== 'throttled') noteChatChange(chatId);
+      // Thinking arrives many times a second and changes nothing a snapshot replaces.
+      if (chatId && !['progress', 'throttled', 'reasoning'].includes(event.event)) noteChatChange(chatId);
       this.throttled = event.event === 'throttled' || (this.throttled && event.event === 'progress');
       const ensureJobDoc = (): JobDoc => {
         if (jobDoc) return jobDoc;

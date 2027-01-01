@@ -1761,6 +1761,7 @@ export type JobResponse = z.infer<typeof JobResponseSchema>;
 export const ChatStateResponseSchema = z.looseObject({
   actions: z.array(ActionResponseSchema),
   chat: ChatSchema,
+  has_more_images: z.boolean(),
   has_more_rows: z.boolean(),
   images: z.array(ChatImageResponseSchema),
   jobs: z.array(JobResponseSchema),

@@ -137,6 +137,7 @@ export function makeChatState(overrides: Partial<ChatStateResponse> = {}): ChatS
     rows: [makeRow(), makeRow({ id: 'r2', position: 20, text: 'row 2' })],
     has_more_rows: false,
     images: [],
+    has_more_images: false,
     actions: [],
     jobs: [],
     ...overrides,

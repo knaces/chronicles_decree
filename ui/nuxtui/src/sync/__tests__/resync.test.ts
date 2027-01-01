@@ -130,6 +130,7 @@ describe('replaceChatFromSnapshot', () => {
     ]);
     await db.images.bulkPut([
       imageDoc('c1', { id: 'i1', position: 1 }),
+      imageDoc('c1', { id: 'i2', position: 5 }),
       imageDoc('c1', { id: 'i_stale', position: 7 }),
       imageDoc('c2', { id: 'i8', position: 1 }),
     ]);
@@ -159,6 +160,7 @@ describe('replaceChatFromSnapshot', () => {
         makeRow({ id: 'r3', position: 30, text: 'r3' }),
       ],
       images: [makeImage({ id: 'i2', position: 5, anchor_turn_id: 'r2' })],
+      has_more_images: true,
       actions: [action],
       jobs: [makeJob({ id: 'j_new', action_id: 'a1', state: 'running', chat_id: 'c1' })],
       has_more_rows: true,
@@ -172,7 +174,7 @@ describe('replaceChatFromSnapshot', () => {
     expect(chat?.settings.values).toEqual({ connection_id: 'conn-1' });
     expect(chat?.settings.revision).toBe(4);
     expect(chat?.has_more_rows).toBe(true);
-    expect(chat?.has_more_images).toBe(false);
+    expect(chat?.has_more_images).toBe(true);
     expect(chat?.synced_at).toBeGreaterThan(1);
     expect((await db.chats.get('c2'))?.name).toBe('Other Chat');
 

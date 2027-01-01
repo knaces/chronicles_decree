@@ -403,7 +403,7 @@ func TestChatImageRoutesProductionIntegration(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var limitedState httpapi.ChatStateResponse
 	resp.decode(t, &limitedState)
-	if len(limitedState.Images) != 1 || limitedState.Images[0].ID != secondJob.ImageID {
+	if len(limitedState.Images) != 1 || limitedState.Images[0].ID != secondJob.ImageID || !limitedState.HasMoreImages {
 		t.Fatalf("history-limited state images = %+v", limitedState.Images)
 	}
 
